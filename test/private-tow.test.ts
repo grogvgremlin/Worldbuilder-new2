@@ -22,13 +22,8 @@ describe.skipIf(!hasTowData)("TOW data from the data repo", () => {
     expect(new Set(first.stubbed.map((u) => u.name))).toEqual(
       new Set([
         "Battle Magic", "Daemonology", "Dark Magic", "Elementalism", "Illusion", "Necromancy", "The Witch", "The Revenant", "The Mutant", "The Daemon",
-        // In brackets and conditions (owner, 23 Nov): Two Handed[-Strike Last], +2 [Only(Charging)] …
-        "Strike Last", "Charging", "Riding", "Mounted", "Commanders of the Empire", "Imperial Wizard", "non-magical template",
-        // The Dwarfs (photos, 28 Nov): rulebook rules and kit not entered yet.
-        "Loner", "Multiple Shots", "Quick Shot",
-        "Requires Two Hands", "Shieldwall", "Throwing Axes",
-        // Part 2: war-machine weapons and rules not entered yet.
-        "Ambushers", "Fire Thrower", "Move & Shoot", "Stone Thrower",
+        // In conditions (owner, 23 Nov): +2 [Only(Charging)] … (Strike Last is the rulebook's now: sweep, 28 Nov)
+        "Charging", "Riding", "Mounted", "Commanders of the Empire", "Imperial Wizard", "non-magical template",
       ]),
     );
     const stubs = first.items.find((i) => i.key === "tow.the-empire.stubs") as Package;
@@ -90,7 +85,7 @@ describe.skipIf(!hasTowData)("TOW data from the data repo", () => {
   it("finds what the Dwarfs need, and nothing of the Empire's", () => {
     const dwarfs = first.items.find((i) => i.key === "tow.dwarfen-mountain-holds") as Package;
     const needs = foundNeeds(dwarfs, first.items);
-    expect([...needs.keys()].sort()).toEqual(["tow.dwarfen-mountain-holds.stubs", "tow.races", "tow.rulebook"]);
+    expect([...needs.keys()].sort()).toEqual(["tow.races", "tow.rulebook"]);
     expect(dwarfs.needsStated).toEqual(["tow.forces-of-fantasy"]);
   });
 });

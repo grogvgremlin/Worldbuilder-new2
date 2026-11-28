@@ -41,6 +41,7 @@ import { plainLinks } from "../../../world/links";
 import { isNetwork } from "../../../world/network";
 import { selectedLook } from "./selected-look";
 import { DOUBLE_TAP_MS, swallowNextClick, tapSlop } from "./gestures";
+import { DiagramList } from "./diagram-list";
 
 
 type DragMode = "arrange" | "inside" | "join";
@@ -88,6 +89,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const workspace = (network && tree ? workspaces[tree] : undefined) ?? [];
   const setWorkspace = (next: string[]) => tree && setWorkspaces({ ...workspaces, [tree]: next });
   const [scopeShown, setScopeShown] = useKept(`diagram-scope|${world}`, false);
+  // Diagram or List (owner, 28 Nov: "a tab in diagrams"): the same view, as lists to move in bulk.
+  const [tab, setTab] = useKept<"diagram" | "list">(`diagram-tab|${world}`, "diagram");
   const [scopePicked, setScopePicked] = useState<string[]>([]);
   const outside = !tree ? [] : network ? networkOutOfScope(data.items, world, tree, workspace) : groupView ? groupOutOfScope(data.items, world, dview.groups) : outOfScope(data.items, world, tree);
   // Carrying items out of the panel onto the diagram: where the pointer is, until let go.
@@ -351,9 +354,10 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // A new item made by double-tapping here: made through its card (owner, 28 Nov), then placed where
   // tapped and in the view's scope: inside the one selected box (a tree), at the top, in a network's
   // workspace, or in the group whose frame it was made in.
-  const madeAt = (at: Point) => {
-    const inside = selected.length === 1 ? itemOf(selected[0]) : null;
-    const [viewKey, kind, groupsShown, dir, inGroup] = [tree, network, dview.groups, direction, groupView ? frameAt(at) ?? dview.groups[0] : null];
+  const madeAt = (at: Point, beside?: string) => {
+    const one = beside ?? (selected.length === 1 ? selected[0] : null);
+    const inside = one && one !== ROOT ? itemOf(one) : null;
+    const [viewKey, kind, groupsShown, dir, inGroup] = [tree, network, dview.groups, direction, groupView ? (beside && groupOfBox(beside)) || frameAt(at) || dview.groups[0] : null];
     return whenMade((items, key) => {
       let out = items;
       let ws = (recall<Record<string, string[]>>(`${world}|workspaces`, {})[viewKey ?? ""] ?? []);
@@ -447,6 +451,47 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     setSelected([]);
   };
   const nameOfKey = (key: string) => data.items.find((i) => i.key === itemOf(key))?.name ?? key;
+  // A new tree or network type from the Diagram (owner, 28 Nov): its card, then back to it, empty,
+  // with Out of scope open to bring items in.
+  const newView = (what: "one parent" | "none") => {
+    const token = whenMade((items, key) => {
+      if (what === "one parent") {
+        remember(`${world}|view-type`, "tree");
+        remember(`${world}|tree`, key);
+      } else {
+        remember(`${world}|view-type`, "network");
+        remember(`${world}|view-networks`, [key]);
+      }
+      try {
+        localStorage.setItem(`worldbuilder.view.diagram-scope|${world}`, "true");
+      } catch {
+        // not kept: the panel stays as it was
+      }
+      return items;
+    });
+    nav.open({ name: "new-kind", world, what, token });
+  };
+  // "+ Create new" with one box selected (owner, 28 Nov): inside it (a tree), connected to it (a
+  // network showing one type; with several, into the workspace), or in its group; placed beside it.
+  const createBeside = (boxKey: string) => {
+    const box = byKey.get(boxKey);
+    const at = box ? { x: box.x + NODE_W * 1.6, y: box.y + NODE_H * 2 } : { x: 0, y: 0 };
+    if (network && tree) {
+      const kinds = kindsOfView(tree);
+      const other = itemOf(boxKey);
+      const token = whenMade((items, key) => {
+        if (kinds.length !== 1 || boxKey === ROOT) {
+          remember(`${world}|workspaces`, { ...recall<Record<string, string[]>>(`${world}|workspaces`, {}), [tree]: [...(recall<Record<string, string[]>>(`${world}|workspaces`, {})[tree] ?? []), key] });
+          return items;
+        }
+        const result = join(items, world, other, kinds[0], key);
+        return result.problem ? items : result.items;
+      });
+      return nav.open({ name: "new-item", world, token, title: `A new item, connected to ${nameOfKey(boxKey)}` });
+    }
+    const title = groupView ? `A new item, in ${groupOfBox(boxKey) ? nameOfKey(groupOfBox(boxKey)!) : "its group"}` : boxKey === ROOT ? "A new item, at the top" : `A new item, inside ${nameOfKey(boxKey)}`;
+    nav.open({ name: "new-item", world, token: madeAt(at, boxKey), title });
+  };
   const frameAt = (p: Point | null) => (p ? frames.find((f) => p.x >= f.x && p.x <= f.x + f.w && p.y >= f.y && p.y <= f.y + f.h)?.group.key ?? null : null);
   const addMembers = async (keys: string[], group: string) => {
     const kind = groupLinkKinds(data.items, world).find((k) => keys.every((key) => !endRefusal(data.items, world, k.key, "from", itemOf(key)))) ?? groupLinkKinds(data.items, world)[0];
@@ -559,6 +604,16 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     <>
       <div className="diagram-bar">
         <nav className="segments small">
+          <button className={tab === "diagram" ? "on" : ""} onClick={() => setTab("diagram")}>Diagram</button>
+          <button className={tab === "list" ? "on" : ""} onClick={() => setTab("list")}>List</button>
+        </nav>
+        <ViewPicker data={data} world={world} view={dview} onChange={setDview} onOpen={(key) => nav.open({ name: groupView ? "place" : "link-kind", key })} />
+        <span className="map-tools">
+          <button className="tool" onClick={() => newView("one parent")}>+ New tree</button>
+          <button className="tool" onClick={() => newView("none")}>+ New network type</button>
+        </span>
+        {tab === "diagram" && <>
+        <nav className="segments small">
           <button className={direction === "across" ? "on" : ""} onClick={() => setDirection("across")}>Across</button>
           <button className={direction === "down" ? "on" : ""} onClick={() => setDirection("down")}>Down</button>
         </nav>
@@ -568,7 +623,6 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           <button className={mode === "join" ? "on" : ""} onClick={() => setMode("join")}>Connect</button>
         </nav>}
         {!network && !groupView && <label className="choice"><input type="checkbox" checked={withBranch} onChange={() => setWithBranch(!withBranch)} /> Branch follows</label>}
-        <ViewPicker data={data} world={world} view={dview} onChange={setDview} onOpen={(key) => nav.open({ name: groupView ? "place" : "link-kind", key })} />
         <label className="choice"><input type="checkbox" checked={scopeShown} onChange={() => setScopeShown(!scopeShown)} /> Out of scope ({outside.length})</label>
         <span className="map-tools outlines-menu">
           <button className={outlined.length || linksOn ? "tool on" : "tool"} onClick={() => setOutlineMenu(!outlineMenu)}>Layers ▾</button>
@@ -582,7 +636,29 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           {handPlaced && <button className="tool" onClick={() => confirm("Back to the automatic layout for this tree, this way round?") && undo.apply(tidyLayout(data.items, world, tree, direction))}>Tidy</button>}
           <button className="tool" onClick={() => setView(fit())}>Fit</button>
         </span>
+        </>}
+        {tab === "list" && (
+          <span className="map-tools">
+            <button className="tool" disabled={!undo.canUndo} onClick={undo.undo} aria-label="Undo">↶ Undo</button>
+            <button className="tool" disabled={!undo.canRedo} onClick={undo.redo} aria-label="Redo">↷ Redo</button>
+          </span>
+        )}
       </div>
+      {tab === "list" ? (
+        tree ? (
+          <DiagramList
+            data={data}
+            nav={nav}
+            world={world}
+            network={network}
+            inScope={boxes.filter((b) => b.key !== ROOT && b.thing).map((b) => ({ key: b.key, thing: b.thing!, note: groupView ? nameOfKey(groupOfBox(b.key) ?? "") : undefined }))}
+            outOfScope={outside}
+            connectors={network ? connectorsOf(data.items, world).filter((l) => kindsOfView(tree).includes(l.linkKind)) : []}
+            onBringIn={(keys) => bringIn(keys, null, null)}
+            onTakeOut={takeOutOfScope}
+          />
+        ) : <p className="hint">Choose what to show above.</p>
+      ) : <>
       {network && boxes.length === 0 && <p className="hint">Nothing in this network yet: bring items in from Out of scope (drag one onto another to connect them), or connect two with Connect.</p>}
       {/* What's selected, in a bar of its own that keeps its height (owner, 26 Nov: the Group button
           was cut off in the hint line until something else changed). */}
@@ -595,6 +671,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
             <div className="selection-buttons">
               {selected.length === 2 && <button className="primary" onClick={() => setJoining([itemOf(selected[0]), itemOf(selected[1])])}>Connect…</button>}
               {selected.length > 1 && <button className={selected.length === 2 ? "" : "primary"} onClick={() => setGrouping(true)}>Create Container…</button>}
+              {selected.length === 1 && <button onClick={() => createBeside(selected[0])}>+ Create new</button>}
               {tree && selected.some((k) => k !== ROOT) && <button onClick={() => takeOutOfScope(selected.filter((k) => k !== ROOT))}>Remove {selected.length > 1 ? `${selected.length} ` : ""}from scope</button>}
               <button onClick={() => setSelected([])}>Clear</button>
             </div>
@@ -667,6 +744,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       </div>
       {carry?.moved && <div className="carry-ghost" style={{ left: carry.at.x + 12, top: carry.at.y + 12 }}>{carry.keys.length === 1 ? nameOfKey(carry.keys[0]) : `${carry.keys.length} items`}</div>}
       </div>
+      </>}
       {joining && (
         <JoinPopup
           data={data}

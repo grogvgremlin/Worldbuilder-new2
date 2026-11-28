@@ -1,0 +1,126 @@
+// The Diagram's List view (owner, 28 Nov: "have a tab in diagrams which has a couple of views"): the
+// same view (a tree, networks, groups) as lists, to move items in and out of scope in bulk.
+//   - In scope and Out of scope, each grouped by kind (flavours under their kind), folding;
+//   - tap to select (several), double-tap to open; Take n out / Bring n in for what's selected;
+//   - a network: its connectors, and the link containers that hold them.
+// Bringing into a network puts items in its workspace, to be connected (owner); taking out removes
+// their connectors of the types shown (asked first). Core: places.ts, network.ts, groups.ts.
+import { useRef, useState } from "react";
+import type { Link, Thing } from "../../../items/items";
+import { kindTree } from "../../../world/kinds";
+import { iconOf } from "../../../world/maps";
+import { linkContainersIn } from "./link-lines";
+import { fieldSummary, linkTitle } from "../../../world/links";
+import type { AppData } from "../../app-data";
+import type { Nav } from "../../App";
+import { useFoldAll } from "./fold-all";
+import { DOUBLE_TAP_MS } from "./gestures";
+
+type Row = { key: string; thing: Thing; note?: string }; // key: what the view calls it (a group view: "group::member")
+
+export function DiagramList({ data, nav, world, inScope, outOfScope, connectors, onBringIn, onTakeOut, network }: {
+  data: AppData;
+  nav: Nav;
+  world: string;
+  inScope: Row[];
+  outOfScope: Thing[];
+  connectors: Link[];
+  onBringIn: (keys: string[]) => void;
+  onTakeOut: (keys: string[]) => void;
+  network: boolean;
+}) {
+  const [picked, setPicked] = useState<string[]>([]);
+  const pickedIn = picked.filter((k) => inScope.some((r) => r.key === k));
+  const pickedOut = picked.filter((k) => outOfScope.some((t) => t.key === k));
+  const containers = linkContainersIn(data.items, world).filter((c) => connectors.some((l) => l.partOf?.includes(c.key)));
+  return (
+    <div className="diagram-list">
+      <section>
+        <h3>In scope ({inScope.length})</h3>
+        {pickedIn.length > 0 && (
+          <div className="buttons">
+            <button className="primary" onClick={() => (onTakeOut(pickedIn), setPicked([]))}>Take {pickedIn.length} out of scope</button>
+            <button onClick={() => setPicked([])}>Clear</button>
+          </div>
+        )}
+        <Grouped data={data} world={world} rows={inScope} picked={picked} onPick={setPicked} onOpen={(k) => nav.open({ name: "place", key: k })} />
+      </section>
+      <section>
+        <h3>Out of scope ({outOfScope.length})</h3>
+        {pickedOut.length > 0 && (
+          <div className="buttons">
+            <button className="primary" onClick={() => (onBringIn(pickedOut), setPicked([]))}>Bring {pickedOut.length} in{network ? " (workspace)" : ""}</button>
+            <button onClick={() => setPicked([])}>Clear</button>
+          </div>
+        )}
+        <Grouped data={data} world={world} rows={outOfScope.map((t) => ({ key: t.key, thing: t }))} picked={picked} onPick={setPicked} onOpen={(k) => nav.open({ name: "place", key: k })} />
+      </section>
+      {network && (
+        <section>
+          <h3>Connectors ({connectors.length})</h3>
+          <ul className="list">
+            {connectors.map((l) => (
+              <li key={l.key}>
+                <button onClick={() => nav.open({ name: "link", key: l.key })}>
+                  <span className="title">{linkTitle(data.items, l)}</span>
+                  {l.fields?.length ? <span className="sub">{fieldSummary(data.items, l)}</span> : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <h3>Link containers ({containers.length})</h3>
+          <ul className="list">
+            {containers.map((c) => (
+              <li key={c.key}>
+                <button onClick={() => nav.open({ name: "place", key: c.key })}>
+                  <span className="title">{iconOf(data.items, c)} {c.name}</span>
+                  <span className="sub">{connectors.filter((l) => l.partOf?.includes(c.key)).length} of these connectors</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {containers.length === 0 && <p className="sub">None holds these connectors yet (select lines on the Diagram → Link container…).</p>}
+        </section>
+      )}
+    </div>
+  );
+}
+
+// Rows grouped by their item's first kind, flavours under their kind, each folding.
+function Grouped({ data, world, rows, picked, onPick, onOpen }: { data: AppData; world: string; rows: Row[]; picked: string[]; onPick: (keys: string[]) => void; onOpen: (thing: string) => void }) {
+  const folds = useFoldAll();
+  const lastTap = useRef<{ key: string; time: number } | null>(null);
+  const groups = kindTree(data.items, world)
+    .map(({ kind, depth }) => ({ id: kind.key, title: `${kind.icon ?? ""} ${kind.name}`, depth, list: rows.filter((r) => r.thing.kinds[0] === kind.key).sort((a, b) => a.thing.name.localeCompare(b.thing.name)) }))
+    .concat([{ id: "none", title: "No kind", depth: 0, list: rows.filter((r) => r.thing.kinds.length === 0) }])
+    .filter((g) => g.list.length > 0);
+  const tap = (row: Row) => {
+    const before = lastTap.current;
+    if (before && before.key === row.key && Date.now() - before.time < DOUBLE_TAP_MS) {
+      lastTap.current = null;
+      return onOpen(row.thing.key);
+    }
+    lastTap.current = { key: row.key, time: Date.now() };
+    onPick(picked.includes(row.key) ? picked.filter((k) => k !== row.key) : [...picked, row.key]);
+  };
+  if (rows.length === 0) return <p className="sub">None.</p>;
+  return (
+    <>
+      <p className="sub">{folds.controls}</p>
+      {groups.map((g) => (
+        <details key={`${g.id}|${folds.epoch}`} className="fold" open={folds.openFor(true)} style={{ marginLeft: g.depth * 12 }}>
+          <summary>{g.title} ({g.list.length})</summary>
+          <ul className="plain">
+            {g.list.map((r) => (
+              <li key={r.key}>
+                <button className={"area-row scope-row" + (picked.includes(r.key) ? " on" : "")} onClick={() => tap(r)}>
+                  {iconOf(data.items, r.thing)} {r.thing.name}{r.note ? <span className="sub"> · {r.note}</span> : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ))}
+    </>
+  );
+}

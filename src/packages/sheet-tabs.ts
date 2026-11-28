@@ -324,6 +324,26 @@ export function readArmyEntryRows(rows: Row[], ctx: TabContext, categories: stri
   rows.forEach((row, i) => {
     const at = cellReader(ctx, i + 2);
     const type = row["Type"].trim();
+    // An Entry row: a unit (any book's, by name) taken in this list in a category, with its own
+    // limits and the rules it gives (an Army of Infamy's entries; mercenaries; "0-1 as Core").
+    if (type === "Entry") {
+      const tier = v.readText(row["Tier"]) ?? "";
+      if (!categories.includes(tier)) at("Tier", (p) => p.push(`"${tier}" isn't one of the game's categories (${categories.join(", ")})`));
+      const limits = at("Unit Limit", (p) => readLimits(row["Unit Limit"], p));
+      const rules = at("Rules", (p) => readTerms(row["Rules"], p));
+      entries.push(
+        compact({
+          unit: itemKey(ctx.game, "unit", row["Unit"].trim()),
+          category: tier,
+          limits: limits?.limits.length ? limits : undefined,
+          rules: rules?.length ? rules : undefined,
+          reference: v.readReference(row["Reference"]),
+          notes: v.readText(row["Notes"]),
+        }),
+      );
+      return;
+    }
+
     if (type === "Composition" || row["Rule Type"].trim() === "Composition") {
       const name = row["Name"].trim();
       composition.push(
@@ -368,8 +388,9 @@ export function readArmyEntryRows(rows: Row[], ctx: TabContext, categories: stri
     }
   });
 
+  // An army list: the units with a Tier, and Entry rows (an Army of Infamy may have only Entry rows).
   const armyList: ArmyList | null =
-    units.length === 0
+    entries.length === 0
       ? null
       : {
           key: itemKey(ctx.game, "army-list", ctx.packageName),
@@ -512,4 +533,19 @@ export function writeLoreRows(item: Lore): Row[] {
     Signature: m.signature ? "yes" : "",
     Group: m.group ?? "",
   }));
+}
+
+// An army list's entries that aren't its own units' Tier: written as Entry rows on the Composition tab.
+// A unit of this package keeps its first category in its Tier column; any other entry is a row.
+export function entryRows(list: ArmyList, ownUnits: Set<string>, nameOf: (key: string) => string, columns: PackageColumns): Row[] {
+  const tierWritten = new Set<string>();
+  const rows: Row[] = [];
+  for (const e of list.entries) {
+    if (ownUnits.has(e.unit) && !tierWritten.has(e.unit) && !e.limits && !e.rules && !e.reference) {
+      tierWritten.add(e.unit);
+      continue;
+    }
+    rows.push({ ...columns, "Rule Type": "Composition", Type: "Entry", Unit: nameOf(e.unit), Tier: e.category, "Unit Limit": writeLimits(e.limits), Rules: writeTerms(e.rules ?? []), Reference: v.writeReference(e.reference), Notes: e.notes ?? "" });
+  }
+  return rows;
 }

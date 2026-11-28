@@ -16,12 +16,13 @@ import { SwipeRow } from "../../swipe";
 import type { Nav } from "../../App";
 import { ChoicesBox, TextBox } from "./text-box";
 import { SELECTED_COLOUR } from "./selected-look";
+import { settle } from "./pending";
 import { useFoldAll } from "./fold-all";
 
 // A kind being made is its own card from the start, held here and saved only once it has a name
 // (owner, 28 Nov: "just have the button go straight to the card … don't create/save unless the name
 // box is filled"). Saved, the card carries on as the kind's own.
-function useKindCard<T extends ThingKind | LinkKind>(data: AppData, nav: Nav, kindKey: string | undefined, draft: T | undefined) {
+function useKindCard<T extends ThingKind | LinkKind>(data: AppData, nav: Nav, kindKey: string | undefined, draft: T | undefined, token?: string) {
   const [, setChanged] = useState(0);
   const [local, setLocal] = useState<T | undefined>(draft);
   const saved = kindKey ? (data.items.find((i) => i.key === kindKey) as T | undefined) : undefined;
@@ -32,7 +33,8 @@ function useKindCard<T extends ThingKind | LinkKind>(data: AppData, nav: Nav, ki
     if (saved) return save(data.items.map((i) => (i.key === saved.key ? next : i)));
     if (!next.name.trim()) return setLocal(next);
     const key = newKey(data.items, next.world, next.kind, next.name);
-    await data.setItems([...data.items, { ...next, key, name: next.name.trim() }]);
+    // What was waiting on it (connect two items with this new network type …) runs as it's saved.
+    await data.setItems(settle(token, [...data.items, { ...next, key, name: next.name.trim() }], key));
     nav.back();
     nav.open({ name: next.kind === "thing-kind" ? "thing-kind" : "link-kind", key });
   };
@@ -42,10 +44,10 @@ function useKindCard<T extends ThingKind | LinkKind>(data: AppData, nav: Nav, ki
   return { kind, isDraft: !saved, save, change, replace };
 }
 
-export function ThingKindScreen({ data, nav, kindKey, draft }: { data: AppData; nav: Nav; kindKey?: string; draft?: ThingKind }) {
+export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: AppData; nav: Nav; kindKey?: string; draft?: ThingKind; token?: string }) {
   const [field, setField] = useState("");
   const folds = useFoldAll();
-  const { kind, isDraft, save, change } = useKindCard(data, nav, kindKey, draft);
+  const { kind, isDraft, save, change } = useKindCard(data, nav, kindKey, draft, token);
   if (!kind) return <p className="hint">This kind isn't in the world any more.</p>;
   const used = thingsIn(data.items, kind.world).filter((t) => hasKind(data.items, kind.world, t.kinds, kind.key));
   const inherited = fieldsOffered(data.items, kind.world, kind.key).filter((f) => f.inherited);
@@ -134,8 +136,8 @@ export function ThingKindScreen({ data, nav, kindKey, draft }: { data: AppData; 
   );
 }
 
-export function LinkKindScreen({ data, nav, kindKey, draft }: { data: AppData; nav: Nav; kindKey?: string; draft?: LinkKind }) {
-  const { kind, isDraft, save, change, replace } = useKindCard(data, nav, kindKey, draft);
+export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: AppData; nav: Nav; kindKey?: string; draft?: LinkKind; token?: string }) {
+  const { kind, isDraft, save, change, replace } = useKindCard(data, nav, kindKey, draft, token);
   if (!kind) return <p className="hint">This kind isn't in the world any more.</p>;
   const thingKinds = kindTree(data.items, kind.world); // flavours after their kind
   const count = linksIn(data.items, kind.world).filter((l) => l.linkKind === kind.key).length;

@@ -19,6 +19,7 @@ import { NewPlace } from "./WorldScreen";
 import { TextBox } from "./text-box";
 import { treeKinds } from "../../../world/places";
 import { useUndo } from "./undo";
+import { whenMade } from "./pending";
 import { GroupPopup } from "./GroupPopup";
 import { JoinPopup } from "./JoinPopup";
 import { ContainerBands, containerBands, containerRowId, LINK_CONTAINERS_SET, linkContainerSet, linkContainersIn, LinkBar, LinkContainerPopup, LinkLines, linkLines, linkRowId, LINKS_SET, linkSet } from "./link-lines";
@@ -66,7 +67,6 @@ export function MapScreen({ data, nav, mapKey, focus, place }: { data: AppData; 
   const lastTap = useRef<{ key: string; at: Point; time: number; before: string[] } | null>(null); // for a double tap ("" = empty space)
   // Undo and redo redraw the pins from what's kept.
   const undo = useUndo(data, map?.world ?? "", (items) => data.setItems(items), () => setMap(data.items.find((i): i is WorldMap => i.kind === "map" && i.key === mapKey)));
-  const [newAt, setNewAt] = useState<Point | null>(null); // a double tap here: a new item pinned at this point
 
   // The sheet's size on screen, kept up to date (turning the phone, resizing the window).
   useEffect(() => {
@@ -235,7 +235,12 @@ export function MapScreen({ data, nav, mapKey, focus, place }: { data: AppData; 
       setSelected(before.before); // the first tap of a double tap doesn't count as a select
       swallowNextClick();
       if (key) nav.open({ name: "place", key });
-      else if (view) setNewAt(toMap(at, view));
+      else if (view) {
+        // A new item, made through its card (owner, 28 Nov), then pinned here.
+        const p = toMap(at, view);
+        const token = whenMade((items, key) => items.map((i) => (i.kind === "map" && i.key === mapKey ? placePin(i, key, p.x, p.y) : i)));
+        nav.open({ name: "new-item", world: map!.world, token, title: "A new item, pinned where you tapped" });
+      }
       return;
     }
     lastTap.current = { key, at, time: Date.now(), before: selected };
@@ -436,6 +441,7 @@ export function MapScreen({ data, nav, mapKey, focus, place }: { data: AppData; 
       {joining && selected.length === 2 && (
         <JoinPopup
           data={data}
+          nav={nav}
           world={map.world}
           ends={[selected[0], selected[1]]}
           apply={async (items) => {
@@ -446,7 +452,7 @@ export function MapScreen({ data, nav, mapKey, focus, place }: { data: AppData; 
         />
       )}
       {linkContainer && pickedLinks.length > 0 && (
-        <LinkContainerPopup data={data} world={map.world} linkKeys={pickedLinks} apply={async (items) => (await undo.apply(items), setPickedLinks([]))} onClose={() => setLinkContainer(false)} />
+        <LinkContainerPopup data={data} nav={nav} world={map.world} linkKeys={pickedLinks} apply={async (items) => (await undo.apply(items), setPickedLinks([]))} onClose={() => setLinkContainer(false)} />
       )}
       {grouping && (
         <GroupPopup
@@ -462,19 +468,7 @@ export function MapScreen({ data, nav, mapKey, focus, place }: { data: AppData; 
         />
       )}
 
-      {newAt && (
-        <NewHere
-          data={data}
-          world={map.world}
-          onMade={async (key) => {
-            await save(placePin(map, key, newAt.x, newAt.y));
-            setSelected([key]);
-            setNewAt(null);
-          }}
-          onClose={() => setNewAt(null)}
-        />
-      )}
-      {adding && <AddSheet data={data} map={map} onPick={(key) => (setAdding(false), setSelected([]), setPlacing(key))} onClose={() => setAdding(false)} />}
+      {adding && <AddSheet data={data} nav={nav} map={map} onPick={(key) => (setAdding(false), setSelected([]), setPlacing(key))} onClose={() => setAdding(false)} />}
 
       <details className="how map-settings">
         <summary>This map</summary>
@@ -641,18 +635,8 @@ function SelectionCard({ data, map, selected, onOpen, onUnpin, onSelect, onGroup
 
 // Choose a place not yet on this map, or make a new one, then tap where it goes.
 // A new item, made where the map was double-tapped: its name (and where it sits), then pinned there.
-function NewHere({ data, world, onMade, onClose }: { data: AppData; world: string; onMade: (key: string) => void; onClose: () => void }) {
-  return (
-    <div className="popup-back" onClick={onClose}>
-      <div className="popup" onClick={(e) => e.stopPropagation()}>
-        <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
-        <NewPlace data={data} world={world} save={(items) => data.setItems(items)} onMade={onMade} autoFocus />
-      </div>
-    </div>
-  );
-}
 
-function AddSheet({ data, map, onPick, onClose }: { data: AppData; map: WorldMap; onPick: (key: string) => void; onClose: () => void }) {
+function AddSheet({ data, nav, map, onPick, onClose }: { data: AppData; nav: Nav; map: WorldMap; onPick: (key: string) => void; onClose: () => void }) {
   const [text, setText] = useState("");
   const [, setChanged] = useState(0);
   const off = notOnMap(data.items, map).filter((t) => t.name.toLowerCase().includes(text.trim().toLowerCase()));
@@ -673,7 +657,15 @@ function AddSheet({ data, map, onPick, onClose }: { data: AppData; map: WorldMap
             </li>
           ))}
         </ul>
-        <NewPlace data={data} world={map.world} save={async (items) => (await data.setItems(items), setChanged((n) => n + 1))} onMade={onPick} />
+        {/* A new one through its card (owner, 28 Nov), pinned in the middle of the sheet, to drag where it goes. */}
+        <div className="buttons">
+          <button className="primary" onClick={() => {
+            const sheet = sheetOf(map);
+            const token = whenMade((items, key) => items.map((i) => (i.kind === "map" && i.key === map.key ? placePin(i, key, sheet.x + sheet.width / 2, sheet.y + sheet.height / 2) : i)));
+            onClose();
+            nav.open({ name: "new-item", world: map.world, token, title: "A new item, pinned on this map" });
+          }}>+ New item</button>
+        </div>
       </div>
     </div>
   );

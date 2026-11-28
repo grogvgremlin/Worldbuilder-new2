@@ -56,6 +56,7 @@ function labelOf(screen: Screen, data: AppData): string {
     case "link-kind":
       return nameOf(screen.key);
     case "new-kind":
+    case "new-item":
       return "New";
     case "link": {
       const link = data.items.find((i) => i.key === screen.key);

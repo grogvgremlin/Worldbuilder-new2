@@ -6,6 +6,7 @@
 import { useState, type ReactNode } from "react";
 import type { Item, LinkKind, Thing, ThingKind } from "../../../items/items";
 import { LinkKindScreen, ThingKindScreen } from "./KindScreens";
+import { settle } from "./pending";
 import { linkKindsIn, linksIn, mapsIn, newKey, removeThing, removeThingKind, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
 import { SwipeRow } from "../../swipe";
 import { childrenOf, firstTree, isContainer, looseItems, outOfScope, removeFromScope, pathOf, setParent, topPlaces, treeKinds, treeWarnings } from "../../../world/places";
@@ -106,13 +107,14 @@ function Items({ data, nav, world, save }: Part) {
 
   return (
     <>
-      <Fold title={view === "groups" && !searching ? "+ New group" : "+ New item"}>
+      {/* Create goes through the item's card (owner, 28 Nov). */}
+      <div className="buttons">
         {view === "groups" && !searching ? (
-          <NewGroup data={data} world={world} save={save} onMade={(key) => nav.open({ name: "place", key })} />
+          <button className="primary" onClick={() => nav.open({ name: "new-item", world, kind: groupKindFor(data.items, world), title: "A new group: add its members on its card" })}>+ New group</button>
         ) : (
-          <NewPlace data={data} world={world} save={save} onMade={(key) => nav.open({ name: "place", key })} />
+          <button className="primary" onClick={() => nav.open({ name: "new-item", world })}>+ New item</button>
         )}
-      </Fold>
+      </div>
       <input className="filter" placeholder="Find an item (name, other names, summary, tags)" value={text} onChange={(e) => setText(e.target.value)} />
       {searching ? (
         <ul className="list">{matches.map(row)}</ul>
@@ -528,7 +530,7 @@ export function NewPlace({ data, world, save, onMade, inside, insideTree, autoFo
 }
 
 // The kind most of an item's contents have, so a new one starts the same (blank if none).
-function usualKindInside(items: Item[], world: string, parent: string): string {
+export function usualKindInside(items: Item[], world: string, parent: string): string {
   const count = new Map<string, number>();
   for (const c of childrenOf(items, world, parent)) for (const k of c.kinds) count.set(k, (count.get(k) ?? 0) + 1);
   return [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
@@ -690,10 +692,51 @@ function ItemKindRow({ data, nav, world, save, kind: k, siblings, depth, onRemov
 // A new kind: its card straight away, held until it has a name (owner, 28 Nov).
 export type NewKindWhat = "item" | LinkKind["hierarchy"];
 
-export function NewKindScreen({ data, nav, world, what }: { data: AppData; nav: Nav; world: string; what: NewKindWhat }) {
-  if (what === "item") return <ThingKindScreen data={data} nav={nav} draft={{ key: "", kind: "thing-kind", world, name: "", fields: [] }} />;
-  const draft: LinkKind = { key: "", kind: "link-kind", world, name: "", direction: "one-way", hierarchy: what, ...(what === "links" ? { reverseName: "part of", endsDiffer: true } : {}), ...(what === "one parent" ? { inScope: [] } : {}) };
-  return <LinkKindScreen data={data} nav={nav} draft={draft} />;
+export function NewKindScreen({ data, nav, world, what, token, draft: given }: { data: AppData; nav: Nav; world: string; what: NewKindWhat; token?: string; draft?: Partial<LinkKind> }) {
+  if (what === "item") return <ThingKindScreen data={data} nav={nav} token={token} draft={{ key: "", kind: "thing-kind", world, name: "", fields: [] }} />;
+  // A draft can come pre-filled (owner, 28 Nov: "pre populate the types"): a network type's ends from
+  // the two items it will connect.
+  const draft: LinkKind = { key: "", kind: "link-kind", world, name: "", direction: "one-way", hierarchy: what, ...(what === "links" ? { reverseName: "part of", endsDiffer: true } : {}), ...(what === "one parent" ? { inScope: [] } : {}), ...(given ?? {}) };
+  return <LinkKindScreen data={data} nav={nav} draft={draft} token={token} />;
+}
+
+// A new item (owner, 28 Nov: create goes through the edit card): its name and kind first (every item
+// has a kind), nothing saved until it has a name; then its own card, open for editing. What was
+// waiting on it (pinned on a map, put inside a box …) runs as it's saved.
+export function NewItemScreen({ data, nav, world, kind: preset, token, title }: { data: AppData; nav: Nav; world: string; kind?: string; token?: string; title?: string }) {
+  const kinds = thingKindsIn(data.items, world);
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState(preset && kinds.some((k) => k.key === preset) ? preset : kinds[0]?.key ?? "");
+  const create = async () => {
+    if (!name.trim() || !kind) return;
+    const key = newKey(data.items, world, "thing", name);
+    const thing: Thing = { key, kind: "thing", world, name: name.trim(), kinds: [kind], fields: [] };
+    await data.setItems(settle(token, [...data.items, thing], key));
+    nav.back();
+    nav.open({ name: "place", key, edit: true });
+  };
+  return (
+    <article className="card place">
+      <p className="sub">{title ?? "A new item"}: nothing is saved until it has a name.</p>
+      <div className="place-head">
+        <span className="place-icon">{kinds.find((k) => k.key === kind)?.icon ?? "•"}</span>
+        <div className="place-title">
+          <input className="name-box" autoFocus placeholder="Its name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create()} />
+        </div>
+      </div>
+      {kinds.length === 0 ? (
+        <p className="sub warn">Every item has a kind: add a kind of item first (Kinds → Items).</p>
+      ) : (
+        <div className="chips">
+          {kinds.map((k) => <button key={k.key} className={kind === k.key ? "on" : ""} onClick={() => setKind(k.key)}>{k.icon} {k.name}</button>)}
+        </div>
+      )}
+      <div className="buttons">
+        <button className="primary" disabled={!name.trim() || !kind} onClick={create}>Create and open its card</button>
+        <button onClick={() => nav.back()}>Cancel</button>
+      </div>
+    </article>
+  );
 }
 
 // One section's link kinds: tap to open, swipe to remove, ↑ ↓ to order within the section.

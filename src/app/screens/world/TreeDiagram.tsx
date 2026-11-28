@@ -30,7 +30,8 @@ import { iconOf } from "../../../world/maps";
 import { linkKindsIn, worldOf } from "../../../world/world";
 import { arrangedLayout, boxesThatMove, hasHandPlacing, moveBoxes, NODE_H, NODE_W, ROOT, tidyLayout, type Box, type Direction } from "../../../world/diagram";
 import { useDiagramView, viewKeyOf, ViewPicker } from "./tree-picker";
-import { useKept, useRemembered } from "./remembered";
+import { recall, remember, useKept, useRemembered } from "./remembered";
+import { whenMade } from "./pending";
 import { NewPlace, type Part } from "./WorldScreen";
 import { useUndo } from "./undo";
 import { GroupPopup } from "./GroupPopup";
@@ -91,7 +92,6 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const outside = !tree ? [] : network ? networkOutOfScope(data.items, world, tree, workspace) : groupView ? groupOutOfScope(data.items, world, dview.groups) : outOfScope(data.items, world, tree);
   // Carrying items out of the panel onto the diagram: where the pointer is, until let go.
   const [carry, setCarry] = useState<{ keys: string[]; at: { x: number; y: number }; moved: boolean } | null>(null);
-  const [newAt, setNewAt] = useState<Point | null>(null); // a double tap on empty space: a new item here
   const lastTap = useRef<{ key: string; time: number; before: string[] } | null>(null);
   const undo = useUndo(data, world, save);
   const wrap = useRef<HTMLDivElement>(null);
@@ -339,7 +339,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       lastTap.current = null;
       setSelected(before.before);
       swallowNextClick();
-      return setNewAt(at);
+      return nav.open({ name: "new-item", world, token: madeAt(at), title: "A new item, made on the Diagram" });
     }
     lastTap.current = { key: "", time: Date.now(), before: selected };
     setPickedLinks([]);
@@ -348,28 +348,29 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
 
   // A new item from a double tap: inside the one selected box (in this tree), placed where tapped; made
   // in the view, it's in its scope (owner, 28 Nov): at the top of a tree, in a network's workspace.
-  const madeHere = async (key: string) => {
-    let items = data.items;
-    const inside = selected.length === 1 ? selected[0] : null;
-    const ws = network ? [...workspace, key] : workspace;
-    if (groupView) {
-      const g = frameAt(newAt) ?? dview.groups[0];
-      if (g) {
-        const kind = groupLinkKinds(items, world)[0];
-        if (kind) items = addToGroup(items, world, key, kind.key, g).items;
+  // A new item made by double-tapping here: made through its card (owner, 28 Nov), then placed where
+  // tapped and in the view's scope: inside the one selected box (a tree), at the top, in a network's
+  // workspace, or in the group whose frame it was made in.
+  const madeAt = (at: Point) => {
+    const inside = selected.length === 1 ? itemOf(selected[0]) : null;
+    const [viewKey, kind, groupsShown, dir, inGroup] = [tree, network, dview.groups, direction, groupView ? frameAt(at) ?? dview.groups[0] : null];
+    return whenMade((items, key) => {
+      let out = items;
+      let ws = (recall<Record<string, string[]>>(`${world}|workspaces`, {})[viewKey ?? ""] ?? []);
+      if (inGroup) {
+        const groupKind = groupLinkKinds(out, world)[0];
+        return groupKind ? addToGroup(out, world, key, groupKind.key, inGroup).items : out;
       }
-      await save(items);
-      setNewAt(null);
-      return setSelected([]);
-    }
-    if (network) setWorkspace(ws);
-    else if (inside) items = setParent(items, world, key, inside, tree).items;
-    else if (tree) items = bringIntoScope(items, tree, key);
-    const box = arrangedLayout(items, world, tree, direction, new Set(), ws).find((b) => b.key === key);
-    if (box && newAt) items = moveBoxes(items, world, tree, direction, [key], newAt.x - NODE_W / 2 - box.x, newAt.y - NODE_H / 2 - box.y, ws);
-    await save(items);
-    setNewAt(null);
-    setSelected([key]);
+      if (kind && viewKey) {
+        ws = [...ws, key];
+        remember(`${world}|workspaces`, { ...recall<Record<string, string[]>>(`${world}|workspaces`, {}), [viewKey]: ws });
+      } else if (inside) out = setParent(out, world, key, inside, viewKey).items;
+      else if (viewKey) out = bringIntoScope(out, viewKey, key);
+      const box = arrangedLayout(out, world, viewKey, dir, new Set(), ws).find((b) => b.key === key);
+      if (box) out = moveBoxes(out, world, viewKey, dir, [key], at.x - NODE_W / 2 - box.x, at.y - NODE_H / 2 - box.y, ws);
+      void groupsShown;
+      return out;
+    });
   };
 
   // --- Scope: bringing items in and taking them out (owner, 28 Nov) ---------------------------------
@@ -669,6 +670,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       {joining && (
         <JoinPopup
           data={data}
+          nav={nav}
           world={world}
           ends={joining}
           apply={async (items) => {
@@ -679,7 +681,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         />
       )}
       {linkContainer && pickedLinks.length > 0 && (
-        <LinkContainerPopup data={data} world={world} linkKeys={pickedLinks} apply={async (items) => (await undo.apply(items), setPickedLinks([]))} onClose={() => setLinkContainer(false)} />
+        <LinkContainerPopup data={data} nav={nav} world={world} linkKeys={pickedLinks} apply={async (items) => (await undo.apply(items), setPickedLinks([]))} onClose={() => setLinkContainer(false)} />
       )}
       {grouping && (
         <GroupPopup
@@ -693,15 +695,6 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           }}
           onClose={() => setGrouping(false)}
         />
-      )}
-      {newAt && (
-        <div className="popup-back" onClick={() => setNewAt(null)}>
-          <div className="popup" onClick={(e) => e.stopPropagation()}>
-            <button className="link popup-close" aria-label="Close" onClick={() => setNewAt(null)}>✕</button>
-            {selected.length === 1 && <p className="sub">Inside {byKey.get(selected[0])?.thing?.name}.</p>}
-            <NewPlace data={data} world={world} save={(items) => data.setItems(items)} onMade={madeHere} autoFocus noPlacePicker={selected.length === 1} />
-          </div>
-        </div>
       )}
     </>
   );

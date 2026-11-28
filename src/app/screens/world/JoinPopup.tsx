@@ -9,8 +9,10 @@ import type { Item } from "../../../items/items";
 import { join, newConnectionKindFor, offersFor, type Offer } from "../../../world/links";
 import { thingsIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
+import type { Nav } from "../../App";
+import { whenMade } from "./pending";
 
-export function JoinPopup({ data, world, ends, apply, onClose }: { data: AppData; world: string; ends: [string, string]; apply: (items: Item[], link?: string) => Promise<void>; onClose: () => void }) {
+export function JoinPopup({ data, nav, world, ends, apply, onClose }: { data: AppData; nav: Nav; world: string; ends: [string, string]; apply: (items: Item[], link?: string) => Promise<void>; onClose: () => void }) {
   const [[from, to], setEnds] = useState(ends);
   const name = (key: string) => thingsIn(data.items, world).find((t) => t.key === key)?.name ?? key;
   const offers = offersFor(data.items, world, from, to, true);
@@ -29,7 +31,7 @@ export function JoinPopup({ data, world, ends, apply, onClose }: { data: AppData
           <b>{name(from)}</b> → <b>{name(to)}</b> <button className="link" onClick={() => setEnds([to, from])}>⇄ Swap</button>
         </p>
         <JoinChoices data={data} offers={offers} from={name(from)} to={name(to)} onPick={pick} />
-        <NewConnection data={data} world={world} from={from} to={to} onMade={async (items, link) => (await apply(items, link), onClose())} />
+        <NewConnection data={data} nav={nav} world={world} from={from} to={to} onMade={onClose} />
       </div>
     </div>
   );
@@ -63,21 +65,18 @@ function kindWord(o: Offer): string {
   return o.kind.direction === "both ways" ? "network type, both ways" : "network type, one way";
 }
 
-// A new connection kind, its ends taken from these two items' kinds, and these two connected by it.
-export function NewConnection({ data, world, from, to, onMade }: { data: AppData; world: string; from: string; to: string; onMade: (items: Item[], link?: string) => Promise<void> }) {
-  const [name, setName] = useState("");
-  const make = async () => {
-    if (!name.trim()) return;
-    const kind = newConnectionKindFor(data.items, world, name, from, to);
-    const result = join([...data.items, kind], world, from, kind.key, to);
-    if (result.problem) return alert(result.problem);
-    await onMade(result.items, result.link);
-    setName("");
+// A new network type for these two (owner, 28 Nov: create goes through the card, pre-filled): its card
+// opens with its ends taken from the two items' kinds; once named, the two are connected by it.
+export function NewConnection({ data, nav, world, from, to, onMade }: { data: AppData; nav: Nav; world: string; from: string; to: string; onMade?: () => void }) {
+  const open = () => {
+    const { key: _k, name: _n, ...draft } = newConnectionKindFor(data.items, world, "new", from, to);
+    const token = whenMade((items, key) => join(items, world, from, key, to).items);
+    onMade?.();
+    nav.open({ name: "new-kind", world, what: "none", token, draft });
   };
   return (
-    <div className="inline-add">
-      <input className="filter" placeholder="Or a new network type (e.g. road, feud with)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && make()} />
-      <button onClick={make}>Make</button>
+    <div className="buttons">
+      <button onClick={open}>+ A new network type for these two…</button>
     </div>
   );
 }

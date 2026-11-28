@@ -12,7 +12,8 @@ import { iconOf, mapsShowing } from "../../../world/maps";
 import { addToGroup, broughtOptions, effectiveMembers, excludeFromGroup, groupLinkKinds, groupsIn, groupsWithMember, membersOf, removeFromGroup, type Brings } from "../../../world/groups";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
-import { NewPlace } from "./WorldScreen";
+import { NewPlace, usualKindInside } from "./WorldScreen";
+import { whenMade } from "./pending";
 import { TextBox, ValueBox } from "./text-box";
 import { SwipeRow } from "../../swipe";
 import { useChosenTree } from "./tree-picker";
@@ -22,8 +23,8 @@ import { addPartOf, alongLinks, canBePartOf, linkStoodFor, linkTitle, partOfMisf
 import { fieldSummary, join, linksFrom, offersFor, removeLink, type Offer } from "../../../world/links";
 import { JoinChoices, NewConnection } from "./JoinPopup";
 
-export function PlaceScreen({ data, nav, thingKey }: { data: AppData; nav: Nav; thingKey: string }) {
-  const [editing, setEditing] = useState(false);
+export function PlaceScreen({ data, nav, thingKey, startEditing }: { data: AppData; nav: Nav; thingKey: string; startEditing?: boolean }) {
+  const [editing, setEditing] = useState(!!startEditing); // just made: open for editing
   const [epoch, setEpoch] = useState(0); // bumped by Fold all / Open all: the sections redraw
   const [, setChanged] = useState(0);
   const thing = data.items.find((i): i is Thing => i.kind === "thing" && i.key === thingKey);
@@ -413,9 +414,10 @@ function TreeSection({ data, nav, thing, editing, save, display, tree, treeName 
             <option value="">Move an item in here…</option>
             {movable.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
           </select>
-          <Fold id={`add-inside|${tree}`} title="Add an item inside">
-            <NewPlace data={data} world={world} save={async (items) => save(items)} inside={thing.key} insideTree={tree} onMade={() => undefined} />
-          </Fold>
+          {/* Made through its own card, then put inside this one (owner, 28 Nov). */}
+          <div className="buttons">
+            <button onClick={() => nav.open({ name: "new-item", world, kind: usualKindInside(data.items, world, thing.key) || undefined, title: `A new item inside ${thing.name}`, token: whenMade((items, key) => setParent(items, world, key, thing.key, tree).items) })}>+ Add an item inside</button>
+          </div>
         </>
       )}
       <ItemsShown
@@ -674,7 +676,7 @@ function Connections({ data, nav, thing, editing, save }: { data: AppData; nav: 
             {others.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
           </select>
           {other && <JoinChoices data={data} offers={offersFor(data.items, world, thing.key, other, true)} from={thing.name} to={names.get(other) ?? other} onPick={pick} />}
-          {other && <NewConnection data={data} world={world} from={thing.key} to={other} onMade={async (items) => (await save(items), setOther(""))} />}
+          {other && <NewConnection data={data} nav={nav} world={world} from={thing.key} to={other} onMade={() => setOther("")} />}
         </>
       )}
       <ul className="list">

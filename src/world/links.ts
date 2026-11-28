@@ -574,3 +574,13 @@ export function newContainerOfLinks(items: Item[], world: string, keys: string[]
   const result = addLinksTo([...out, thing], keys, thing.key);
   return { items: result.items, thing: thing.key, madeKind, problems: result.problems };
 }
+
+// The links put in an item just made through its card (owner, 28 Nov): a link container kind made to fit
+// first if none holds them in its kind.
+export function containLinksIn(items: Item[], world: string, keys: string[], thingKey: string): Item[] {
+  const thing = items.find((i): i is Thing => i.kind === "thing" && i.key === thingKey);
+  const itemKind = thing?.kinds[0];
+  let out = items;
+  if (itemKind && !holdsAll(out, world, keys, itemKind)) out = [...out, newLinkContainerKindFor(out, world, keys, itemKind)];
+  return addLinksTo(out, keys, thingKey).items;
+}

@@ -13,6 +13,7 @@ import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { TextBox, ValueBox } from "./text-box";
 import { SwipeRow } from "../../swipe";
+import { whenMade } from "./pending";
 
 export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; linkKey: string }) {
   const [, setChanged] = useState(0);
@@ -187,12 +188,10 @@ function AsAThing({ data, nav, link, things, save }: { data: AppData; nav: Nav; 
     if (result.problem) return alert(result.problem);
     await save(result.items);
   };
-  const makeWhole = async () => {
-    if (!name.trim() || !kind) return; // every item has a kind (owner, 28 Nov)
-    const key = newKey(data.items, world, "thing", name);
-    const thing: Thing = { key, kind: "thing", world, name: name.trim(), kinds: kind ? [kind] : [], fields: [] };
-    await add([...data.items, thing], key);
-    setName("");
+  // A new one, made through its card (owner, 28 Nov), with this connector in it.
+  const makeWhole = () => {
+    if (!kind) return; // every item has a kind (owner, 28 Nov)
+    nav.open({ name: "new-item", world, kind, title: "A new link container, with this connector in it", token: whenMade((items, key) => addPartOf(items, link.key, key).items) });
   };
   const noKinds = linkContainerKinds(data.items, world).length === 0;
   return (
@@ -222,11 +221,11 @@ function AsAThing({ data, nav, link, things, save }: { data: AppData; nav: Nav; 
             {choices.map((t) => <option key={t.key} value={t.key}>{t.name}{fit(t.key) === "warn" ? " ⚠" : ""}</option>)}
           </select>
           <div className="inline-add">
-            <input className="filter" placeholder="Or a new one (e.g. The Great North Road)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && makeWhole()} />
+            <span className="sub">Or a new one, a</span>
             <select value={kind} onChange={(e) => setKind(e.target.value)}>
               {(holders.length ? kinds.filter((k) => holders.includes(k.key)) : kinds).map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
             </select>
-            <button onClick={makeWhole}>Make</button>
+            <button onClick={makeWhole}>+ New…</button>
           </div>
         </>
       )}
@@ -279,12 +278,10 @@ function SplitAt({ data, nav, link, things, save }: { data: AppData; nav: Nav; l
     await save(result.items);
     setDone(result.second!);
   };
-  const splitNew = async () => {
-    if (!name.trim() || !kind) return; // every item has a kind (owner, 28 Nov)
-    const key = newKey(data.items, world, "thing", name);
-    const thing: Thing = { key, kind: "thing", world, name: name.trim(), kinds: kind ? [kind] : [], fields: [] };
-    await split([...data.items, thing], key);
-    setName("");
+  // Split at a new item, made through its card (owner, 28 Nov).
+  const splitNew = () => {
+    if (!kind) return; // every item has a kind (owner, 28 Nov)
+    nav.open({ name: "new-item", world, kind, title: "A new item, this connector split at it", token: whenMade((items, key) => splitLink(items, world, link.key, key).items) });
   };
   const second = done ? data.items.find((i): i is Link => i.kind === "link" && i.key === done) : undefined;
   return (
@@ -303,11 +300,11 @@ function SplitAt({ data, nav, link, things, save }: { data: AppData; nav: Nav; l
         {things.filter((t) => !ends.includes(t.key) && (!strict || fits(t.key))).map((t) => <option key={t.key} value={t.key}>{t.name}{fits(t.key) ? "" : " ⚠"}</option>)}
       </select>
       <div className="inline-add">
-        <input className="filter" placeholder="Or a new item (e.g. The Red Moon inn)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && splitNew()} />
+        <span className="sub">Or at a new item, a</span>
         <select value={kind} onChange={(e) => setKind(e.target.value)}>
           {kinds.map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
         </select>
-        <button onClick={splitNew}>Split</button>
+        <button onClick={splitNew}>+ New…</button>
       </div>
     </>
   );

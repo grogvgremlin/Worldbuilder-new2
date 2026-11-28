@@ -5,6 +5,7 @@
 
 import { useEffect, useState } from "react";
 import { AppData, type Draft } from "./app-data";
+import type { LinkKind } from "../items/items";
 import type { TabId } from "../packages/package-sheets";
 import { LibraryScreen } from "./screens/LibraryScreen";
 import { GameScreen } from "./screens/GameScreen";
@@ -25,7 +26,7 @@ import { useBackSwipe } from "./swipe";
 import { PresetScreen } from "./screens/config/PresetScreen";
 import { SettingScreen } from "./screens/config/SettingScreen";
 import { WorldsScreen } from "./screens/world/WorldsScreen";
-import { NewKindScreen, WorldScreen, type NewKindWhat } from "./screens/world/WorldScreen";
+import { NewItemScreen, NewKindScreen, WorldScreen, type NewKindWhat } from "./screens/world/WorldScreen";
 import { PlaceScreen } from "./screens/world/PlaceScreen";
 import { MapScreen } from "./screens/world/MapScreen";
 import { LinkKindScreen, ThingKindScreen } from "./screens/world/KindScreens";
@@ -52,12 +53,13 @@ export type Screen =
   | { name: "roster-items"; roster: string; unit: string; where: string; allowance: string }
   | { name: "world-root" } // the open world's page, or your worlds when none is open
   | { name: "worlds" }
-  | { name: "place"; key: string }
+  | { name: "place"; key: string; edit?: boolean }
+  | { name: "new-item"; world: string; kind?: string; token?: string; title?: string }
   | { name: "map"; key: string; focus?: string; place?: string }
   | { name: "thing-kind"; key: string }
   | { name: "link-kind"; key: string }
   | { name: "link"; key: string }
-  | { name: "new-kind"; world: string; what: NewKindWhat };
+  | { name: "new-kind"; world: string; what: NewKindWhat; token?: string; draft?: Partial<LinkKind> };
 
 export type Nav = { open: (s: Screen) => void; back: () => void; home: () => void; popTo: (index: number) => void };
 
@@ -197,13 +199,15 @@ function render(screen: Screen, data: AppData, nav: Nav, draft: Draft | null, se
     case "worlds":
       return <WorldsScreen data={data} onOpen={openWorld} />;
     case "place":
-      return <PlaceScreen key={screen.key} data={data} nav={nav} thingKey={screen.key} />;
+      return <PlaceScreen key={screen.key} data={data} nav={nav} thingKey={screen.key} startEditing={screen.edit} />;
+    case "new-item":
+      return <NewItemScreen key={screen.token ?? "new"} data={data} nav={nav} world={screen.world} kind={screen.kind} token={screen.token} title={screen.title} />;
     case "map":
       return <MapScreen key={`${screen.key}|${screen.focus}|${screen.place}`} data={data} nav={nav} mapKey={screen.key} focus={screen.focus} place={screen.place} />;
     case "thing-kind":
       return <ThingKindScreen key={screen.key} data={data} nav={nav} kindKey={screen.key} />;
     case "new-kind":
-      return <NewKindScreen key={screen.what} data={data} nav={nav} world={screen.world} what={screen.what} />;
+      return <NewKindScreen key={`${screen.what}|${screen.token ?? ""}`} data={data} nav={nav} world={screen.world} what={screen.what} token={screen.token} draft={screen.draft} />;
     case "link":
       return <LinkScreen key={screen.key} data={data} nav={nav} linkKey={screen.key} />;
     case "link-kind":

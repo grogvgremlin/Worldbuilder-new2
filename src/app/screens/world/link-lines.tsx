@@ -8,7 +8,9 @@
 // Design: design/world-structure.md §3 (topics are display groupings of link kinds, toggled like map
 // layers); spec/authoring/authoring-v2.md §1. Core: src/world/links.ts.
 import type { Item, Link, Thing } from "../../../items/items";
-import { addLinksTo, containersFitting, holderKindsFor, holdsAll, linkKindStyle, linkKindsInOrder, linkStyle, linkTitle, newContainerOfLinks, removeLink, swapEnds, type LinkStyle } from "../../../world/links";
+import { addLinksTo, containersFitting, containLinksIn, holderKindsFor, holdsAll, linkKindStyle, linkKindsInOrder, linkStyle, linkTitle, removeLink, swapEnds, type LinkStyle } from "../../../world/links";
+import type { Nav } from "../../App";
+import { whenMade } from "./pending";
 import { thingKindsIn } from "../../../world/world";
 import { useState } from "react";
 import type { OverlayRow, OverlaySet } from "./overlays";
@@ -132,11 +134,10 @@ export function LinkBar({ data, world, linkKeys, onOpen, onContainer, apply, onC
 // Put the selected links in a link container (owner, 28 Nov): one they all fit, or a new item of a
 // kind, pre-filled with a kind that can hold them; if no link container kind holds them in that kind
 // of item yet, one is made to fit ("made of road", held by that kind) and said so.
-export function LinkContainerPopup({ data, world, linkKeys, apply, onClose }: { data: AppData; world: string; linkKeys: string[]; apply: (items: Item[]) => Promise<void>; onClose: () => void }) {
+export function LinkContainerPopup({ data, nav, world, linkKeys, apply, onClose }: { data: AppData; nav: Nav; world: string; linkKeys: string[]; apply: (items: Item[]) => Promise<void>; onClose: () => void }) {
   const kinds = thingKindsIn(data.items, world);
   const linkKinds = [...new Set(linkKeys.map((k) => data.items.find((i): i is Link => i.kind === "link" && i.key === k)?.linkKind).filter((k): k is string => !!k))];
   const holders = [...new Set(linkKinds.flatMap((lk) => holderKindsFor(data.items, world, lk)))];
-  const [name, setName] = useState("");
   const [kind, setKind] = useState(holders[0] ?? kinds[0]?.key ?? "");
   const fitting = containersFitting(data.items, world, linkKeys);
   const run = async (result: { items: Item[]; problems: string[] }) => {
@@ -159,13 +160,16 @@ export function LinkContainerPopup({ data, world, linkKeys, apply, onClose }: { 
             </select>
           </label>
         )}
-        <span className="sub">A new one</span>
+        <span className="sub">A new one, made through its card</span>
         <div className="inline-add">
-          <input className="filter" placeholder="Its name (e.g. The Great North Road)" value={name} onChange={(e) => setName(e.target.value)} />
           <select value={kind} onChange={(e) => setKind(e.target.value)}>
             {kinds.map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
           </select>
-          <button className="primary" disabled={!name.trim() || !kind} onClick={() => run(newContainerOfLinks(data.items, world, linkKeys, name, kind))}>Make</button>
+          <button className="primary" disabled={!kind} onClick={() => {
+            const keys = linkKeys;
+            onClose();
+            nav.open({ name: "new-item", world, kind, title: "A new link container", token: whenMade((items, key) => containLinksIn(items, world, keys, key)) });
+          }}>+ New…</button>
         </div>
         {willMake && <p className="sub">No link container kind holds these in a {kinds.find((k) => k.key === kind)?.name} yet: one is made to fit ("made of {linkKinds.map((k) => data.items.find((i) => i.key === k)?.name).join(" and ")}"), to change under Kinds → Containers.</p>}
       </div>

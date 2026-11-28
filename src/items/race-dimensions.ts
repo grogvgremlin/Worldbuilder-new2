@@ -42,7 +42,9 @@ export function upgradeItem(item: Record<string, any>): Record<string, any> {
     return { rest, profile };
   };
   // A link from before 27 Nov evening: part of one item (a key), now of several (a list).
-  if (item.kind === "link" && typeof item.partOf === "string") return { ...item, partOf: [item.partOf] };
+  if (item.kind === "link" && typeof item.partOf === "string") return upgradeItem({ ...item, partOf: [item.partOf] });
+  // A membership from before 28 Nov bringing contents from one tree (a key), now from several (a list).
+  if (item.kind === "link" && typeof item.broughtFrom === "string") return { ...item, broughtFrom: [item.broughtFrom] };
   // A link kind from before 26 Nov with lists per end: those ends differ (one list or the other now).
   if (item.kind === "link-kind" && item.endsDiffer === undefined && (item.expectsFrom?.length || item.expectsTo?.length) && !item.scope?.length) {
     return { ...item, endsDiffer: true };

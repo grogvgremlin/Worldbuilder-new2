@@ -594,7 +594,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
             <div className="title">{selected.length} selected <span className="sub">· drag one to move them all</span></div>
             <div className="selection-buttons">
               {selected.length === 2 && <button className="primary" onClick={() => setJoining([itemOf(selected[0]), itemOf(selected[1])])}>Connect…</button>}
-              {selected.length > 1 && <button className={selected.length === 2 ? "" : "primary"} onClick={() => setGrouping(true)}>Group / move into…</button>}
+              {selected.length > 1 && <button className={selected.length === 2 ? "" : "primary"} onClick={() => setGrouping(true)}>Create Container…</button>}
               {tree && selected.some((k) => k !== ROOT) && <button onClick={() => takeOutOfScope(selected.filter((k) => k !== ROOT))}>Remove {selected.length > 1 ? `${selected.length} ` : ""}from scope</button>}
               <button onClick={() => setSelected([])}>Clear</button>
             </div>
@@ -686,6 +686,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       {grouping && (
         <GroupPopup
           data={data}
+          nav={nav}
           world={world}
           selected={selected.map(itemOf)}
           tree={dview.type === "tree" ? tree : undefined}

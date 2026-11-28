@@ -712,7 +712,7 @@ export const Link = z.strictObject({
   // items with it"): its contents in one tree, or, for a group, its members. Worked out each time,
   // so what's added there later is in the group too.
   brings: z.enum(["contents", "members"]).optional(),
-  broughtFrom: z.string().optional(), // for contents: the tree (link kind key) they're taken from
+  broughtFrom: z.array(z.string()).optional(), // for contents: the trees (link kind keys) they're taken from (owner, 28 Nov: several)
   start: z.string().optional(), // in-world date, as written, until calendars come
   end: z.string().optional(),
   note: z.string().optional(), // the link's own note (owner, 27 Nov: a link's own card)

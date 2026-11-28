@@ -524,7 +524,7 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
 function scopeWords(link: Link | null, treesOf: { key: string; name: string }[]): string {
   if (!link?.brings) return "";
   if (link.brings === "members") return " with its members";
-  return ` with everything inside it in "${treesOf.find((t) => t.key === link.broughtFrom)?.name ?? "?"}"`;
+  return ` with everything inside it in ${(link.broughtFrom ?? []).map((k) => `"${treesOf.find((t) => t.key === k)?.name ?? "?"}"`).join(" and ")}`;
 }
 
 // Adds a member: pick the item, then, if it holds things or is a group, say what it brings (alone,

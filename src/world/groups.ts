@@ -74,7 +74,8 @@ function withinGroup(items: Item[], world: string, group: string, linkKind: stri
 
 // What a membership brings beyond the member itself: a container's contents in one tree, or a
 // group's members (owner, 26 Nov; when a container holds things in several trees, which tree is said).
-export type Brings = { brings: "contents"; tree: string } | { brings: "members" };
+// Several trees at once (owner, 28 Nov: "select (multiple) tree scopes").
+export type Brings = { brings: "contents"; trees: string[] } | { brings: "members" };
 
 // Puts a thing in a group, alone or bringing what it holds. Refused if it's the group itself, already
 // in it, or would make a loop (§3: several parents, no loops).
@@ -86,7 +87,7 @@ export function addToGroup(items: Item[], world: string, member: string, linkKin
   const wrong = refusal(items, world, linkKind, "from", member) ?? refusal(items, world, linkKind, "to", group);
   if (wrong) return { items, problem: wrong };
   const link = newLink(items, world, member, linkKind, group);
-  if (scope?.brings === "contents") Object.assign(link, { brings: "contents", broughtFrom: scope.tree });
+  if (scope?.brings === "contents") Object.assign(link, { brings: "contents", broughtFrom: scope.trees });
   if (scope?.brings === "members") Object.assign(link, { brings: "members" });
   return { items: [...items, link] };
 }
@@ -122,7 +123,11 @@ export function effectiveMembers(items: Item[], world: string, group: string): G
       add(m.thing.key, via, via ? null : m.link);
       const brought = via ?? m.thing;
       if (m.link.brings === "contents" && m.link.broughtFrom) {
-        for (const d of descendantsOf(items, world, m.thing.key, m.link.broughtFrom)) add(d.key, brought, null);
+        // What it brings, in each tree named; only what the group takes (owner, 28 Nov: "limited to
+        // what the group will take"), the rest left out.
+        for (const tree of m.link.broughtFrom) {
+          for (const d of descendantsOf(items, world, m.thing.key, tree)) if (!refusal(items, world, m.link.linkKind, "from", d.key)) add(d.key, brought, null);
+        }
       }
       if (m.link.brings === "members" && !seenGroups.has(m.thing.key)) {
         seenGroups.add(m.thing.key);
@@ -161,7 +166,7 @@ export function broughtOptions(items: Item[], world: string, thing: string, tree
   const out: { scope: Brings; label: string }[] = [];
   for (const t of treesOf) {
     const n = descendantsOf(items, world, thing, t.key).length;
-    if (n > 0) out.push({ scope: { brings: "contents", tree: t.key }, label: `with everything inside it in "${t.name}" (${n})` });
+    if (n > 0) out.push({ scope: { brings: "contents", trees: [t.key] }, label: `with everything inside it in "${t.name}" (${n})` });
   }
   const members = membersOf(items, world, thing).length;
   if (members > 0) out.push({ scope: { brings: "members" }, label: `with its members (${members})` });
@@ -177,4 +182,12 @@ export function groupOutOfScope(items: Item[], world: string, groups: string[]):
     .filter((t) => !groups.includes(t.key) && !inside.has(t.key))
     .filter((t) => kinds.some((k) => !refusal(items, world, k.key, "from", t.key)))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// What bringing contents would add but the group won't take (owner, 28 Nov: "warning … on errors"):
+// for each selected item, what it holds in the trees chosen that the group's link kind refuses.
+export function broughtRefused(items: Item[], world: string, keys: string[], trees: string[], linkKind: string): Thing[] {
+  const out = new Map<string, Thing>();
+  for (const key of keys) for (const tree of trees) for (const d of descendantsOf(items, world, key, tree)) if (refusal(items, world, linkKind, "from", d.key)) out.set(d.key, d);
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
 }

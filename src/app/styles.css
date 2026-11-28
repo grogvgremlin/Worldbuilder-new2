@@ -498,3 +498,5 @@ main:has(.map-screen), main:has(.diagram-wrap) { max-width: none; }
 .group-frame rect { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .group-frame text { font-size: 13px; font-weight: 700; fill: var(--muted); }
 .group-frame.target rect { stroke: var(--accent); stroke-width: 3; stroke-dasharray: none; }
+
+.create-container h3 { margin: 14px 0 4px; font-size: 1rem; }

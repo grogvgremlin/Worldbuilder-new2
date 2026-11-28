@@ -457,6 +457,7 @@ export function MapScreen({ data, nav, mapKey, focus, place }: { data: AppData; 
       {grouping && (
         <GroupPopup
           data={data}
+          nav={nav}
           world={map.world}
           selected={selected}
           tree={treesShown[0]}
@@ -625,7 +626,7 @@ function SelectionCard({ data, map, selected, onOpen, onUnpin, onSelect, onGroup
       <div className="selection-buttons">
         {one && <button className="primary" onClick={() => onOpen(one.key)}>Open</button>}
         {selected.length === 2 && <button className="primary" onClick={onJoin}>Connect {selected[0].name} → {selected[1].name}…</button>}
-        {selected.length > 1 && <button className={selected.length === 2 ? "" : "primary"} onClick={onGroup}>Group / move into…</button>}
+        {selected.length > 1 && <button className={selected.length === 2 ? "" : "primary"} onClick={onGroup}>Create Container…</button>}
         {inside.length > 0 && <button onClick={() => onSelect([...selected.map((t) => t.key), ...inside])}>Select what's inside ({inside.length})</button>}
         {pinned.length > 0 && <button onClick={() => onUnpin(pinned.map((t) => t.key))}>Take {pinned.length > 1 ? `${pinned.length} ` : ""}off this map</button>}
       </div>

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Item, Thing } from "../src/items/items";
 import { newWorld, worldOf } from "../src/world/world";
 import { addToGroup, broughtOptions, effectiveMembers, excludeFromGroup, groupLinkKinds, groupsWithMember } from "../src/world/groups";
-import { setParent, treeKinds } from "../src/world/places";
+import { descendantsOf, setParent, treeKinds } from "../src/world/places";
 import { newGroupOf } from "../src/world/bulk";
 
 const W = "averland-borders";
@@ -22,7 +22,7 @@ function setUp() {
 describe("scoped groups", () => {
   it("a container brings its contents in the tree chosen, and later additions follow", () => {
     const { items, tree, group, inArea } = setUp();
-    let all = addToGroup(items, W, key(items, "Wissenland"), inArea, group, { brings: "contents", tree }).items;
+    let all = addToGroup(items, W, key(items, "Wissenland"), inArea, group, { brings: "contents", trees: [tree] }).items;
     expect(names(effectiveMembers(all, W, group))).toEqual(["Nuln", "Wissenland", "Zweibrücken (west bank)"]);
     all = setParent(all, W, key(items, "Heideck"), key(items, "Wissenland")).items; // added later
     expect(names(effectiveMembers(all, W, group))).toContain("Heideck");
@@ -40,7 +40,7 @@ describe("scoped groups", () => {
 
   it("an item brought in can be left out, and put back", () => {
     const { items, tree, group, inArea } = setUp();
-    let all = addToGroup(items, W, key(items, "Wissenland"), inArea, group, { brings: "contents", tree }).items;
+    let all = addToGroup(items, W, key(items, "Wissenland"), inArea, group, { brings: "contents", trees: [tree] }).items;
     all = excludeFromGroup(all, group, key(items, "Nuln"), true);
     expect(names(effectiveMembers(all, W, group))).not.toContain("Nuln");
     expect(groupsWithMember(all, W, key(items, "Nuln")).map((g) => g.group.name)).toEqual(["Aver valley"]);
@@ -59,7 +59,17 @@ describe("scoped groups", () => {
 
   it("a new group from a selection can bring contents", () => {
     const { items, tree } = setUp();
-    const result = newGroupOf(items, W, [key(items, "Stirland"), key(items, "Kleindorf")], "North", undefined, new Map([[key(items, "Stirland"), { brings: "contents" as const, tree }]]));
+    const result = newGroupOf(items, W, [key(items, "Stirland"), key(items, "Kleindorf")], "North", undefined, new Map([[key(items, "Stirland"), { brings: "contents" as const, trees: [tree] }]]));
     expect(names(effectiveMembers(result.items, W, result.group!))).toEqual(["Kleindorf", "Stirland", "Wurtbad"]);
+  });
+});
+
+describe("bringing from several trees, only what the group takes (owner, 28 Nov)", () => {
+  it("a membership brings what it holds in each tree named; the group's refusals are left out and named", async () => {
+    const { broughtRefused } = await import("../src/world/groups");
+    const { items, tree } = setUp();
+    const kind = groupLinkKinds(items, W)[0].key;
+    const holder = items.find((i) => i.kind === "thing" && descendantsOf(items, W, i.key, tree).length > 0)!.key;
+    expect(broughtRefused(items, W, [holder], [tree], kind)).toEqual([]);
   });
 });

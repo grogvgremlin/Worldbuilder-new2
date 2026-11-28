@@ -236,7 +236,9 @@ export function exportPackage(pkg: Package, byKey: Map<string, Item>): PackageSh
   const parent = pkg.partOf ? (byKey.get(pkg.partOf) as Package | undefined) : undefined;
   const columns: tabs.PackageColumns = parent ? { Package: parent.name, SubPackage: pkg.name } : { Package: pkg.name, SubPackage: "Common" };
   const armyList = ofKind("army-list")[0] as ArmyList | undefined;
-  const categoryOf = new Map((armyList?.entries ?? []).map((e) => [e.unit, e.category]));
+  // A unit's Tier is its first entry's category (later entries are Entry rows).
+  const categoryOf = new Map<string, string>();
+  for (const e of [...(armyList?.entries ?? [])].reverse()) if (!e.limits && !e.rules && !e.reference) categoryOf.set(e.unit, e.category);
 
   const sheetTabs: PackageSheets["tabs"] = {};
   const put = (id: TabId, rows: Row[]) => {
@@ -254,7 +256,10 @@ export function exportPackage(pkg: Package, byKey: Map<string, Item>): PackageSh
   // Stats back as printed: each unit's race + the difference stored (races-and-units.md §2).
   const all = [...byKey.values()];
   put("units", ofKind("unit").flatMap((u) => tabs.writeUnitRows(unitAsPrinted(u as Unit, all, byKey), categoryOf.get(u.key), columns)));
-  put("composition", ofKind("composition-rule").map((c) => tabs.writeCompositionRow(c as CompositionRule, columns)));
+  const list = ofKind("army-list")[0] as ArmyList | undefined;
+  const ownUnits = new Set(ofKind("unit").map((u) => u.key));
+  const entries = list ? tabs.entryRows(list, ownUnits, (k) => byKey.get(k)?.name ?? k.split(".").pop()!, columns) : [];
+  put("composition", [...ofKind("composition-rule").map((c) => tabs.writeCompositionRow(c as CompositionRule, columns)), ...entries]);
   for (const [id, kind] of Object.entries(PATCH_TABS)) put(id as TabId, ofKind("patch").flatMap((p) => writePatchRows(p as Patch, kind)));
 
   const info = dropUndefined<Record<string, unknown>>({

@@ -396,7 +396,20 @@ export type SlotKind = z.infer<typeof SlotKind>;
 export const ArmyList = z.strictObject({
   ...common,
   kind: z.literal("army-list"),
-  entries: z.array(z.strictObject({ unit: z.string(), category: z.string() })),
+  // Its entries: a unit and the category it's taken in. A unit may be an entry more than once (Rangers
+  // as Rare, and 0–1 as Core), and may be any book's (an Army of Infamy drawing on its army book, or
+  // mercenaries from another army's list). An entry may have limits of its own ("0–1 as Core") and
+  // give rules to units taken through it (mercenaries gain Mercenaries).
+  entries: z.array(
+    z.strictObject({
+      unit: z.string(),
+      category: z.string(),
+      limits: Limits.optional(),
+      rules: z.array(Term).optional(),
+      reference: Reference.optional(),
+      notes: z.string().optional(),
+    }),
+  ),
   composition: z.array(z.string()), // composition-rule keys
 });
 export type ArmyList = z.infer<typeof ArmyList>;
@@ -538,6 +551,7 @@ export const RosterUnit = z.strictObject({
   // models may be upgraded to Giant Slayers"): { "Giant Slayer": 3 }. A slot not listed counts 1.
   slotCounts: z.record(z.string(), z.number().int().min(1)).optional(),
   general: z.boolean(), // holds the General role
+  category: z.string().optional(), // the army list entry it was taken through, when its unit is an entry more than once
   note: z.string().optional(), // the owner's own note, shown in the game view
   battleNote: z.string().optional(), // a note for the battle being played (Show → Battle → Battle notes)
   // The unit as a character of its own (owner, 24 Nov): a name ("Marcus Aurelius"), an icon, a

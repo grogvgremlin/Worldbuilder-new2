@@ -9,7 +9,7 @@
 // Pure: a roster and the library in, a view out. Magic items are picked through allowances
 // (src/lists/magic-items.ts).
 
-import type { ArmyList, CompositionRule, Context, Cost, Game, Item, Limit, MagicItem, OptionGroup, Patch, Roster, RosterUnit, SlotKind, Unit } from "../items/items";
+import type { ArmyList, CompositionRule, Context, Cost, Game, Item, Limit, MagicItem, OptionGroup, Patch, Roster, RosterUnit, SlotKind, Term, Unit } from "../items/items";
 import { applyScaling, limitMode, settingForLimit, settingValue, type LimitMode } from "../settings/settings";
 import { matchName } from "../items/keys";
 import { readContext } from "../context/context";
@@ -53,7 +53,7 @@ export type RosterView = {
   total: number;
   categories: CategoryView[];
   issues: Issue[]; // the roster's own (each unit's are on the unit too)
-  full: Record<string, string>; // entries that can't be added now (their limit is reached): unit key -> why
+  full: Record<string, string>; // entries that can't be added now (their limit is reached): entry id (unit key|category) -> why
   generalFull?: string; // the General role is taken as often as allowed: why another can't be (owner, 23 Nov)
   limitMode: LimitMode; // what to do with a choice over a limit: hide it, grey it out, or allow it with a warning
 };
@@ -81,12 +81,16 @@ export function viewRoster(roster: Roster, items: Item[]): RosterView {
   const patches = context ? patchesInPlay(context, items).applied : [];
   const reach = context ? inReach(context, items, patches) : [];
   const armyList = reach.find((i): i is ArmyList => i.kind === "army-list" && i.key === roster.armyList);
-  const categoryOf = new Map((armyList?.entries ?? []).map((e) => [e.unit, e.category]));
+  // A unit's category: the entry it was taken through, else its first entry.
+  const firstCategory = new Map<string, string>();
+  for (const e of armyList?.entries ?? []) if (!firstCategory.has(e.unit)) firstCategory.set(e.unit, e.category);
+  const categoryOf = (ru: RosterUnit) => ru.category ?? firstCategory.get(ru.unit) ?? "Other";
+  const entryOf = (ru: RosterUnit) => armyList?.entries.find((e) => e.unit === ru.unit && e.category === categoryOf(ru));
   const slotKinds = new Map(reach.filter((i): i is SlotKind => i.kind === "slot-kind").map((s) => [s.code, s.name]));
 
   const gameHere = items.find((i): i is Game => i.kind === "game" && i.shortName === context?.game);
   const heading = (column: string) => headingFor(gameHere, column);
-  const units = roster.units.map((ru) => viewUnit(ru, reach, patches, categoryOf, slotKinds, heading));
+  const units = roster.units.map((ru) => viewUnit(ru, reach, patches, categoryOf(ru), entryOf(ru)?.rules ?? [], slotKinds, heading));
   const total = units.reduce((n, u) => n + u.points, 0);
   const issues: Issue[] = [];
   if (!context) issues.push({ severity: "warning", message: "its pick-up game isn't on the device", units: [] });
@@ -101,6 +105,7 @@ export function viewRoster(roster: Roster, items: Item[]): RosterView {
   for (const rule of rules) for (const limit of rule.limits.limits) checkArmyLimit(rule.name, limit, units, entries, allowed, roster.target, issues);
   const mode = limitMode(game, items, context, roster);
   checkEntryLimits(units, allowed, roster.target, issues, mode);
+  checkEntriesOwnLimits(units, entries, allowed, roster.target, issues);
   for (const found of itemRuleIssues(pickedItems(units, reach), rules)) issues.push({ severity: "illegal", ...found, about: "items" });
   const full = fullEntries(rules, units, entries, allowed, roster.target);
   describeLimits(units, rules, allowed, roster.target);
@@ -108,14 +113,17 @@ export function viewRoster(roster: Roster, items: Item[]): RosterView {
   return { roster, armyList, units, total, categories, issues: dedupe(issues), full, generalFull: generalFull(rules, units, allowed), limitMode: mode };
 }
 
-function viewUnit(ru: RosterUnit, reach: Item[], patches: Patch[], categoryOf: Map<string, string>, slotKinds: Map<string, string>, heading: (column: string) => string): UnitView {
+// `entryRules`: rules the army list entry gives units taken through it (mercenaries gain Mercenaries).
+function viewUnit(ru: RosterUnit, reach: Item[], patches: Patch[], category: string, entryRules: Term[], slotKinds: Map<string, string>, heading: (column: string) => string): UnitView {
   const unit = reach.find((i): i is Unit => i.kind === "unit" && i.key === ru.unit);
-  const view: UnitView = { rosterUnit: ru, taken: null, category: categoryOf.get(ru.unit) ?? "Other", points: 0, breakdown: [], choices: [], issues: [], limits: [] };
+  const view: UnitView = { rosterUnit: ru, taken: null, category, points: 0, breakdown: [], choices: [], issues: [], limits: [] };
   if (!unit) {
     view.issues.push({ severity: "warning", message: "this unit isn't in any package switched on", units: [ru.id] });
     return view;
   }
   const taken = unitAsTaken(unit, reach, patches);
+  // A new array: the one unitAsTaken gives may be the unit's own.
+  taken.rules = [...taken.rules, ...entryRules.filter((r) => !taken.rules.some((t) => matchName(t.name) === matchName(r.name)))];
   view.taken = taken;
   view.choices = choicesFor(taken, slotKinds, heading);
 
@@ -298,7 +306,16 @@ function compositionRules(armyList: ArmyList | undefined, reach: Item[]): Compos
   const all = reach.filter((i): i is CompositionRule => i.kind === "composition-rule");
   const listsElsewhere = reach.filter((i): i is ArmyList => i.kind === "army-list" && i.key !== armyList?.key).flatMap((l) => l.composition);
   // Another army list's own rules don't apply to this one.
-  return all.filter((r) => own.has(r.key) || !listsElsewhere.includes(r.key));
+  const applying = all.filter((r) => own.has(r.key) || !listsElsewhere.includes(r.key));
+  // A category's points limit written in the army list itself (an Army of Infamy's "Special up to
+  // 33%") replaces the composition set's for that category: the nearest declaration wins
+  // (spec/foundations/order.md). Other limits all apply, the tightest winning.
+  const ownCategories = new Set(applying.filter((r) => own.has(r.key) && r.category && hasPointsLimit(r)).map((r) => r.category));
+  return applying.filter((r) => own.has(r.key) || !(r.category && ownCategories.has(r.category) && hasPointsLimit(r)));
+}
+
+function hasPointsLimit(rule: CompositionRule): boolean {
+  return rule.limits.limits.some((l) => l.counts === "points");
 }
 
 function categoryTotals(units: UnitView[], rules: CompositionRule[], target: number, issues: Issue[]): CategoryView[] {
@@ -360,7 +377,13 @@ function allowedBy(game: Game | undefined, items: Item[], context: Context | und
 
 // Every entry of the army list as it can be taken, with its category: what a limit's filter is
 // checked against when no unit of that entry is in the list yet.
-type Entry = Filterable & { key: string; limits: Limit[] };
+// An army list entry as offered: its unit's own limits, and the entry's (counted within its category).
+type Entry = Filterable & { key: string; id: string; limits: Limit[]; entryLimits: Limit[] };
+
+// An entry's id: its unit and category ("tow.unit.rangers|Core").
+export function entryId(unit: string, category: string): string {
+  return `${unit}|${category}`;
+}
 
 function entryUnits(armyList: ArmyList | undefined, reach: Item[], patches: Patch[]): Entry[] {
   const out: Entry[] = [];
@@ -368,7 +391,7 @@ function entryUnits(armyList: ArmyList | undefined, reach: Item[], patches: Patc
     const unit = reach.find((i): i is Unit => i.kind === "unit" && i.key === e.unit);
     if (!unit) continue;
     const taken = unitAsTaken(unit, reach, patches);
-    out.push({ ...filterable(taken, e.category), key: unit.key, limits: taken.limits });
+    out.push({ ...filterable(taken, e.category), key: unit.key, id: entryId(unit.key, e.category), limits: taken.limits, entryLimits: e.limits?.limits ?? [] });
   }
   return out;
 }
@@ -382,14 +405,19 @@ function fullEntries(rules: CompositionRule[], units: UnitView[], entries: Entry
     if (range.max === null || n < range.max) return;
     for (const key of keys) full[key] ??= `${what}: ${n} taken, ${allowedText(range.max, limit, target)}`;
   };
-  for (const e of entries)
+  const ofUnit = (key: string) => entries.filter((x) => x.key === key).map((x) => x.id);
+  for (const e of entries) {
+    // The unit's own limit counts it in every category; an entry's own, only units taken through it.
     for (const limit of e.limits.filter((l) => l.counts === "unit"))
-      mark([e.key], e.name, units.filter((u) => u.rosterUnit.unit === e.key).length, limit);
+      mark(ofUnit(e.key), e.name, units.filter((u) => u.rosterUnit.unit === e.key).length, limit);
+    for (const limit of e.entryLimits.filter((l) => l.counts === "unit"))
+      mark([e.id], `${e.name} as ${e.category}`, units.filter((u) => u.rosterUnit.unit === e.key && u.category === e.category).length, limit);
+  }
   for (const rule of rules)
     for (const limit of rule.limits.limits.filter((l) => l.counts === "unit" && l.of)) {
       const named = (name: string) => limit.of!.some((n) => matchName(n) === matchName(name));
       const n = units.filter((u) => u.taken && named(u.taken.name)).length;
-      mark(entries.filter((e) => named(e.name)).map((e) => e.key), rule.name, n, limit);
+      mark(entries.filter((e) => named(e.name)).map((e) => e.id), rule.name, n, limit);
     }
   return full;
 }
@@ -456,6 +484,16 @@ function checkEntryLimits(units: UnitView[], allowed: Allowed, target: number, i
         }
     }
   }
+}
+
+// An entry's own limits ("0-1 unit of Rangers may be taken as a Core choice"): only the units taken
+// through that entry count.
+function checkEntriesOwnLimits(units: UnitView[], entries: Entry[], allowed: Allowed, target: number, issues: Issue[]): void {
+  for (const e of entries)
+    for (const limit of e.entryLimits.filter((l) => l.counts === "unit")) {
+      const counted = units.filter((u) => u.rosterUnit.unit === e.key && u.category === e.category);
+      report(`${e.name} as ${e.category}`, counted, allowed(limit), limit, target, issues);
+    }
 }
 
 // Has this unit's command row with this code (SB) taken an item through one of these allowances?
@@ -527,13 +565,16 @@ export function newRoster(name: string, context: Context, armyList: ArmyList, ta
 }
 
 // Adds a unit at its smallest size, with any required choice that has only one option taken.
-export function addUnit(roster: Roster, unit: Unit, items: Item[]): Roster {
+// `category`: the army list entry it's taken through, where its unit is an entry more than once.
+export function addUnit(roster: Roster, unit: Unit, items: Item[], category?: string): Roster {
   const context = items.find((i): i is Context => i.kind === "context" && i.key === roster.context);
   const taken = unitAsTaken(unit, items, context ? patchesInPlay(context, items).applied : []);
   const size = taken.size?.min ?? 1;
   let n = roster.units.length + 1;
   while (roster.units.some((u) => u.id === `u${n}`)) n++;
-  return { ...roster, units: [...roster.units, { id: `u${n}`, unit: unit.key, size, picks: [], slots: [], general: false }] };
+  const added: RosterUnit = { id: `u${n}`, unit: unit.key, size, picks: [], slots: [], general: false };
+  if (category) added.category = category;
+  return { ...roster, units: [...roster.units, added] };
 }
 
 export function updateUnit(roster: Roster, id: string, change: Partial<RosterUnit>): Roster {

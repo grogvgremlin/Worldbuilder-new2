@@ -152,9 +152,9 @@ describe.skipIf(!hasTowData)("a legal 1,000-point Empire list (private data)", (
     r = add(r, all, "tow.unit.veteran-state-troops", 10);
     r = add(r, all, "tow.unit.general-of-the-empire");
     const full = viewRoster(r, all).full;
-    expect(full["tow.unit.veteran-state-troops"]).toBe("Veteran State Troops: 1 taken, at most 1 at 1,000 pts (0–1 per 1,000 pts)");
-    expect(full["tow.unit.grand-master"]).toBe("Generals: 1 taken, at most 1 at 1,000 pts (0–1 per 1,000 pts)");
-    expect(full["tow.unit.state-troops"]).toBeUndefined();
+    expect(full["tow.unit.veteran-state-troops|Core"]).toBe("Veteran State Troops: 1 taken, at most 1 at 1,000 pts (0–1 per 1,000 pts)");
+    expect(full["tow.unit.grand-master|Characters"]).toBe("Generals: 1 taken, at most 1 at 1,000 pts (0–1 per 1,000 pts)");
+    expect(full["tow.unit.state-troops|Core"]).toBeUndefined();
   });
 
   it("once there's a General, no other unit is offered it", () => {

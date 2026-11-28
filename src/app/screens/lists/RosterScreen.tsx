@@ -2,7 +2,7 @@
 // fixing, and the units by section with Add. Building never blocks: issues are shown, not refused.
 import { useState } from "react";
 import type { Roster, Unit } from "../../../items/items";
-import { addUnit, removeUnit, viewRoster } from "../../../lists/roster";
+import { addUnit, entryId, removeUnit, viewRoster } from "../../../lists/roster";
 import { inReach } from "../../../lists/roster";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
@@ -131,16 +131,16 @@ export function RosterScreen({ data, nav, rosterKey }: { data: AppData; nav: Nav
               <ul className="plain add-list">
                 {entries
                   .filter((e) => e.category === section)
-                  .map((e) => reach.find((i): i is Unit => i.kind === "unit" && i.key === e.unit))
+                  .map((e) => ({ u: reach.find((i): i is Unit => i.kind === "unit" && i.key === e.unit), id: entryId(e.unit, e.category), category: e.category }))
                   // At its limit: hidden (its reason listed below), greyed out, or offered with a warning.
-                  .filter((u): u is Unit => u !== undefined && !(view.full[u.key] && view.limitMode === "hide"))
-                  .map((u) => (
-                    <li key={u.key}>
+                  .filter((x): x is { u: Unit; id: string; category: string } => x.u !== undefined && !(view.full[x.id] && view.limitMode === "hide"))
+                  .map(({ u, id, category }) => (
+                    <li key={id}>
                       <button
                         className="link"
-                        disabled={!!view.full[u.key] && view.limitMode === "grey"}
+                        disabled={!!view.full[id] && view.limitMode === "grey"}
                         onClick={async () => {
-                          const next = addUnit(roster, u, data.items);
+                          const next = addUnit(roster, u, data.items, category);
                           await save(next);
                           setAdding(null);
                           nav.open({ name: "roster-unit", roster: roster.key, unit: next.units[next.units.length - 1].id });
@@ -148,13 +148,13 @@ export function RosterScreen({ data, nav, rosterKey }: { data: AppData; nav: Nav
                       >
                         + {u.name}
                       </button>
-                      {view.full[u.key] && <span className="full-note"> {view.limitMode === "allow" ? "⚠ " : ""}{view.full[u.key]}</span>}
+                      {view.full[id] && <span className="full-note"> {view.limitMode === "allow" ? "⚠ " : ""}{view.full[id]}</span>}
                     </li>
                   ))}
                 {entries
-                  .filter((e) => e.category === section && view.full[e.unit] && view.limitMode === "hide")
+                  .filter((e) => e.category === section && view.full[entryId(e.unit, e.category)] && view.limitMode === "hide")
                   .map((e) => (
-                    <li key={e.unit} className="full-note">{view.full[e.unit]}</li>
+                    <li key={entryId(e.unit, e.category)} className="full-note">{view.full[entryId(e.unit, e.category)]}</li>
                   ))}
                 <li>
                   <button className="link sub" onClick={() => setAdding(null)}>Close</button>

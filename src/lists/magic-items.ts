@@ -59,7 +59,8 @@ export function itemsForAllowance(allowance: string, reach: Item[]): MagicItem[]
 
 // --- The rules about magic items ------------------------------------------------------------------
 
-export type PickedItem = { unitId: string; bearer: string; item: MagicItem };
+// `namedBearer`: carried by a named character (who may carry two or more items of one category: G17).
+export type PickedItem = { unitId: string; bearer: string; item: MagicItem; namedBearer?: boolean };
 
 // Does a limit count magic items? "magic item", "each magic item", or a type name ("talisman").
 export function countsItems(limit: Limit, types: Set<string>): boolean {
@@ -80,7 +81,7 @@ export function itemRuleIssues(picked: PickedItem[], rules: CompositionRule[]): 
       if (!countsItems(limit, types)) continue;
       const what = matchName(limit.counts.replace(/^each\s+/i, ""));
       const each = /^each\s+/i.test(limit.counts);
-      const these = picked.filter((p) => (what === "magic item" || what === "magic items" || matchName(p.item.type) === what) && itemPasses(p.item, limit.where));
+      const these = picked.filter((p) => (what === "magic item" || what === "magic items" || matchName(p.item.type) === what) && itemPasses(p.item, limit.where, p.namedBearer));
       const perBearer = matchName(limit.basis ?? "") === "bearer";
       const groups = new Map<string, PickedItem[]>();
       for (const p of these) {
@@ -106,7 +107,7 @@ function sameSetIssues(ruleName: string, limit: Limit, picked: PickedItem[]): { 
   const max = limit.amount.max;
   if (max === null) return [];
   const byBearer = new Map<string, PickedItem[]>();
-  for (const p of picked.filter((p) => itemPasses(p.item, limit.where))) byBearer.set(p.bearer, [...(byBearer.get(p.bearer) ?? []), p]);
+  for (const p of picked.filter((p) => itemPasses(p.item, limit.where, p.namedBearer))) byBearer.set(p.bearer, [...(byBearer.get(p.bearer) ?? []), p]);
   const bySet = new Map<string, PickedItem[][]>();
   for (const held of byBearer.values()) {
     const set = held.map((p) => p.item.name).sort().join(", ");
@@ -118,9 +119,9 @@ function sameSetIssues(ruleName: string, limit: Limit, picked: PickedItem[]): { 
   return out;
 }
 
-// The filter in a magic-item limit's brackets: "not Extremely Common", "Type(talisman)", "Name(Obsidian
+// The filter in a magic-item limit's brackets: "not Extremely Common", "not Named Bearer", "Type(talisman)", "Name(Obsidian
 // Lodestone)" (each magic item[Name(Obsidian Lodestone)]~0-3~bearer: "up to three").
-function itemPasses(item: MagicItem, where: string | undefined): boolean {
+function itemPasses(item: MagicItem, where: string | undefined, namedBearer = false): boolean {
   for (const part of splitTop(where ?? "", ";").map((p) => p.trim()).filter(Boolean)) {
     const not = /^not\s+/i.test(part);
     const body = part.replace(/^not\s+/i, "");
@@ -128,6 +129,7 @@ function itemPasses(item: MagicItem, where: string | undefined): boolean {
     if (/^extremely common$/i.test(body)) holds = item.extremelyCommon;
     const type = /^type\s*\((.*)\)$/i.exec(body);
     if (type) holds = type[1].split(/[|,]/).some((t) => matchName(t) === matchName(item.type));
+    if (/^named bearer$/i.test(body)) holds = namedBearer;
     const name = /^name\s*\((.*)\)$/i.exec(body);
     if (name) holds = name[1].split(/[|,]/).some((t) => matchName(t) === matchName(item.name));
     if (holds === not) return false;

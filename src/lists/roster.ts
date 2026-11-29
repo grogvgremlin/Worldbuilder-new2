@@ -237,7 +237,7 @@ function pickedItems(units: UnitView[], reach: Item[]): PickedItem[] {
     for (const pick of u.rosterUnit.picks) {
       const p = readItemPick(pick);
       const item = p && reach.find((i): i is MagicItem => i.kind === "magic-item" && i.key === p.itemKey);
-      if (p && item) out.push({ unitId: u.rosterUnit.id, bearer: `${u.rosterUnit.id}|${p.where}`, item });
+      if (p && item) out.push({ unitId: u.rosterUnit.id, bearer: `${u.rosterUnit.id}|${p.where}`, item, namedBearer: !!u.taken?.troopType?.named });
     }
   return out;
 }
@@ -427,7 +427,7 @@ export function perUnitsTaken(basis: string | undefined, units: UnitView[]): { c
   const count = units.filter((u) => {
     if (!u.taken) return false;
     if (names?.length && !names.includes(matchName(u.taken.name))) return false;
-    return passesFilter(filterable(u.taken, u.category), filter);
+    return passesFilter(filterable(u.taken, u.category, undefined, u.rosterUnit.general), filter);
   }).length;
   const what = names?.length ? m[1].split(/[,|]/).map((n) => n.trim()).join(" or ") : m[2] ?? "unit";
   return { count, text: `per ${what} taken (${count})` };
@@ -481,9 +481,9 @@ function fullEntries(rules: CompositionRule[], units: UnitView[], entries: Entry
 }
 
 // `limited`: entry keys that already have a limit (their own, or an army rule naming them).
-function filterable(taken: UnitAsTaken, category: string, limited?: Set<string>): Filterable {
+function filterable(taken: UnitAsTaken, category: string, limited?: Set<string>, general?: boolean): Filterable {
   const rules = [...taken.rules.map((r) => r.name), ...taken.rules.filter((r) => r.detail).map((r) => `${r.name}(${r.detail})`)];
-  return { name: taken.name, character: taken.character, troopType: taken.troopType?.type, category, rules, named: taken.troopType?.named, limited: limited?.has(taken.unit.key) };
+  return { name: taken.name, character: taken.character, troopType: taken.troopType?.type, category, rules, named: taken.troopType?.named, limited: limited?.has(taken.unit.key), general };
 }
 
 // The entries that already have a limit: their own "unit~…", or an army rule naming them "unit(A,B)~…".
@@ -502,7 +502,7 @@ function checkArmyLimit(ruleName: string, limit: Limit, units: UnitView[], entri
   const filter = readFilter(limit.where);
   for (const problem of filter.problems) issues.push({ severity: "warning", message: `${ruleName}: ${problem}`, units: [] });
   const passes = (f: Filterable) => passesFilter(f, filter) && (!limit.of || limit.of.some((n) => matchName(n) === matchName(f.name)));
-  const asFilterable = (u: UnitView) => (u.taken ? filterable(u.taken, u.category) : null);
+  const asFilterable = (u: UnitView) => (u.taken ? filterable(u.taken, u.category, undefined, u.rosterUnit.general) : null);
   let counted: UnitView[];
   if (limit.counts === "unit" && !limit.of) return; // "unit" names its entries: unit(A,B)
   if (limit.counts === "unit" || limit.counts === "units") counted = units.filter((u) => asFilterable(u) && passes(asFilterable(u)!));
@@ -526,7 +526,7 @@ function checkArmyLimit(ruleName: string, limit: Limit, units: UnitView[], entri
 function checkEachUnit(ruleName: string, limit: Limit, units: UnitView[], allowed: Allowed, target: number, issues: Issue[], limited?: Set<string>): void {
   const filter = readFilter(limit.where);
   for (const problem of filter.problems) issues.push({ severity: "warning", message: `${ruleName}: ${problem}`, units: [] });
-  const counted = units.filter((u) => u.taken && passesFilter(filterable(u.taken, u.category, limited), filter));
+  const counted = units.filter((u) => u.taken && passesFilter(filterable(u.taken, u.category, limited, u.rosterUnit.general), filter));
   if (matchName(limit.counts) === "unit points") {
     const { max } = limit.percent ? { max: limit.amount.max === null ? null : Math.floor((limit.amount.max * target) / 100) } : allowed(limit);
     if (max === null) return;
@@ -593,7 +593,7 @@ function entryConditions(armyList: ArmyList | undefined, units: UnitView[]): Rec
       if (!m) continue;
       const filter = readFilter(m[2]);
       const pool = /^general$/i.test(m[1]) ? units.filter((u) => u.rosterUnit.general) : units;
-      const met = pool.some((u) => u.taken && passesFilter(filterable(u.taken, u.category), filter));
+      const met = pool.some((u) => u.taken && passesFilter(filterable(u.taken, u.category, undefined, u.rosterUnit.general), filter));
       if (!met) out[entryId(e.unit, e.category)] = `only if ${/^general$/i.test(m[1]) ? "the General is" : "the army has"} ${m[2]}`;
     }
   return out;

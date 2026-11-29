@@ -112,6 +112,7 @@ function gameUnit(u: UnitView, reach: Item[], game: Game | undefined, all: Item[
     const mt = unitAsTaken(mount, reach);
     mountWords.push(mount.name, mount.rows[0].name ?? "", ...mt.equipment.map((e) => e.name), ...Object.values(mount.rows[0].profile ?? {}));
     lines.push({ name: mount.rows[0].name ?? mount.name, stats: withKit(withRace(mount, mt.stats, reach, game), mt.equipment, [], reach, game?.bearerTypes ?? ["armour"]) });
+    lines[0].stats = patchStats(lines[0].stats, riderChanges(mt.stats));
   }
 
   // Command models taken, by section, each with its own kit.
@@ -202,6 +203,15 @@ function withRace(unit: Unit, stats: Stats, reach: Item[], game: Game | undefine
 }
 
 // --- Army summary cards (owner, 24 Nov) ------------------------------------------------------------
+// What a mount gives its rider: its "(+1)" cells (a Griffon's T (+1), W (+3)), as changes to the
+// rider's line (sweep G9).
+function riderChanges(stats: Stats): Stats {
+  const out: Stats = {};
+  for (const [name, stat] of Object.entries(stats))
+    if (typeof stat !== "number" && stat.riderChange !== undefined) out[name] = { change: stat.riderChange };
+  return out;
+}
+
 // Everything in the list collated, one card per kind (equipment, special rules, magic items), grouped
 // by each item's own label (its Type, unless the game says otherwise); a blank label falls under what
 // the game's Configuration says. Each entry says which units have it.

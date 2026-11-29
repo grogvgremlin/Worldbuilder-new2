@@ -11,6 +11,8 @@
 //   Rule(A,B) / Rule A,B                     it has one of these special rules (Rule(Wizard(3)): with that value)
 //   Named / Named Character                  a named character
 //   Limited                                  its entry already has a limit (own, or an army rule naming it)
+//   General                                  it holds the General role (Settra must be the General:
+//                                            units[Unit(Settra the Imperishable); not General]~0~army)
 // and any of them can be negated: "not X", "X not A,B" or "Not(X)".
 // Lists inside may use "," or "|". Design: build-log Part B decision 15 (limits: what~amount~per).
 //
@@ -23,13 +25,13 @@ import { splitTop } from "../notation/split";
 // `rules`: each rule's name and, where it has a value, "Name(value)" too (Rule(Wizard(3)) matches a
 // Level 3 Wizard). `named`: a named character. `limited`: its entry already has a limit (its own, or an
 // army rule naming it), for composition sets that only limit what isn't (Combined Arms).
-export type Filterable = { name: string; character: boolean; troopType?: string; category: string; rules: string[]; named?: boolean; limited?: boolean };
+export type Filterable = { name: string; character: boolean; troopType?: string; category: string; rules: string[]; named?: boolean; limited?: boolean; general?: boolean };
 
-type Test = { field: "character" | "troop type" | "category" | "unit" | "rule" | "named" | "limited"; values: string[]; not: boolean };
+type Test = { field: "character" | "troop type" | "category" | "unit" | "rule" | "named" | "limited" | "general"; values: string[]; not: boolean };
 
 export type Filter = { tests: Test[]; problems: string[] };
 
-const FIELDS: Record<string, Test["field"]> = { character: "character", "troop type": "troop type", category: "category", unit: "unit", rule: "rule", named: "named", "named character": "named", limited: "limited" };
+const FIELDS: Record<string, Test["field"]> = { character: "character", "troop type": "troop type", category: "category", unit: "unit", rule: "rule", named: "named", "named character": "named", limited: "limited", general: "general" };
 
 export function readFilter(where: string | undefined): Filter {
   const filter: Filter = { tests: [], problems: [] };
@@ -78,6 +80,7 @@ function holds(unit: Filterable, test: Test): boolean {
   if (test.field === "character") return unit.character;
   if (test.field === "named") return !!unit.named;
   if (test.field === "limited") return !!unit.limited;
+  if (test.field === "general") return !!unit.general;
   if (test.field === "troop type") return among(unit.troopType);
   if (test.field === "category") return among(unit.category);
   if (test.field === "unit") return among(unit.name);

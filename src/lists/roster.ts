@@ -100,7 +100,7 @@ export function viewRoster(roster: Roster, items: Item[]): RosterView {
   const rules = compositionRules(armyList, reach);
   const categories = categoryTotals(units, rules, roster.target, issues);
   const game = items.find((i): i is Game => i.kind === "game" && i.shortName === context?.game);
-  const allowed = allowedBy(game, items, context, roster, issues);
+  const allowed = allowedBy(game, items, context, roster, issues, units);
   const entries = entryUnits(armyList, reach, patches);
   for (const rule of rules) for (const limit of rule.limits.limits) checkArmyLimit(rule.name, limit, units, entries, allowed, roster.target, issues);
   const mode = limitMode(game, items, context, roster);
@@ -355,8 +355,11 @@ function bounds(limit: Limit, target: number): { min: number | null; max: number
 // full(target / 100), set in this set-up"), so a card can say where a surprising number comes from.
 type Allowed = (limit: Limit) => { min: number | null; max: number | null; setting?: string };
 
-function allowedBy(game: Game | undefined, items: Item[], context: Context | undefined, roster: Roster, issues: Issue[]): Allowed {
+// `units`: the roster's units, for a limit per other units taken ("~each unit(A,B)").
+function allowedBy(game: Game | undefined, items: Item[], context: Context | undefined, roster: Roster, issues: Issue[], units: UnitView[] = []): Allowed {
   return (limit) => {
+    const per = perUnitsTaken(limit.basis, units);
+    if (per) return { min: limit.amount.min === null ? null : limit.amount.min * per.count, max: limit.amount.max === null ? null : limit.amount.max * per.count, setting: per.text };
     const name = settingForLimit(limit.perPoints, limit.basis);
     if (!name) return limit.amount;
     const found = settingValue(name, game, items, context, roster);
@@ -373,6 +376,24 @@ function allowedBy(game: Game | undefined, items: Item[], context: Context | und
     const setting = found && found.from !== "the game's default" ? `${name}: ${found.value}, set in ${found.from}` : undefined;
     return { ...scaled, setting };
   };
+}
+
+// A limit per other units taken (sweep F3): "0-1 Knights Errant per unit of Knights of the Realm",
+// "0-1 Hammerers per King or Thane", "one Grail Reliquae per character or unit with the Grail Vow".
+// Written as the limit's per: "each unit(A,B)" (by name) or "each unit[filter]" (the units filter:
+// Rule(The Grail Vow), Character …). The limit's range is multiplied by how many such units are taken.
+export function perUnitsTaken(basis: string | undefined, units: UnitView[]): { count: number; text: string } | null {
+  const m = /^each\s+units?\s*(?:\(([^)]*)\))?\s*(?:\[(.*)\])?\s*$/i.exec(basis ?? "");
+  if (!m) return null;
+  const names = m[1]?.split(/[,|]/).map((n) => matchName(n.trim())).filter(Boolean);
+  const filter = readFilter(m[2]);
+  const count = units.filter((u) => {
+    if (!u.taken) return false;
+    if (names?.length && !names.includes(matchName(u.taken.name))) return false;
+    return passesFilter(filterable(u.taken, u.category), filter);
+  }).length;
+  const what = names?.length ? m[1].split(/[,|]/).map((n) => n.trim()).join(" or ") : m[2] ?? "unit";
+  return { count, text: `per ${what} taken (${count})` };
 }
 
 // Every entry of the army list as it can be taken, with its category: what a limit's filter is
@@ -428,6 +449,8 @@ function filterable(taken: UnitAsTaken, category: string): Filterable {
 
 function checkArmyLimit(ruleName: string, limit: Limit, units: UnitView[], entries: Entry[], allowed: Allowed, target: number, issues: Issue[]): void {
   if (limit.counts === "points") return; // category percentages: done above
+  const slotTakers = unitsWithSlot(units, limit.counts);
+  if (slotTakers.length) return report(ruleName, slotTakers, allowed(limit), limit, target, issues);
   const countsUnits = limit.counts === "unit" || limit.counts === "units" || matchName(limit.counts) === "general";
   if (!countsUnits) return; // magic items and the like: checked elsewhere
   const filter = readFilter(limit.where);
@@ -447,6 +470,11 @@ function checkArmyLimit(ruleName: string, limit: Limit, units: UnitView[], entri
       if (f && !passesFilter(f, filter)) issues.push({ severity: "illegal", message: `${u.taken?.name}: the General must be ${limit.where}`, units: [u.rosterUnit.id] });
     }
   report(ruleName, counted, allowed(limit), limit, target, issues, categories);
+}
+
+// Units that took a command slot of this code (a Grail Reliquae, GR), counted by an army rule.
+function unitsWithSlot(units: UnitView[], code: string): UnitView[] {
+  return units.filter((u) => u.taken?.slotRows.some((r) => matchName(r.slotCode ?? "") === matchName(code) && r.name && u.rosterUnit.slots.includes(r.name)));
 }
 
 // A unit's own limits: "unit~0-1~1000 roster target" (this entry), "rules options~0-1~…" (this entry
@@ -540,11 +568,14 @@ function describeLimits(units: UnitView[], rules: CompositionRule[], allowed: Al
 function amountText(limit: Limit): string {
   const { min, max } = limit.amount;
   const amount = min !== null && max !== null ? (min === max ? `${min}` : `${min}–${max}`) : min !== null ? `at least ${min}` : `up to ${max}`;
+  const each = /^each\s+(.*)$/i.exec(limit.basis ?? "")?.[1];
+  if (each) return `${amount} per ${each.replace(/^units?\s*/i, "").replace(/[()]/g, "").replace(/,/g, " or ") || "unit"} taken`;
   return amount + (limit.perPoints ? ` per ${limit.perPoints.toLocaleString("en-GB")} pts` : "");
 }
 
 // "at most 1 at 1,000 pts (0–1 per 1,000 pts)"; "at most 3".
 function allowedText(max: number, limit: Limit, target: number): string {
+  if (/^each\s/i.test(limit.basis ?? "")) return `at most ${max} (${amountText(limit)})`;
   if (!limit.perPoints) return `at most ${max}`;
   return `at most ${max} at ${target.toLocaleString("en-GB")} pts (${amountText(limit)})`;
 }

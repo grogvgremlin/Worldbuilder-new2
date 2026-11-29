@@ -104,7 +104,8 @@ export function viewRoster(roster: Roster, items: Item[]): RosterView {
   const game = items.find((i): i is Game => i.kind === "game" && i.shortName === context?.game);
   const allowed = allowedBy(game, items, context, roster, issues, units);
   const entries = entryUnits(armyList, reach, patches);
-  for (const rule of rules) for (const limit of rule.limits.limits) checkArmyLimit(rule.name, limit, units, entries, allowed, roster.target, issues);
+  const limited = limitedEntries(entries, rules);
+  for (const rule of rules) for (const limit of rule.limits.limits) checkArmyLimit(rule.name, limit, units, entries, allowed, roster.target, issues, limited);
   const mode = limitMode(game, items, context, roster);
   checkEntryLimits(units, allowed, roster.target, issues, mode);
   checkEntriesOwnLimits(units, entries, allowed, roster.target, issues);
@@ -472,12 +473,21 @@ function fullEntries(rules: CompositionRule[], units: UnitView[], entries: Entry
   return full;
 }
 
-function filterable(taken: UnitAsTaken, category: string): Filterable {
-  return { name: taken.name, character: taken.character, troopType: taken.troopType?.type, category, rules: taken.rules.map((r) => r.name) };
+// `limited`: entry keys that already have a limit (their own, or an army rule naming them).
+function filterable(taken: UnitAsTaken, category: string, limited?: Set<string>): Filterable {
+  const rules = [...taken.rules.map((r) => r.name), ...taken.rules.filter((r) => r.detail).map((r) => `${r.name}(${r.detail})`)];
+  return { name: taken.name, character: taken.character, troopType: taken.troopType?.type, category, rules, named: taken.troopType?.named, limited: limited?.has(taken.unit.key) };
 }
 
-function checkArmyLimit(ruleName: string, limit: Limit, units: UnitView[], entries: Entry[], allowed: Allowed, target: number, issues: Issue[]): void {
+// The entries that already have a limit: their own "unit~…", or an army rule naming them "unit(A,B)~…".
+function limitedEntries(entries: Entry[], rules: CompositionRule[]): Set<string> {
+  const named = (name: string) => rules.some((r) => r.limits.limits.some((l) => l.counts === "unit" && l.of?.some((n) => matchName(n) === matchName(name))));
+  return new Set(entries.filter((e) => e.limits.some((l) => l.counts === "unit") || e.entryLimits.length > 0 || named(e.name)).map((e) => e.key));
+}
+
+function checkArmyLimit(ruleName: string, limit: Limit, units: UnitView[], entries: Entry[], allowed: Allowed, target: number, issues: Issue[], limited?: Set<string>): void {
   if (limit.counts === "points") return; // category percentages: done above
+  if (matchName(limit.counts) === "each unit" || matchName(limit.counts) === "unit points") return checkEachUnit(ruleName, limit, units, allowed, target, issues, limited);
   const slotTakers = unitsWithSlot(units, limit.counts);
   if (slotTakers.length) return report(ruleName, slotTakers, allowed(limit), limit, target, issues);
   const countsUnits = limit.counts === "unit" || limit.counts === "units" || matchName(limit.counts) === "general";
@@ -499,6 +509,27 @@ function checkArmyLimit(ruleName: string, limit: Limit, units: UnitView[], entri
       if (f && !passesFilter(f, filter)) issues.push({ severity: "illegal", message: `${u.taken?.name}: the General must be ${limit.where}`, units: [u.rosterUnit.id] });
     }
   report(ruleName, counted, allowed(limit), limit, target, issues, categories);
+}
+
+// Composition sets' limits on each entry or each unit (sweep F6; Matched Play Guide):
+//   each unit[filter]~0-4~army              no more than 4 units of any one entry passing the filter
+//                                           (Combined Arms: "each unit[Category(Core); not Limited]")
+//   unit points[filter]~-25%~roster target  no single unit passing the filter over 25% of the points
+//                                           (Grand Melee: "unit points[not Named]")
+function checkEachUnit(ruleName: string, limit: Limit, units: UnitView[], allowed: Allowed, target: number, issues: Issue[], limited?: Set<string>): void {
+  const filter = readFilter(limit.where);
+  for (const problem of filter.problems) issues.push({ severity: "warning", message: `${ruleName}: ${problem}`, units: [] });
+  const counted = units.filter((u) => u.taken && passesFilter(filterable(u.taken, u.category, limited), filter));
+  if (matchName(limit.counts) === "unit points") {
+    const { max } = limit.percent ? { max: limit.amount.max === null ? null : Math.floor((limit.amount.max * target) / 100) } : allowed(limit);
+    if (max === null) return;
+    for (const u of counted.filter((x) => x.points > max))
+      issues.push({ severity: "illegal", message: `${ruleName}: ${u.taken?.name} is ${u.points} pts, at most ${max}`, units: [u.rosterUnit.id] });
+    return;
+  }
+  const byEntry = new Map<string, UnitView[]>();
+  for (const u of counted) byEntry.set(u.rosterUnit.unit, [...(byEntry.get(u.rosterUnit.unit) ?? []), u]);
+  for (const group of byEntry.values()) report(`${ruleName}: ${group[0].taken?.name}`, group, allowed(limit), limit, target, issues);
 }
 
 // Units that took a command slot of this code (a Grail Reliquae, GR), counted by an army rule.

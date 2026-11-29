@@ -276,7 +276,7 @@ export const UnitRow = z.strictObject({
   cost: Cost.optional(),
   equipment: z.array(Term),
   size: Range.optional(),
-  troopType: z.strictObject({ type: z.string(), character: z.boolean() }).optional(),
+  troopType: z.strictObject({ type: z.string(), character: z.boolean(), named: z.boolean().optional() }).optional(), // named: "(Named Character)"
   baseSize: z
     .strictObject({ width: z.number().optional(), depth: z.number().optional(), unit: z.string().optional(), text: z.string().optional() })
     .optional(),

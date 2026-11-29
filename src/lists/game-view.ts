@@ -10,6 +10,7 @@ import { unitAsPrinted } from "../rules/race-deltas";
 import { groupFor } from "./summary-groups";
 import { readItemPick } from "./magic-items";
 import { patchStats } from "../rules/patches";
+import { ignoredPenalties, raceCellRules, withoutIgnored } from "../rules/penalties";
 import { optionKey, unitAsTaken } from "./unit-as-taken";
 import type { RosterView, UnitView } from "./roster";
 import { inReach } from "./roster";
@@ -96,7 +97,7 @@ function gameUnit(u: UnitView, reach: Item[], game: Game | undefined, all: Item[
   const mountWords: string[] = [];
   // Stat lines: the unit's own (its race under it, its kit's effects on it), each command model taken
   // with its changes, each mount. One line: no name; several: only the others are named.
-  const base = withKit(withRace(t.unit, t.stats, reach, game), ownKit.terms, unitOptions, reach, game?.bearerTypes ?? ["armour"]);
+  const base = withKit(withRace(t.unit, t.stats, reach, game), ownKit.terms, unitOptions, reach, game?.bearerTypes ?? ["armour"], [...t.rules, ...raceCellRules(raceCellOf(t.unit, reach, game))]);
   const lines: StatLine[] = [{ name: "", stats: base }];
   for (const row of t.slotRows) {
     if (!row.name || !ru.slots.includes(row.name) || Object.keys(row.stats).length === 0) continue;
@@ -111,7 +112,7 @@ function gameUnit(u: UnitView, reach: Item[], game: Game | undefined, all: Item[
     if (!mount) continue;
     const mt = unitAsTaken(mount, reach);
     mountWords.push(mount.name, mount.rows[0].name ?? "", ...mt.equipment.map((e) => e.name), ...Object.values(mount.rows[0].profile ?? {}));
-    lines.push({ name: mount.rows[0].name ?? mount.name, stats: withKit(withRace(mount, mt.stats, reach, game), mt.equipment, [], reach, game?.bearerTypes ?? ["armour"]) });
+    lines.push({ name: mount.rows[0].name ?? mount.name, stats: withKit(withRace(mount, mt.stats, reach, game), mt.equipment, [], reach, game?.bearerTypes ?? ["armour"], [...mt.rules, ...raceCellRules(raceCellOf(mount, reach, game))]) });
     lines[0].stats = patchStats(lines[0].stats, riderChanges(mt.stats));
   }
 
@@ -175,12 +176,14 @@ function gameUnit(u: UnitView, reach: Item[], game: Game | undefined, all: Item[
 
 // What a model's own kit does to its line: kit of the game's bearer types (Configuration; armour by
 // default) changes the bearer (Barding: M -1); other kit doesn't (a weapon's S is the weapon's).
-function withKit(stats: Stats, kit: (Term | Option)[], options: Option[], reach: Item[], bearerTypes: string[]): Stats {
+// `rules`: the bearer's rules, for penalties it ignores ("Ignores Armour Penalties": src/rules/penalties.ts).
+function withKit(stats: Stats, kit: (Term | Option)[], options: Option[], reach: Item[], bearerTypes: string[], rules: Term[] = []): Stats {
+  const ignored = ignoredPenalties(rules, reach);
   let out = stats;
   for (const t of [...kit, ...options]) {
     const eq = reach.find((i): i is Equipment => i.kind === "equipment" && (i.key === t.item || matchName(i.name) === matchName(t.name)));
     if (!eq || !bearerTypes.some((t) => (eq.type ?? "").toLowerCase() === t.toLowerCase())) continue;
-    out = patchStats(out, eq.stats);
+    out = patchStats(out, withoutIgnored(eq.stats, eq.type, ignored));
   }
   return out;
 }
@@ -188,6 +191,12 @@ function withKit(stats: Stats, kit: (Term | Option)[], options: Option[], reach:
 // A unit's stats on top of its race profile's: a horse entered with no stats of its own takes the
 // Horse profile's; a unit's own values replace the profile's ("+1" changes it).
 function withRace(unit: Unit, stats: Stats, reach: Item[], game: Game | undefined): Stats {
+  const race = raceCellOf(unit, reach, game);
+  return race ? patchStats(race.stats, stats) : stats;
+}
+
+// The race cell a unit's line starts from (its own or inherited race dimensions), if any.
+function raceCellOf(unit: Unit, reach: Item[], game: Game | undefined): RaceProfile | undefined {
   const chain: Unit[] = [unit];
   for (let k = unit.inherits?.item; k; ) {
     const next = reach.find((i): i is Unit => i.kind === "unit" && i.key === k);
@@ -197,9 +206,8 @@ function withRace(unit: Unit, stats: Stats, reach: Item[], game: Game | undefine
   }
   const profile: Record<string, string> = Object.assign({}, ...[...chain].reverse().map((u) => u.rows[0].profile ?? {}));
   const dims = dimensionsOf(game); // the game's own race dimensions (the game isn't among the packages in reach)
-  if (!profile[dims[0].name]) return stats;
-  const race = reach.find((i): i is RaceProfile => i.kind === "race-profile" && i.key === profileKey(unit.key.split(".")[0], profile, dims));
-  return race ? patchStats(race.stats, stats) : stats;
+  if (!profile[dims[0].name]) return undefined;
+  return reach.find((i): i is RaceProfile => i.kind === "race-profile" && i.key === profileKey(unit.key.split(".")[0], profile, dims));
 }
 
 // --- Army summary cards (owner, 24 Nov) ------------------------------------------------------------

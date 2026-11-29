@@ -304,6 +304,17 @@ export const Unit = z.strictObject({
 export type Unit = z.infer<typeof Unit>;
 
 // A piece of equipment: mundane, magic, a weapon of a war machine.
+// A weapon's other profile (sweep F5): a brace of pistols in combat, a polearm used double-handed,
+// a stone thrower under the template's centre. The item's own fields are its first profile.
+export const WeaponProfile = z.strictObject({
+  name: z.string(), // Combat, Double-handed, Under the template's centre …
+  range: z.string().optional(),
+  strength: Stat.optional(),
+  armourPiercing: z.string().optional(),
+  rules: z.array(Term),
+});
+export type WeaponProfile = z.infer<typeof WeaponProfile>;
+
 export const Equipment = z.strictObject({
   ...common,
   kind: z.literal("equipment"),
@@ -317,6 +328,8 @@ export const Equipment = z.strictObject({
   rules: z.array(Term),
   text: z.string().optional(),
   cost: Cost.optional(),
+  profileName: z.string().optional(), // the first profile's name, where it has others (Ranged)
+  otherProfiles: z.array(WeaponProfile).optional(),
 });
 export type Equipment = z.infer<typeof Equipment>;
 
@@ -340,6 +353,8 @@ export const MagicItem = z.strictObject({
   rules: z.array(Term), // incl. Only(...) / MayBe(...): who may take it
   text: z.string().optional(),
   cost: Cost.optional(),
+  profileName: z.string().optional(),
+  otherProfiles: z.array(WeaponProfile).optional(),
 });
 export type MagicItem = z.infer<typeof MagicItem>;
 

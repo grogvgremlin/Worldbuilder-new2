@@ -291,6 +291,20 @@ function EquipmentCard({ eq, ctx }: { eq: Equipment; ctx: Ctx }) {
       <Field label="Counts as">{eq.countsAs.length > 0 && <Links terms={eq.countsAs} ctx={ctx} />}</Field>
       <Field label="Also called">{eq.aliases.join(", ")}</Field>
       <Field label="Cost">{words.costText(eq.cost)}</Field>
+      {eq.otherProfiles?.length ? (
+        // A weapon with several profiles (sweep F5): the item's own fields are the first.
+        <Field label="Profiles">
+          <ul className="plain">
+            <li>{eq.profileName ?? "As above"}</li>
+            {eq.otherProfiles.map((p) => (
+              <li key={p.name}>
+                {p.name}: {[p.range && `R ${p.range}`, p.strength !== undefined && `S ${writeStat(p.strength)}`, p.armourPiercing && `AP ${p.armourPiercing}`].filter(Boolean).join(", ")}
+                {p.rules.length > 0 && <>, <Links terms={p.rules} ctx={ctx} /></>}
+              </li>
+            ))}
+          </ul>
+        </Field>
+      ) : null}
       {eq.text && <p>{eq.text}</p>}
     </>
   );

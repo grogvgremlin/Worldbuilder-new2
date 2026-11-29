@@ -282,6 +282,10 @@ function details(name: string, item: Item | undefined): ReferenceEntry {
   }
   if (item.kind === "equipment" || item.kind === "magic-item") {
     const facts = [...(item.range ? [`R ${item.range}`] : []), ...stats(item.stats), ...(item.armourPiercing ? [`AP ${item.armourPiercing}`] : []), ...ruleNames(item.rules)];
+    // Other profiles (sweep F5): one line each, after the first.
+    for (const p of item.otherProfiles ?? [])
+      facts.push(`${p.name}: ${[p.range && `R ${p.range}`, p.strength !== undefined && `S ${typeof p.strength === "number" ? p.strength : p.strength.change !== undefined ? (p.strength.change > 0 ? `+${p.strength.change}` : p.strength.change) : p.strength.text ?? ""}`, p.armourPiercing && `AP ${p.armourPiercing}`, ...ruleNames(p.rules)].filter(Boolean).join(", ")}`);
+    if (item.profileName && item.otherProfiles?.length) facts.unshift(`${item.profileName}:`);
     return { name, key: item.key, facts, text: item.text };
   }
   return { name, key: item.key, facts: [] };

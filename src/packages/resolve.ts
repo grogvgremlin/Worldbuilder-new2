@@ -108,6 +108,7 @@ export function resolveNames(items: Item[], index: NameIndex): Unmatched[] {
       }
     }
     if (item.kind === "equipment" || item.kind === "magic-item") {
+      item.otherProfiles?.forEach((p) => terms(p.rules.filter(isRuleName), ["special-rule"], where + ", profile " + p.name));
       statConditions(item.stats, where);
       if (!(item.kind === "equipment" && item.type === "allowance")) conditions(item.rules, where); // an allowance's Only() lists types
     }
@@ -208,7 +209,7 @@ export function referencesOf(item: Item, dims: RaceDimension[] = DEFAULT_DIMENSI
       row.slots?.slots.forEach((s) => out.push(s.item));
     }
   }
-  if (item.kind === "equipment" || item.kind === "magic-item") (terms(item.countsAs), terms(item.rules));
+  if (item.kind === "equipment" || item.kind === "magic-item") (terms(item.countsAs), terms(item.rules), item.otherProfiles?.forEach((p) => terms(p.rules)));
   if (item.kind === "race-profile") terms(item.rules);
   if (item.kind === "slot-kind") terms(item.equipment);
   if (item.kind === "spell") terms(item.rules);

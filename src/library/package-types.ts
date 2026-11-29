@@ -21,7 +21,8 @@ export function packageType(pkg: Package, byKey: Map<string, Item>): PackageType
   if (pkg.stubsFor) return "stubs";
   if (isCompositionSet(pkg, byKey)) return "composition";
   if (pkg.layer === "core") return "core";
-  if (pkg.layer === "book") return pkg.members.some((k) => byKey.get(k)?.kind === "army-list") ? "army" : "book";
+  // An army book holds an army list of its own (not only entries added to another's: G21).
+  if (pkg.layer === "book") return pkg.members.some((k) => { const i = byKey.get(k); return i?.kind === "army-list" && !i.extends; }) ? "army" : "book";
   return pkg.layer;
 }
 

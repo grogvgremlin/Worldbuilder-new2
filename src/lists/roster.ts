@@ -72,7 +72,14 @@ export function inReach(context: Context, items: Item[], patches: Patch[] = patc
 
 // The army lists a context offers.
 export function armyListsIn(context: Context, items: Item[]): ArmyList[] {
-  return inReach(context, items).filter((i): i is ArmyList => i.kind === "army-list");
+  return inReach(context, items).filter((i): i is ArmyList => i.kind === "army-list" && !i.extends);
+}
+
+// An army list with the entries other packages switched on add to it (lists that extend it, by name).
+export function withExtensions(list: ArmyList | undefined, reach: Item[]): ArmyList | undefined {
+  if (!list) return list;
+  const extensions = reach.filter((i): i is ArmyList => i.kind === "army-list" && !!i.extends && matchName(i.extends) === matchName(list.name));
+  return extensions.length ? { ...list, entries: [...list.entries, ...extensions.flatMap((e) => e.entries)] } : list;
 }
 
 // --- The roster --------------------------------------------------------------------------------
@@ -81,7 +88,7 @@ export function viewRoster(roster: Roster, items: Item[]): RosterView {
   const context = items.find((i): i is Context => i.kind === "context" && i.key === roster.context);
   const patches = context ? patchesInPlay(context, items).applied : [];
   const reach = context ? inReach(context, items, patches) : [];
-  const armyList = reach.find((i): i is ArmyList => i.kind === "army-list" && i.key === roster.armyList);
+  const armyList = withExtensions(reach.find((i): i is ArmyList => i.kind === "army-list" && i.key === roster.armyList), reach);
   // A unit's category: the entry it was taken through, else its first entry.
   const firstCategory = new Map<string, string>();
   for (const e of armyList?.entries ?? []) if (!firstCategory.has(e.unit)) firstCategory.set(e.unit, e.category);

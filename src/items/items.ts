@@ -426,6 +426,9 @@ export const ArmyList = z.strictObject({
     }),
   ),
   composition: z.array(z.string()), // composition-rule keys
+  // Adds its entries to another army list, named (sweep G21): a Regiment of Renown taken as
+  // mercenaries in the Dwarf and Empire lists; an FAQ adding a unit. Not offered as a list itself.
+  extends: z.string().optional(),
 });
 export type ArmyList = z.infer<typeof ArmyList>;
 

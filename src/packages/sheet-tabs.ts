@@ -355,13 +355,15 @@ export function writeCommonLinkRow(item: SlotKind): Row {
 
 // --- Army Entry: units, an army list, composition rules -----------------------------------------
 
-export type ArmyEntryResult = { units: Unit[]; armyList: ArmyList | null; composition: CompositionRule[] };
+// `extending`: lists adding entries to another package's army list (Entry rows with a Link Key).
+export type ArmyEntryResult = { units: Unit[]; armyList: ArmyList | null; composition: CompositionRule[]; extending: ArmyList[] };
 
 // `categories` are the game's army categories; a Tier of "Mount" marks a mount (rebuild data-structure §4.2).
 export function readArmyEntryRows(rows: Row[], ctx: TabContext, categories: string[]): ArmyEntryResult {
   const units: Unit[] = [];
   const composition: CompositionRule[] = [];
   const entries: ArmyList["entries"] = [];
+  const extensions: Record<string, ArmyList["entries"]> = {}; // target list name -> entries added to it
   const byName = new Map<string, Unit>();
 
   rows.forEach((row, i) => {
@@ -374,7 +376,8 @@ export function readArmyEntryRows(rows: Row[], ctx: TabContext, categories: stri
       if (!categories.includes(tier)) at("Tier", (p) => p.push(`"${tier}" isn't one of the game's categories (${categories.join(", ")})`));
       const limits = at("Unit Limit", (p) => readLimits(row["Unit Limit"], p));
       const rules = at("Rules", (p) => readTerms(row["Rules"], p));
-      entries.push(
+      const target = v.readText(row["Link Key"]); // another army list this entry is added to (G21)
+      (target ? (extensions[target] ??= []) : entries).push(
         compact({
           unit: itemKey(ctx.game, "unit", row["Unit"].trim()),
           category: tier,
@@ -443,7 +446,16 @@ export function readArmyEntryRows(rows: Row[], ctx: TabContext, categories: stri
           entries,
           composition: [],
         };
-  return { units, armyList, composition };
+  const extending: ArmyList[] = Object.entries(extensions).map(([target, added]) => ({
+    key: itemKey(ctx.game, "army-list", ctx.packageName, "for", target),
+    kind: "army-list",
+    name: `${ctx.packageName} (for ${target})`,
+    homePackage: ctx.packageKey,
+    entries: added,
+    composition: [],
+    extends: target,
+  }));
+  return { units, armyList, composition, extending };
 }
 
 export function readUnitRow(row: Row, at: ReturnType<typeof cellReader>, ctx: TabContext): UnitRow {
@@ -588,7 +600,7 @@ export function entryRows(list: ArmyList, ownUnits: Set<string>, nameOf: (key: s
       tierWritten.add(e.unit);
       continue;
     }
-    rows.push({ ...columns, "Rule Type": "Composition", Type: "Entry", Unit: nameOf(e.unit), Tier: e.category, "Unit Limit": writeLimits(e.limits), Rules: writeTerms(e.rules ?? []), Reference: v.writeReference(e.reference), Notes: e.notes ?? "" });
+    rows.push({ ...columns, "Rule Type": "Composition", Type: "Entry", Unit: nameOf(e.unit), "Link Key": list.extends ?? "", Tier: e.category, "Unit Limit": writeLimits(e.limits), Rules: writeTerms(e.rules ?? []), Reference: v.writeReference(e.reference), Notes: e.notes ?? "" });
   }
   return rows;
 }

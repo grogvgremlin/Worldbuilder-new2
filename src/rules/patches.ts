@@ -7,7 +7,7 @@
 //
 // Pure: worked out on every read.
 
-import type { CompositionRule, Context, Cost, Equipment, Item, OptionGroup, Options, Patch, PatchChange, SpecialRule, Stat, Stats, Term } from "../items/items";
+import type { CompositionRule, Context, Cost, Equipment, Item, MagicItem, OptionGroup, Options, Patch, PatchChange, SpecialRule, Spell, Stat, Stats, Term } from "../items/items";
 import { matchName } from "../items/keys";
 import { readContext } from "../context/context";
 import { changeText } from "../packages/patch-tabs";
@@ -71,7 +71,7 @@ export function stepText(patch: Patch, change: PatchChange): string {
   return `${patch.name}: ${changeText(change)}`;
 }
 
-// --- Patching equipment, rules and composition rules (units: src/lists/unit-as-taken.ts) ----------
+// --- Patching equipment, rules, composition rules, magic items and spells (units: src/lists/unit-as-taken.ts)
 
 // The item with the applied patches' changes made; anything else is returned as it is.
 export function patched(item: Item, patches: Patch[]): Item {
@@ -80,6 +80,8 @@ export function patched(item: Item, patches: Patch[]): Item {
   if (item.kind === "equipment") return changes.reduce((eq, { change }) => patchEquipment(eq, change), item);
   if (item.kind === "special-rule") return changes.reduce((r, { change }) => patchRule(r, change), item);
   if (item.kind === "composition-rule") return changes.reduce((r, { change }) => patchComposition(r, change), item);
+  if (item.kind === "magic-item") return changes.reduce((m, { change }) => patchMagicItem(m, change), item);
+  if (item.kind === "spell") return changes.reduce((s, { change }) => patchSpell(s, change), item);
   return item;
 }
 
@@ -97,6 +99,28 @@ function patchEquipment(eq: Equipment, change: PatchChange): Equipment {
     range: e.range ?? eq.range,
     armourPiercing: e.armourPiercing ?? eq.armourPiercing,
   };
+}
+
+function patchMagicItem(item: MagicItem, change: PatchChange): MagicItem {
+  const m = change.magicItem;
+  if (!m) return item;
+  return {
+    ...item,
+    type: m.type ?? item.type,
+    stats: patchStats(item.stats, m.stats),
+    save: m.save === undefined ? item.save : patchStat(item.save, m.save),
+    cost: patchCost(item.cost, m.cost),
+    rules: patchList(item.rules, m.rules),
+    text: m.text ?? item.text,
+    range: m.range ?? item.range,
+    armourPiercing: m.armourPiercing ?? item.armourPiercing,
+  };
+}
+
+function patchSpell(spell: Spell, change: PatchChange): Spell {
+  const s = change.spell;
+  if (!s) return spell;
+  return { ...spell, spellType: s.spellType ?? spell.spellType, castingValue: s.castingValue ?? spell.castingValue, range: s.range ?? spell.range, rules: patchList(spell.rules, s.rules), text: s.text ?? spell.text };
 }
 
 function patchRule(rule: SpecialRule, change: PatchChange): SpecialRule {

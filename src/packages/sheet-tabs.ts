@@ -4,7 +4,7 @@
 //
 // Reading only reads cells: names are matched to items afterwards (resolve.ts).
 
-import type { ArmyList, CompositionRule, Equipment, Lore, MagicItem, RaceProfile, Spell, SettingValue, SlotKind, Source, SpecialRule, Stats, Unit, UnitRow } from "../items/items";
+import type { ArmyList, CompositionRule, Equipment, Lore, MagicItem, RaceProfile, Spell, WeaponProfile, SettingValue, SlotKind, Source, SpecialRule, Stats, Unit, UnitRow } from "../items/items";
 import { itemKey } from "../items/keys";
 import type { Row } from "../sheets/csv";
 import { readOptions, writeOptions } from "../notation/options";
@@ -43,8 +43,8 @@ export const COLUMNS = {
   bibliography: ["Source", "Kind", "By", "Published", "Link", "Notes"],
   settings: ["Setting", "Value", "Notes"],
   races: ["Race", "Tree", "Rank", ...STATS, "Rules", "Reference", "Notes"],
-  equipment: ["Equipment", "Match Key", ...STATS, "Save", "Rules", "Alias", "Rules 2", "Type", "R", "AP", "Cost", "Reference"],
-  magicItems: ["Magic Item", "Type", "Match Key", ...STATS, "Save", "Rules", "Rules 2", "R", "AP", "Cost", "Reference", "Repeats"],
+  equipment: ["Equipment", "Match Key", ...STATS, "Save", "Rules", "Alias", "Rules 2", "Type", "R", "AP", "Cost", "Reference", "Profile"],
+  magicItems: ["Magic Item", "Type", "Match Key", ...STATS, "Save", "Rules", "Rules 2", "R", "AP", "Cost", "Reference", "Repeats", "Profile"],
   rules: ["Rule", "Type", "Rules", "Rules 2", "Reference"],
   spells: ["Spell", "Type", "Casting Value", "Range", "Rules", "Rules 2", "Reference"],
   lores: ["Lore", "Spell", "Signature", "Group", "Rules 2", "Reference"],
@@ -164,8 +164,9 @@ export function writeRaceRow(item: RaceProfile): Row {
 
 // --- Equipment --------------------------------------------------------------------------------
 
-export function readEquipmentRows(rows: Row[], ctx: TabContext): Equipment[] {
-  return rows.map((row, i) => {
+export function readEquipmentRows(allRows: Row[], ctx: TabContext): Equipment[] {
+  const { rows, profiles } = splitProfiles(allRows, "Equipment", ctx);
+  return rows.map(({ row, i }) => {
     const at = cellReader(ctx, i + 2);
     const name = row["Equipment"].trim();
     const text = v.readText(row["Rules 2"]);
@@ -186,6 +187,8 @@ export function readEquipmentRows(rows: Row[], ctx: TabContext): Equipment[] {
       text: text === NOT_ENTERED ? undefined : text,
       cost: at("Cost", (p) => v.readCost(row["Cost"], p)),
       reference: v.readReference(row["Reference"]),
+      profileName: v.readText(row["Profile"]),
+      otherProfiles: profiles.get(name),
     });
   });
 }
@@ -202,6 +205,7 @@ export function writeEquipmentRow(item: Equipment): Row {
   row["AP"] = item.armourPiercing ?? "";
   row["Cost"] = v.writeCost(item.cost);
   row["Reference"] = v.writeReference(item.reference);
+  row["Profile"] = item.profileName ?? "";
   return row;
 }
 
@@ -209,8 +213,9 @@ export function writeEquipmentRow(item: Equipment): Row {
 // "Jade Amulet*": the * marks an extremely common item (may be taken more than once); it's kept as a
 // field, and the name without it, so the name matches where it's written elsewhere.
 
-export function readMagicItemRows(rows: Row[], ctx: TabContext): MagicItem[] {
-  return rows.map((row, i) => {
+export function readMagicItemRows(allRows: Row[], ctx: TabContext): MagicItem[] {
+  const { rows, profiles } = splitProfiles(allRows, "Magic Item", ctx);
+  return rows.map(({ row, i }) => {
     const at = cellReader(ctx, i + 2);
     const written = row["Magic Item"].trim();
     const name = written.replace(/\s*\*$/, "");
@@ -233,6 +238,8 @@ export function readMagicItemRows(rows: Row[], ctx: TabContext): MagicItem[] {
       text: v.readText(row["Rules 2"]),
       cost: at("Cost", (p) => v.readCost(row["Cost"], p)),
       reference: v.readReference(row["Reference"]),
+      profileName: v.readText(row["Profile"]),
+      otherProfiles: profiles.get(name),
     });
   });
 }
@@ -248,7 +255,43 @@ export function writeMagicItemRow(item: MagicItem): Row {
   row["AP"] = item.armourPiercing ?? "";
   row["Cost"] = v.writeCost(item.cost);
   row["Reference"] = v.writeReference(item.reference);
+  row["Profile"] = item.profileName ?? "";
   return row;
+}
+
+// --- Weapon profiles (sweep F5) -----------------------------------------------------------------
+// A weapon with more than one profile is written as rows sharing its name: the first row is the item
+// (its Profile column may name that profile); each later row with the same name and a Profile is
+// another profile (R, S, AP, Rules only). A second row of the same name with no Profile is left as an
+// item of its own (and reported as a duplicate, as before).
+
+type Indexed = { row: Row; i: number };
+
+export function splitProfiles(rows: Row[], nameColumn: string, ctx: TabContext): { rows: Indexed[]; profiles: Map<string, WeaponProfile[]> } {
+  const firstOf = new Map<string, number>();
+  const items: Indexed[] = [];
+  const profiles = new Map<string, WeaponProfile[]>();
+  rows.forEach((row, i) => {
+    const name = row[nameColumn].trim().replace(/\s*\*$/, "");
+    const label = v.readText(row["Profile"]);
+    if (firstOf.has(name) && label) {
+      const at = cellReader(ctx, i + 2);
+      const list = profiles.get(name) ?? [];
+      list.push(compact<WeaponProfile>({ name: label, range: v.readText(row["R"]), strength: v.readStat(row["S"]), armourPiercing: v.readText(row["AP"]), rules: at("Rules", (p) => readTerms(row["Rules"], p)) ?? [] }));
+      profiles.set(name, list);
+      return;
+    }
+    if (!firstOf.has(name)) firstOf.set(name, i);
+    items.push({ row, i });
+  });
+  return { rows: items, profiles };
+}
+
+// The rows for a weapon's other profiles, after its own row.
+export function profileRows(item: Equipment | MagicItem): Row[] {
+  const nameColumn = item.kind === "equipment" ? "Equipment" : "Magic Item";
+  const name = item.kind === "magic-item" && item.extremelyCommon ? item.name + "*" : item.name;
+  return (item.otherProfiles ?? []).map((p) => ({ [nameColumn]: name, Profile: p.name, R: p.range ?? "", S: v.writeStat(p.strength), AP: p.armourPiercing ?? "", Rules: writeTerms(p.rules) }));
 }
 
 // --- Special rules ----------------------------------------------------------------------------

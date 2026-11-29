@@ -62,9 +62,9 @@ function rowsOf(item: Item, tab: TabId, columns: tabs.PackageColumns, categoryOf
     case "special-rule":
       return [tabs.writeRuleRow(item as SpecialRule)];
     case "equipment":
-      return [tabs.writeEquipmentRow(item as Equipment)];
+      return [tabs.writeEquipmentRow(item as Equipment), ...tabs.profileRows(item as Equipment)];
     case "magic-item":
-      return [tabs.writeMagicItemRow(item as MagicItem)];
+      return [tabs.writeMagicItemRow(item as MagicItem), ...tabs.profileRows(item as MagicItem)];
     case "spell":
       return [tabs.writeSpellRow(item as Spell)];
     case "lore":

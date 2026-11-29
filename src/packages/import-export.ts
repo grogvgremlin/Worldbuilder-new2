@@ -249,8 +249,8 @@ export function exportPackage(pkg: Package, byKey: Map<string, Item>): PackageSh
   put("races", ofKind("race-profile").map((i) => tabs.writeRaceRow(i as RaceProfile)));
   put("common links", ofKind("slot-kind").map((i) => tabs.writeCommonLinkRow(i as SlotKind)));
   put("rules", ofKind("special-rule").map((i) => tabs.writeRuleRow(i as SpecialRule)));
-  put("equipment", ofKind("equipment").map((i) => tabs.writeEquipmentRow(i as Equipment)));
-  put("magic items", ofKind("magic-item").map((i) => tabs.writeMagicItemRow(i as MagicItem)));
+  put("equipment", ofKind("equipment").flatMap((i) => [tabs.writeEquipmentRow(i as Equipment), ...tabs.profileRows(i as Equipment)]));
+  put("magic items", ofKind("magic-item").flatMap((i) => [tabs.writeMagicItemRow(i as MagicItem), ...tabs.profileRows(i as MagicItem)]));
   put("spells", ofKind("spell").map((i) => tabs.writeSpellRow(i as Spell)));
   put("lores", ofKind("lore").flatMap((i) => tabs.writeLoreRows(i as Lore)));
   // Stats back as printed: each unit's race + the difference stored (races-and-units.md §2).

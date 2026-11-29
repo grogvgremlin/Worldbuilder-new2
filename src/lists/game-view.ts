@@ -79,17 +79,19 @@ function gameUnit(u: UnitView, reach: Item[], game: Game | undefined, all: Item[
       .reduce(countRepeats, [] as MagicItem[]);
 
   // Kit: what it comes with, less mounts and whatever an option or item replaces, then what was taken.
-  const kitOf = (base: Term[], options: Option[], magic: MagicItem[]) => {
+  // `listed`: whether the magic items are listed in the kit (a command model's) or apart (the unit's
+  // own, under items); either way what they count as (Match Key) is no longer carried (sweep G11).
+  const kitOf = (base: Term[], options: Option[], magic: MagicItem[], listed = true) => {
     const replaced = new Set([...options, ...magic.map((m) => ({ replaces: m.countsAs }) as Option)].flatMap((o) => o.replaces ?? []).map((r) => matchName(r.name)));
     const kept = base.filter((e) => e.as !== "Mount" && !replaced.has(matchName(e.name)));
     const refs: Ref[] = [
       ...kept.map((e) => ({ name: termName(e), key: keyOf(e) })),
       ...options.filter((o) => o.as !== "Mount" && o.name).map((o) => ({ name: o.name, key: keyOf(o) })),
-      ...magic.map((m) => ({ name: m.name, key: m.key })),
+      ...(listed ? magic.map((m) => ({ name: m.name, key: m.key })) : []),
     ];
     return { terms: kept, names: refs };
   };
-  const ownKit = kitOf(t.equipment, unitOptions, []);
+  const ownKit = kitOf(t.equipment, unitOptions, itemsFor("options"), false);
 
   const mountWords: string[] = [];
   // Stat lines: the unit's own (its race under it, its kit's effects on it), each command model taken

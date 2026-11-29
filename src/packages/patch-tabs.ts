@@ -45,7 +45,9 @@ export function readPatchRows(kind: PatchKind, rows: Row[], ctx: TabContext, pat
     for (const off of v.readNameList(row["Switches off"])) if (!patch.switchesOff.includes(off)) patch.switchesOff.push(off);
     patch.reference ??= v.readReference(row["Reference"]);
     patch.notes ??= v.readText(row["Notes"]);
-    const change: PatchChange = { target: readTerms(target)[0], targetKind: kind };
+    // Magic items and spells take no arguments, so their names are read whole ("Fist of Gork (or Mork)").
+    const plainName = kind === "magic-item" || kind === "spell";
+    const change: PatchChange = { target: plainName ? { name: target } : readTerms(target)[0], targetKind: kind };
     if (kind === "unit") {
       const code = v.readText(row["Link Key"]);
       if (code) change.row = code;
@@ -124,7 +126,7 @@ export function writePatchRows(patch: Patch, kind: PatchKind): Row[] {
         row["Reference"] = v.writeReference(patch.reference);
         row["Notes"] = patch.notes ?? "";
       }
-      row[TARGET_COLUMN[kind]] = writeTerms([change.target]);
+      row[TARGET_COLUMN[kind]] = kind === "magic-item" || kind === "spell" ? change.target.name : writeTerms([change.target]);
       if (change.unit) writeUnitCells(change, row);
       if (change.equipment) {
         const e = change.equipment;

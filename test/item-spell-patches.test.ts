@@ -14,13 +14,14 @@ const BOOK = "forces-of-fantasy/the-empire/";
 
 function library() {
   const files = readFolder(join(__dirname, "fixtures/tow-sample"));
-  files[BOOK + "spells.csv"] = "Spell,Type,Casting Value,Range,Rules,Rules 2,Reference\nSample Bolt,Magic Missile,9+,24\",,A made-up spell.,Sample\n";
-  files[BOOK + "lores.csv"] = "Lore,Spell,Signature,Group,Rules 2,Reference\nSample Lore,Sample Bolt,yes,,,Sample\n";
+  files[BOOK + "spells.csv"] = "Spell,Type,Casting Value,Range,Rules,Rules 2,Reference\nSample Bolt,Magic Missile,9+,24\",,A made-up spell.,Sample\nFist of Sample (or Other),Assailment,9+,Combat,,Made up: a name with brackets.,Sample\n";
+  files[BOOK + "lores.csv"] = "Lore,Spell,Signature,Group,Rules 2,Reference\nSample Lore,Sample Bolt,yes,,,Sample\nSample Lore,Fist of Sample (or Other),,,,\n";
   files["faq/package.yaml"] = "package: Sample FAQ\ngame: tow\nlayer: faq\nneeds: [The Empire of Man]\n";
   files["faq/magic-item-patches.csv"] = writeCsv({ columns: PATCH_COLUMNS["magic-item"], rows: [
     { Patch: "Sample Blade erratum", "Magic Item": "Sample Blade", Cost: "25", AP: "-2", Rules: "+Armour Bane(1)", Reference: "Sample FAQ;1" }] });
   files["faq/spell-patches.csv"] = writeCsv({ columns: PATCH_COLUMNS.spell, rows: [
-    { Patch: "Sample Bolt erratum", Spell: "Sample Bolt", "Casting Value": "8+", Reference: "Sample FAQ;1" }] });
+    { Patch: "Sample Bolt erratum", Spell: "Sample Bolt", "Casting Value": "8+", Reference: "Sample FAQ;1" },
+    { Patch: "Fist erratum", Spell: "Fist of Sample (or Other)", "Casting Value": "8+" }] });
   return { files, ...loadFolder(files) };
 }
 
@@ -47,5 +48,6 @@ describe("magic item and spell patches", () => {
     expect(blade(reach)).toMatchObject({ cost: { points: 25 }, armourPiercing: "-2" });
     expect(blade(reach).rules.map((r) => r.name)).toContain("Armour Bane");
     expect(bolt(reach).castingValue).toBe("8+");
+    expect(reach.find((i): i is Spell => i.kind === "spell" && i.name === "Fist of Sample (or Other)")!.castingValue).toBe("8+"); // a name with brackets, read whole
   });
 });

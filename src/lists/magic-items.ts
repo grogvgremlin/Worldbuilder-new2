@@ -118,7 +118,8 @@ function sameSetIssues(ruleName: string, limit: Limit, picked: PickedItem[]): { 
   return out;
 }
 
-// The filter in a magic-item limit's brackets: "not Extremely Common", "Type(talisman)".
+// The filter in a magic-item limit's brackets: "not Extremely Common", "Type(talisman)", "Name(Obsidian
+// Lodestone)" (each magic item[Name(Obsidian Lodestone)]~0-3~bearer: "up to three").
 function itemPasses(item: MagicItem, where: string | undefined): boolean {
   for (const part of splitTop(where ?? "", ";").map((p) => p.trim()).filter(Boolean)) {
     const not = /^not\s+/i.test(part);
@@ -127,6 +128,8 @@ function itemPasses(item: MagicItem, where: string | undefined): boolean {
     if (/^extremely common$/i.test(body)) holds = item.extremelyCommon;
     const type = /^type\s*\((.*)\)$/i.exec(body);
     if (type) holds = type[1].split(/[|,]/).some((t) => matchName(t) === matchName(item.type));
+    const name = /^name\s*\((.*)\)$/i.exec(body);
+    if (name) holds = name[1].split(/[|,]/).some((t) => matchName(t) === matchName(item.name));
     if (holds === not) return false;
   }
   return true;

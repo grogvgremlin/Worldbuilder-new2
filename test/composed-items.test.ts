@@ -23,12 +23,14 @@ function withRunes(files: Record<string, string>): Record<string, string> {
     [BOOK + "magic-items.csv"]: "Magic Item,Type,Match Key,M,WS,BS,S,T,W,I,A,Ld,Save,Rules,Rules 2,R,AP,Cost,Reference,Repeats\n" +
       files[BOOK + "magic-items.csv"].split("\n").slice(1).filter(Boolean).map((l) => l + ",").join("\n") + "\n" +
       "Rune of Test Might,test rune,,,,,+1,,,,,,,,,,,20,Test;1,yes\n" +
-      "Rune of Test Fire,test rune,,,,,,,,,,,,,,,,10,Test;1,\n",
+      "Rune of Test Fire,test rune,,,,,,,,,,,,,,,,10,Test;1,\n" +
+      "Test Stone*,test rune,,,,,,,,,,,,,,,,5,Test;1,\n",
     [BOOK + "equipment.csv"]: files[BOOK + "equipment.csv"].trimEnd() + "\nTest Runes,,,,,,,,,,,,Only(test rune),,runes for tests,allowance,,,,Test;1\n",
     [BOOK + "units.csv"]: units.trimEnd() + "\n" +
       row({ ...common, "Rule Type": "Army List", Unit: "Test Thane", Type: "Unit", Name: "Test Thane", Tier: "Characters", M: "3", WS: "6", BS: "4", S: "4", T: "5", W: "2", I: "3", A: "3", Ld: "9", Cost: "60", Equipment: "Hand Weapon", "Min/Max": "1", "Troop Type": "Heavy Infantry (Character)", Slots: "None", "Equipment Options": "Test Runes(;0-75 total)" }) + "\n",
     [BOOK + "composition.csv"]: files[BOOK + "composition.csv"].trimEnd() + "\n" +
-      row({ ...common, "Rule Type": "Composition", Type: "Composition", Name: "Rule of Pride", "Unit Limit": "each set[Type(test rune)]~0-1~army" }) + "\n",
+      row({ ...common, "Rule Type": "Composition", Type: "Composition", Name: "Rule of Pride", "Unit Limit": "each set[Type(test rune);not Extremely Common]~0-1~army" }) + "\n" +
+      row({ ...common, "Rule Type": "Composition", Type: "Composition", Name: "Up to three", "Unit Limit": "each magic item[Name(Test Stone)]~0-3~bearer" }) + "\n",
   };
 }
 
@@ -81,5 +83,14 @@ describe("items made of parts", () => {
     expect(choice(r, "u2", FIRE).why).toBe("Rule of Pride: 2 the same (Rune of Test Fire), at most 1");
     r = toggleItem(r, "u1", "options", "Test Runes", MIGHT);
     expect(choice(r, "u2", FIRE).why).toBeUndefined();
+  });
+
+  it("lets an extremely common item repeat, and limits it by name per bearer", () => {
+    const STONE = "tow.magic-item.test-stone";
+    let r = toggleItem(twoThanes(), "u1", "options", "Test Runes", STONE);
+    expect(choice(r, "u1", STONE).again).toBeUndefined();
+    r = addItemAgain(addItemAgain(r, "u1", "options", "Test Runes", STONE), "u1", "options", "Test Runes", STONE);
+    expect(choice(r, "u1", STONE).count).toBe(3);
+    expect(choice(r, "u1", STONE).again).toBe("Up to three: Test Stone 4 taken by one bearer, at most 3");
   });
 });

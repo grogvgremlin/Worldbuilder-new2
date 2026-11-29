@@ -41,11 +41,11 @@ export function RosterItemsScreen({ data, nav, rosterKey, unitId, where, allowan
                 {c.item.name}
                 {(c.count ?? 0) > 1 && <strong> ×{c.count}</strong>}
                 {c.item.extremelyCommon && <span className="sub"> · extremely common</span>}
-                {c.item.repeats && !c.picked && <span className="sub"> · may be taken more than once</span>}
+                {(c.item.repeats || c.item.extremelyCommon) && !c.picked && <span className="sub"> · may be taken more than once</span>}
                 {c.why && <span className="full-note"> · {mode === "allow" ? "⚠ " : ""}{c.why}</span>}
-                {c.picked && c.item.repeats && c.again && <span className="full-note"> · another: {c.again}</span>}
+                {c.picked && (c.item.repeats || c.item.extremelyCommon) && c.again && <span className="full-note"> · another: {c.again}</span>}
               </span>
-              {c.picked && c.item.repeats && (
+              {c.picked && (c.item.repeats || c.item.extremelyCommon) && (
                 <span className="stepper" onClick={(e) => e.preventDefault()}>
                   <button type="button" onClick={() => save(takeOneOff(roster, unitId, where, allowance, c.item.key))}>−</button>
                   <button type="button" disabled={!!c.again && mode !== "allow"} onClick={() => save(addItemAgain(roster, unitId, where, allowance, c.item.key))}>+</button>

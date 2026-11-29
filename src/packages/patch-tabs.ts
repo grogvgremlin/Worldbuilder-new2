@@ -47,9 +47,9 @@ export function readPatchRows(kind: PatchKind, rows: Row[], ctx: TabContext, pat
     if (kind === "unit") {
       const code = v.readText(row["Link Key"]);
       if (code) change.row = code;
-      change.unit = readUnitCells(row, at);
+      change.unit = readUnitCells(row, at, ctx);
     }
-    if (kind === "equipment") change.equipment = dropEmpty({ stats: nonEmpty(readStats(row)), save: v.readStat(row["Save"]), cost: at("Cost", (p) => readChangeCost(row["Cost"], p)), rules: readList(row["Rules"]), text: v.readText(row["Rules 2"]), type: v.readText(row["Type"]), range: v.readText(row["R"]), armourPiercing: v.readText(row["AP"]) });
+    if (kind === "equipment") change.equipment = dropEmpty({ stats: nonEmpty(readStats(row, ctx)), save: v.readStat(row["Save"]), cost: at("Cost", (p) => readChangeCost(row["Cost"], p)), rules: readList(row["Rules"]), text: v.readText(row["Rules 2"]), type: v.readText(row["Type"]), range: v.readText(row["R"]), armourPiercing: v.readText(row["AP"]) });
     if (kind === "special-rule") change.rule = dropEmpty({ text: v.readText(row["Rules 2"]), ruleType: v.readText(row["Type"]) });
     if (kind === "composition-rule") change.composition = dropEmpty({ category: v.readText(row["Tier"]), limits: at("Unit Limit", (p) => readLimits(row["Unit Limit"], p)) });
     patch.changes.push(change);
@@ -64,10 +64,10 @@ function patchNamed(name: string, ctx: TabContext, patches: Map<string, Patch>):
   return patch;
 }
 
-function readUnitCells(row: Row, at: ReturnType<typeof cellReader>): Partial<UnitRow> {
+function readUnitCells(row: Row, at: ReturnType<typeof cellReader>, ctx: TabContext): Partial<UnitRow> {
   return dropEmpty<Partial<UnitRow>>({
     name: v.readText(row["Name"]),
-    stats: nonEmpty(readStats(row)),
+    stats: nonEmpty(readStats(row, ctx)),
     save: v.readStat(row["Save"]),
     cost: at("Cost", (p) => readChangeCost(row["Cost"], p)),
     equipment: at("Equipment", (p) => readList(row["Equipment"], p)),

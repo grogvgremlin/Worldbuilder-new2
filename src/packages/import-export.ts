@@ -62,7 +62,7 @@ export function importSheets(sheets: GameSheets, known: Item[] = []): ImportResu
 }
 
 function readPackageTabs(sheet: PackageSheets, pkg: Package, game: Game, problems: tabs.Problem[]): Item[] {
-  const ctx: tabs.TabContext = { game: game.shortName, packageKey: pkg.key, packageName: pkg.name, file: "", problems, dimensions: dimensionsOf(game) };
+  const ctx: tabs.TabContext = { game: game.shortName, packageKey: pkg.key, packageName: pkg.name, file: "", problems, dimensions: dimensionsOf(game), stats: game.statlines.model.length ? game.statlines.model : undefined };
   const items: Item[] = [];
   const army: { list: ArmyList | null } = { list: null };
   const patches = new Map<string, Patch>(); // by name: rows sharing a name are one patch, across tabs

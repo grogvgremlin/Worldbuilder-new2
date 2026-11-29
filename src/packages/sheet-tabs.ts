@@ -25,6 +25,7 @@ export type TabContext = {
   file: string; // forces-of-fantasy/the-empire/units.csv (for problems)
   problems: Problem[];
   dimensions?: RaceDimension[]; // the game's race dimensions (absent: Race, Tree, Rank)
+  stats?: string[]; // the game's stat columns (game.yaml statlines.model; absent: M … Ld) (sweep G13)
 };
 
 // The race dimensions' values as written in a row: { Race: Human, Rank: Veteran } (blanks left out).
@@ -37,6 +38,7 @@ function readProfile(row: Row, ctx: TabContext): Record<string, string> {
   return profile;
 }
 
+// The stat columns when a game doesn't name its own (statlines.model in game.yaml).
 export const STATS = ["M", "WS", "BS", "S", "T", "W", "I", "A", "Ld"];
 
 export const COLUMNS = {
@@ -69,17 +71,20 @@ export function cellReader(ctx: TabContext, rowNumber: number) {
   };
 }
 
-export function readStats(row: Row): Stats {
+// A row's stats, from the game's stat columns.
+export function readStats(row: Row, ctx?: TabContext): Stats {
   const stats: Stats = {};
-  for (const s of STATS) {
+  for (const s of ctx?.stats ?? STATS) {
     const stat = v.readStat(row[s]);
     if (stat) stats[s] = stat;
   }
   return stats;
 }
 
+// Every stat an item has is written, in the default columns or after them (a game with stats of
+// its own gets its columns; see columnsFor).
 export function writeStats(stats: Stats, row: Row): void {
-  for (const s of STATS) row[s] = v.writeStat(stats[s]);
+  for (const s of new Set([...STATS, ...Object.keys(stats)])) row[s] = v.writeStat(stats[s]);
 }
 
 // Only fields that have a value: a blank cell is an absent field.
@@ -145,7 +150,7 @@ export function readRaceRows(rows: Row[], ctx: TabContext): RaceProfile[] {
       name: profileName(profile, dims),
       homePackage: ctx.packageKey,
       profile,
-      stats: readStats(row),
+      stats: readStats(row, ctx),
       rules: at("Rules", (p) => readTerms(row["Rules"], p)),
       reference: v.readReference(row["Reference"]),
       notes: v.readText(row["Notes"]),
@@ -179,7 +184,7 @@ export function readEquipmentRows(allRows: Row[], ctx: TabContext): Equipment[] 
       type: v.readText(row["Type"]),
       countsAs: at("Match Key", (p) => readTerms(row["Match Key"], p)),
       aliases: v.readNameList(row["Alias"]),
-      stats: readStats(row),
+      stats: readStats(row, ctx),
       save: v.readStat(row["Save"]),
       range: v.readText(row["R"]),
       armourPiercing: v.readText(row["AP"]),
@@ -230,7 +235,7 @@ export function readMagicItemRows(allRows: Row[], ctx: TabContext): MagicItem[] 
       extremelyCommon: written.endsWith("*"),
       repeats: readYes(row["Repeats"]),
       countsAs: at("Match Key", (p) => readTerms(row["Match Key"], p)),
-      stats: readStats(row),
+      stats: readStats(row, ctx),
       save: v.readStat(row["Save"]),
       range: v.readText(row["R"]),
       armourPiercing: v.readText(row["AP"]),
@@ -463,7 +468,7 @@ export function readUnitRow(row: Row, at: ReturnType<typeof cellReader>, ctx: Ta
   return compact<UnitRow>({
     type: row["Type"].trim(),
     name: v.readText(row["Name"]),
-    stats: readStats(row),
+    stats: readStats(row, ctx),
     save: v.readStat(row["Save"]),
     cost: at("Cost", (p) => v.readCost(row["Cost"], p)),
     equipment: at("Equipment", (p) => readTerms(row["Equipment"], p)),

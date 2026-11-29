@@ -25,6 +25,8 @@ export const KIND_OF_TAB: Record<TabId, Item["kind"]> = {
   "equipment patches": "patch",
   "rule patches": "patch",
   "composition patches": "patch",
+  "magic item patches": "patch",
+  "spell patches": "patch",
 };
 
 export type GridRow = { key: string; row: Row; first: boolean };

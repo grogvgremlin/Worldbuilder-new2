@@ -470,7 +470,7 @@ export type CompositionRule = z.infer<typeof CompositionRule>;
 // (an FAQ is one patch per erratum, each takeable or skippable).
 export const PatchChange = z.strictObject({
   target: Term, // the thing changed, by name; `item` is filled in when names are matched
-  targetKind: z.enum(["unit", "equipment", "special-rule", "composition-rule"]),
+  targetKind: z.enum(["unit", "equipment", "special-rule", "composition-rule", "magic-item", "spell"]),
   row: z.string().optional(), // a unit's command row by its code (C, SB); absent = the unit's own line
   unit: UnitRow.partial().optional(), // the cells written, for a unit
   equipment: z
@@ -486,6 +486,23 @@ export const PatchChange = z.strictObject({
     })
     .optional(),
   rule: z.strictObject({ text: z.string().optional(), ruleType: z.string().optional() }).optional(),
+  // A magic item's cells (its own columns; an FAQ changing points, a profile, who may take it).
+  magicItem: z
+    .strictObject({
+      type: z.string().optional(),
+      stats: Stats.optional(),
+      save: Stat.optional(),
+      cost: Cost.optional(),
+      rules: z.array(Term).optional(),
+      text: z.string().optional(),
+      range: z.string().optional(),
+      armourPiercing: z.string().optional(),
+    })
+    .optional(),
+  // A spell's cells (an FAQ changing a casting value or an effect).
+  spell: z
+    .strictObject({ spellType: z.string().optional(), castingValue: z.string().optional(), range: z.string().optional(), rules: z.array(Term).optional(), text: z.string().optional() })
+    .optional(),
   composition: z.strictObject({ category: z.string().optional(), limits: Limits.optional() }).optional(),
 });
 export type PatchChange = z.infer<typeof PatchChange>;

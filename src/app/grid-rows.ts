@@ -37,7 +37,7 @@ export function gridFor(pkg: Package, tab: TabId, byKey: Map<string, Item>): Gri
   const members = pkg.members.map((k) => byKey.get(k)).filter((i): i is Item => i !== undefined);
   const parent = pkg.partOf ? (byKey.get(pkg.partOf) as Package | undefined) : undefined;
   const columns: tabs.PackageColumns = parent ? { Package: parent.name, SubPackage: pkg.name } : { Package: pkg.name, SubPackage: "Common" };
-  const list = members.find((i): i is ArmyList => i.kind === "army-list");
+  const list = members.find((i): i is ArmyList => i.kind === "army-list" && !i.extends);
   const categoryOf = new Map((list?.entries ?? []).map((e) => [e.unit, e.category]));
   const rows: GridRow[] = [];
   for (const item of members.filter((i) => i.kind === KIND_OF_TAB[tab])) {

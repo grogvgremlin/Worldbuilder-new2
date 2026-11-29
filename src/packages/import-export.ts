@@ -105,7 +105,7 @@ function readTab(id: TabId, rows: Row[], ctx: tabs.TabContext, categories: strin
   if (id === "lores") return tabs.readLoreRows(rows, ctx);
   const result = tabs.readArmyEntryRows(rows, ctx, categories);
   if (result.armyList) onArmyList(result.armyList);
-  return [...result.units, ...result.composition];
+  return [...result.units, ...result.composition, ...result.extending];
 }
 
 function mergeArmyList(current: ArmyList | null, next: ArmyList): ArmyList {
@@ -235,7 +235,7 @@ export function exportPackage(pkg: Package, byKey: Map<string, Item>): PackageSh
   const ofKind = <K extends Item["kind"]>(kind: K) => members.filter((i): i is Extract<Item, { kind: K }> => i.kind === kind);
   const parent = pkg.partOf ? (byKey.get(pkg.partOf) as Package | undefined) : undefined;
   const columns: tabs.PackageColumns = parent ? { Package: parent.name, SubPackage: pkg.name } : { Package: pkg.name, SubPackage: "Common" };
-  const armyList = ofKind("army-list")[0] as ArmyList | undefined;
+  const armyList = (ofKind("army-list") as ArmyList[]).find((l) => !l.extends);
   // A unit's Tier is its first entry's category (later entries are Entry rows).
   const categoryOf = new Map<string, string>();
   for (const e of [...(armyList?.entries ?? [])].reverse()) if (!e.limits && !e.rules && !e.reference) categoryOf.set(e.unit, e.category);
@@ -256,9 +256,9 @@ export function exportPackage(pkg: Package, byKey: Map<string, Item>): PackageSh
   // Stats back as printed: each unit's race + the difference stored (races-and-units.md §2).
   const all = [...byKey.values()];
   put("units", ofKind("unit").flatMap((u) => tabs.writeUnitRows(unitAsPrinted(u as Unit, all, byKey), categoryOf.get(u.key), columns)));
-  const list = ofKind("army-list")[0] as ArmyList | undefined;
   const ownUnits = new Set(ofKind("unit").map((u) => u.key));
-  const entries = list ? tabs.entryRows(list, ownUnits, (k) => byKey.get(k)?.name ?? k.split(".").pop()!, columns) : [];
+  const nameOf = (k: string) => byKey.get(k)?.name ?? k.split(".").pop()!;
+  const entries = (ofKind("army-list") as ArmyList[]).flatMap((list) => tabs.entryRows(list, list.extends ? new Set() : ownUnits, nameOf, columns));
   put("composition", [...ofKind("composition-rule").map((c) => tabs.writeCompositionRow(c as CompositionRule, columns)), ...entries]);
   for (const [id, kind] of Object.entries(PATCH_TABS)) put(id as TabId, ofKind("patch").flatMap((p) => writePatchRows(p as Patch, kind)));
 

@@ -765,7 +765,10 @@ export function itemChoices(roster: Roster, items: Item[], unitId: string, where
   return itemsForAllowance(allowanceName, reach).map((item) => {
     const pick = itemPick(where, allowanceName, item.key);
     const count = mine.filter((p) => p === pick).length;
-    if (count > 0) return item.repeats ? { item, picked: true, count, again: whyNot(item, pick) } : { item, picked: true, count };
+    // An item that repeats (runes marked *) or is extremely common ("no limit to how many duplicates a
+    // character can carry", rulebook p. 337) may be taken again by the same bearer.
+    const repeats = item.repeats || item.extremelyCommon;
+    if (count > 0) return repeats ? { item, picked: true, count, again: whyNot(item, pick) } : { item, picked: true, count };
     const why = whyNot(item, pick);
     return why ? { item, picked: false, why } : { item, picked: false };
   });

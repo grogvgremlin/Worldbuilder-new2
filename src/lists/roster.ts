@@ -28,7 +28,7 @@ export type Issue = { severity: "illegal" | "warning"; message: string; units: s
 // `blocked`: greyed out, and why (the limit mode "grey").
 // `counted`: a command slot taken by a number of models rather than once (its most: null = any).
 // `excludes`: the names of options it can't be taken with (Excludes(A|B) on the option: the book's "Or:").
-export type Choice = { pick: string; label: string; costText: string; cost?: Cost; blocked?: string; counted?: { most: number | null }; name?: string; excludes?: string[] };
+export type Choice = { pick: string; label: string; costText: string; cost?: Cost; blocked?: string; counted?: { most: number | null }; name?: string; excludes?: string[]; onlyIf?: string[] };
 // `full`: the group's limit is reached by other units, so its choices aren't offered here (the reason).
 // An allowance: points to spend on items of some types ("Magic Items: up to 50 pts").
 export type Allowance = { name: string; budget: number | null; most: number | null; text: string };
@@ -173,7 +173,7 @@ function viewUnit(ru: RosterUnit, reach: Item[], patches: Patch[], category: str
     view.breakdown.push(cost.per === "model" ? `${choice.label}: ${ru.size} × ${cost.points} = ${cost.points * n}` : `${choice.label} +${cost.points}`);
   }
   costItems(view, reach);
-  view.issues.push(...unitIssues(ru, taken, view.choices));
+  view.issues.push(...unitIssues(ru, taken, view.choices, view.category));
   return view;
 }
 
@@ -279,9 +279,19 @@ function groupChoices(group: OptionGroup, where: string, title: string): ChoiceG
       continue;
     }
     const excludes = option.conditions?.filter((c) => /^excludes$/i.test(c.name)).flatMap((c) => (c.detail ?? "").split(/[|,]/).map((x) => x.trim()).filter(Boolean));
-    choices.push({ pick: `${where}|${optionKey(option)}`, label: optionKey(option), costText: costText(option.cost), cost: option.cost, name: option.name, excludes: excludes?.length ? excludes : undefined });
+    const onlyIf = unitConditions(option);
+    choices.push({ pick: `${where}|${optionKey(option)}`, label: optionKey(option), costText: costText(option.cost), cost: option.cost, name: option.name, excludes: excludes?.length ? excludes : undefined, onlyIf: onlyIf.length ? onlyIf : undefined });
   }
   return { where, title, required: group.required, oneOf: group.options.length > 1, choices, allowance };
+}
+
+// An option's conditions on its own unit (sweep G23): Only([filter]), a unit filter in square
+// brackets, e.g. "Brayhorn(add;10;Only([General]))" for "General only". Only(Name|Name) without
+// brackets (a unit, rule or troop type: "Only(Duke|Baron)", "Only(Mounted)") isn't checked yet.
+function unitConditions(option: OptionGroup["options"][number]): string[] {
+  return (option.conditions ?? [])
+    .filter((c) => /^only$/i.test(c.name) && /^\[.*\]$/.test((c.detail ?? "").trim()))
+    .map((c) => c.detail!.trim().slice(1, -1));
 }
 
 function findChoice(groups: ChoiceGroup[], pick: string): Choice | null {
@@ -300,7 +310,7 @@ function costText(cost: Cost | undefined): string {
 
 // --- Issues on one unit -------------------------------------------------------------------------
 
-function unitIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[]): Issue[] {
+function unitIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[], category: string): Issue[] {
   const issues: Issue[] = [];
   const at = (message: string): Issue => ({ severity: "illegal", message: `${taken.name}: ${message}`, units: [ru.id] });
   const { size } = taken;
@@ -314,6 +324,7 @@ function unitIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[]): 
   }
   if (ru.general && !taken.character) issues.push(at("only a character can be the General"));
   issues.push(...exclusionIssues(ru, groups).map(at));
+  issues.push(...onlyIfIssues(ru, taken, groups, category).map(at));
   return issues;
 }
 
@@ -331,6 +342,19 @@ function exclusionIssues(ru: RosterUnit, groups: ChoiceGroup[]): string[] {
     if (taken.includes(c)) {
       if (taken.indexOf(c) < taken.indexOf(against)) out.push(`${c.label} can't be taken with ${against.label}`);
     } else c.blocked ??= `not with ${against.label}`;
+  }
+  return out;
+}
+
+// Options whose Only([filter]) this unit doesn't meet: taken, an issue; not taken, blocked with why.
+function onlyIfIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[], category: string): string[] {
+  const unit = filterable(taken, category, undefined, ru.general);
+  const out: string[] = [];
+  for (const c of groups.flatMap((g) => g.choices)) {
+    const unmet = (c.onlyIf ?? []).find((f) => !passesFilter(unit, readFilter(f)));
+    if (!unmet) continue;
+    if (ru.picks.includes(c.pick)) out.push(`${c.label} only if ${unmet}`);
+    else c.blocked ??= `only if ${unmet}`;
   }
   return out;
 }

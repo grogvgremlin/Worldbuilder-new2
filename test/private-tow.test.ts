@@ -21,7 +21,8 @@ describe.skipIf(!hasTowData)("TOW data from the data repo", () => {
     expect(first.problems).toEqual([]);
     expect(new Set(first.stubbed.map((u) => u.name))).toEqual(
       new Set([
-        "Battle Magic", "Daemonology", "Dark Magic", "Elementalism", "Illusion", "Necromancy", "The Witch", "The Revenant", "The Mutant", "The Daemon",
+        // The lores are the rulebook's now (sweep, 28 Nov); the Witch Hunter's specialisms aren't entered.
+        "The Witch", "The Revenant", "The Mutant", "The Daemon",
         // In conditions (owner, 23 Nov): +2 [Only(Charging)] … (Strike Last is the rulebook's now: sweep, 28 Nov)
         "Charging", "Riding", "Mounted", "Commanders of the Empire", "Imperial Wizard", "non-magical template",
       ]),

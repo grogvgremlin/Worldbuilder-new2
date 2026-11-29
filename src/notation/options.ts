@@ -5,6 +5,7 @@
 //   Name~Mount(args)[grants]         an option that is a mount, granting things while taken
 //   Wizard(4)(replace~Wizard(3);30)  a name with its own detail, then the arguments
 //   arguments: add | upgrade | replace~X|Y | a cost | "0-25 total" (a budget) | a count | Only(...) / MayBe(...)
+//              | Excludes(A|B): can't be taken with the options named (the book's "Or:" between groups)
 //   +X adds to the inherited options; None removes them all; -X removes one.
 // Writing gives one standard form: action; cost or budget; count; conditions.
 
@@ -82,7 +83,7 @@ function readArgument(arg: string, option: Option, whole: string, problems: Prob
     option.replaces = a.slice(8).split("|").map((x) => readTerm(x));
     return;
   }
-  if (/^(only|maybe)\(/i.test(a)) return void (option.conditions ??= []).push(readTerm(a));
+  if (/^(only|maybe|excludes)\(/i.test(a)) return void (option.conditions ??= []).push(readTerm(a));
   if (/total$/i.test(a)) {
     const quiet: Problems = [];
     const budget = readRange(a.replace(/total$/i, ""), quiet);

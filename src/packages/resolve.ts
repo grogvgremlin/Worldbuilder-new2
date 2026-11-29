@@ -138,7 +138,7 @@ export function resolveNames(items: Item[], index: NameIndex): Unmatched[] {
     if (item.kind === "slot-kind") terms(item.equipment, ["equipment"], where + ", equipment");
     if (item.kind === "spell") terms(item.rules.filter(isRuleName), ["special-rule"], where + ", rules");
     if (item.kind === "lore") item.spells.forEach((m) => look(m.spell, ["spell"], where + ", spells"));
-    if (item.kind === "army-list") item.entries.forEach((e) => terms(e.rules, RULES, where + ", entry rules"));
+    if (item.kind === "army-list") item.entries.forEach((e) => terms(e.rules?.filter(isRuleName), RULES, where + ", entry rules")); // Only(...) is a condition
   }
   return unmatched;
 }

@@ -27,7 +27,8 @@ export type Issue = { severity: "illegal" | "warning"; message: string; units: s
 // A choice the unit offers: an option in a group, or a command slot.
 // `blocked`: greyed out, and why (the limit mode "grey").
 // `counted`: a command slot taken by a number of models rather than once (its most: null = any).
-export type Choice = { pick: string; label: string; costText: string; cost?: Cost; blocked?: string; counted?: { most: number | null } };
+// `excludes`: the names of options it can't be taken with (Excludes(A|B) on the option: the book's "Or:").
+export type Choice = { pick: string; label: string; costText: string; cost?: Cost; blocked?: string; counted?: { most: number | null }; name?: string; excludes?: string[] };
 // `full`: the group's limit is reached by other units, so its choices aren't offered here (the reason).
 // An allowance: points to spend on items of some types ("Magic Items: up to 50 pts").
 export type Allowance = { name: string; budget: number | null; most: number | null; text: string };
@@ -90,7 +91,8 @@ export function viewRoster(roster: Roster, items: Item[]): RosterView {
 
   const gameHere = items.find((i): i is Game => i.kind === "game" && i.shortName === context?.game);
   const heading = (column: string) => headingFor(gameHere, column);
-  const units = roster.units.map((ru) => viewUnit(ru, reach, patches, categoryOf(ru), entryOf(ru)?.rules ?? [], slotKinds, heading));
+  const givenRules = (ru: RosterUnit) => (entryOf(ru)?.rules ?? []).filter((t) => !/^only$/i.test(t.name));
+  const units = roster.units.map((ru) => viewUnit(ru, reach, patches, categoryOf(ru), givenRules(ru), slotKinds, heading));
   const total = units.reduce((n, u) => n + u.points, 0);
   const issues: Issue[] = [];
   if (!context) issues.push({ severity: "warning", message: "its pick-up game isn't on the device", units: [] });
@@ -106,8 +108,15 @@ export function viewRoster(roster: Roster, items: Item[]): RosterView {
   const mode = limitMode(game, items, context, roster);
   checkEntryLimits(units, allowed, roster.target, issues, mode);
   checkEntriesOwnLimits(units, entries, allowed, roster.target, issues);
+  const unmet = entryConditions(armyList, units);
   for (const found of itemRuleIssues(pickedItems(units, reach), rules)) issues.push({ severity: "illegal", ...found, about: "items" });
   const full = fullEntries(rules, units, entries, allowed, roster.target);
+  // An entry whose condition on the army isn't met: not offered, and units taken through it flagged.
+  for (const [id, why] of Object.entries(unmet)) {
+    full[id] ??= why;
+    for (const u of units.filter((x) => entryId(x.rosterUnit.unit, x.category) === id))
+      issues.push({ severity: "illegal", message: `${u.taken?.name} as ${u.category}: ${why}`, units: [u.rosterUnit.id] });
+  }
   describeLimits(units, rules, allowed, roster.target);
   for (const u of units) issues.push(...u.issues);
   return { roster, armyList, units, total, categories, issues: dedupe(issues), full, generalFull: generalFull(rules, units, allowed), limitMode: mode };
@@ -260,7 +269,8 @@ function groupChoices(group: OptionGroup, where: string, title: string): ChoiceG
       allowance = { name: option.name, budget: option.budget.max, most, text: `${option.name}: ${option.budget.max === null ? "any points" : `up to ${option.budget.max} pts`}${most === 1 ? ", one item" : most !== null ? `, up to ${most} items` : ""}` };
       continue;
     }
-    choices.push({ pick: `${where}|${optionKey(option)}`, label: optionKey(option), costText: costText(option.cost), cost: option.cost });
+    const excludes = option.conditions?.filter((c) => /^excludes$/i.test(c.name)).flatMap((c) => (c.detail ?? "").split(/[|,]/).map((x) => x.trim()).filter(Boolean));
+    choices.push({ pick: `${where}|${optionKey(option)}`, label: optionKey(option), costText: costText(option.cost), cost: option.cost, name: option.name, excludes: excludes?.length ? excludes : undefined });
   }
   return { where, title, required: group.required, oneOf: group.options.length > 1, choices, allowance };
 }
@@ -294,7 +304,26 @@ function unitIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[]): 
     if (g.oneOf && picked.length > 1) issues.push(at(`only one of ${g.choices.map((c) => c.label).join(", ")}`));
   }
   if (ru.general && !taken.character) issues.push(at("only a character can be the General"));
+  issues.push(...exclusionIssues(ru, groups).map(at));
   return issues;
+}
+
+// Options that exclude one another (Excludes(A|B) on an option: the book's "Or:" between groups of
+// options). Taken together, an issue; while one is taken, the others are blocked with the reason
+// (the limit mode decides whether a blocked choice is hidden, greyed or allowed).
+function exclusionIssues(ru: RosterUnit, groups: ChoiceGroup[]): string[] {
+  const all = groups.flatMap((g) => g.choices);
+  const taken = all.filter((c) => ru.picks.includes(c.pick));
+  const clash = (a: Choice, b: Choice) => !!(a.excludes?.some((n) => matchName(n) === matchName(b.name ?? "")) || b.excludes?.some((n) => matchName(n) === matchName(a.name ?? "")));
+  const out: string[] = [];
+  for (const c of all) {
+    const against = taken.find((t) => t !== c && clash(c, t));
+    if (!against) continue;
+    if (taken.includes(c)) {
+      if (taken.indexOf(c) < taken.indexOf(against)) out.push(`${c.label} can't be taken with ${against.label}`);
+    } else c.blocked ??= `not with ${against.label}`;
+  }
+  return out;
 }
 
 // --- Composition --------------------------------------------------------------------------------
@@ -512,6 +541,24 @@ function checkEntryLimits(units: UnitView[], allowed: Allowed, target: number, i
         }
     }
   }
+}
+
+// An entry's condition on the army (sweep G1): Only(...) in the Entry row's Rules, read with the units
+// filter. "General[Unit(King)]": the army's General passes the filter ("if your General is a King");
+// "units[Rule(The Grail Vow)]": the army has at least one such unit. Entries whose condition isn't met:
+// entry id -> why.
+function entryConditions(armyList: ArmyList | undefined, units: UnitView[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const e of armyList?.entries ?? [])
+    for (const only of (e.rules ?? []).filter((t) => /^only$/i.test(t.name) && t.detail)) {
+      const m = /^(general|units?)\s*\[(.*)\]\s*$/i.exec(only.detail!.trim());
+      if (!m) continue;
+      const filter = readFilter(m[2]);
+      const pool = /^general$/i.test(m[1]) ? units.filter((u) => u.rosterUnit.general) : units;
+      const met = pool.some((u) => u.taken && passesFilter(filterable(u.taken, u.category), filter));
+      if (!met) out[entryId(e.unit, e.category)] = `only if ${/^general$/i.test(m[1]) ? "the General is" : "the army has"} ${m[2]}`;
+    }
+  return out;
 }
 
 // An entry's own limits ("0-1 unit of Rangers may be taken as a Core choice"): only the units taken

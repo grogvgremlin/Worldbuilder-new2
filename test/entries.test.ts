@@ -22,7 +22,8 @@ function withEntries(files: Record<string, string>): Record<string, string> {
     ...files,
     [COMPOSITION]: files[COMPOSITION].trimEnd() + "\n" +
       row({ ...common, Type: "Composition", Name: "Special in this list", Tier: "Special", "Unit Limit": "points~-33%~roster target" }) + "\n" +
-      row({ ...common, Type: "Entry", Unit: "State Missile Troops", Tier: "Special", "Unit Limit": "unit~0-1~army", Rules: "Stubborn" }) + "\n",
+      row({ ...common, Type: "Entry", Unit: "State Missile Troops", Tier: "Special", "Unit Limit": "unit~0-1~army", Rules: "Stubborn" }) + "\n" +
+      row({ ...common, Type: "Entry", Unit: "Empire Knights", Tier: "Special", Rules: "Only(General[Unit(State Missile Troops)])" }) + "\n",
   };
 }
 
@@ -68,5 +69,19 @@ describe("army list entries", () => {
     const view = viewRoster(start(), all);
     const special = view.categories.filter((c) => c.category === "Special");
     expect(special.map((c) => c.limit)).toEqual(["up to 33% (up to 330)"]);
+  });
+
+  it("offers an entry only when its condition on the army is met (if your General is …)", () => {
+    const knights = all.find((i): i is Unit => i.kind === "unit" && i.name === "Empire Knights")!;
+    // The sample has no characters: the General role on a State Missile Troops unit stands in.
+    let r = addUnit(start(), knights, all, "Special");
+    let view = viewRoster(r, [...all, r]);
+    expect(view.full[entryId(knights.key, "Special")]).toBe("only if the General is Unit(State Missile Troops)");
+    expect(view.issues.map((i) => i.message)).toContain("Empire Knights as Special: only if the General is Unit(State Missile Troops)");
+    expect(view.units[0].taken?.rules.map((t) => t.name)).not.toContain("Only");
+    r = addUnit(r, missile, all);
+    r = updateUnit(r, r.units.at(-1)!.id, { general: true });
+    view = viewRoster(r, [...all, r]);
+    expect(view.full[entryId(knights.key, "Special")]).toBeUndefined();
   });
 });

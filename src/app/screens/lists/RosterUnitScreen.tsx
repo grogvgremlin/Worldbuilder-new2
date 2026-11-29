@@ -1,7 +1,7 @@
 // One unit in a list: its size, the General, its options and command, what it costs and why.
 import { useEffect, useState } from "react";
 import type { Context, Game, Roster } from "../../../items/items";
-import { removeUnit, setSlotCount, slotCount, toggleChoice, updateUnit, viewRoster, type ChoiceGroup } from "../../../lists/roster";
+import { attachmentChoices, removeUnit, setSlotCount, slotCount, toggleChoice, updateUnit, viewRoster, type ChoiceGroup } from "../../../lists/roster";
 import type { AppData } from "../../app-data";
 import { setLeaveGuard, type Nav } from "../../App";
 import { headingFor } from "../../../items/race-dimensions";
@@ -62,6 +62,7 @@ export function RosterUnitScreen({ data, nav, rosterKey, unitId }: { data: AppDa
     );
   };
   const context = data.items.find((i): i is Context => i.kind === "context" && i.key === roster.context);
+  const gameOfRoster = data.items.find((i): i is Game => i.kind === "game" && i.shortName === context?.game);
   const heading = (column: string) => headingFor(data.items.find((i): i is Game => i.kind === "game" && i.shortName === context?.game), column);
   const isOn = (group: string, pick: string) => (group === "command" ? ru.slots.includes(pick.split("|")[1]) : ru.picks.includes(pick));
 
@@ -104,6 +105,20 @@ export function RosterUnitScreen({ data, nav, rosterKey, unitId }: { data: AppDa
           </span>
         </div>
       )}
+      {attachmentChoices(gameOfRoster, view, ru.id).map((a) => (
+        // A detachment (the game's attachments): which unit it accompanies, if any.
+        <div className="field" key={a.name}>
+          <span className="label">{a.name} of</span>
+          <select value={ru.attachedTo ?? ""} onChange={(e) => save(updateUnit(roster, ru.id, { attachedTo: e.target.value || undefined }))}>
+            <option value="">— none: a unit of its own</option>
+            {a.parents.map((p) => (
+              <option key={p.rosterUnit.id} value={p.rosterUnit.id}>
+                {p.rosterUnit.title ?? p.taken?.name} ×{p.rosterUnit.size}
+              </option>
+            ))}
+          </select>
+        </div>
+      ))}
       {u.taken?.character && (
         <div className="field">
           <span className="label">General</span>

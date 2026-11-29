@@ -116,6 +116,7 @@ export function viewRoster(roster: Roster, items: Item[]): RosterView {
   const mode = limitMode(game, items, context, roster);
   checkEntryLimits(units, allowed, roster.target, issues, mode);
   checkEntriesOwnLimits(units, entries, allowed, roster.target, issues);
+  issues.push(...attachmentIssues(game, units));
   const unmet = entryConditions(armyList, units);
   for (const found of itemRuleIssues(pickedItems(units, reach), rules)) issues.push({ severity: "illegal", ...found, about: "items" });
   const full = fullEntries(rules, units, entries, allowed, roster.target);
@@ -579,6 +580,46 @@ function checkEntryLimits(units: UnitView[], allowed: Allowed, target: number, i
         }
     }
   }
+}
+
+// Units accompanying another (sweep G12: detachments), as the game's "attachments" say. A unit with an
+// attachment's rule may be attached to a unit with its parent rule; attached, it's checked for its
+// size (least, and most as a share of the parent's), command models, and how many per parent.
+export function attachmentIssues(game: Game | undefined, units: UnitView[]): Issue[] {
+  const out: Issue[] = [];
+  const has = (u: UnitView, rule: string) => !!u.taken?.rules.some((r) => matchName(r.name) === matchName(rule));
+  for (const a of game?.attachments ?? []) {
+    const perParent = new Map<string, UnitView[]>();
+    for (const u of units.filter((x) => x.rosterUnit.attachedTo)) {
+      const parent = units.find((p) => p.rosterUnit.id === u.rosterUnit.attachedTo);
+      if (!has(u, a.rule)) continue;
+      const name = u.taken?.name ?? "";
+      const at = (message: string) => out.push({ severity: "illegal", message: `${name} (${a.name}): ${message}`, units: [u.rosterUnit.id] });
+      if (!parent) { at("the unit it accompanies isn't in the list"); continue; }
+      if (!has(parent, a.parentRule)) at(`${parent.taken?.name} doesn't have ${a.parentRule}`);
+      if (a.leastSize !== undefined && u.rosterUnit.size < a.leastSize) at(`at least ${a.leastSize} models`);
+      if (a.mostShareOfParent !== undefined) {
+        const most = Math.floor(parent.rosterUnit.size * a.mostShareOfParent + 1e-9);
+        if (u.rosterUnit.size > most) at(`at most ${most} models (${a.mostShareOfParent * 100}% of ${parent.taken?.name}'s ${parent.rosterUnit.size})`);
+      }
+      if (a.command === false && u.rosterUnit.slots.length > 0) at(`no command models (${u.rosterUnit.slots.join(", ")})`);
+      perParent.set(parent.rosterUnit.id, [...(perParent.get(parent.rosterUnit.id) ?? []), u]);
+    }
+    for (const [parentId, attached] of perParent)
+      if (a.mostPerParent !== undefined && attached.length > a.mostPerParent) {
+        const parent = units.find((p) => p.rosterUnit.id === parentId);
+        out.push({ severity: "illegal", message: `${parent?.taken?.name}: ${attached.length} ${a.name.toLowerCase()}s, at most ${a.mostPerParent}`, units: [parentId, ...attached.map((u) => u.rosterUnit.id)] });
+      }
+  }
+  return out;
+}
+
+// The units a unit could accompany, for each of the game's attachments it qualifies for.
+export function attachmentChoices(game: Game | undefined, view: RosterView, unitId: string): { name: string; parents: UnitView[] }[] {
+  const u = view.units.find((x) => x.rosterUnit.id === unitId);
+  const has = (x: UnitView, rule: string) => !!x.taken?.rules.some((r) => matchName(r.name) === matchName(rule));
+  if (!u) return [];
+  return (game?.attachments ?? []).filter((a) => has(u, a.rule)).map((a) => ({ name: a.name, parents: view.units.filter((p) => p !== u && has(p, a.parentRule)) }));
 }
 
 // An entry's condition on the army (sweep G1): Only(...) in the Entry row's Rules, read with the units

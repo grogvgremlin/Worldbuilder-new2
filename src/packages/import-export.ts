@@ -171,6 +171,7 @@ function readGameInfo(y: Record<string, any>): Game {
     headings: y["headings"] && typeof y["headings"] === "object" ? Object.fromEntries(Object.entries(y["headings"]).map(([k, v]) => [k, String(v)])) : undefined,
     summaries: y["summaries"] && typeof y["summaries"] === "object" ? y["summaries"] : undefined,
     bearerTypes: y["bearer types"] === undefined ? undefined : asList(y["bearer types"]),
+    attachments: Array.isArray(y["attachments"]) ? y["attachments"].map(readAttachment) : undefined,
     raceDimensions: Array.isArray(y["race dimensions"]) ? y["race dimensions"].map((d: any) => (d["blank"] ? { name: String(d["name"]), blank: String(d["blank"]) } : { name: String(d["name"]) })) : undefined,
   });
 }
@@ -303,6 +304,7 @@ function writeGameInfo(game: Game, byKey: Map<string, Item>): Record<string, unk
     headings: game.headings,
     summaries: game.summaries,
     "bearer types": game.bearerTypes,
+    attachments: game.attachments?.map(writeAttachment),
   });
 }
 
@@ -315,4 +317,22 @@ export function asList(value: unknown): string[] {
 
 function dropUndefined<T>(record: Record<string, unknown>): T {
   return Object.fromEntries(Object.entries(record).filter(([, v]) => v !== undefined)) as T;
+}
+
+// game.yaml "attachments": { name, rule, parent rule, most per parent, least size, most share of parent, command }.
+function readAttachment(y: Record<string, unknown>): NonNullable<Game["attachments"]>[number] {
+  const num = (v: unknown) => (v === undefined || v === null || v === "" ? undefined : Number(v));
+  return dropUndefined({
+    name: String(y["name"] ?? ""),
+    rule: String(y["rule"] ?? ""),
+    parentRule: String(y["parent rule"] ?? ""),
+    mostPerParent: num(y["most per parent"]),
+    leastSize: num(y["least size"]),
+    mostShareOfParent: num(y["most share of parent"]),
+    command: y["command"] === undefined ? undefined : Boolean(y["command"]),
+  });
+}
+
+function writeAttachment(a: NonNullable<Game["attachments"]>[number]): Record<string, unknown> {
+  return dropUndefined({ name: a.name, rule: a.rule, "parent rule": a.parentRule, "most per parent": a.mostPerParent, "least size": a.leastSize, "most share of parent": a.mostShareOfParent, command: a.command });
 }

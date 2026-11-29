@@ -233,6 +233,23 @@ export const Game = z.strictObject({
     .optional(),
   // Equipment types whose stats change the bearer's line (Barding M -1); others (a weapon's S) don't.
   bearerTypes: z.array(z.string()).optional(), // absent: armour
+  // Units that accompany another unit (sweep G12; rulebook pp. 282-283: detachments). Each: the rule
+  // that lets a unit be attached, the rule its parent must have, how many per parent, the attached
+  // unit's least size, its most as a share of the parent's size (rounded down), and whether it may
+  // have command models. Read from game.yaml "attachments"; nothing about detachments is in code.
+  attachments: z
+    .array(
+      z.strictObject({
+        name: z.string(), // Detachment
+        rule: z.string(), // the attached unit has it: Detachment
+        parentRule: z.string(), // the parent has it: Regimental Unit
+        mostPerParent: z.number().int().optional(), // 2
+        leastSize: z.number().int().optional(), // 5
+        mostShareOfParent: z.number().optional(), // 0.5
+        command: z.boolean().optional(), // false: no command models
+      }),
+    )
+    .optional(),
 });
 export type Game = z.infer<typeof Game>;
 
@@ -570,6 +587,7 @@ export const RosterUnit = z.strictObject({
   slotCounts: z.record(z.string(), z.number().int().min(1)).optional(),
   general: z.boolean(), // holds the General role
   category: z.string().optional(), // the army list entry it was taken through, when its unit is an entry more than once
+  attachedTo: z.string().optional(), // the id of the unit it accompanies (a detachment: the game's attachments)
   note: z.string().optional(), // the owner's own note, shown in the game view
   battleNote: z.string().optional(), // a note for the battle being played (Show → Battle → Battle notes)
   // The unit as a character of its own (owner, 24 Nov): a name ("Marcus Aurelius"), an icon, a

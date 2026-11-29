@@ -21,7 +21,7 @@ export type UnitAsTaken = {
   save?: Stat;
   cost?: Cost;
   size?: Range;
-  troopType?: { type: string; character: boolean };
+  troopType?: { type: string; character: boolean; named?: boolean };
   equipment: Term[];
   rules: Term[];
   slots: Slot[];

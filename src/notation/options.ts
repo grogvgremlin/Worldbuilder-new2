@@ -6,6 +6,7 @@
 //   Wizard(4)(replace~Wizard(3);30)  a name with its own detail, then the arguments
 //   arguments: add | upgrade | replace~X|Y | a cost | "0-25 total" (a budget) | a count | Only(...) / MayBe(...)
 //              | Excludes(A|B): can't be taken with the options named (the book's "Or:" between groups)
+//   Only([filter]) on an option: this unit must pass the unit filter ("Only([General])": General only)
 //   +X adds to the inherited options; None removes them all; -X removes one.
 // Writing gives one standard form: action; cost or budget; count; conditions.
 

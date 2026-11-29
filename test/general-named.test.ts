@@ -62,3 +62,37 @@ describe("General and Named bearer filters", () => {
     expect(viewRoster(r, all(r)).issues.map((i) => JSON.stringify(i)).join("\n")).not.toMatch(/Must lead/);
   });
 });
+
+// An option only this kind of unit may take (sweep G23): Only([filter]) on the option, "Brayhorn (General only)".
+describe("an option with Only([filter])", () => {
+  const base0 = readFolder(join(__dirname, "fixtures/tow-sample"));
+  const units = base0[BOOK + "units.csv"];
+  const columns = units.split("\n")[0].trim().split(",");
+  const row = (cells: Record<string, string>) => columns.map((c) => cells[c] ?? "").join(",");
+  const files = {
+    ...base0,
+    [BOOK + "units.csv"]: units.trimEnd() + "\n" + row({ Package: "Forces of Fantasy", SubPackage: "The Empire of Man", Reference: "Test;1", "Rule Type": "Army List", Unit: "Horn Thane", Type: "Unit", Name: "Horn Thane", Tier: "Characters", M: "3", WS: "6", BS: "4", S: "4", T: "5", W: "2", I: "3", A: "3", Ld: "9", Cost: "60", Equipment: "Hand Weapon", "Min/Max": "1", "Troop Type": "Heavy Infantry (Character)", Slots: "None", "Equipment Options": "Test Horn(add;10;Only([General]))" }) + "\n",
+  };
+  const { items, problems } = loadFolder(files);
+  const tow = items.find((i): i is Game => i.kind === "game")!;
+  const context = switchOn(newContext("Test", tow, items), "tow.the-empire", items);
+  const base: Item[] = [...items, context];
+  const list = armyListsIn(context, base)[0];
+  const thane = base.find((i): i is Unit => i.kind === "unit" && i.name === "Horn Thane")!;
+  const r0 = addUnit(newRoster("T", context as Context, list, 2000, base), thane, base);
+  const horn = (r: Roster) => viewRoster(r, [...base, r]).units[0].choices.flatMap((g) => g.choices).find((c) => c.name === "Test Horn")!;
+  const issues = (r: Roster) => viewRoster(r, [...base, r]).issues.map((i) => i.message).join("\n");
+
+  it("loads and writes back", () => expect(problems).toEqual([]));
+
+  it("blocks the option until the unit is the General", () => {
+    expect(horn(r0).blocked).toBe("only if General");
+    expect(horn(updateUnit(r0, "u1", { general: true })).blocked).toBeUndefined();
+  });
+
+  it("flags it if taken and the unit stops being the General", () => {
+    const r = updateUnit(r0, "u1", { picks: [horn(r0).pick] });
+    expect(issues(r)).toMatch(/Test Horn only if General/);
+    expect(issues(updateUnit(r, "u1", { general: true }))).not.toMatch(/Test Horn/);
+  });
+});

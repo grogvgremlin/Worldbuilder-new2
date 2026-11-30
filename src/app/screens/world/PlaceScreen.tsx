@@ -4,13 +4,12 @@
 // §4 (containment), §10 (a list of names).
 // The form is worked out from the place's kinds (one definition drives every surface,
 // authoring-v2 §5.2); it will join the shared form when Lists' editor brings one.
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import type { Item, Link, Thing, ThingField, ThingName } from "../../../items/items";
 import { linkKindsIn, newThing, removeThing, thingKindsIn, thingsIn } from "../../../world/world";
-import { childrenOf, descendantsOf, firstTree, isInScope, pathOf, removeFromScope, setParent } from "../../../world/places";
+import { childrenOf, firstTree, isInScope, pathOf, removeFromScope, setParent } from "../../../world/places";
 import { iconOf, linkKindsOf } from "../../../world/kinds";
-import { addToGroup, broughtByGroupIn, collapseNestedGroup, broughtNow, broughtOptions, effectiveMembers, excludeFromGroup, groupKindsFor, groupsIn, groupsWithMember, membersOf, removeFromGroup, setBrings, type Brings, type Membership } from "../../../world/groups";
-import { GroupKindChoice } from "./brings-popup";
+import { broughtByGroupIn, collapseNestedGroup, broughtNow, broughtOptions, effectiveMembers, excludeFromGroup, groupKindsFor, groupsWithMember, membersOf, removeFromGroup, setBrings, type Brings, type Membership } from "../../../world/groups";
 import { SplitPopup } from "./split-popup";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
@@ -19,11 +18,12 @@ import { settle, whenMade } from "./pending";
 import { TextBox, ValueBox } from "./text-box";
 import { SwipeRow } from "../../swipe";
 import { useChosenTree } from "./tree-picker";
-import { recalled, rememberAll, useRemembered } from "./remembered";
+import { useRemembered } from "./remembered";
 import { fitsTree, kindLine, kindTree, refusal } from "../../../world/kinds";
 import { addPartOf, alongLinks, canBePartOf, linkStoodFor, linkTitle, partOfMisfit, plainLinks, removePartOf } from "../../../world/links";
 import { fieldSummary, linksFrom, removeLink } from "../../../world/links";
 import { JoinPopup } from "./JoinPopup";
+import { GroupJoinPopup, TreePopup, type JoinMode } from "./card-popups";
 import { CardFold, useCardFolds } from "./card-fold";
 
 // A new item (owner, 30 Nov: "one step, not two"): this same card, open for editing, held here and saved
@@ -331,12 +331,15 @@ function ItemsShown({ data, nav, things, display, note, action }: { data: AppDat
   );
 }
 
+// The trees it's in, each its own section; editing, "Add to a tree" (owner, 30 Nov: one button, then
+// the tree and where in it, in a pop-up; trees that refuse it aren't offered).
 function WhereItSits({ data, nav, thing, editing, save }: Omit<SectionPart, "display">) {
   const [display, setDisplay] = useRemembered<Display>("item-display", "thumbs");
-  const trees = linkKindsOf(data.items, thing.world, "one parent");
-  // A tree's section shows if the item fits it, sits in it, or holds something in it.
-  const shown = trees.filter((k) => fitsTree(data.items, thing.world, k.key, thing.key) || pathOf(data.items, thing.world, thing.key, k.key).length > 1 || childrenOf(data.items, thing.world, thing.key, k.key).length > 0);
-  const left = trees.filter((k) => !shown.includes(k));
+  const [adding, setAdding] = useState(false);
+  const world = thing.world;
+  const trees = linkKindsOf(data.items, world, "one parent");
+  const shown = trees.filter((k) => isInScope(data.items, world, thing.key, k.key));
+  const more = trees.filter((k) => !shown.includes(k) && !refusal(data.items, world, k.key, "from", thing.key));
   return (
     <>
       <nav className="segments small display-switch">
@@ -344,14 +347,14 @@ function WhereItSits({ data, nav, thing, editing, save }: Omit<SectionPart, "dis
         <button className={display === "thumbs" ? "on" : ""} onClick={() => setDisplay("thumbs")}>Thumbnails</button>
       </nav>
       {shown.map((k) => <TreeSection key={k.key} data={data} nav={nav} thing={thing} editing={editing} save={save} display={display} tree={k.key} treeName={k.name} />)}
-      {left.length > 0 && <p className="sub">Not in {left.map((k) => `"${k.name}"`).join(", ")}: it doesn't fit what {left.length === 1 ? "that tree takes" : "those trees take"}.</p>}
+      {shown.length === 0 && <p className="sub">In no tree.</p>}
+      {editing && more.length > 0 && <div className="buttons"><button onClick={() => setAdding(true)}>Add to a tree</button></div>}
+      {adding && <TreePopup data={data} thing={thing} apply={save} onClose={() => setAdding(false)} />}
       <GroupsSection data={data} nav={nav} thing={thing} editing={editing} save={save} display={display} />
     </>
   );
 }
 
-const LOOSE = "";
-const HIDDEN = "(hidden)";
 
 function TreeSection({ data, nav, thing, editing, save, display, tree, treeName }: SectionPart & { tree: string; treeName: string }) {
   const world = thing.world;
@@ -364,20 +367,16 @@ function TreeSection({ data, nav, thing, editing, save, display, tree, treeName 
   const canHold = !refusal(data.items, world, tree, "to", thing.key);
   const kind = linkKindsIn(data.items, world).find((k) => k.key === tree);
   const holdsWord = kind?.reverseName ? `${kind.reverseName[0].toUpperCase()}${kind.reverseName.slice(1)}` : "Holds";
-  const inside = new Set(descendantsOf(data.items, world, thing.key, tree).map((t) => t.key));
-  const containers = thingsIn(data.items, world).filter((t) => t.key !== thing.key && !inside.has(t.key) && !refusal(data.items, world, tree, "to", t.key));
-  const label = (t: Thing) => pathOf(data.items, world, t.key, tree).map((p) => p.name).join(" › ");
+  const [moving, setMoving] = useState(false);
+  const [movingIn, setMovingIn] = useState(false);
   const above = new Set(pathOf(data.items, world, thing.key, tree).map((t) => t.key));
   const movable = thingsIn(data.items, world)
     .filter((t) => !above.has(t.key) && !children.some((c) => c.key === t.key) && !refusal(data.items, world, tree, "from", t.key))
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  // Where it is: at the top, out of scope, or inside a container (owner, 26–28 Nov).
-  const place = async (to: string) => {
-    if (to === HIDDEN) return save(removeFromScope(data.items, world, thing.key, tree));
-    const result = setParent(data.items, world, thing.key, to || null, tree);
-    if (result.problem) return alert(result.problem);
-    await save(result.items);
+  const takeOut = async () => {
+    if (children.length && !confirm(`Take ${thing.name} out of "${treeName}"? What it ${holdsWord.toLowerCase()} moves to the top.`)) return;
+    await save(removeFromScope(setParent(data.items, world, thing.key, null, tree).items, world, thing.key, tree));
   };
   const bringIn = async (key: string) => {
     const result = setParent(data.items, world, key, thing.key, tree);
@@ -394,34 +393,37 @@ function TreeSection({ data, nav, thing, editing, save, display, tree, treeName 
       {!fits && (
         <p className="sub warn">
           Doesn't fit what "{treeName}" takes · <button className="link" onClick={() => nav.open({ name: "link-kind", key: tree })}>Change what it takes</button>
-          {path.length > 0 && editing && <> · <button className="link" onClick={() => place(LOOSE)}>Take it out</button></>}
         </p>
       )}
-      {editing && fits ? (
-        <select className="tree-select" value={outside ? HIDDEN : path[path.length - 1]?.key ?? LOOSE} onChange={(e) => place(e.target.value)}>
-          <option value={LOOSE}>(at the top of the tree)</option>
-          <option value={HIDDEN}>(out of scope{children.length > 0 ? `: what it ${holdsWord.toLowerCase()} moves to the top` : ""})</option>
-          {containers.map((t) => ({ t, name: label(t) })).sort((a, b) => a.name.localeCompare(b.name)).map(({ t, name }) => <option key={t.key} value={t.key}>{name}</option>)}
-        </select>
-      ) : where ? (
+      {where ? (
         <p className="sub">{where}</p>
       ) : display === "links" ? (
         <Breadcrumb nav={nav} path={path} />
       ) : (
         <ItemsShown data={data} nav={nav} things={path} display="thumbs" />
       )}
+      {editing && (
+        <div className="buttons">
+          {fits && <button onClick={() => setMoving(true)}>Move…</button>}
+          <button onClick={takeOut}>Take out of this tree</button>
+        </div>
+      )}
+      {moving && <TreePopup data={data} thing={thing} tree={tree} apply={save} onClose={() => setMoving(false)} />}
 
       {(children.length > 0 || (editing && canHold)) && <div className="sub field-group">{holdsWord} ({children.length})</div>}
       {editing && canHold && (
         <>
-          <select className="tree-select" value="" onChange={(e) => e.target.value && bringIn(e.target.value)}>
-            <option value="">Move an item in here…</option>
-            {movable.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
-          </select>
           {/* Made through its own card, then put inside this one (owner, 28 Nov). */}
           <div className="buttons">
-            <button onClick={() => nav.open({ name: "new-item", world, kind: usualKindInside(data.items, world, thing.key) || undefined, title: `A new item inside ${thing.name}`, token: whenMade((items, key) => setParent(items, world, key, thing.key, tree).items) })}>+ Add an item inside</button>
+            <button onClick={() => nav.open({ name: "new-item", world, kind: usualKindInside(data.items, world, thing.key) || undefined, title: `A new item inside ${thing.name}`, token: whenMade((items, key) => setParent(items, world, key, thing.key, tree).items) })}>+ Create an item inside</button>
+            <button onClick={() => setMovingIn(!movingIn)}>Move an item in…</button>
           </div>
+          {movingIn && (
+            <select className="tree-select" value="" onChange={(e) => e.target.value && (setMovingIn(false), bringIn(e.target.value))}>
+              <option value="">Which item…</option>
+              {movable.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
+            </select>
+          )}
         </>
       )}
       <ItemsShown
@@ -442,37 +444,21 @@ function TreeSection({ data, nav, thing, editing, save, display, tree, treeName 
 // out.
 
 function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart) {
-  const [joining, setJoining] = useState(""); // a group chosen, waiting for what it brings
+  const [joinMode, setJoinMode] = useState<JoinMode | null>(null); // Add to group, Create group, Add a member
   const [splitting, setSplitting] = useState<{ nested: Membership; out: string[] } | null>(null);
-  // Which group kind it goes in by (owner, 30 Nov: "what is the point of group kind"): those that take
-  // it; more than one, chosen here.
-  const [chosenKind, setChosenKind] = useState("");
   const world = thing.world;
   const kinds = linkKindsOf(data.items, world, "several parents");
   if (kinds.length === 0) return null;
-  const joinKinds = groupKindsFor(data.items, world, [thing.key]).map((k) => k.key);
-  const linkKind = joinKinds.includes(chosenKind) ? chosenKind : joinKinds[0] ?? kinds[0].key;
   const inGroups = groupsWithMember(data.items, world, thing.key);
   const members = effectiveMembers(data.items, world, thing.key);
   const direct = membersOf(data.items, world, thing.key);
   const excluded = thingsIn(data.items, world).filter((t) => (thing.excludedMembers ?? []).includes(t.key));
-  const canJoin = !refusal(data.items, world, linkKind, "from", thing.key);
+  const canJoin = groupKindsFor(data.items, world, [thing.key]).length > 0;
   const canGroup = kinds.some((k) => !refusal(data.items, world, k.key, "to", thing.key));
   if (!editing && inGroups.length === 0 && members.length === 0) return null;
   const treesOf = linkKindsOf(data.items, world, "one parent").map((k) => ({ key: k.key, name: k.name }));
 
-  const groupChoices = thingsIn(data.items, world)
-    .filter((t) => t.key !== thing.key && !inGroups.some((g) => g.group.key === t.key) && !refusal(data.items, world, linkKind, "to", t.key))
-    .sort((a, b) => a.name.localeCompare(b.name));
   const options = broughtOptions(data.items, world, thing.key, treesOf);
-  const join = async (group: string, scope?: Brings) => {
-    setJoining("");
-    const result = addToGroup(data.items, world, thing.key, linkKind, group, scope);
-    if (result.problem) return alert(result.problem);
-    await save(result.items);
-  };
-  // Holding things (or having members): what it brings is asked first (owner, 30 Nov).
-  const chooseGroup = (group: string) => (!group ? undefined : options.length ? setJoining(group) : join(group));
   const leave = async (group: Thing, via: Thing | null) => {
     if (via) return save(excludeFromGroup(data.items, group.key, thing.key, true)); // brought in: left out of that group
     const link = membersOf(data.items, world, group.key).find((m) => m.thing.key === thing.key);
@@ -496,19 +482,10 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
   return (
     <CardFold card="item" id="groups" title={`Groups${inGroups.length ? ` · in ${inGroups.length}` : ""}${members.length ? ` · ${members.length} members` : ""}`}>
       {(inGroups.length > 0 || (editing && canJoin)) && <div className="sub field-group">Groups it's in ({inGroups.length})</div>}
-      {editing && canJoin && <GroupKindChoice data={data} world={world} kinds={joinKinds} value={linkKind} onChange={setChosenKind} />}
       {editing && canJoin && (
-        <select className="tree-select" value="" onChange={(e) => chooseGroup(e.target.value)}>
-          <option value="">Put it in a group…</option>
-          {groupChoices.map((t) => <option key={t.key} value={t.key}>{t.name}{groupsIn(data.items, world).some((g) => g.key === t.key) ? "" : " (makes it a group)"}</option>)}
-        </select>
-      )}
-      {joining && (
-        <div className="scope-choice">
-          <span className="sub">Into {thingsIn(data.items, world).find((t) => t.key === joining)?.name}:</span>
-          <button onClick={() => join(joining)}>alone</button>
-          {options.map((o) => <button key={o.label} onClick={() => join(joining, o.scope)}>{o.label}</button>)}
-          <button className="link" onClick={() => setJoining("")}>Cancel</button>
+        <div className="buttons">
+          <button onClick={() => setJoinMode("into")}>Add to group</button>
+          <button onClick={() => setJoinMode("new")}>Create group</button>
         </div>
       )}
       <ItemsShown
@@ -525,7 +502,8 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
       ))}
 
       {(members.length > 0 || (editing && canGroup)) && <div className="sub field-group">Members of this group ({members.length})</div>}
-      {editing && canGroup && <AddMember data={data} world={world} group={thing} treesOf={treesOf} save={save} />}
+      {editing && canGroup && <div className="buttons"><button onClick={() => setJoinMode("member")}>Add a member</button></div>}
+      {joinMode && <GroupJoinPopup data={data} nav={nav} thing={thing} mode={joinMode} apply={save} onClose={() => setJoinMode(null)} />}
       {/* Cleaner (owner, 30 Nov: "if there's a group or a tree put it and its members on a new line"):
           those in alone first, then each member that brings more, on its own line with what it brings. */}
       <ItemsShown data={data} nav={nav} things={alone.map((m) => m.thing)} display={display} action={{ label: "Take out", run: takeOut }} />
@@ -581,49 +559,6 @@ function scopeWords(link: Link | null, treesOf: { key: string; name: string }[])
   if (!link?.brings) return "";
   if (link.brings === "members") return " with its members";
   return ` with everything inside it in ${(link.broughtFrom ?? []).map((k) => `"${treesOf.find((t) => t.key === k)?.name ?? "?"}"`).join(" and ")}`;
-}
-
-// Adds a member: pick the item, then, if it holds things or is a group, say what it brings (alone,
-// its contents in one tree, its members). Asked only when there's a choice (owner, 26 Nov).
-function AddMember({ data, world, group, treesOf, save }: { data: AppData; world: string; group: Thing; treesOf: { key: string; name: string }[]; save: (items: Item[]) => Promise<void> }) {
-  const [picked, setPicked] = useState("");
-  const [chosenKind, setChosenKind] = useState("");
-  const kinds = groupKindsFor(data.items, world, [], group.key).map((k) => k.key); // those that take it as a group
-  const linkKind = kinds.includes(chosenKind) ? chosenKind : kinds[0] ?? "";
-  const existing = new Set(membersOf(data.items, world, group.key).map((m) => m.thing.key));
-  const choices = thingsIn(data.items, world)
-    .filter((t) => t.key !== group.key && !existing.has(t.key) && !refusal(data.items, world, linkKind, "from", t.key))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  const add = async (key: string, scope?: Brings) => {
-    const result = addToGroup(data.items, world, key, linkKind, group.key, scope);
-    setPicked("");
-    if (result.problem) return alert(result.problem);
-    await save(result.items);
-  };
-  const choose = (key: string) => {
-    if (!key) return;
-    if (broughtOptions(data.items, world, key, treesOf).length === 0) return add(key);
-    setPicked(key);
-  };
-  const options = picked ? broughtOptions(data.items, world, picked, treesOf) : [];
-  const pickedName = thingsIn(data.items, world).find((t) => t.key === picked)?.name;
-  return (
-    <>
-      <GroupKindChoice data={data} world={world} kinds={kinds} value={linkKind} onChange={setChosenKind} />
-      <select className="tree-select" value="" onChange={(e) => choose(e.target.value)}>
-        <option value="">{membersOf(data.items, world, group.key).length ? "Add a member…" : "Add a member (makes this a group)…"}</option>
-        {choices.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
-      </select>
-      {picked && (
-        <div className="scope-choice">
-          <span className="sub">Add {pickedName}:</span>
-          <button onClick={() => add(picked)}>alone</button>
-          {options.map((o) => <button key={o.label} onClick={() => add(picked, o.scope)}>{o.label}</button>)}
-          <button className="link" onClick={() => setPicked("")}>Cancel</button>
-        </div>
-      )}
-    </>
-  );
 }
 
 // Made of links (owner, 27 Nov: a link container): the links that are part of it, end to end, each

@@ -18,7 +18,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 import { bringIntoScope, descendantsOf, outOfScope, pathOf, removeFromScope, setParent, treeKinds } from "../../../world/places";
 import { groupOfBox, kindsOfView, memberOfBox, networkOutOfScope } from "../../../world/network";
 import { addToGroup, effectiveMembers, groupLinkKinds, groupOutOfScope, groupsOf, removeFromGroup } from "../../../world/groups";
-import { refusal as endRefusal } from "../../../world/kinds";
+import { kindsForNewItems, refusal as endRefusal } from "../../../world/kinds";
 import { groupLayout } from "../../../world/diagram";
 import { join, plainLinks as connectorsOf, removeLink } from "../../../world/links";
 import { ScopePanel } from "./scope-panel";
@@ -263,10 +263,12 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       const dy = (at.y - g.start.y) / view.k;
       const dragged = selected.includes(g.key) ? selected : [g.key]; // a selected box brings the rest of the selection
       const moving = [...new Set(dragged.flatMap((k) => boxesThatMove(data.items, world, tree, k, withBranch)))];
-      if (mode === "arrange") return setDrag({ key: g.key, dragged, moving, dx, dy, over: null, refused: null });
+      // A network (owner, 29 Nov: "drag and drop to connect"): dropped on another box, they connect,
+      // whichever mode; on empty space, it's arranged.
+      if (mode === "arrange" && !network) return setDrag({ key: g.key, dragged, moving, dx, dy, over: null, refused: null });
       const target = boxAt(toDiagram(at, view), moving)?.key;
       // Join: any other item's box (not the world's) takes the drop; the choices say what fits.
-      const fits = mode === "join" ? !!target && target !== ROOT : !!target && dragged.every((k) => canDrop(k, target));
+      const fits = mode === "join" || network ? !!target && target !== ROOT : !!target && dragged.every((k) => canDrop(k, target));
       setDrag({ key: g.key, dragged, moving, dx, dy, over: fits ? target! : null, refused: target && !fits ? target : null });
     }
   };
@@ -297,7 +299,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       return setSelected([]);
     }
     if (done.refused) return; // dropped on a box that can't take it: back where it was
-    if (done.over && mode === "join") return setJoining([done.key, done.over]); // back where they were; choose how
+    if (done.over && network && tree && kindsOfView(tree).length === 1) return connectByDrop(done.key, done.over, kindsOfView(tree)[0]);
+    if (done.over && (mode === "join" || network)) return setJoining([done.key, done.over]); // back where they were; choose how
     if (done.over) {
       let items = data.items;
       for (const key of done.dragged) items = setParent(items, world, key, done.over === ROOT ? null : done.over, tree).items;
@@ -306,6 +309,14 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     }
     await undo.apply(moveBoxes(data.items, world, tree, direction, done.moving, done.dx, done.dy));
     setSelected([]); // a move is done: start afresh (owner, 26 Nov)
+  };
+
+  // Dropped on another box in a network showing one type: connected by it straight away.
+  const connectByDrop = async (from: string, to: string, linkKind: string) => {
+    const result = join(data.items, world, itemOf(from), linkKind, itemOf(to));
+    if (result.problem) return alert(result.problem);
+    await undo.apply(result.items);
+    setSelected([]);
   };
 
   // A tap on a link's line selects it (and nothing else); a second soon after opens its card.
@@ -342,7 +353,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       lastTap.current = null;
       setSelected(before.before);
       swallowNextClick();
-      return nav.open({ name: "new-item", world, token: madeAt(at), title: "A new item, made on the Diagram" });
+      const one = selected.length === 1 ? selected[0] : null;
+      return nav.open({ name: "new-item", world, token: madeAt(at), title: "A new item, made on the Diagram", only: kindsHere(one) });
     }
     lastTap.current = { key: "", time: Date.now(), before: selected };
     setPickedLinks([]);
@@ -487,10 +499,19 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         const result = join(items, world, other, kinds[0], key);
         return result.problem ? items : result.items;
       });
-      return nav.open({ name: "new-item", world, token, title: `A new item, connected to ${nameOfKey(boxKey)}` });
+      return nav.open({ name: "new-item", world, token, title: `A new item, connected to ${nameOfKey(boxKey)}`, only: kindsHere(boxKey) });
     }
     const title = groupView ? `A new item, in ${groupOfBox(boxKey) ? nameOfKey(groupOfBox(boxKey)!) : "its group"}` : boxKey === ROOT ? "A new item, at the top" : `A new item, inside ${nameOfKey(boxKey)}`;
-    nav.open({ name: "new-item", world, token: madeAt(at, boxKey), title });
+    nav.open({ name: "new-item", world, token: madeAt(at, boxKey), title, only: kindsHere(boxKey) });
+  };
+  // The kinds a new item made here may have (owner, 29 Nov: "default is to not allow" what the view
+  // doesn't take): inside a box in a tree, or in a group, the inside end; at a tree's top, either end;
+  // in a network, either end of a type shown. Undefined: any kind (the view's card allows any).
+  const kindsHere = (boxKey: string | null): string[] | undefined => {
+    if (!tree) return undefined;
+    if (groupView) return kindsForNewItems(data.items, world, groupLinkKinds(data.items, world).map((k) => k.key).slice(0, 1), ["from"]);
+    if (network) return kindsForNewItems(data.items, world, kindsOfView(tree), ["from", "to"]);
+    return kindsForNewItems(data.items, world, [tree], boxKey && boxKey !== ROOT ? ["from"] : ["from", "to"]);
   };
   const frameAt = (p: Point | null) => (p ? frames.find((f) => p.x >= f.x && p.x <= f.x + f.w && p.y >= f.y && p.y <= f.y + f.h)?.group.key ?? null : null);
   const addMembers = async (keys: string[], group: string) => {

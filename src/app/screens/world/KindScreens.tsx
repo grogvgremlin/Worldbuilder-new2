@@ -10,7 +10,7 @@ import { MisfitList } from "./WorldScreen";
 import type { AppData } from "../../app-data";
 import { firstTree, outOfScope } from "../../../world/places";
 import { networkOutOfScope } from "../../../world/network";
-import { containerKindsFor, fieldSummary, linkKindStyle, linkTitle } from "../../../world/links";
+import { containerKindsFor, fieldSummary, linkKindStyle, linkTitle, withColoursKept } from "../../../world/links";
 import { linkContainersIn } from "./link-lines";
 import { SwipeRow } from "../../swipe";
 import type { Nav } from "../../App";
@@ -34,7 +34,9 @@ function useKindCard<T extends ThingKind | LinkKind>(data: AppData, nav: Nav, ki
     if (!next.name.trim()) return setLocal(next);
     const key = newKey(data.items, next.world, next.kind, next.name);
     // What was waiting on it (connect two items with this new network type …) runs as it's saved.
-    await data.setItems(settle(token, [...data.items, { ...next, key, name: next.name.trim() }], key));
+    const made = { ...next, key, name: next.name.trim() } as T;
+    const withIt = made.kind === "link-kind" ? withColoursKept(data.items, made.world, made as LinkKind) : [...data.items, made];
+    await data.setItems(settle(token, withIt, key));
     nav.back();
     nav.open({ name: next.kind === "thing-kind" ? "thing-kind" : "link-kind", key });
   };
@@ -196,6 +198,15 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
       <p className="sub">
         {strict ? "Strict: an item that doesn't fit isn't offered and can't be put in." : "Warn only: anything can be put in; what doesn't fit is flagged on the Items tab."} A kind's flavours count too, even ones added later; the nearest kind decides, so a flavour can be put back after its kind is left out.
       </p>
+      {kind.hierarchy !== "links" && (
+        <>
+          <div className="sub field-group">New items made in its view on the Diagram</div>
+          <nav className="segments small">
+            <button className={kind.newItems !== "any" ? "on" : ""} onClick={() => change({ newItems: undefined })}>Only kinds it takes</button>
+            <button className={kind.newItems === "any" ? "on" : ""} onClick={() => change({ newItems: "any" })}>Any kind</button>
+          </nav>
+        </>
+      )}
       {/* A link container: the connections it holds, and the items that hold them (owner, 27 Nov: "uses
           the ends space to talk to the link types it can hold"). */}
       {isLinkContainer ? (

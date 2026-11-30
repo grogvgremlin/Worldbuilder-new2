@@ -12,7 +12,7 @@ function world() {
   const items: Item[] = newWorld([], "Mine", "starter");
   const place = thingKindsIn(items, W)[0].key;
   const person: ThingKind = { key: `${W}.kind.person`, kind: "thing-kind", world: W, name: "Person", fields: [] };
-  const roads: LinkKind = { key: `${W}.link-kind.roads`, kind: "link-kind", world: W, name: "roads", direction: "both-ways", hierarchy: "none", scope: [place] };
+  const roads: LinkKind = { key: `${W}.link-kind.roads`, kind: "link-kind", world: W, name: "roads", direction: "both ways", hierarchy: "none", scope: [place] };
   return { items: [...items, person, roads], place, person: person.key, roads: roads.key };
 }
 
@@ -30,7 +30,7 @@ describe("new items made in a view", () => {
 
   it("a view that takes everything offers every kind", () => {
     const { items, place, person } = world();
-    const open: LinkKind = { key: `${W}.link-kind.open`, kind: "link-kind", world: W, name: "open", direction: "both-ways", hierarchy: "none" };
+    const open: LinkKind = { key: `${W}.link-kind.open`, kind: "link-kind", world: W, name: "open", direction: "both ways", hierarchy: "none" };
     expect(kindsForNewItems([...items, open], W, [open.key], ["from", "to"])?.sort()).toEqual([place, person].sort());
   });
 });
@@ -39,7 +39,7 @@ describe("a new network type's colour", () => {
   it("leaves the colours the others show as they were, and takes one none of them uses", () => {
     const { items, roads } = world();
     const before = linkKindStyle(items, W, linkKindsIn(items, W).find((k) => k.key === roads)!).colour;
-    const added: LinkKind = { key: `${W}.link-kind.alliances`, kind: "link-kind", world: W, name: "alliances", direction: "both-ways", hierarchy: "none" };
+    const added: LinkKind = { key: `${W}.link-kind.alliances`, kind: "link-kind", world: W, name: "alliances", direction: "both ways", hierarchy: "none" };
     const after = withColoursKept(items, W, added);
     const kinds = linkKindsIn(after, W);
     expect(linkKindStyle(after, W, kinds.find((k) => k.key === roads)!).colour).toBe(before);

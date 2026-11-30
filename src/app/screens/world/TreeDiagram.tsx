@@ -16,7 +16,7 @@
 // canvas as another view on the same structure). Layout: src/world/diagram.ts.
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from "react";
 import type { Item } from "../../../items/items";
-import { bringIntoScope, descendantsOf, outOfScope, pathOf, removeFromScope, setParent, treeKinds } from "../../../world/places";
+import { bringIntoScope, descendantsOf, looseItems, outOfScope, pathOf, removeFromScope, setParent, treeKinds } from "../../../world/places";
 import { groupOfBox, kindsOfView, memberOfBox, networkOfThing, networkOutOfScope } from "../../../world/network";
 import { addToGroup, broughtByGroupIn, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupLinkKinds, groupOutOfScope, groupsOf, removeFromGroup, type Brings, type Membership } from "../../../world/groups";
 import { kindsForNewItems } from "../../../world/kinds";
@@ -26,7 +26,8 @@ import { ScopePanel } from "./scope-panel";
 import { groupOutlines, treeOutlines, type Outline } from "../../../world/outlines";
 import { colourOf } from "./area-colours";
 import { OverlayList, OverlayMenu, type OverlayRow, type OverlaySet } from "./overlays";
-import { itemsWithMisfits, refusal } from "../../../world/kinds";
+import { itemsWithMisfits, misfitLinks, refusal } from "../../../world/kinds";
+import { MisfitList } from "./misfit-list";
 import { iconOf } from "../../../world/kinds";
 import { linkKindsIn, worldOf } from "../../../world/world";
 import { arrangedLayout, boxesThatMove, hasHandPlacing, moveBoxes, NODE_H, NODE_W, ROOT, tidyLayout, type Box, type Direction } from "../../../world/diagram";
@@ -89,6 +90,9 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const [linksShown, setLinksShown] = useKept(`diagram-links|${world}`, true); // the Links set
   const [containersShown, setContainersShown] = useKept(`diagram-link-containers|${world}`, true); // the Made of links set
   const flagged = itemsWithMisfits(data.items, world, tree); // in one of this tree's links that doesn't fit
+  // Every link in the world that doesn't fit (owner, 30 Nov: kept from Items): a ⚠ button, a pop-up list.
+  const misfits = misfitLinks(data.items, world);
+  const [misfitsShown, setMisfitsShown] = useState(false);
   // Scope (owner, 28 Nov): a network's workspace holds items brought in to be connected (for now,
   // not stored); the Out of scope panel shows what the view would take but isn't in it.
   const [workspaces, setWorkspaces] = useRemembered<Record<string, string[]>>(`${world}|workspaces`, {});
@@ -753,6 +757,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           <button className={tab === "list" ? "on" : ""} onClick={() => setTab("list")}>List</button>
         </nav>
         <ViewPicker data={data} world={world} view={dview} onChange={setDview} onOpen={(key) => nav.open({ name: groupView ? "place" : "link-kind", key })} />
+        {misfits.length > 0 && <span className="map-tools"><button className="tool warn-tool" onClick={() => setMisfitsShown(true)}>⚠ {misfits.length} {misfits.length === 1 ? "doesn't" : "don't"} fit</button></span>}
         <span className="map-tools">
           <button className="tool" onClick={() => newView("one parent")}>+ New tree</button>
           <button className="tool" onClick={() => newView("none")}>+ New network type</button>
@@ -804,6 +809,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
             network={network}
             inScope={boxes.filter((b) => b.key !== ROOT && b.thing).map((b) => ({ key: b.key, thing: b.thing!, note: groupView ? nameOfKey(groupOfBox(b.key) ?? "") : undefined }))}
             outOfScope={outside}
+            loose={looseItems(data.items, world)}
             connectors={network ? connectorsOf(data.items, world).filter((l) => kindsOfView(tree).includes(l.linkKind)) : []}
             onBringIn={(keys) => bringIn(keys, null, null)}
             onTakeOut={takeOutOfScope}
@@ -924,6 +930,15 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       {carry?.moved && <div className="carry-ghost" style={{ left: carry.at.x + 12, top: carry.at.y + 12 }}>{carry.keys.length === 1 ? nameOfKey(carry.keys[0]) : `${carry.keys.length} items`}</div>}
       </div>
       </>}
+      {misfitsShown && (
+        <div className="popup-back" onClick={() => setMisfitsShown(false)}>
+          <div className="popup" onClick={(e) => e.stopPropagation()}>
+            <button className="link popup-close" aria-label="Close" onClick={() => setMisfitsShown(false)}>✕</button>
+            <h2>Links that don't fit</h2>
+            <MisfitList data={data} nav={nav} misfits={misfits} save={(items) => undo.apply(items)} />
+          </div>
+        </div>
+      )}
       {joining && (
         <JoinPopup
           data={data}

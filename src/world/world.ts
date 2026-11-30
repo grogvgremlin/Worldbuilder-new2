@@ -25,6 +25,15 @@ export function thingsIn(items: Item[], world: string): Thing[] {
   return items.filter((i): i is Thing => i.kind === "thing" && i.world === world);
 }
 
+// Items whose name, other names, summary or tags contain the text (any case), by name. Find in the
+// World bar (owner, 30 Nov: kept from Items when it was taken out).
+export function findItems(items: Item[], world: string, text: string): Thing[] {
+  const q = text.trim().toLowerCase();
+  if (!q) return [];
+  const words = (t: Thing) => [t.name, t.summary ?? "", ...(t.otherNames ?? []).map((n) => n.name), ...(t.tags ?? [])];
+  return thingsIn(items, world).filter((t) => words(t).some((w) => w.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name));
+}
+
 export function thingKindsIn(items: Item[], world: string): ThingKind[] {
   return items.filter((i): i is ThingKind => i.kind === "thing-kind" && i.world === world);
 }

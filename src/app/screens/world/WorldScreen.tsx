@@ -18,7 +18,7 @@ import { useFoldAll } from "./fold-all";
 import { TreeDiagram } from "./TreeDiagram";
 import { linkKindStyle } from "../../../world/links";
 import { worldTab } from "./Trail";
-import { inOrder, moveInOrder, removeLinkKind, type Misfit } from "../../../world/kinds";
+import { inOrder, moveInOrder, removeLinkKind } from "../../../world/kinds";
 
 export function WorldScreen({ data, nav, worldKey }: { data: AppData; nav: Nav; worldKey: string }) {
   // Which section is open: chosen in the World bar (src/app/screens/world/Trail.tsx), read here.
@@ -39,34 +39,6 @@ export function WorldScreen({ data, nav, worldKey }: { data: AppData; nav: Nav; 
 }
 
 export type Part = { data: AppData; nav: Nav; world: string; save: (items: Item[]) => Promise<void> };
-
-// Links that don't fit what their link kind takes (owner, 26 Nov: kept, but always flagged, strict or
-// warn): each with why, its two ends to open, and swipe to remove the link.
-export function MisfitList({ data, nav, misfits, save }: { data: AppData; nav: Nav; misfits: Misfit[]; save: (items: Item[]) => Promise<void> }) {
-  const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? key;
-  if (misfits.length === 0) return <p className="sub">Every link fits what its link kind takes.</p>;
-  return (
-    <>
-      <p className="sub">Made before a rule changed, or under a link kind that only warns. Change the rule (the link kind's page), move the items, or swipe a link away.</p>
-      <ul className="list">
-        {misfits.map((m) => (
-          <li key={m.link.key}>
-            <SwipeRow action="Remove link" onAction={() => save(data.items.filter((i) => i.key !== m.link.key))}>
-              <div className="misfit-row">
-                <span>
-                  <button className="link" onClick={() => nav.open({ name: "place", key: m.link.from })}>{nameOf(m.link.from)}</button>{" "}
-                  <button className="link sub" onClick={() => nav.open({ name: "link-kind", key: m.link.linkKind })}>{nameOf(m.link.linkKind)}</button>{" "}
-                  <button className="link" onClick={() => nav.open({ name: "place", key: m.link.to })}>{nameOf(m.link.to)}</button>
-                </span>
-                <span className="sub warn">{m.why}</span>
-              </div>
-            </SwipeRow>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
 
 // The kind most of an item's contents have, so a new one starts the same (blank if none).
 export function usualKindInside(items: Item[], world: string, parent: string): string {

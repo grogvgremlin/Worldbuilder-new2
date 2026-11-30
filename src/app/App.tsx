@@ -156,7 +156,7 @@ export function App({ data }: { data: AppData }) {
       {/* The World bar (owner, 26 Nov): the world's sections and the way here, fixed under the
           header on every World screen, full width so it doesn't move when the Diagram widens. */}
       {tool === "world" && data.openWorld && worldOf(data.items, data.openWorld) && screen?.name !== "worlds" && (
-        <WorldBar data={data} stack={stack} popTo={(n) => (nav.popTo(n), refresh())} />
+        <WorldBar data={data} stack={stack} popTo={(n) => (nav.popTo(n), refresh())} open={(next) => (nav.open(next), refresh())} />
       )}
       </div>
 

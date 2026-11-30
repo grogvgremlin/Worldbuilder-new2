@@ -126,12 +126,21 @@ describe("several trees (owner, 25 Nov: by province, by terrain …)", () => {
   });
 });
 
-describe("loose items (owner, 26 Nov)", () => {
-  it("an item in no tree and no group is loose; one that holds something isn't", () => {
-    const items = sample();
-    const W = "averland-borders";
-    const drifter: Item = { key: `${W}.thing.drifter`, kind: "thing", world: W, name: "Drifter", kinds: [], fields: [] };
-    expect(looseItems([...items, drifter], W).map((t) => t.name)).toEqual(["Drifter"]);
+describe("loose items (owner, 30 Nov: not attached to a scope)", () => {
+  const W = "averland-borders";
+  const drifter: Item = { key: `${W}.thing.drifter`, kind: "thing", world: W, name: "Drifter", kinds: [], fields: [] };
+  const roads: LinkKind = { key: `${W}.link-kind.road`, kind: "link-kind", world: W, name: "road", direction: "both ways", hierarchy: "none" };
+
+  it("an item in no tree, no group and no network is loose", () => {
+    expect(looseItems([...sample(), drifter], W).map((t) => t.name)).toEqual(["Drifter"]);
+  });
+
+  it("brought in at a tree's top, or connected in a network, it isn't", () => {
+    const items = [...sample(), drifter, roads];
+    const tree = firstTree(items, W)!;
+    expect(looseItems(bringIntoScope(items, tree, drifter.key), W)).toEqual([]);
+    const road: Item = { key: `${W}.link.r`, kind: "link", world: W, name: "", from: drifter.key, linkKind: roads.key, to: key(items, "Nuln") };
+    expect(looseItems([...items, road], W)).toEqual([]);
   });
 });
 

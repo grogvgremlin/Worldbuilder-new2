@@ -378,7 +378,12 @@ main:has(.diagram-wrap) { max-width: none; }
 .top-wrap { position: sticky; top: 0; z-index: 3; background: var(--ground); }
 .top-wrap .top { position: static; }
 .world-bar { display: flex; flex-direction: column; gap: 4px; padding: 6px 16px 6px; border-bottom: 1px solid var(--line); background: var(--ground); }
-.world-sections { display: flex; gap: 4px; }
+.world-sections { display: flex; gap: 4px; align-items: center; }
+.world-find { position: relative; margin-left: auto; flex: 0 1 220px; min-width: 0; }
+.world-find input { width: 100%; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); font: inherit; }
+.world-find-list { position: absolute; right: 0; top: calc(100% + 4px); width: min(320px, calc(100vw - 32px)); max-height: 60vh; overflow: auto; margin: 0; padding: 4px 0; list-style: none; background: var(--ground); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgba(0,0,0,.18); z-index: 60; }
+.world-find-list li > button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 8px 12px; font: inherit; color: var(--ink); cursor: pointer; }
+.world-find-list li.sub { padding: 8px 12px; }
 .world-sections button { border: 0; background: none; padding: 4px 12px; border-radius: 999px; color: var(--link); font: inherit; cursor: pointer; }
 .world-sections button.on { background: var(--ink); color: var(--ground); font-weight: 600; }
 .world-bar .trail-steps { font-size: .85rem; color: var(--muted); overflow-x: auto; white-space: nowrap; }
@@ -471,3 +476,5 @@ main:has(.diagram-wrap) { max-width: none; }
 .brought-block { margin-top: 10px; padding-left: 8px; border-left: 2px solid var(--line, #ccc); }
 /* No long-press menu on the Diagram or a map: a held finger is a drag (owner, 30 Nov). */
 .map-wrap, .map-wrap * { -webkit-touch-callout: none; }
+
+.map-tools button.tool.warn-tool { color: var(--warn); border-color: var(--warn); }

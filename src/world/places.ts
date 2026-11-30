@@ -165,11 +165,11 @@ function byName(things: Thing[]): Thing[] {
   return [...things].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-// Items in no tree and no group: neither inside anything nor holding anything, by any hierarchical
-// link kind (owner, 26 Nov: "a list of items which are not under any tree … base items floating
-// loose").
+// Loose (owner, 30 Nov: "not attached to a scope"): in no tree (neither linked in nor brought in at its
+// top), no group, and no network (no connector at either end), and not holding links (a road).
 export function looseItems(items: Item[], world: string): Thing[] {
-  const hierarchical = new Set(linkKindsIn(items, world).filter((k) => k.hierarchy !== "none").map((k) => k.key));
-  const linked = new Set(linksIn(items, world).filter((l) => hierarchical.has(l.linkKind)).flatMap((l) => [l.from, l.to]));
-  return byName(thingsIn(items, world).filter((t) => !linked.has(t.key)));
+  const links = linksIn(items, world);
+  const attached = new Set(links.flatMap((l) => [l.from, l.to, ...(l.partOf ?? []), ...(l.asThing ? [l.asThing] : [])]));
+  for (const k of treeKinds(items, world)) for (const key of k.inScope ?? []) attached.add(key);
+  return byName(thingsIn(items, world).filter((t) => !attached.has(t.key)));
 }

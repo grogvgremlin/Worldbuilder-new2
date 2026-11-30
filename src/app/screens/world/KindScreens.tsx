@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { Item, LinkKind, ThingKind } from "../../../items/items";
 import { linkKindsIn, linksIn, newKey, removeThingKind, thingKindsIn, thingsIn } from "../../../world/world";
 import { cloneLinkKind, fieldsOffered, flavoursOf, hasKind, kindTree, misfitLinks, removeLinkKind, setEndsDiffer, setFlavourOf } from "../../../world/kinds";
-import { MisfitList } from "./WorldScreen";
+import { MisfitList } from "./misfit-list";
 import type { AppData } from "../../app-data";
 import { firstTree, outOfScope } from "../../../world/places";
 import { networkOutOfScope } from "../../../world/network";

@@ -6,7 +6,7 @@ import type { Item, LinkKind, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn, newLink } from "../src/world/world";
 import { addToGroup, effectiveMembers, setBrings, broughtNow } from "../src/world/groups";
 import { firstTree, setParent } from "../src/world/places";
-import { networkOfThing } from "../src/world/network";
+import { networkOfThing } from "../src/world/views";
 
 const W = "mine";
 function world() {

@@ -4,13 +4,14 @@
 import { describe, expect, it } from "vitest";
 import type { Item, Thing } from "../src/items/items";
 import { newWorld, removeThing } from "../src/world/world";
-import { addToGroup, groupLinkKinds, groupsIn, groupsOf, isOnlyAGroup, membersOf, removeFromGroup } from "../src/world/groups";
+import { addToGroup, groupsIn, groupsOf, isOnlyAGroup, membersOf, removeFromGroup } from "../src/world/groups";
 import { parentOf, topPlaces } from "../src/world/places";
+import { linkKindsOf } from "../src/world/kinds";
 
 const W = "averland-borders";
 const sample = () => newWorld([], "Averland borders", "sample");
 const key = (items: Item[], name: string) => (items.find((i) => i.kind === "thing" && i.name === name) as Thing).key;
-const inArea = (items: Item[]) => groupLinkKinds(items, W)[0].key;
+const inArea = (items: Item[]) => linkKindsOf(items, W, "several parents")[0].key;
 
 describe("the bridge town (option A)", () => {
   it("each half sits in its own province; the town groups both", () => {

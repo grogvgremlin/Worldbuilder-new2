@@ -8,13 +8,14 @@
 // Design: design/world-structure.md §3 (topics are display groupings of link kinds, toggled like map
 // layers); spec/authoring/authoring-v2.md §1. Core: src/world/links.ts.
 import type { Item, Link, Thing } from "../../../items/items";
-import { addLinksTo, containersFitting, containLinksIn, holderKindsFor, holdsAll, linkKindStyle, linkKindsInOrder, linkStyle, linkTitle, removeLink, swapEnds, type LinkStyle } from "../../../world/links";
+import { addLinksTo, containersFitting, containLinksIn, holderKindsFor, holdsAll, linkKindStyle, linkStyle, linkTitle, removeLink, swapEnds, type LinkStyle } from "../../../world/links";
 import type { Nav } from "../../App";
 import { whenMade } from "./pending";
 import { thingKindsIn } from "../../../world/world";
 import { useState } from "react";
 import type { OverlayRow, OverlaySet } from "./overlays";
 import type { AppData } from "../../app-data";
+import { linkKindsOf } from "../../../world/kinds";
 
 type Point = { x: number; y: number };
 export type LinkLine = { link: Link; a: Point; b: Point; style: LinkStyle; via?: boolean; bow?: Point };
@@ -25,7 +26,7 @@ export const linkRowId = (linkKind: string) => `link|${linkKind}`;
 // The Links set for the filter menu and side list: each plain link kind that has links.
 export function linkSet(items: Item[], world: string, on: boolean, isOn: (linkKind: string) => boolean): OverlaySet {
   const used = new Set(items.filter((i): i is Link => i.kind === "link" && i.world === world).map((l) => l.linkKind));
-  const rows: OverlayRow[] = linkKindsInOrder(items, world)
+  const rows: OverlayRow[] = linkKindsOf(items, world)
     .filter((k) => k.hierarchy === "none" && used.has(k.key))
     .map((k) => {
       const style = linkKindStyle(items, world, k);

@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import type { Item, LinkKind, ThingKind } from "../src/items/items";
 import { newWorld, thingKindsIn, worldOf } from "../src/world/world";
 import { cloneLinkKind, fieldsOffered, fitsTree, flavoursOf, hasKind, inOrder, kindLine, kindTree, misfit, misfitLinks, moveInOrder, removeLinkKind, setFlavourOf } from "../src/world/kinds";
-import { outOfScope, setParent, topPlaces } from "../src/world/places";
+import { setParent, topPlaces } from "../src/world/places";
+import { outOfScope } from "../src/world/views";
 import { addToGroup } from "../src/world/groups";
 
 const W = "mine";
@@ -79,7 +80,7 @@ describe("what a tree or group takes (owner, 26 Nov: places can't hold people)",
     const { items, tree } = setUp();
     expect(fitsTree(items, W, tree, `${W}.thing.bob`)).toBe(false);
     // Added after the world was made: out of scope until brought in (owner, 28 Nov); Bob isn't even that.
-    expect(outOfScope(items, W, tree).map((t) => t.name)).toEqual(["Hills", "Town"]);
+    expect(outOfScope(items, W, "tree", [tree]).map((t) => t.name)).toEqual(["Hills", "Town"]);
     expect(topPlaces(items, W)).toEqual([]);
   });
 

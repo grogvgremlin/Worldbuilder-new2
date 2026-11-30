@@ -1,3 +1,5 @@
+// The Diagram's views (owner, 28–30 Nov): a tree, networks shown together, or groups shown together;
+// their keys, what each would take but doesn't hold (out of scope), and a network's own layout.
 // A network as a diagram (owner, 27 Nov: "a link type treated like a tree view: loose items, hide
 // items, the network … in diagrams and across the whole link network"). A connection link kind
 // (hierarchy none) chosen in the Diagram: the items joined by it are boxes, its links the lines
@@ -8,14 +10,11 @@
 // groupings of link kinds), §5 (abstract views); spec/session-20-notes-3.md §0.1 (a canvas as another
 // view on the same structure).
 
-import type { Item, LinkKind, Thing } from "../items/items";
-import { inOrder, misfit } from "./kinds";
+import type { Item, Thing } from "../items/items";
+import { fitsTree, linkKindsOf, misfit, refusal } from "./kinds";
 import { linkKindsIn, linksIn, thingsIn } from "./world";
-
-// Connection link kinds, in the world's order: each can be shown as a network.
-export function networkKinds(items: Item[], world: string): LinkKind[] {
-  return inOrder(items, world, linkKindsIn(items, world).filter((k) => k.hierarchy === "none"));
-}
+import { effectiveMembers } from "./groups";
+import { isInScope } from "./places";
 
 // Several network types shown at once (owner, 28 Nov) are one view, keyed "networks:a,b" (its hand
 // placing is kept under that key); one alone is keyed by its own key, as before.
@@ -60,14 +59,22 @@ export function networkItems(items: Item[], world: string, kind: string | string
   return { joined, loose };
 }
 
-// What a network type would join but has no connector of it (and isn't in the workspace): out of scope.
-export function networkOutOfScope(items: Item[], world: string, kind: string | string[], workspace: string[] = []): Thing[] {
-  const near = neighbours(items, world, kind);
-  const kinds = kindsOfView(kind);
-  return thingsIn(items, world)
-    .filter((t) => !near.has(t.key) && !workspace.includes(t.key))
-    .filter((t) => kinds.some((k) => misfit(items, world, k, "from", t.key) === null || misfit(items, world, k, "to", t.key) === null))
-    .sort((a, b) => a.name.localeCompare(b.name));
+// Out of scope (owner, 28 Nov; one function for every view, 30 Nov): what the view would take but
+// doesn't hold, by name.
+//   - "tree" (keys: the tree): items the tree takes, neither linked in nor brought in at its top;
+//   - "network" (keys: its network types): items a type would join with no connector of them, and
+//     not in the workspace;
+//   - "group" (keys: the groups): items a group kind takes as a member, in none of the groups and not
+//     one of them.
+export function outOfScope(items: Item[], world: string, view: "tree" | "network" | "group", keys: string[], workspace: string[] = []): Thing[] {
+  const takes = (t: Thing): boolean => {
+    if (view === "tree") return fitsTree(items, world, keys[0], t.key) && !isInScope(items, world, t.key, keys[0]);
+    if (view === "network") return !near.has(t.key) && !workspace.includes(t.key) && keys.some((k) => misfit(items, world, k, "from", t.key) === null || misfit(items, world, k, "to", t.key) === null);
+    return !keys.includes(t.key) && !inGroups.has(t.key) && linkKindsOf(items, world, "several parents").some((k) => !refusal(items, world, k.key, "from", t.key));
+  };
+  const near = view === "network" ? neighbours(items, world, keys) : new Set<string>();
+  const inGroups = new Set(view === "group" ? keys.flatMap((g) => effectiveMembers(items, world, g).map((m) => m.thing.key)) : []);
+  return thingsIn(items, world).filter(takes).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // Each separate part of the network (items reachable from one another), its items in layers: the

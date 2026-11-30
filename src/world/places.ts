@@ -7,21 +7,12 @@
 // Every function here takes the tree to follow as its last argument; left out, the main tree.
 
 import type { Item, Link, LinkKind, Thing } from "../items/items";
-import { linkKindsIn, linksIn, newLink, thingsIn, worldOf } from "./world";
-import { fitsTree, inOrder, refusal } from "./kinds";
-
-// The world's trees: its link kinds declared "one parent", in the world's order (Kinds tab); with no
-// order set yet, the starter's "in" first.
-export function treeKinds(items: Item[], world: string): LinkKind[] {
-  const w = worldOf(items, world);
-  const trees = linkKindsIn(items, world).filter((k) => k.hierarchy === "one parent");
-  if (w?.kindOrder?.length) return inOrder(items, world, trees); // the owner's order (World → Kinds)
-  return trees.sort((a, b) => (a.key === w?.tree ? -1 : b.key === w?.tree ? 1 : a.name.localeCompare(b.name)));
-}
+import { linksIn, newLink, thingsIn } from "./world";
+import { fitsTree, refusal, linkKindsOf } from "./kinds";
 
 // The first tree in the order: used wherever no tree is chosen (owner, 26 Nov: no "main", just priority).
 export function firstTree(items: Item[], world: string): string | undefined {
-  return treeKinds(items, world)[0]?.key;
+  return linkKindsOf(items, world, "one parent")[0]?.key;
 }
 
 function treeOrMain(items: Item[], world: string, tree?: string): string | undefined {
@@ -100,12 +91,6 @@ export function topPlaces(items: Item[], world: string, tree?: string): Thing[] 
   return byName(thingsIn(items, world).filter((t) => !hasParent.has(t.key) && (holds.has(t.key) || top.has(t.key)) && fitsTree(items, world, kind, t.key)));
 }
 
-// What the tree would take but isn't in its scope.
-export function outOfScope(items: Item[], world: string, tree?: string): Thing[] {
-  const kind = treeOrMain(items, world, tree);
-  return byName(thingsIn(items, world).filter((t) => fitsTree(items, world, kind, t.key) && !isInScope(items, world, t.key, kind)));
-}
-
 // Brings an item into a tree's scope at the top (or keeps it there).
 export function bringIntoScope(items: Item[], tree: string, thing: string): Item[] {
   return items.map((i) => (i.kind === "link-kind" && i.key === tree && !(i.inScope ?? []).includes(thing) ? { ...i, inScope: [...(i.inScope ?? []), thing] } : i));
@@ -170,6 +155,6 @@ function byName(things: Thing[]): Thing[] {
 export function looseItems(items: Item[], world: string): Thing[] {
   const links = linksIn(items, world);
   const attached = new Set(links.flatMap((l) => [l.from, l.to, ...(l.partOf ?? []), ...(l.asThing ? [l.asThing] : [])]));
-  for (const k of treeKinds(items, world)) for (const key of k.inScope ?? []) attached.add(key);
+  for (const k of linkKindsOf(items, world, "one parent")) for (const key of k.inScope ?? []) attached.add(key);
   return byName(thingsIn(items, world).filter((t) => !attached.has(t.key)));
 }

@@ -7,14 +7,14 @@
 // a group that took a container with its contents follows later changes). Core: src/world/groups.ts.
 import { useState } from "react";
 import type { Item } from "../../../items/items";
-import { broughtOptions, broughtRefused, groupLinkKinds, type Brings } from "../../../world/groups";
-import { treeKinds } from "../../../world/places";
+import { broughtOptions, broughtRefused, type Brings } from "../../../world/groups";
 import { thingsIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
+import { linkKindsOf } from "../../../world/kinds";
 
 // Whether any of them has something to bring beyond itself.
 export function needsBringsChoice(items: Item[], world: string, keys: string[]): boolean {
-  const trees = treeKinds(items, world).map((k) => ({ key: k.key, name: k.name }));
+  const trees = linkKindsOf(items, world, "one parent").map((k) => ({ key: k.key, name: k.name }));
   return keys.some((k) => broughtOptions(items, world, k, trees).length > 0);
 }
 
@@ -23,8 +23,8 @@ type Choice = { alone: true } | { members: true } | { trees: string[] };
 
 // `kinds`: the group kinds that fit; more than one, the owner picks (owner, 30 Nov).
 export function BringsPopup({ data, world, keys, group, kinds, onAdd, onClose }: { data: AppData; world: string; keys: string[]; group: string; kinds: string[]; onAdd: (scopes: Map<string, Brings>, kind: string) => void; onClose: () => void }) {
-  const [kind, setKind] = useState(kinds[0] ?? groupLinkKinds(data.items, world)[0]?.key ?? "");
-  const trees = treeKinds(data.items, world).map((k) => ({ key: k.key, name: k.name }));
+  const [kind, setKind] = useState(kinds[0] ?? linkKindsOf(data.items, world, "several parents")[0]?.key ?? "");
+  const trees = linkKindsOf(data.items, world, "one parent").map((k) => ({ key: k.key, name: k.name }));
   const asking = keys.filter((k) => broughtOptions(data.items, world, k, trees).length > 0);
   const [choices, setChoices] = useState<Record<string, Choice>>({});
   const name = (key: string) => thingsIn(data.items, world).find((t) => t.key === key)?.name ?? key;
@@ -84,7 +84,7 @@ export function BringsPopup({ data, world, keys, group, kinds, onAdd, onClose }:
 // rules; shown only when more than one fits.
 export function GroupKindChoice({ data, world, kinds, value, onChange }: { data: AppData; world: string; kinds: string[]; value: string; onChange: (kind: string) => void }) {
   if (kinds.length < 2) return null;
-  const all = groupLinkKinds(data.items, world);
+  const all = linkKindsOf(data.items, world, "several parents");
   return (
     <div className="field-group-block">
       <div className="sub field-group">As which group kind</div>

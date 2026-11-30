@@ -16,10 +16,10 @@
 // canvas as another view on the same structure). Layout: src/world/diagram.ts.
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from "react";
 import type { Item } from "../../../items/items";
-import { bringIntoScope, descendantsOf, looseItems, outOfScope, pathOf, removeFromScope, setParent, treeKinds } from "../../../world/places";
-import { groupOfBox, kindsOfView, memberOfBox, networkOfThing, networkOutOfScope } from "../../../world/network";
-import { addToGroup, broughtByGroupIn, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupLinkKinds, groupOutOfScope, groupsOf, removeFromGroup, type Brings, type Membership } from "../../../world/groups";
-import { kindsForNewItems } from "../../../world/kinds";
+import { bringIntoScope, descendantsOf, looseItems, pathOf, removeFromScope, setParent } from "../../../world/places";
+import { groupOfBox, kindsOfView, memberOfBox, networkOfThing, outOfScope } from "../../../world/views";
+import { addToGroup, broughtByGroupIn, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupsOf, removeFromGroup, type Brings, type Membership } from "../../../world/groups";
+import { kindsForNewItems, linkKindsOf } from "../../../world/kinds";
 import { groupKindFor } from "../../../world/bulk";
 import { GROUP_FRAME, groupLayout, groupLookOf, moveGroupBoxes, type GroupLook } from "../../../world/diagram";
 import { join, joinPairs, linkKindStyle, plainLinks as connectorsOf, removeLink } from "../../../world/links";
@@ -41,7 +41,7 @@ import { GroupPopup } from "./GroupPopup";
 import { JoinPopup } from "./JoinPopup";
 import { ContainerBands, containerBands, containerRowId, LINK_CONTAINERS_SET, linkContainerSet, linkContainersIn, LinkBar, LinkContainerPopup, LinkLines, linkLines, linkRowId, LINKS_SET, linkSet } from "./link-lines";
 import { plainLinks } from "../../../world/links";
-import { isNetwork } from "../../../world/network";
+import { isNetwork } from "../../../world/views";
 import { selectedLook } from "./selected-look";
 import { DOUBLE_TAP_MS, swallowNextClick, tapSlop } from "./gestures";
 import { DiagramList } from "./diagram-list";
@@ -109,7 +109,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const [intoGroup, setIntoGroup] = useState<string | null>(null);
   // A box to show once drawn (brought in, it may be off screen: owner, 30 Nov "the item just disappears").
   const [focus, setFocus] = useState<string | null>(null);
-  const outside = !tree ? [] : network ? networkOutOfScope(data.items, world, tree, workspace) : groupView ? groupOutOfScope(data.items, world, dview.groups) : outOfScope(data.items, world, tree);
+  const outside = !tree ? [] : outOfScope(data.items, world, dview.type, network ? kindsOfView(tree) : groupView ? dview.groups : [tree], workspace);
   // Carrying items out of the panel onto the diagram: where the pointer is, until let go.
   const [carry, setCarry] = useState<{ keys: string[]; at: { x: number; y: number }; moved: boolean } | null>(null);
   const lastTap = useRef<{ key: string; time: number; before: string[] } | null>(null);
@@ -135,7 +135,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // Outlines of groups and of other trees' containers round the boxes they hold (owner, 26 Nov).
   const [outlined, setOutlined] = useKept<string[]>(`diagram-outlines|${world}`, []); // "groups" and tree keys
   const [outlineMenu, setOutlineMenu] = useState(false);
-  const otherTrees = treeKinds(data.items, world).filter((k) => k.key !== tree);
+  const otherTrees = linkKindsOf(data.items, world, "one parent").filter((k) => k.key !== tree);
   const [hiddenOutlines, setHiddenOutlines] = useKept<string[]>(`diagram-outlines-hidden|${world}`, []); // single ones switched off
   const [outlineHover, setOutlineHover] = useState<string | null>(null);
   // Every outline there could be; those drawn (their kind on, not switched off); one pointed at is drawn too.
@@ -454,7 +454,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       let out = items;
       let ws = (recall<Record<string, string[]>>(`${world}|workspaces`, {})[viewKey ?? ""] ?? []);
       if (inGroup) {
-        const groupKind = groupKindsFor(out, world, [key], inGroup)[0] ?? groupLinkKinds(out, world)[0];
+        const groupKind = groupKindsFor(out, world, [key], inGroup)[0] ?? linkKindsOf(out, world, "several parents")[0];
         return groupKind ? addToGroup(out, world, key, groupKind.key, inGroup).items : out;
       }
       if (kind && viewKey) {
@@ -583,7 +583,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // A new group (owner, 30 Nov: "also need new group"): an item, made through its card, of a kind a group
   // kind takes as the group; shown as its own frame. It becomes a group as its first member comes in.
   const newGroup = () => {
-    const kinds = groupLinkKinds(data.items, world);
+    const kinds = linkKindsOf(data.items, world, "several parents");
     if (kinds.length === 0) return alert("This world has no group kind yet: add one under Kinds → Containers → + New group kind.");
     const token = showOnceMade("group");
     nav.open({ name: "new-item", world, kind: groupKindFor(data.items, world), title: "A new group: bring its members in from Out of scope", token, only: kindsForNewItems(data.items, world, kinds.map((k) => k.key), ["to"]) });
@@ -614,7 +614,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // in a network, either end of a type shown. Undefined: any kind (the view's card allows any).
   const kindsHere = (boxKey: string | null): string[] | undefined => {
     if (!tree) return undefined;
-    if (groupView) return kindsForNewItems(data.items, world, groupLinkKinds(data.items, world).map((k) => k.key).slice(0, 1), ["from"]);
+    if (groupView) return kindsForNewItems(data.items, world, linkKindsOf(data.items, world, "several parents").map((k) => k.key).slice(0, 1), ["from"]);
     if (network) return kindsForNewItems(data.items, world, kindsOfView(tree), ["from", "to"]);
     return kindsForNewItems(data.items, world, [tree], boxKey && boxKey !== ROOT ? ["from"] : ["from", "to"]);
   };
@@ -625,7 +625,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // Which group kind: one that fits them all and the group; more than one fits, the owner picks
   // (owner, 30 Nov: "what is the point of group kind given that I can't seem to allocate one").
   const addMembers = (boxKeys: string[], group: string) => {
-    if (groupLinkKinds(data.items, world).length === 0) return alert("This world has no group kind yet (Kinds → Containers → + New group kind).");
+    if (linkKindsOf(data.items, world, "several parents").length === 0) return alert("This world has no group kind yet (Kinds → Containers → + New group kind).");
     const keys = boxKeys.map(itemOf);
     const problems = keys.map((k) => ({ k, problem: addToGroup(data.items, world, k, kindFor([k], group), group).problem })).filter((p) => p.problem);
     if (problems.length) alert(`Not added to ${nameOfKey(group)}:\n${problems.map((p) => `${nameOfKey(p.k)}: ${p.problem}`).join("\n")}`);
@@ -635,7 +635,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (needsBringsChoice(data.items, world, fine) || kinds.length > 1) return setBringing({ keys: fine, group, kinds });
     return addAll(fine, group, new Map(), kinds[0] ?? kindFor(fine, group));
   };
-  const kindFor = (keys: string[], group: string) => (groupKindsFor(data.items, world, keys, group)[0] ?? groupKindsFor(data.items, world, keys)[0] ?? groupLinkKinds(data.items, world)[0]).key;
+  const kindFor = (keys: string[], group: string) => (groupKindsFor(data.items, world, keys, group)[0] ?? groupKindsFor(data.items, world, keys)[0] ?? linkKindsOf(data.items, world, "several parents")[0]).key;
   const addAll = async (keys: string[], group: string, scopes: Map<string, Brings>, kind: string) => {
     let items = data.items;
     const problems: string[] = [];

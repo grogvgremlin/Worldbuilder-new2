@@ -7,9 +7,9 @@
 import { useState, type ReactNode } from "react";
 import type { Item, Link, Thing, ThingField, ThingName } from "../../../items/items";
 import { linkKindsIn, removeThing, thingsIn } from "../../../world/world";
-import { childrenOf, descendantsOf, firstTree, isInScope, pathOf, removeFromScope, setParent, treeKinds } from "../../../world/places";
-import { iconOf } from "../../../world/kinds";
-import { addToGroup, broughtByGroupIn, collapseNestedGroup, broughtNow, broughtOptions, effectiveMembers, excludeFromGroup, groupKindsFor, groupLinkKinds, groupsIn, groupsWithMember, membersOf, removeFromGroup, setBrings, type Brings, type Membership } from "../../../world/groups";
+import { childrenOf, descendantsOf, firstTree, isInScope, pathOf, removeFromScope, setParent } from "../../../world/places";
+import { iconOf, linkKindsOf } from "../../../world/kinds";
+import { addToGroup, broughtByGroupIn, collapseNestedGroup, broughtNow, broughtOptions, effectiveMembers, excludeFromGroup, groupKindsFor, groupsIn, groupsWithMember, membersOf, removeFromGroup, setBrings, type Brings, type Membership } from "../../../world/groups";
 import { GroupKindChoice } from "./brings-popup";
 import { SplitPopup } from "./split-popup";
 import type { AppData } from "../../app-data";
@@ -330,7 +330,7 @@ function ItemsShown({ data, nav, things, display, note, action }: { data: AppDat
 
 function WhereItSits({ data, nav, thing, editing, save }: Omit<SectionPart, "display">) {
   const [display, setDisplay] = useRemembered<Display>("item-display", "thumbs");
-  const trees = treeKinds(data.items, thing.world);
+  const trees = linkKindsOf(data.items, thing.world, "one parent");
   // A tree's section shows if the item fits it, sits in it, or holds something in it.
   const shown = trees.filter((k) => fitsTree(data.items, thing.world, k.key, thing.key) || pathOf(data.items, thing.world, thing.key, k.key).length > 1 || childrenOf(data.items, thing.world, thing.key, k.key).length > 0);
   const left = trees.filter((k) => !shown.includes(k));
@@ -445,7 +445,7 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
   // it; more than one, chosen here.
   const [chosenKind, setChosenKind] = useState("");
   const world = thing.world;
-  const kinds = groupLinkKinds(data.items, world);
+  const kinds = linkKindsOf(data.items, world, "several parents");
   if (kinds.length === 0) return null;
   const joinKinds = groupKindsFor(data.items, world, [thing.key]).map((k) => k.key);
   const linkKind = joinKinds.includes(chosenKind) ? chosenKind : joinKinds[0] ?? kinds[0].key;
@@ -456,7 +456,7 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
   const canJoin = !refusal(data.items, world, linkKind, "from", thing.key);
   const canGroup = kinds.some((k) => !refusal(data.items, world, k.key, "to", thing.key));
   if (!editing && inGroups.length === 0 && members.length === 0) return null;
-  const treesOf = treeKinds(data.items, world).map((k) => ({ key: k.key, name: k.name }));
+  const treesOf = linkKindsOf(data.items, world, "one parent").map((k) => ({ key: k.key, name: k.name }));
 
   const groupChoices = thingsIn(data.items, world)
     .filter((t) => t.key !== thing.key && !inGroups.some((g) => g.group.key === t.key) && !refusal(data.items, world, linkKind, "to", t.key))

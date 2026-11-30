@@ -8,7 +8,7 @@ import { childrenOf, descendantsOf, topPlaces } from "./places";
 import { isOnlyAGroup, membersOf } from "./groups";
 import { refusal } from "./kinds";
 import { worldOf } from "./world";
-import { GROUPS, groupsOfView, isNetwork, networkItems, networkLayers } from "./network";
+import { GROUPS, groupsOfView, isNetwork, networkItems, networkLayers } from "./views";
 import { effectiveMembers } from "./groups";
 
 export type Direction = "across" | "down";

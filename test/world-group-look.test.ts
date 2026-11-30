@@ -7,7 +7,7 @@ import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { addToGroup, membersOf } from "../src/world/groups";
 import { firstTree, setParent } from "../src/world/places";
 import { groupLayout, moveGroupBoxes } from "../src/world/diagram";
-import { memberOfBox } from "../src/world/network";
+import { memberOfBox } from "../src/world/views";
 
 const W = "mine";
 function world() {

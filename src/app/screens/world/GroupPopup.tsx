@@ -10,11 +10,11 @@
 // Core: src/world/bulk.ts, src/world/groups.ts.
 import { useState } from "react";
 import type { Item, Thing } from "../../../items/items";
-import { broughtRefused, groupKindsFor, groupLinkKinds, groupsIn, type Brings } from "../../../world/groups";
+import { broughtRefused, groupKindsFor, groupsIn, type Brings } from "../../../world/groups";
 import { GroupKindChoice } from "./brings-popup";
 import { groupKindFor, groupSelected, moveSelectedInto, suggestions, type BulkResult } from "../../../world/bulk";
-import { firstTree, pathOf, treeKinds } from "../../../world/places";
-import { refusal } from "../../../world/kinds";
+import { firstTree, pathOf } from "../../../world/places";
+import { refusal, linkKindsOf } from "../../../world/kinds";
 import { linkKindsIn, thingsIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
@@ -25,7 +25,7 @@ type BringsChoice = "themselves" | "branch" | "trees";
 export function GroupPopup({ data, nav, world, selected, tree, apply, onClose }: { data: AppData; nav: Nav; world: string; selected: string[]; tree?: string; apply: (items: Item[]) => Promise<void>; onClose: () => void }) {
   const treeKey = tree ?? firstTree(data.items, world);
   const treeName = linkKindsIn(data.items, world).find((k) => k.key === treeKey)?.name ?? "the tree";
-  const trees = treeKinds(data.items, world);
+  const trees = linkKindsOf(data.items, world, "one parent");
   const [bring, setBring] = useState<BringsChoice>("themselves");
   const [chosenTrees, setChosenTrees] = useState<string[]>(treeKey ? [treeKey] : []);
   const suggest = suggestions(data.items, world, selected, treeKey);
@@ -41,7 +41,7 @@ export function GroupPopup({ data, nav, world, selected, tree, apply, onClose }:
   // Which group kind they go in by, when more than one takes them all (owner, 30 Nov).
   const kindKeys = groupKindsFor(data.items, world, selected).map((k) => k.key);
   const [chosenKind, setChosenKind] = useState("");
-  const groupKind = groupLinkKinds(data.items, world).find((k) => k.key === (kindKeys.includes(chosenKind) ? chosenKind : kindKeys[0])) ?? groupLinkKinds(data.items, world)[0];
+  const groupKind = linkKindsOf(data.items, world, "several parents").find((k) => k.key === (kindKeys.includes(chosenKind) ? chosenKind : kindKeys[0])) ?? linkKindsOf(data.items, world, "several parents")[0];
   const refused = groupKind && broughtTrees.length ? broughtRefused(data.items, world, selected, broughtTrees, groupKind.key) : [];
   const run = async (result: BulkResult) => {
     if (result.done > 0) await apply(result.items);

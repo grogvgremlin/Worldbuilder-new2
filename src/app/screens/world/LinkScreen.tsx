@@ -5,10 +5,10 @@
 // dated link). Core: src/world/links.ts.
 import { useState } from "react";
 import type { Item, Link, Thing } from "../../../items/items";
-import { changeEnd, fieldsOfLink, linkValue, removeLinkField, setLinkValue, type LinkDirection, changeLink, changeLinkKind, linkKindOf, linkKindStyle, linkKindsInOrder, linkStyle, removeLink, swapEnds } from "../../../world/links";
-import { isStrict, misfit } from "../../../world/kinds";
+import { changeEnd, fieldsOfLink, linkValue, removeLinkField, setLinkValue, type LinkDirection, changeLink, changeLinkKind, linkKindOf, linkKindStyle, linkStyle, removeLink, swapEnds } from "../../../world/links";
+import { isStrict, misfit, linkKindsOf } from "../../../world/kinds";
 import { thingKindsIn, thingsIn } from "../../../world/world";
-import { addPartOf, canBePartOf, holderKindsFor, linkContainerKinds, linkTitle, makeLinkAThing, partOfMisfit, removePartOf, splitLink, unlinkThing } from "../../../world/links";
+import { addPartOf, canBePartOf, holderKindsFor, linkTitle, makeLinkAThing, partOfMisfit, removePartOf, splitLink, unlinkThing } from "../../../world/links";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { TextBox, ValueBox } from "./text-box";
@@ -62,7 +62,7 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
       <div className="field">
         <span className="label">Kind</span>
         <select value={link.linkKind} onChange={(e) => attempt(changeLinkKind(data.items, world, link.key, e.target.value))}>
-          {linkKindsInOrder(data.items, world).map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
+          {linkKindsOf(data.items, world).map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
         </select>
       </div>
       <p className="sub"><button className="link" onClick={() => nav.open({ name: "link-kind", key: link.linkKind })}>Open "{kind?.name ?? link.linkKind}"</button>: what it takes, what it carries, how its links are drawn.</p>
@@ -192,7 +192,7 @@ function AsAThing({ data, nav, link, things, save }: { data: AppData; nav: Nav; 
     if (!kind) return; // every item has a kind (owner, 28 Nov)
     nav.open({ name: "new-item", world, kind, title: "A new link container, with this connector in it", token: whenMade((items, key) => addPartOf(items, link.key, key).items) });
   };
-  const noKinds = linkContainerKinds(data.items, world).length === 0;
+  const noKinds = linkKindsOf(data.items, world, "links").length === 0;
   return (
     <>
       <h2>Part of</h2>

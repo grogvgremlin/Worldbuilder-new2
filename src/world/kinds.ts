@@ -183,7 +183,19 @@ export function itemsWithMisfits(items: Item[], world: string, linkKind?: string
 
 // --- Order -----------------------------------------------------------------------------------------
 
+// The world's link kinds in the owner's order (World → Kinds): all, or of one sort, named by how they
+// hold: "one parent" (trees), "several parents" (group kinds), "none" (network types), "links" (link
+// container kinds). One function for every list of them (owner, 30 Nov). Trees with no order set yet
+// put the world's first tree first.
+export function linkKindsOf(items: Item[], world: string, sort?: LinkKind["hierarchy"]): LinkKind[] {
+  const list = linkKindsIn(items, world).filter((k) => !sort || k.hierarchy === sort);
+  const w = worldOf(items, world);
+  if (sort === "one parent" && !w?.kindOrder?.length) return list.sort((a, b) => (a.key === w?.tree ? -1 : b.key === w?.tree ? 1 : a.name.localeCompare(b.name)));
+  return inOrder(items, world, list);
+}
+
 // Kinds and link kinds in the world's display order (owner, 26 Nov); any not placed come after, by name.
+
 export function inOrder<T extends { key: string; name: string }>(items: Item[], world: string, list: T[]): T[] {
   const order = worldOf(items, world)?.kindOrder ?? [];
   const place = (k: string) => (order.includes(k) ? order.indexOf(k) : Number.MAX_SAFE_INTEGER);

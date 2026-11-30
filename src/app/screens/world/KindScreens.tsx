@@ -8,8 +8,8 @@ import { linkKindsIn, linksIn, newKey, removeThingKind, thingKindsIn, thingsIn }
 import { cloneLinkKind, fieldsOffered, flavoursOf, hasKind, kindTree, misfitLinks, removeLinkKind, setEndsDiffer, setFlavourOf } from "../../../world/kinds";
 import { MisfitList } from "./misfit-list";
 import type { AppData } from "../../app-data";
-import { firstTree, outOfScope } from "../../../world/places";
-import { networkOutOfScope } from "../../../world/network";
+import { firstTree } from "../../../world/places";
+import { outOfScope } from "../../../world/views";
 import { containerKindsFor, fieldSummary, linkKindStyle, linkTitle, withColoursKept } from "../../../world/links";
 import { linkContainersIn } from "./link-lines";
 import { SwipeRow } from "../../swipe";
@@ -246,8 +246,8 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
           <h2>Scope</h2>
           <p className="sub">
             {kind.hierarchy === "none"
-              ? `In scope: the items with a connector of this type. ${networkOutOfScope(data.items, kind.world, kind.key).length} more it would join are out of scope: on the Diagram (Show → Network, then this), the Out of scope panel brings them into the workspace to be connected.`
-              : `In scope: the items in this tree, and ${(kind.inScope ?? []).length} brought in at the top. ${outOfScope(data.items, kind.world, kind.key).length} more it would take are out of scope: the Diagram's Out of scope panel brings them in (dragged onto a box, inside it; elsewhere, at the top).`}
+              ? `In scope: the items with a connector of this type. ${outOfScope(data.items, kind.world, "network", [kind.key]).length} more it would join are out of scope: on the Diagram (Show → Network, then this), the Out of scope panel brings them into the workspace to be connected.`
+              : `In scope: the items in this tree, and ${(kind.inScope ?? []).length} brought in at the top. ${outOfScope(data.items, kind.world, "tree", [kind.key]).length} more it would take are out of scope: the Diagram's Out of scope panel brings them in (dragged onto a box, inside it; elsewhere, at the top).`}
           </p>
         </>
       )}

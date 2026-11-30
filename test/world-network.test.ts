@@ -4,9 +4,10 @@
 import { describe, expect, it } from "vitest";
 import type { Item, LinkKind, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
-import { isNetwork, networkItems, networkKinds, networkLayers } from "../src/world/network";
+import { isNetwork, networkItems, networkLayers } from "../src/world/views";
 import { arrangedLayout, boxesThatMove, moveBoxes } from "../src/world/diagram";
 import { join } from "../src/world/links";
+import { linkKindsOf } from "../src/world/kinds";
 
 
 const W = "mine";
@@ -25,7 +26,7 @@ function setUp() {
 describe("a network", () => {
   it("is a connection link kind; trees and groups aren't", () => {
     const { items, road, tree } = setUp();
-    expect(networkKinds(items, W).map((k) => k.key)).toEqual([road]);
+    expect(linkKindsOf(items, W, "none").map((k) => k.key)).toEqual([road]);
     expect([isNetwork(items, W, road), isNetwork(items, W, tree)]).toEqual([true, false]);
   });
 
@@ -35,12 +36,12 @@ describe("a network", () => {
   });
 
   it("its scope: joined items; a workspace brings others in for now; the rest it would join are out of scope", async () => {
-    const { networkOutOfScope } = await import("../src/world/network");
+    const { outOfScope } = await import("../src/world/views");
     const { items, road } = setUp();
     expect(networkItems(items, W, road).loose).toEqual([]);
-    expect(networkOutOfScope(items, W, road).map((t) => t.name)).toEqual(["lonely"]);
+    expect(outOfScope(items, W, "network", [road]).map((t) => t.name)).toEqual(["lonely"]);
     expect(networkItems(items, W, road, [key("lonely")]).loose.map((t) => t.name)).toEqual(["lonely"]);
-    expect(networkOutOfScope(items, W, road, [key("lonely")])).toEqual([]);
+    expect(outOfScope(items, W, "network", [road], [key("lonely")])).toEqual([]);
     expect(arrangedLayout(items, W, road, "across").map((b) => b.thing?.name).sort()).toEqual(["a", "b", "c", "d"]);
   });
 
@@ -57,7 +58,7 @@ describe("a network", () => {
 
 describe("several networks at once, and groups as mini diagrams (owner, 28 Nov)", () => {
   it("two network types shown together: one view, joined by either", async () => {
-    const { networksViewKey, kindsOfView, isNetwork } = await import("../src/world/network");
+    const { networksViewKey, kindsOfView, isNetwork } = await import("../src/world/views");
     const { items, road } = setUp();
     const river: LinkKind = { key: `${W}.link-kind.river`, kind: "link-kind", world: W, name: "river", direction: "both ways", hierarchy: "none" };
     const both = join([...items, river], W, key("d"), river.key, key("lonely")).items;
@@ -70,9 +71,10 @@ describe("several networks at once, and groups as mini diagrams (owner, 28 Nov)"
 
   it("groups shown together: a frame each, its members inside; a member of both is in both", async () => {
     const { groupLayout } = await import("../src/world/diagram");
-    const { addToGroup, groupLinkKinds, groupOutOfScope } = await import("../src/world/groups");
+    const { addToGroup } = await import("../src/world/groups");
+    const { outOfScope } = await import("../src/world/views");
     const { items } = setUp();
-    const inArea = groupLinkKinds(items, W)[0].key;
+    const inArea = linkKindsOf(items, W, "several parents")[0].key;
     let next = addToGroup(items, W, key("a"), inArea, key("c")).items;
     next = addToGroup(next, W, key("b"), inArea, key("c")).items;
     next = addToGroup(next, W, key("a"), inArea, key("d")).items;
@@ -81,6 +83,6 @@ describe("several networks at once, and groups as mini diagrams (owner, 28 Nov)"
     expect(boxes.map((b) => b.key)).toEqual([`${key("c")}::${key("a")}`, `${key("c")}::${key("b")}`, `${key("d")}::${key("a")}`]);
     const inFrame = (b: { x: number; y: number }, f: { x: number; y: number; w: number; h: number }) => b.x >= f.x && b.x <= f.x + f.w && b.y >= f.y && b.y <= f.y + f.h;
     expect(boxes.every((b) => frames.some((f) => inFrame(b, f) && b.key.startsWith(f.group.key)))).toBe(true);
-    expect(groupOutOfScope(next, W, [key("c"), key("d")]).map((t) => t.name)).toEqual(["lonely"]);
+    expect(outOfScope(next, W, "group", [key("c"), key("d")]).map((t) => t.name)).toEqual(["lonely"]);
   });
 });

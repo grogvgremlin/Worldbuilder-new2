@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { LinkKind, Item, Thing } from "../src/items/items";
 import { Item as ItemSchema } from "../src/items/items";
 import { linksIn, newKey, newWorld, removeThing, removeThingKind, thingsIn, worldOf } from "../src/world/world";
-import { misfitLinks } from "../src/world/kinds";
-import { bringIntoScope, childrenOf, firstTree, isInScope, looseItems, outOfScope, removeFromScope, upgradeScopes, parentOf, pathOf, setParent, topPlaces, treeKinds } from "../src/world/places";
+import { misfitLinks, linkKindsOf } from "../src/world/kinds";
+import { outOfScope } from "../src/world/views";
+import { bringIntoScope, childrenOf, firstTree, isInScope, looseItems, removeFromScope, upgradeScopes, parentOf, pathOf, setParent, topPlaces } from "../src/world/places";
 
 const sample = () => newWorld([], "Averland borders", "sample");
 const key = (items: Item[], name: string) => (items.find((i) => i.kind === "thing" && i.name === name) as Thing).key;
@@ -122,7 +123,7 @@ describe("several trees (owner, 25 Nov: by province, by terrain …)", () => {
 
   it("the world's trees: one-parent link kinds, the main one first", () => {
     const { items } = withTerrain();
-    expect(treeKinds(items, W).map((k) => k.name)).toEqual(["in", "in terrain"]);
+    expect(linkKindsOf(items, W, "one parent").map((k) => k.name)).toEqual(["in", "in terrain"]);
   });
 });
 
@@ -150,12 +151,12 @@ describe("a tree's scope (owner, 28 Nov: loose is now out of scope)", () => {
     const items = sample();
     const place = items.find((i) => i.kind === "thing-kind")!.key;
     const drifter: Item = { key: `${W}.thing.drifter`, kind: "thing", world: W, name: "Drifter", kinds: [place], fields: [] };
-    return { items: [...items, drifter], drifter: drifter.key, tree: treeKinds(items, W)[0].key };
+    return { items: [...items, drifter], drifter: drifter.key, tree: linkKindsOf(items, W, "one parent")[0].key };
   }
 
   it("an item the tree would take, in it by no link and not brought in, is out of scope", () => {
     const { items, drifter, tree } = withDrifter();
-    expect(outOfScope(items, W, tree).map((t) => t.key)).toContain(drifter);
+    expect(outOfScope(items, W, "tree", [tree]).map((t) => t.key)).toContain(drifter);
     expect(topPlaces(items, W).map((t) => t.key)).not.toContain(drifter);
   });
 

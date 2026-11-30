@@ -513,3 +513,10 @@ main:has(.map-screen), main:has(.diagram-wrap) { max-width: none; }
 .kind-line { display: inline-block; width: 18px; border-top: 3px solid currentColor; }
 .kind-line.dashed { border-top-style: dashed; } .kind-line.dotted { border-top-style: dotted; }
 .kind-rows .sub { padding-left: 28px; }
+/* A group's own handle on its frame (owner, 30 Nov): tap to select, drag into another group. */
+.diagram-node.frame-handle rect { fill: var(--ground); stroke: var(--muted); stroke-width: 1.5; }
+.diagram-node.frame-handle text { font-size: 12px; font-weight: 700; fill: var(--muted); }
+.diagram-node.frame-handle.selected text { fill: var(--ink); }
+.field-group-block { margin: 8px 0; }
+/* What a member brings, on its card (owner, 30 Nov): the one chosen marked as chips are elsewhere. */
+.scope-choice .chips { margin: 0; } .scope-choice .chips button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }

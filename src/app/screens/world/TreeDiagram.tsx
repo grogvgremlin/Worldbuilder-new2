@@ -16,11 +16,11 @@
 // canvas as another view on the same structure). Layout: src/world/diagram.ts.
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from "react";
 import { bringIntoScope, descendantsOf, outOfScope, pathOf, removeFromScope, setParent, treeKinds } from "../../../world/places";
-import { groupOfBox, kindsOfView, memberOfBox, networkOutOfScope } from "../../../world/network";
-import { addToGroup, effectiveMembers, groupLinkKinds, groupOutOfScope, groupsOf, removeFromGroup } from "../../../world/groups";
+import { groupOfBox, kindsOfView, memberOfBox, networkOfThing, networkOutOfScope } from "../../../world/network";
+import { addToGroup, effectiveMembers, groupLinkKinds, groupOutOfScope, groupsOf, removeFromGroup, type Brings } from "../../../world/groups";
 import { kindsForNewItems, refusal as endRefusal } from "../../../world/kinds";
 import { groupLayout } from "../../../world/diagram";
-import { join, plainLinks as connectorsOf, removeLink } from "../../../world/links";
+import { join, linkKindStyle, plainLinks as connectorsOf, removeLink } from "../../../world/links";
 import { ScopePanel } from "./scope-panel";
 import { groupOutlines, treeOutlines, type Outline } from "../../../world/outlines";
 import { colourOf } from "./area-colours";
@@ -42,6 +42,7 @@ import { isNetwork } from "../../../world/network";
 import { selectedLook } from "./selected-look";
 import { DOUBLE_TAP_MS, swallowNextClick, tapSlop } from "./gestures";
 import { DiagramList } from "./diagram-list";
+import { BringsPopup, needsBringsChoice } from "./brings-popup";
 
 
 type DragMode = "arrange" | "inside" | "join";
@@ -92,6 +93,12 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // Diagram or List (owner, 28 Nov: "a tab in diagrams"): the same view, as lists to move in bulk.
   const [tab, setTab] = useKept<"diagram" | "list">(`diagram-tab|${world}`, "diagram");
   const [scopePicked, setScopePicked] = useState<string[]>([]);
+  // Adding to a group items that hold things or have members: what each brings is asked (owner, 30 Nov).
+  const [bringing, setBringing] = useState<{ keys: string[]; group: string } | null>(null);
+  // Bring in, on a group view: into which group (owner, 30 Nov: "Bring in at the top for groups makes no sense").
+  const [intoGroup, setIntoGroup] = useState<string | null>(null);
+  // A box to show once drawn (brought in, it may be off screen: owner, 30 Nov "the item just disappears").
+  const [focus, setFocus] = useState<string | null>(null);
   const outside = !tree ? [] : network ? networkOutOfScope(data.items, world, tree, workspace) : groupView ? groupOutOfScope(data.items, world, dview.groups) : outOfScope(data.items, world, tree);
   // Carrying items out of the panel onto the diagram: where the pointer is, until let go.
   const [carry, setCarry] = useState<{ keys: string[]; at: { x: number; y: number }; moved: boolean } | null>(null);
@@ -106,6 +113,11 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const boxes = arrangedLayout(data.items, world, tree, direction, folded, workspace);
   // Groups as mini diagrams (owner, 28 Nov): each group's frame, drawn round its members.
   const frames = groupView ? groupLayout(data.items, world, dview.groups, direction).frames : [];
+  // A group's own handle on its frame (owner, 30 Nov: "a tap to be able to select a group"): its key
+  // is the group's own, as an item; dragged into another frame, the group goes in that group too.
+  const isFrame = (key: string) => frames.some((f) => f.group.key === key);
+  const groupAt = (boxKey: string | null) => (boxKey ? groupOfBox(boxKey) ?? (isFrame(boxKey) ? boxKey : null) : null);
+  const target = (intoGroup && dview.groups.includes(intoGroup) ? intoGroup : dview.groups[0]) ?? null;
   // Outlines of groups and of other trees' containers round the boxes they hold (owner, 26 Nov).
   const [outlined, setOutlined] = useKept<string[]>(`diagram-outlines|${world}`, []); // "groups" and tree keys
   const [outlineMenu, setOutlineMenu] = useState(false);
@@ -201,6 +213,14 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (size && !view) setView(fit());
   }, [size, view]);
   useEffect(() => setView(fit()), [direction, tree]); // a new shape: start from the whole of it
+  // Centre on a box just brought in, once it's drawn.
+  useEffect(() => {
+    if (!focus || !size || !view) return;
+    const b = byKey.get(focus) ?? boxes.find((x) => memberOfBox(x.key) === focus);
+    if (!b) return;
+    setFocus(null);
+    setView({ k: view.k, tx: size.w / 2 - (b.x + NODE_W / 2) * view.k, ty: size.h / 2 - (b.y + NODE_H / 2) * view.k });
+  }, [focus, boxes.length, size]);
 
   const local = (e: { clientX: number; clientY: number }): Point => {
     const box = wrap.current!.getBoundingClientRect();
@@ -295,7 +315,11 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     // in); anywhere else, back where they were.
     if (groupView) {
       const frame = view ? frameAt(toDiagram(local(e), view)) : null;
-      if (frame) await moveBetweenGroups(done.dragged, frame);
+      const groupsDragged = done.dragged.filter(isFrame);
+      // A group's handle dropped in another group's frame: in that group too, and still its own frame.
+      if (frame && groupsDragged.length) addMembers(groupsDragged.filter((g) => g !== frame), frame);
+      const members = done.dragged.filter((k) => !isFrame(k));
+      if (frame && members.length) await moveBetweenGroups(members, frame);
       return setSelected([]);
     }
     if (done.refused) return; // dropped on a box that can't take it: back where it was
@@ -369,7 +393,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const madeAt = (at: Point, beside?: string) => {
     const one = beside ?? (selected.length === 1 ? selected[0] : null);
     const inside = one && one !== ROOT ? itemOf(one) : null;
-    const [viewKey, kind, groupsShown, dir, inGroup] = [tree, network, dview.groups, direction, groupView ? (beside && groupOfBox(beside)) || frameAt(at) || dview.groups[0] : null];
+    const [viewKey, kind, groupsShown, dir, inGroup] = [tree, network, dview.groups, direction, groupView ? groupAt(beside ?? null) || frameAt(at) || dview.groups[0] : null];
     return whenMade((items, key) => {
       let out = items;
       let ws = (recall<Record<string, string[]>>(`${world}|workspaces`, {})[viewKey ?? ""] ?? []);
@@ -395,9 +419,9 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const bringIn = async (keys: string[], at: Point | null, onto: string | null) => {
     if (!tree) return;
     if (groupView) {
-      // Into the group whose frame (or member box) it was dropped on; Bring in: the first group shown.
-      const target = (onto && groupOfBox(onto)) ?? frameAt(at) ?? dview.groups[0];
-      if (target) await addMembers(keys, target);
+      // Into the group whose frame (or member box) it was dropped on; Bring in: the group chosen beside it.
+      const into = groupAt(onto) ?? frameAt(at) ?? target;
+      if (into) addMembers(keys, into);
       return setScopePicked([]);
     }
     let items = data.items;
@@ -431,6 +455,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     }
     await undo.apply(items);
     setScopePicked([]);
+    if (!at && keys.length) setFocus(keys[0]); // Bring in: shown where it landed
     if (problems.length) alert(`Not brought in:\n${problems.join("\n")}`);
   };
   // Out of scope: off a tree (what they held moves up); out of a network's workspace, and its connectors
@@ -440,7 +465,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (groupView) {
       // Out of the group it's shown in (the box's frame).
       let items = data.items;
-      for (const k of keys) {
+      for (const k of keys.filter((x) => !isFrame(x))) {
         const g = groupOfBox(k);
         const link = g ? groupsOf(items, world, itemOf(k)).find((m) => m.thing.key === g) : undefined;
         if (g && link) items = removeFromGroup(items, world, itemOf(k), link.linkKind.key, g);
@@ -463,6 +488,11 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     setSelected([]);
   };
   const nameOfKey = (key: string) => data.items.find((i) => i.key === itemOf(key))?.name ?? key;
+  // A selected box in a network: the look of the network type it's in (owner, 30 Nov).
+  const lookIn = (boxKey: string) => {
+    const kind = linkKindsIn(data.items, world).find((k) => k.key === networkOfThing(data.items, world, kindsOfView(tree ?? ""), itemOf(boxKey)));
+    return selectedLook(kind, kind ? linkKindStyle(data.items, world, kind).colour : undefined);
+  };
   // A new tree or network type from the Diagram (owner, 28 Nov): its card, then back to it, empty,
   // with Out of scope open to bring items in.
   const newView = (what: "one parent" | "none") => {
@@ -501,7 +531,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       });
       return nav.open({ name: "new-item", world, token, title: `A new item, connected to ${nameOfKey(boxKey)}`, only: kindsHere(boxKey) });
     }
-    const title = groupView ? `A new item, in ${groupOfBox(boxKey) ? nameOfKey(groupOfBox(boxKey)!) : "its group"}` : boxKey === ROOT ? "A new item, at the top" : `A new item, inside ${nameOfKey(boxKey)}`;
+    const title = groupView ? `A new item, in ${groupAt(boxKey) ? nameOfKey(groupAt(boxKey)!) : "its group"}` : boxKey === ROOT ? "A new item, at the top" : `A new item, inside ${nameOfKey(boxKey)}`;
     nav.open({ name: "new-item", world, token: madeAt(at, boxKey), title, only: kindsHere(boxKey) });
   };
   // The kinds a new item made here may have (owner, 29 Nov: "default is to not allow" what the view
@@ -514,17 +544,33 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     return kindsForNewItems(data.items, world, [tree], boxKey && boxKey !== ROOT ? ["from"] : ["from", "to"]);
   };
   const frameAt = (p: Point | null) => (p ? frames.find((f) => p.x >= f.x && p.x <= f.x + f.w && p.y >= f.y && p.y <= f.y + f.h)?.group.key ?? null : null);
-  const addMembers = async (keys: string[], group: string) => {
-    const kind = groupLinkKinds(data.items, world).find((k) => keys.every((key) => !endRefusal(data.items, world, k.key, "from", itemOf(key)))) ?? groupLinkKinds(data.items, world)[0];
+  // Into a group: straight in when none of them holds anything or has members; otherwise what each
+  // brings is asked first (owner, 30 Nov).
+  // What can't go in (already in it, a loop, not taken) is said first and left out.
+  const addMembers = (boxKeys: string[], group: string) => {
+    const kind = groupLinkKinds(data.items, world)[0];
+    if (!kind) return alert("This world has no group kind yet (Kinds → Containers → + New group).");
+    const keys = boxKeys.map(itemOf);
+    const problems = keys.map((k) => ({ k, problem: addToGroup(data.items, world, k, kindFor([k]).key, group).problem })).filter((p) => p.problem);
+    if (problems.length) alert(`Not added to ${nameOfKey(group)}:\n${problems.map((p) => `${nameOfKey(p.k)}: ${p.problem}`).join("\n")}`);
+    const fine = keys.filter((k) => !problems.some((p) => p.k === k));
+    if (fine.length === 0) return;
+    if (needsBringsChoice(data.items, world, fine)) return setBringing({ keys: fine, group });
+    return addAll(fine, group, new Map());
+  };
+  const kindFor = (keys: string[]) => groupLinkKinds(data.items, world).find((k) => keys.every((key) => !endRefusal(data.items, world, k.key, "from", key))) ?? groupLinkKinds(data.items, world)[0];
+  const addAll = async (keys: string[], group: string, scopes: Map<string, Brings>) => {
+    const kind = kindFor(keys);
     if (!kind) return alert("This world has no group kind yet (Kinds → Containers → + New group).");
     let items = data.items;
     const problems: string[] = [];
     for (const key of keys) {
-      const result = addToGroup(items, world, itemOf(key), kind.key, group);
+      const result = addToGroup(items, world, key, kind.key, group, scopes.get(key));
       if (result.problem) problems.push(`${nameOfKey(key)}: ${result.problem}`);
       else items = result.items;
     }
     await undo.apply(items);
+    if (keys.length) setFocus(`${group}::${keys[0]}`);
     if (problems.length) alert(`Not added:\n${problems.join("\n")}`);
   };
   // Dragged from one group's frame to another's: in the new group, out of the old.
@@ -574,6 +620,13 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     setView({ k, tx: at.x - anchor.x * k, ty: at.y - anchor.y * k });
   };
 
+  // The middle of what's being dragged on a group view: a member's box, or a group's handle.
+  const dragCentre = (d: Drag): Point => {
+    const box = byKey.get(d.key);
+    const frame = frames.find((f) => f.group.key === d.key);
+    const at = box ? { x: box.x + NODE_W / 2, y: box.y + NODE_H / 2 } : frame ? { x: frame.x + 40, y: frame.y + 16 } : { x: 0, y: 0 };
+    return { x: at.x + d.dx, y: at.y + d.dy };
+  };
   // Where a box is drawn: moved along with an arrange drag, or still (inside: a ghost follows).
   const drawnAt = (b: Box): Point => (drag && drag.moving.includes(b.key) ? { x: b.x + drag.dx, y: b.y + drag.dy } : { x: b.x, y: b.y });
   const edge = (parent: Point, child: Point): string => {
@@ -620,6 +673,9 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const worldName = worldOf(data.items, world)?.name ?? "World";
   const label = (b: Box) => (b.thing ? `${iconOf(data.items, b.thing)} ${b.thing.name}` : worldName);
   const handPlaced = hasHandPlacing(data.items, world, tree, direction);
+
+  // Which group Bring in puts them in: one shown, said; several, chosen.
+  const intoChoice = { groups: frames.map((f) => ({ key: f.group.key, name: f.group.name })), value: target, onChange: setIntoGroup };
 
   return (
     <>
@@ -677,6 +733,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
             connectors={network ? connectorsOf(data.items, world).filter((l) => kindsOfView(tree).includes(l.linkKind)) : []}
             onBringIn={(keys) => bringIn(keys, null, null)}
             onTakeOut={takeOutOfScope}
+            into={groupView ? intoChoice : undefined}
           />
         ) : <p className="hint">Choose what to show above.</p>
       ) : <>
@@ -693,21 +750,21 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
               {selected.length === 2 && <button className="primary" onClick={() => setJoining([itemOf(selected[0]), itemOf(selected[1])])}>Connect…</button>}
               {selected.length > 1 && <button className={selected.length === 2 ? "" : "primary"} onClick={() => setGrouping(true)}>Create Container…</button>}
               {selected.length === 1 && <button onClick={() => createBeside(selected[0])}>+ Create new</button>}
-              {tree && selected.some((k) => k !== ROOT) && <button onClick={() => takeOutOfScope(selected.filter((k) => k !== ROOT))}>Remove {selected.length > 1 ? `${selected.length} ` : ""}from scope</button>}
+              {tree && selected.some((k) => k !== ROOT && !isFrame(k)) && <button onClick={() => takeOutOfScope(selected.filter((k) => k !== ROOT && !isFrame(k)))}>Remove {selected.length > 1 ? `${selected.length} ` : ""}from scope</button>}
               <button onClick={() => setSelected([])}>Clear</button>
             </div>
           </>
         ) : (
           <span className="sub">
             Tap: select (two to connect) · lines: select (several: a link container) · double-tap: open, or a new item ·{" "}
-            {groupView ? "drag a box into another group to move it there, onto Out of scope to take it out" : mode === "arrange" ? (network ? "drag to arrange" : withBranch ? "branches follow" : "boxes move on their own") : mode === "inside" ? "drop on a box: inside" : "drop on a box: connect"}
+            {groupView ? "tap a group's name to select it; drag a box into another group to move it there (a group's name: it joins that group too), onto Out of scope to take it out" : mode === "arrange" ? (network ? "drag to arrange" : withBranch ? "branches follow" : "boxes move on their own") : mode === "inside" ? "drop on a box: inside" : "drop on a box: connect"}
           </span>
         )}
       </div>
       <div className="map-layout">
       <div className="map-wrap diagram-wrap" ref={wrap} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.preventDefault()} onWheel={wheel}>
         {size && view && (
-          <svg style={selectedLook(linkKindsIn(data.items, world).find((k) => k.key === kindsOfView(tree ?? "")[0]))} width={size.w} height={size.h} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+          <svg style={network || groupView ? undefined : selectedLook(linkKindsIn(data.items, world).find((k) => k.key === tree))} width={size.w} height={size.h} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
             <g transform={`translate(${view.tx} ${view.ty}) scale(${view.k})`}>
               {/* Each outlined member's box gets a border (offset per outline, so several nest), joined by a
                   line to the next member, the name on the first: no shape round boxes that aren't in it. */}
@@ -726,11 +783,21 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
                 );
               })}
               {frames.map((f) => (
-                <g key={f.group.key} data-frame={f.group.key} className={"group-frame" + (drag && groupView && frameAt({ x: (byKey.get(drag.key)?.x ?? 0) + drag.dx + NODE_W / 2, y: (byKey.get(drag.key)?.y ?? 0) + drag.dy + NODE_H / 2 }) === f.group.key && groupOfBox(drag.key) !== f.group.key ? " target" : "")}>
+                <g key={f.group.key} data-frame={f.group.key} className={"group-frame" + (drag && groupView && frameAt(dragCentre(drag)) === f.group.key && groupAt(drag.key) !== f.group.key ? " target" : "")}>
                   <rect x={f.x} y={f.y} width={f.w} height={f.h} rx={12} />
-                  <text x={f.x + 12} y={f.y + 18}>{f.group.name} ({effectiveMembers(data.items, world, f.group.key).length})</text>
                 </g>
               ))}
+              {frames.map((f) => {
+                // The group's own handle: tap to select, double-tap to open, drag into another frame.
+                const moved = drag?.dragged.includes(f.group.key) ? { x: drag.dx, y: drag.dy } : { x: 0, y: 0 };
+                const text = clip(`${iconOf(data.items, f.group)} ${f.group.name} (${effectiveMembers(data.items, world, f.group.key).length})`, 28);
+                return (
+                  <g key={`handle-${f.group.key}`} data-node={f.group.key} className={"diagram-node frame-handle" + (selected.includes(f.group.key) ? " selected" : "") + (drag?.dragged.includes(f.group.key) ? " moving" : "")} transform={`translate(${f.x + 8 + moved.x} ${f.y + 4 + moved.y})`}>
+                    <rect width={Math.min(f.w - 16, 8 + [...text].length * 8)} height={24} rx={12} />
+                    <text x={10} y={16}>{text}</text>
+                  </g>
+                );
+              })}
               {boxes.filter((b) => b.parent).map((b) => (
                 <path key={`edge-${b.key}`} className="diagram-edge" d={edge(drawnAt(byKey.get(b.parent!)!), drawnAt(b))} />
               ))}
@@ -740,7 +807,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
                 const p = drawnAt(b);
                 const classes = ["diagram-node", b.key === ROOT ? "root" : "", flagged.has(b.key) ? "misfit" : "", selected.includes(b.key) ? "selected" : "", drag?.moving.includes(b.key) ? "moving" : "", drag?.over === b.key ? "target" : "", drag?.refused === b.key ? "refused" : ""];
                 return (
-                  <g key={b.key} data-node={b.key} transform={`translate(${p.x} ${p.y})`} className={classes.join(" ")}>
+                  <g key={b.key} data-node={b.key} transform={`translate(${p.x} ${p.y})`} className={classes.join(" ")} style={network ? lookIn(b.key) : undefined}>
                     <rect width={NODE_W} height={NODE_H} rx={8} />
                     <text x={10} y={NODE_H / 2 + 5}>{clip(label(b), 17)}</text>
                     {b.holds > 0 && b.key !== ROOT && (
@@ -759,7 +826,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       </div>
       <div className="side-column">
         {scopeShown && tree && (
-          <ScopePanel data={data} world={world} things={outside} network={network} selected={scopePicked} onSelect={setScopePicked} onOpen={(key) => nav.open({ name: "place", key })} onBringIn={(keys) => bringIn(keys, null, null)} onCarry={startCarry} />
+          <ScopePanel data={data} world={world} things={outside} network={network} into={groupView ? intoChoice : undefined} selected={scopePicked} onSelect={setScopePicked} onOpen={(key) => nav.open({ name: "place", key })} onBringIn={(keys) => bringIn(keys, null, null)} onCarry={startCarry} />
         )}
         <OverlayList heading="Key" sets={outlineSets} picked={outlineHover} onRow={pickRow} onHover={setOutlineHover} onOpen={(row) => nav.open({ name: row.opens, key: row.key })} />
       </div>
@@ -777,6 +844,16 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
             setSelected([]);
           }}
           onClose={() => setJoining(null)}
+        />
+      )}
+      {bringing && (
+        <BringsPopup
+          data={data}
+          world={world}
+          keys={bringing.keys}
+          group={bringing.group}
+          onAdd={(scopes) => (setBringing(null), addAll(bringing.keys, bringing.group, scopes))}
+          onClose={() => setBringing(null)}
         />
       )}
       {linkContainer && pickedLinks.length > 0 && (

@@ -5,7 +5,8 @@
 //   - drag a row by its handle (and everything selected with it) onto the diagram: on a box, inside it (a tree) or
 //     connected to it (a network); elsewhere, in scope at the top (a tree) or into the workspace (a
 //     network). A box dragged onto this panel goes out of scope;
-//   - or select and tap Bring in, which puts them at the top (a tree) or in the workspace (a network).
+//   - or select and tap Bring in, which puts them at the top (a tree), in the workspace (a network), or
+//     in the group chosen beside it (groups: owner, 30 Nov "Bring in at the top for groups makes no sense").
 // Design: design/world-structure.md §3, §5 (views on the same structure). Core: places.ts (a tree's
 // scope), network.ts (a network's).
 import { useRef, type PointerEvent as ReactPointerEvent } from "react";
@@ -16,11 +17,30 @@ import type { AppData } from "../../app-data";
 import { useFoldAll } from "./fold-all";
 import { DOUBLE_TAP_MS } from "./gestures";
 
-export function ScopePanel({ data, world, things, network, selected, onSelect, onOpen, onBringIn, onCarry }: {
+// On a group view: the groups Bring in can put them in, and which.
+export type IntoChoice = { groups: { key: string; name: string }[]; value: string | null; onChange: (key: string) => void };
+
+// "Bring 2 in" with where they go: at the top, the workspace, or a group (chosen if several are shown).
+export function BringInButton({ count, network, into, onClick }: { count: number; network: boolean; into?: IntoChoice; onClick: () => void }) {
+  const group = into?.groups.find((g) => g.key === into.value);
+  return (
+    <>
+      {into && into.groups.length > 1 && (
+        <select value={into.value ?? ""} onChange={(e) => into.onChange(e.target.value)} aria-label="Into which group">
+          {into.groups.map((g) => <option key={g.key} value={g.key}>into {g.name}</option>)}
+        </select>
+      )}
+      <button className="primary" onClick={onClick}>{into ? `Bring ${count} into ${group?.name ?? "a group"}` : `Bring ${count} in${network ? " (workspace)" : " (at the top)"}`}</button>
+    </>
+  );
+}
+
+export function ScopePanel({ data, world, things, network, into, selected, onSelect, onOpen, onBringIn, onCarry }: {
   data: AppData;
   world: string;
   things: Thing[];
   network: boolean;
+  into?: IntoChoice;
   selected: string[];
   onSelect: (keys: string[]) => void;
   onOpen: (key: string) => void;
@@ -50,7 +70,7 @@ export function ScopePanel({ data, world, things, network, selected, onSelect, o
       <div className="sub">{folds.controls}</div>
       {chosen.length > 0 && (
         <div className="buttons">
-          <button className="primary" onClick={() => onBringIn(chosen)}>Bring {chosen.length} in{network ? " (workspace)" : " (at the top)"}</button>
+          <BringInButton count={chosen.length} network={network} into={into} onClick={() => onBringIn(chosen)} />
           <button onClick={() => onSelect([])}>Clear</button>
         </div>
       )}

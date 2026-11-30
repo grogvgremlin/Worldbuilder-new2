@@ -15,20 +15,20 @@ import type { Nav } from "../../App";
 import { settle } from "./pending";
 import { TextBox, ValueBox } from "./text-box";
 import { useChosenTree } from "./tree-picker";
-import { Breadcrumb, ContainerSection, NetworksSection, WhereItSits } from "./card-sections";
+import { Breadcrumb, ContainerSection, DraftContainer, firstGroupKind, NetworksSection, WhereItSits } from "./card-sections";
 import { CardFold, useCardFolds } from "./card-fold";
 
 // A new item (owner, 30 Nov: "one step, not two"): this same card, open for editing, held here and saved
 // only once it has a name. What was waiting on it (put inside a box, connected, added to a group) runs
 // as it's saved. `only`: the kinds the place it's made from takes; `kind`: the one it starts as.
-export type NewItem = { world: string; kind?: string; only?: string[]; title?: string; token?: string };
+export type NewItem = { world: string; kind?: string; only?: string[]; title?: string; token?: string; container?: "group" };
 
 export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data: AppData; nav: Nav; thingKey?: string; startEditing?: boolean; made?: NewItem }) {
   const [editing, setEditing] = useState(!!startEditing || !!made); // just made: open for editing
   const folds = useCardFolds("item"); // Fold all / Open all: every section, folded to start
   const [, setChanged] = useState(0);
   const allowed = made ? thingKindsIn(data.items, made.world).filter((k) => !made.only || made.only.includes(k.key)).map((k) => k.key) : [];
-  const [draft, setDraft] = useState<Thing | undefined>(() => (made ? newThing(data.items, made.world, "", [made.kind && allowed.includes(made.kind) ? made.kind : allowed[0]].filter(Boolean)) : undefined));
+  const [draft, setDraft] = useState<Thing | undefined>(() => (made ? newThing(data.items, made.world, "", [made.kind && allowed.includes(made.kind) ? made.kind : allowed[0]].filter(Boolean), made.container ? { container: { type: made.container, kinds: firstGroupKind(data.items, made.world) } } : {}) : undefined));
   const saved = thingKey ? data.items.find((i): i is Thing => i.kind === "thing" && i.key === thingKey) : undefined;
   const thing = saved ?? draft;
   const [viewed] = useChosenTree(data, thing?.world ?? "");
@@ -111,6 +111,7 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
         </CardFold>
       )}
 
+      {isDraft && <DraftContainer data={data} thing={thing} change={change} />}
       {!isDraft && (
         <>
           <ContainerSection data={data} nav={nav} thing={thing} editing={editing} save={save} />

@@ -143,6 +143,41 @@ function useDisplay(): [Display, ReactNode] {
 
 // --- Container ------------------------------------------------------------------------------------
 
+// A new group starts as the world's group kind, when there's only one.
+export function firstGroupKind(items: Item[], world: string): string[] {
+  const kinds = linkKindsOf(items, world, "several parents");
+  return kinds.length === 1 ? [kinds[0].key] : [];
+}
+
+// On a new item's card, before it's named: its type and kind, kept with it until it's saved. A new kind
+// needs the item named first (its card then has + New … kind).
+export function DraftContainer({ data, thing, change }: { data: AppData; thing: Thing; change: (patch: Partial<Thing>) => void }) {
+  const world = thing.world;
+  const now = thing.container ?? { type: "none" as const, kinds: [] };
+  const kinds = now.type === "none" ? [] : linkKindsOf(data.items, world, SORT_OF[now.type]).filter((k) => !refusal(data.items, world, k.key, "to", thing.key));
+  const set = (type: ContainerType, chosen: string[]) => change({ container: type === "none" ? undefined : { type, kinds: chosen } });
+  return (
+    <CardFold card="item" id="container" title="Container">
+      <div className="field">
+        <span className="label">Type</span>
+        <select value={now.type} onChange={(e) => set(e.target.value as ContainerType, [])}>
+          {(["none", "tree", "group", "links"] as const).map((t) => <option key={t} value={t}>{CONTAINER_WORDS[t]}</option>)}
+        </select>
+      </div>
+      {now.type !== "none" && (
+        <div className="field">
+          <span className="label">{now.type === "tree" ? "Tree" : "Kind"}</span>
+          <select value={now.kinds[0] ?? ""} onChange={(e) => set(now.type, e.target.value ? [e.target.value] : [])}>
+            <option value="">Choose…</option>
+            {kinds.map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
+          </select>
+        </div>
+      )}
+      {now.type !== "none" && <p className="sub">{kinds.length === 0 ? "No kind of this sort yet: name it, then + New … kind under Container." : "Name it to save it; then add what it holds here."}</p>}
+    </CardFold>
+  );
+}
+
 export function ContainerSection({ data, nav, thing, editing, save }: Part) {
   const [display, displaySwitch] = useDisplay();
   const world = thing.world;

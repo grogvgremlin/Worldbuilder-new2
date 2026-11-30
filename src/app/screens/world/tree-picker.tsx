@@ -110,6 +110,8 @@ export function ViewPicker({ data, world, view, onChange, onOpen }: { data: AppD
       ) : (
         <span className="areas-menu">
           <button className="tool" onClick={() => setOpen(!open)}>{summary} ▾</button>
+          {/* Its settings card, as for a tree (owner, 29 Nov); several shown: each has its ⚙ in the list. */}
+          {chosen.length === 1 && <button className="tool" aria-label="Its settings" title="Its settings" onClick={() => onOpen(chosen[0])}>⚙</button>}
           {open && (
             <>
               <div className="menu-catcher" onClick={() => setOpen(false)} />

@@ -208,6 +208,18 @@ export function linkKindStyle(items: Item[], world: string, kind: LinkKind): Omi
   };
 }
 
+// Adding a link kind (owner, 29 Nov: a new network type's colour changed the one shown): a network
+// type without its own colour took one from its place in the order, so a new one could shift the
+// others'. Before one is added, each keeps the colour it shows; the new one takes the first colour
+// none of them uses.
+export function withColoursKept(items: Item[], world: string, added: LinkKind): Item[] {
+  const shown = new Map(linkKindsIn(items, world).filter((k) => k.hierarchy === "none").map((k) => [k.key, linkKindStyle(items, world, k).colour]));
+  const used = new Set(shown.values());
+  const fresh = LINK_COLOURS.find((c) => !used.has(c)) ?? LINK_COLOURS[used.size % LINK_COLOURS.length];
+  const kept = items.map((i) => (i.kind === "link-kind" && shown.has(i.key) && !i.colour ? { ...i, colour: shown.get(i.key) } : i));
+  return [...kept, added.hierarchy === "none" && !added.colour ? { ...added, colour: fresh } : added];
+}
+
 export function linkStyle(items: Item[], world: string, link: Link): LinkStyle {
   const kind = linkKindOf(items, link.linkKind);
   const base = kind ? linkKindStyle(items, world, kind) : { colour: LINK_COLOURS[0], line: "solid" as const, arrow: false };

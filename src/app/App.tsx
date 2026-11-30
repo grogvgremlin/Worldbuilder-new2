@@ -54,7 +54,7 @@ export type Screen =
   | { name: "world-root" } // the open world's page, or your worlds when none is open
   | { name: "worlds" }
   | { name: "place"; key: string; edit?: boolean }
-  | { name: "new-item"; world: string; kind?: string; token?: string; title?: string }
+  | { name: "new-item"; world: string; kind?: string; token?: string; title?: string; only?: string[] }
   | { name: "map"; key: string; focus?: string; place?: string }
   | { name: "thing-kind"; key: string }
   | { name: "link-kind"; key: string }
@@ -201,7 +201,7 @@ function render(screen: Screen, data: AppData, nav: Nav, draft: Draft | null, se
     case "place":
       return <PlaceScreen key={screen.key} data={data} nav={nav} thingKey={screen.key} startEditing={screen.edit} />;
     case "new-item":
-      return <NewItemScreen key={screen.token ?? "new"} data={data} nav={nav} world={screen.world} kind={screen.kind} token={screen.token} title={screen.title} />;
+      return <NewItemScreen key={screen.token ?? "new"} data={data} nav={nav} world={screen.world} kind={screen.kind} token={screen.token} title={screen.title} only={screen.only} />;
     case "map":
       return <MapScreen key={`${screen.key}|${screen.focus}|${screen.place}`} data={data} nav={nav} mapKey={screen.key} focus={screen.focus} place={screen.place} />;
     case "thing-kind":

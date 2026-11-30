@@ -630,6 +630,9 @@ export const LinkKind = z.strictObject({
   expectsTo: z.array(z.string()).optional(), // the container / to end
   exclude: z.array(z.string()).optional(), // kinds not taken at either end (their flavours too)
   strictness: z.enum(["strict", "warn"]).optional(), // strict (the default): a misfit is refused; warn: allowed, flagged
+  // New items made in its view on the Diagram (owner, 29 Nov: "default is to not allow"): only the
+  // kinds it takes (absent), or any kind.
+  newItems: z.enum(["any"]).optional(),
   // For a tree: items sitting loose in it (nothing above, nothing inside) shown or not, and ones
   // hidden here by hand (owner, 26 Nov: a dynasty of Nuln's rulers without everyone else).
   loose: z.enum(["show", "hide"]).optional(), // absent: show

@@ -20,7 +20,7 @@ import { ScopePicks } from "./scope-picks";
 import type { Brings } from "../../../world/groups";
 import { groupKindFor } from "../../../world/bulk";
 import { TreeDiagram } from "./TreeDiagram";
-import { containerKindsFor, fieldSummary, linkContainerKinds, linkKindsInOrder, linkTitle, plainLinks, removeLink } from "../../../world/links";
+import { containerKindsFor, fieldSummary, linkContainerKinds, linkKindsInOrder, linkKindStyle, linkTitle, plainLinks, removeLink } from "../../../world/links";
 import { linkContainersIn } from "./link-lines";
 import { networkKinds } from "../../../world/network";
 import { TreePicker, useChosenTree } from "./tree-picker";
@@ -627,14 +627,14 @@ function Kinds({ data, nav, world, save }: Part) {
         <>
           <p className="sub">Kinds of item, each with its fields; a kind can be a flavour of another (set on its card), folding under it here.</p>
           <ItemKindRows data={data} nav={nav} world={world} save={save} parent={undefined} depth={0} onRemove={removeKind} />
-          <div className="buttons"><button className="primary" onClick={() => add("item")}>+ New kind of item</button></div>
+          <div className="buttons"><button onClick={() => add("item")}>+ New kind of item</button></div>
         </>
       ))}
       {section("networks", "Network types", (
         <>
           <p className="sub">What a connector is: it joins two items (a road, an alliance, a feud), one way or both. Drawn as lines on maps and the Diagram, with fields; each type can be shown as a network on the Diagram.</p>
           <LinkKindList data={data} nav={nav} world={world} save={save} kinds={of("none")} onRemove={removeLink} />
-          <div className="buttons"><button className="primary" onClick={() => add("none")}>+ New network type</button></div>
+          <div className="buttons"><button onClick={() => add("none")}>+ New network type</button></div>
         </>
       ))}
       {section("containers", "Containers", (
@@ -663,7 +663,7 @@ function ItemKindRows({ data, nav, world, save, parent, depth, onRemove }: Part 
   const here = inOrder(data.items, world, all.filter((k) => (parent ? k.flavourOf === parent : !k.flavourOf || !keys.has(k.flavourOf))));
   if (here.length === 0) return null;
   return (
-    <ul className="list">
+    <ul className="list kind-rows">
       {here.map((k) => <ItemKindRow key={k.key} data={data} nav={nav} world={world} save={save} kind={k} siblings={here} depth={depth} onRemove={onRemove} />)}
     </ul>
   );
@@ -678,7 +678,7 @@ function ItemKindRow({ data, nav, world, save, kind: k, siblings, depth, onRemov
         {flavours.length > 0 ? <button className="twisty" aria-label={open ? "Fold" : "Unfold"} onClick={() => setOpen(!open)}>{open ? "▾" : "▸"}</button> : <span className="twisty-space" />}
         <SwipeRow action="Remove" onAction={() => onRemove(k.key, k.name)}>
           <button onClick={() => nav.open({ name: "thing-kind", key: k.key })}>
-            <span className="title">{depth > 0 ? "↳ " : ""}{k.icon} {k.name}</span>
+            <span className="title"><span className="kind-lead">{k.icon ?? "•"}</span>{depth > 0 ? "↳ " : ""}{k.name}</span>
             <span className="sub">{[flavours.length ? `${flavours.length} flavour${flavours.length === 1 ? "" : "s"}` : "", k.about, k.fields.map((f) => f.name).join(", ")].filter(Boolean).join(" · ") || (depth > 0 ? "its parent's fields" : "no fields yet")}</span>
           </button>
         </SwipeRow>
@@ -703,8 +703,9 @@ export function NewKindScreen({ data, nav, world, what, token, draft: given }: {
 // A new item (owner, 28 Nov: create goes through the edit card): its name and kind first (every item
 // has a kind), nothing saved until it has a name; then its own card, open for editing. What was
 // waiting on it (pinned on a map, put inside a box …) runs as it's saved.
-export function NewItemScreen({ data, nav, world, kind: preset, token, title }: { data: AppData; nav: Nav; world: string; kind?: string; token?: string; title?: string }) {
-  const kinds = thingKindsIn(data.items, world);
+// `only`: the kinds the view it's made in takes (owner, 29 Nov), when it doesn't allow any.
+export function NewItemScreen({ data, nav, world, kind: preset, token, title, only }: { data: AppData; nav: Nav; world: string; kind?: string; token?: string; title?: string; only?: string[] }) {
+  const kinds = thingKindsIn(data.items, world).filter((k) => !only || only.includes(k.key));
   const [name, setName] = useState("");
   const [kind, setKind] = useState(preset && kinds.some((k) => k.key === preset) ? preset : kinds[0]?.key ?? "");
   const create = async () => {
@@ -725,11 +726,14 @@ export function NewItemScreen({ data, nav, world, kind: preset, token, title }: 
         </div>
       </div>
       {kinds.length === 0 ? (
-        <p className="sub warn">Every item has a kind: add a kind of item first (Kinds → Items).</p>
+        <p className="sub warn">{only ? "This view takes no kind of item yet: set what it takes on its card (⚙), or let it take any kind for new items." : "Every item has a kind: add a kind of item first (Kinds → Items)."}</p>
       ) : (
-        <div className="chips">
-          {kinds.map((k) => <button key={k.key} className={kind === k.key ? "on" : ""} onClick={() => setKind(k.key)}>{k.icon} {k.name}</button>)}
-        </div>
+        <>
+          <div className="chips">
+            {kinds.map((k) => <button key={k.key} className={kind === k.key ? "on" : ""} onClick={() => setKind(k.key)}>{k.icon} {k.name}</button>)}
+          </div>
+          {only && <p className="sub">Only the kinds this view takes (its card's setting).</p>}
+        </>
       )}
       <div className="buttons">
         <button className="primary" disabled={!name.trim() || !kind} onClick={create}>Create and open its card</button>
@@ -742,14 +746,17 @@ export function NewItemScreen({ data, nav, world, kind: preset, token, title }: 
 // One section's link kinds: tap to open, swipe to remove, ↑ ↓ to order within the section.
 function LinkKindList({ data, nav, world, save, kinds, onRemove }: Part & { kinds: LinkKind[]; onRemove: (key: string, name: string) => void }) {
   if (kinds.length === 0) return <p className="sub">None yet.</p>;
+  // The same row as a kind of item's (owner, 29 Nov: "inconsistent and messy"): a mark (its line, in
+  // its colour), the name, then one line of detail.
   return (
-    <ul className="list">
+    <ul className="list kind-rows">
       {kinds.map((k) => (
         <li key={k.key} className="ordered-row">
+          <span className="twisty-space" />
           <SwipeRow action="Remove" onAction={() => onRemove(k.key, k.name)}>
             <button onClick={() => nav.open({ name: "link-kind", key: k.key })}>
-              <span className="title">{k.name}{k.reverseName ? ` / ${k.reverseName}` : ""}</span>
-              <span className="sub">{[k.hierarchy === "none" ? k.direction : "", k.strictness === "warn" ? "warn only" : "", k.about].filter(Boolean).join(" · ")}</span>
+              <span className="title"><span className="kind-lead"><span className={`kind-line ${linkKindStyle(data.items, world, k).line}`} style={{ color: k.hierarchy === "none" ? linkKindStyle(data.items, world, k).colour : k.colour ?? "var(--muted)" }} /></span>{k.name}{k.reverseName ? ` / ${k.reverseName}` : ""}</span>
+              <span className="sub">{[k.hierarchy === "none" ? k.direction : "", k.strictness === "warn" ? "warn only" : "", k.about].filter(Boolean).join(" · ") || "no description yet"}</span>
             </button>
           </SwipeRow>
           <OrderArrows onMove={(by) => save(moveInOrder(data.items, world, kinds, k.key, by))} />

@@ -210,3 +210,14 @@ export function removeLinkKind(items: Item[], world: string, key: string): Item[
     .filter((i) => i.key !== key && !(i.kind === "link" && i.linkKind === key))
     .map((i) => (i.kind === "sandbox" && i.key === world && i.tree === key ? { ...i, tree: undefined } : i));
 }
+
+// The kinds a new item made in a view may have (owner, 29 Nov: "default is to not allow" building
+// something the tree or network doesn't take): kinds that fit one of these ends of one of these link
+// kinds. Undefined when any kind will do: a view that allows any (its setting), or no link kind.
+export function kindsForNewItems(items: Item[], world: string, linkKinds: string[], ends: ("from" | "to")[]): string[] | undefined {
+  const kinds = linkKinds.map((k) => linkKindOf(items, k)).filter((k): k is LinkKind => !!k);
+  if (kinds.length === 0 || kinds.some((k) => k.newItems === "any")) return undefined;
+  return thingKindsIn(items, world)
+    .filter((t) => kinds.some((k) => ends.some((end) => itemFits(items, world, [t.key], endRule(k, end)))))
+    .map((t) => t.key);
+}

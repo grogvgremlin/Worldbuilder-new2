@@ -507,3 +507,9 @@ main:has(.map-screen), main:has(.diagram-wrap) { max-width: none; }
 .diagram-list .area-row { opacity: 1; }
 .diagram-list .scope-row.on { background: var(--ground); outline: 2px solid var(--link); }
 .diagram-list ul.plain { list-style: none; padding-left: 0; margin: 4px 0; }
+/* Kinds: one row for every kind (owner, 29 Nov): a mark, the name, a line of detail below. */
+.kind-rows li button { flex-direction: column; align-items: flex-start; gap: 2px; }
+.kind-rows .kind-lead { display: inline-flex; justify-content: center; align-items: center; width: 22px; margin-right: 6px; }
+.kind-line { display: inline-block; width: 18px; border-top: 3px solid currentColor; }
+.kind-line.dashed { border-top-style: dashed; } .kind-line.dotted { border-top-style: dotted; }
+.kind-rows .sub { padding-left: 28px; }

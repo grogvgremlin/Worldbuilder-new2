@@ -5,7 +5,8 @@
 
 import type { Item, Sandbox, Thing } from "../items/items";
 import { childrenOf, descendantsOf, topPlaces } from "./places";
-import { isOnlyAGroup } from "./groups";
+import { isOnlyAGroup, membersOf } from "./groups";
+import { refusal } from "./kinds";
 import { worldOf } from "./world";
 import { GROUPS, groupsOfView, isNetwork, networkItems, networkLayers } from "./network";
 import { effectiveMembers } from "./groups";
@@ -113,32 +114,128 @@ function updateWorld(items: Item[], world: string, change: (w: Sandbox) => Sandb
   return items.map((i) => (i.kind === "sandbox" && i.key === world ? change(i) : i));
 }
 
-// Groups as mini diagrams (owner, 28 Nov): each group a frame, its members' boxes in a grid inside;
-// frames one after another (across: in a row; down: in a column). Worked out each time.
+// Groups as mini diagrams (owner, 28 Nov): each group a frame, its members' boxes inside; frames one
+// after another (across: in a row; down: in a column). Worked out each time.
+// How a frame is drawn (owner, 30 Nov), the group's own setting unless the Diagram says otherwise:
+//   - trees: what a member brings from a tree is drawn as that tree, its root labelled with the tree
+//     ("in"); a member brought from two trees is two roots. Otherwise every member once, in a grid;
+//   - repeatLines: an item drawn more than once (two trees, two groups) has its copies joined by a
+//     dotted line;
+//   - nestedLines: a group in the group is joined by dotted lines to the members it brings.
 export type Frame = { group: Thing; x: number; y: number; w: number; h: number };
+export type GroupLook = { trees: boolean; repeatLines: boolean; nestedLines: boolean };
+export type FrameLine = { from: string; to: string; why: "repeat" | "nested" };
 const FRAME_PAD = 14;
-const FRAME_TITLE = 26;
+const FRAME_TITLE = 40; // room for the group's name tab above its boxes
+const TREE_NOTE = 18; // room for a tree's label above its root
+const GAP = 12;
 
-export function groupLayout(items: Item[], world: string, groups: string[], direction: Direction): { frames: Frame[]; boxes: Box[] } {
+export function groupLookOf(group: Thing): GroupLook {
+  return { trees: group.groupLook?.broughtTrees !== "as items", repeatLines: group.groupLook?.repeatLines !== false, nestedLines: group.groupLook?.nestedLines !== false };
+}
+
+type TreeNode = { thing: Thing; parent: number | null; depth: number };
+type TreeBlock = { tree: string; nodes: TreeNode[] };
+
+// What a member brings from one tree, as a tree: its root, then what it holds, skipping what the
+// group won't take or has left out (their children hang from the nearest one shown).
+function broughtTree(items: Item[], world: string, group: Thing, root: Thing, tree: string, linkKind: string): TreeBlock {
+  const excluded = new Set(group.excludedMembers ?? []);
+  const nodes: TreeNode[] = [{ thing: root, parent: null, depth: 0 }];
+  const walk = (key: string, parent: number, depth: number) => {
+    for (const c of childrenOf(items, world, key, tree)) {
+      const shown = !excluded.has(c.key) && !refusal(items, world, linkKind, "from", c.key);
+      if (shown) nodes.push({ thing: c, parent, depth });
+      walk(c.key, shown ? nodes.length - 1 : parent, shown ? depth + 1 : depth);
+    }
+  };
+  walk(root.key, 0, 1);
+  return { tree, nodes };
+}
+
+// Where each node of a tree block sits: depth along, leaves one after another, a parent centred on
+// its children. Returns [along, spot] per node.
+function blockSpots(block: TreeBlock): { along: number; spot: number }[] {
+  const out = block.nodes.map((n) => ({ along: n.depth, spot: 0 }));
+  let leaf = 0;
+  const place = (i: number): number => {
+    const kids = block.nodes.map((n, j) => (n.parent === i ? j : -1)).filter((j) => j >= 0);
+    const spots = kids.map(place);
+    out[i].spot = spots.length ? (spots[0] + spots[spots.length - 1]) / 2 : leaf++;
+    return out[i].spot;
+  };
+  place(0);
+  return out;
+}
+
+export function groupLayout(items: Item[], world: string, groups: string[], direction: Direction, lookFor: (group: Thing) => GroupLook = groupLookOf): { frames: Frame[]; boxes: Box[]; lines: FrameLine[]; notes: { box: string; text: string }[] } {
   const frames: Frame[] = [];
   const boxes: Box[] = [];
+  const lines: FrameLine[] = [];
+  const notes: { box: string; text: string }[] = [];
+  const repeatsShown = new Set<string>(); // box keys in frames that join their repeats
   let at = 0;
   for (const key of groups) {
     const group = items.find((i): i is Thing => i.kind === "thing" && i.key === key);
     if (!group) continue;
-    const members = effectiveMembers(items, world, key).map((m) => m.thing).sort((a, b) => a.name.localeCompare(b.name));
-    const cols = Math.max(1, Math.min(4, Math.ceil(Math.sqrt(members.length))));
-    const rows = Math.max(1, Math.ceil(members.length / cols));
-    const w = FRAME_PAD * 2 + cols * NODE_W + (cols - 1) * 12;
-    const h = FRAME_TITLE + FRAME_PAD + rows * NODE_H + (rows - 1) * 10;
+    const look = lookFor(group);
+    const direct = membersOf(items, world, key);
+    const blocks = look.trees
+      ? direct.flatMap((m) => (m.link.brings === "contents" ? (m.link.broughtFrom ?? []).map((t) => broughtTree(items, world, group, m.thing, t, m.linkKind.key)) : []))
+      : [];
+    const inTrees = new Set(blocks.flatMap((b) => b.nodes.map((n) => n.thing.key)));
+    const flat = effectiveMembers(items, world, key).map((m) => m.thing).filter((t) => !inTrees.has(t.key)).sort((a, b) => a.name.localeCompare(b.name));
+    // Box keys: the first copy of an item in this frame "group::item", the next "group::item@2" …
+    const copies = new Map<string, number>();
+    const boxKey = (thing: string) => {
+      const n = (copies.get(thing) ?? 0) + 1;
+      copies.set(thing, n);
+      return n === 1 ? `${key}::${thing}` : `${key}::${thing}@${n}`;
+    };
     const [fx, fy] = direction === "across" ? [at, 0] : [0, at];
-    frames.push({ group, x: fx, y: fy, w, h });
-    members.forEach((m, n) => {
-      const x = fx + FRAME_PAD + (n % cols) * (NODE_W + 12);
-      const y = fy + FRAME_TITLE + Math.floor(n / cols) * (NODE_H + 10);
-      boxes.push({ key: `${key}::${m.key}`, thing: m, parent: null, x, y, holds: 0, hidden: 0 });
-    });
-    at += (direction === "across" ? w : h) + 36;
+    const local: Box[] = [];
+    // The members not in a tree: a grid at the top.
+    const cols = Math.max(1, Math.min(4, Math.ceil(Math.sqrt(flat.length))));
+    const rows = flat.length ? Math.ceil(flat.length / cols) : 0;
+    flat.forEach((m, n) => local.push({ key: boxKey(m.key), thing: m, parent: null, x: FRAME_PAD + (n % cols) * (NODE_W + GAP), y: FRAME_TITLE + Math.floor(n / cols) * (NODE_H + 10), holds: 0, hidden: 0 }));
+    let w = flat.length ? cols * NODE_W + (cols - 1) * GAP : NODE_W;
+    let y = FRAME_TITLE + (rows ? rows * (NODE_H + 10) : 0);
+    // Then each tree brought in, one under the other, its root labelled.
+    for (const block of blocks) {
+      const spots = blockSpots(block);
+      const keys = block.nodes.map((n) => boxKey(n.thing.key));
+      const top = y + TREE_NOTE;
+      block.nodes.forEach((n, i) => {
+        const [x, by] = direction === "across"
+          ? [FRAME_PAD + spots[i].along * (NODE_W + 30), top + spots[i].spot * (NODE_H + 10)]
+          : [FRAME_PAD + spots[i].spot * (NODE_W + GAP), top + spots[i].along * (NODE_H + 30)];
+        local.push({ key: keys[i], thing: n.thing, parent: n.parent === null ? null : keys[n.parent], x, y: by, holds: 0, hidden: 0 });
+      });
+      const treeName = items.find((i) => i.kind === "link-kind" && i.key === block.tree)?.name ?? "?";
+      notes.push({ box: keys[0], text: `tree "${treeName}"` });
+      const right = Math.max(...local.slice(-block.nodes.length).map((b) => b.x + NODE_W)) - FRAME_PAD;
+      const bottom = Math.max(...local.slice(-block.nodes.length).map((b) => b.y + NODE_H));
+      w = Math.max(w, right);
+      y = bottom + 14;
+    }
+    // A group in the group: dotted lines to the members it brings, in this frame.
+    if (look.nestedLines) {
+      for (const m of direct.filter((d) => d.link.brings === "members")) {
+        const from = local.find((b) => b.thing?.key === m.thing.key);
+        const theirs = new Set(effectiveMembers(items, world, m.thing.key).map((x) => x.thing.key));
+        if (from) for (const b of local) if (b !== from && b.thing && theirs.has(b.thing.key)) lines.push({ from: from.key, to: b.key, why: "nested" });
+      }
+    }
+    if (look.repeatLines) local.forEach((b) => repeatsShown.add(b.key));
+    const h = Math.max(y, FRAME_TITLE + NODE_H) + FRAME_PAD;
+    const fw = Math.max(w + FRAME_PAD * 2, 180);
+    frames.push({ group, x: fx, y: fy, w: fw, h });
+    for (const b of local) boxes.push({ ...b, x: b.x + fx, y: b.y + fy });
+    at += (direction === "across" ? fw : h) + 36;
   }
-  return { frames, boxes };
+  // An item drawn more than once: its copies joined, one to the next.
+  const byThing = new Map<string, Box[]>();
+  for (const b of boxes) if (b.thing && repeatsShown.has(b.key)) byThing.set(b.thing.key, [...(byThing.get(b.thing.key) ?? []), b]);
+  for (const list of byThing.values()) for (let i = 1; i < list.length; i++) lines.push({ from: list[i - 1].key, to: list[i].key, why: "repeat" });
+  return { frames, boxes, lines, notes };
 }

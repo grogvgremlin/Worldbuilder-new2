@@ -691,6 +691,13 @@ export const Thing = z.strictObject({
   icon: z.string().optional(), // overrides its kind's icon
   colour: z.string().optional(), // how it shows as an area on maps ("#2f6f8f"); blank: by depth
   excludedMembers: z.array(z.string()).optional(), // as a group: items brought in by a member, left out
+  // As a group: how its frame is drawn on the Diagram (owner, 30 Nov); absent: what a member brings
+  // from a tree drawn as that tree, repeats and groups in it joined by dotted lines.
+  groupLook: z.strictObject({
+    broughtTrees: z.enum(["as trees", "as items"]).optional(),
+    repeatLines: z.boolean().optional(),
+    nestedLines: z.boolean().optional(),
+  }).optional(),
   startsAt: z.string().optional(), // made of links: the item it's read from (Altdorf → Middenheim); thing key
   summary: z.string().optional(), // one line, shown under the name
   description: z.string().optional(), // the entry's text

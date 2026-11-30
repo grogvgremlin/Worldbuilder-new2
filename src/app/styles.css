@@ -520,3 +520,9 @@ main:has(.map-screen), main:has(.diagram-wrap) { max-width: none; }
 .field-group-block { margin: 8px 0; }
 /* What a member brings, on its card (owner, 30 Nov): the one chosen marked as chips are elsewhere. */
 .scope-choice .chips { margin: 0; } .scope-choice .chips button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+/* A group view's dotted lines and tree labels (owner, 30 Nov). */
+.group-line { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 2 4; pointer-events: none; }
+.group-line.nested { stroke: var(--link); }
+.tree-note { font-size: 11px; font-style: italic; fill: var(--muted); pointer-events: none; }
+/* No long-press menu on the Diagram or a map: a held finger is a drag (owner, 30 Nov). */
+.map-wrap, .map-wrap * { -webkit-touch-callout: none; }

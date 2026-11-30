@@ -9,7 +9,6 @@ import type { Item, LinkKind, ThingKind } from "../../../items/items";
 import { LinkKindScreen, ThingKindScreen } from "./KindScreens";
 import { linkKindsIn, linksIn, newLinkKind, newThingKind, removeThingKind, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
 import { SwipeRow } from "../../swipe";
-import { childrenOf } from "../../../world/places";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { useRemembered } from "./remembered";
@@ -38,13 +37,6 @@ export function WorldScreen({ data, nav, worldKey }: { data: AppData; nav: Nav; 
 }
 
 export type Part = { data: AppData; nav: Nav; world: string; save: (items: Item[]) => Promise<void> };
-
-// The kind most of an item's contents have, so a new one starts the same (blank if none).
-export function usualKindInside(items: Item[], world: string, parent: string): string {
-  const count = new Map<string, number>();
-  for (const c of childrenOf(items, world, parent)) for (const k of c.kinds) count.set(k, (count.get(k) ?? 0) + 1);
-  return [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
-}
 
 // Up and down arrows for a list in the owner's order.
 function OrderArrows({ onMove }: { onMove: (by: number) => void }) {

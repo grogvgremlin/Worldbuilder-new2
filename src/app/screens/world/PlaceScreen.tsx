@@ -75,7 +75,7 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
         </div>
         {isDraft ? <button className="link edit-toggle" onClick={() => nav.back()}>Cancel</button> : <button className="link edit-toggle" onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit"}</button>}
       </div>
-      {isDraft && <p className="sub">{made?.title ?? "A new item"}: nothing is saved until it has a name.</p>}
+      {isDraft && <p className="sub">{made?.title ?? "A new item"} · nothing is saved until it has a name.</p>}
       {/* Editing: where it is, a labelled row per tree, full width (owner, 26 Nov). */}
       {folds.controls}
 
@@ -110,14 +110,13 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
       </CardFold>
 
       {(editing || (thing.tags ?? []).length > 0) && (
-        <section>
-          <h2>Tags</h2>
+        <CardFold card="item" id="tags" title="Tags">
           {editing ? (
             <TextBox className="filter" value={(thing.tags ?? []).join(", ")} placeholder="Comma between tags" onSave={(v) => change({ tags: splitList(v) })} />
           ) : (
             <div className="chips static">{(thing.tags ?? []).map((t) => <span key={t} className="chip">{t}</span>)}</div>
           )}
-        </section>
+        </CardFold>
       )}
 
       {!isDraft && <CardFold card="item" id="where" title="Where it sits" big>
@@ -127,8 +126,7 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
       </CardFold>}
 
       {(editing || thing.reference) && (
-        <section>
-          <h2>Source</h2>
+        <CardFold card="item" id="source" title="Source">
           {editing ? (
             <div className="row-fields">
               <TextBox className="filter" value={thing.reference?.source ?? ""} placeholder="Book or source" onSave={(v) => change({ reference: v ? { source: v, page: thing.reference?.page } : undefined })} />
@@ -137,7 +135,7 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
           ) : (
             <p>{thing.reference!.source}{thing.reference!.page ? `, p. ${thing.reference!.page}` : ""}</p>
           )}
-        </section>
+        </CardFold>
       )}
       <CardFold card="item" id="notes" title="Notes" show={editing || Boolean(thing.notes)}>
         {editing ? (

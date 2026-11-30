@@ -107,13 +107,15 @@ export function GroupJoinPopup({ data, nav, thing, mode, apply, onClose }: { dat
   const [picked, setPicked] = useState("");
   const [chosenKind, setChosenKind] = useState("");
   const [brings, setBrings] = useState<Brings | undefined>(undefined);
+  const [everything, setEverything] = useState(false); // "into": any item that could be a group, not only groups
   const name = (key: string) => thingsIn(data.items, world).find((t) => t.key === key)?.name ?? key;
   // Who goes in what: the member and the group, as far as they're known yet.
   const member = mode === "member" ? picked : thing.key;
   const group = mode === "into" ? picked : mode === "member" ? thing.key : "";
   // What can be picked: only pairs some group kind takes (the union of both items' kinds).
   const inAlready = new Set(mode === "into" ? groupsOf(data.items, world, thing.key).map((g) => g.thing.key) : membersOf(data.items, world, thing.key).map((m) => m.thing.key));
-  const choices: Choice[] = mode === "new" ? [] : (mode === "into" ? groupsIn(data.items, world) : thingsIn(data.items, world))
+  const pool = mode === "into" && !everything ? groupsIn(data.items, world) : thingsIn(data.items, world);
+  const choices: Choice[] = mode === "new" ? [] : pool
     .filter((t) => t.key !== thing.key && !inAlready.has(t.key))
     .filter((t) => groupKindsFor(data.items, world, [mode === "into" ? thing.key : t.key], mode === "into" ? t.key : thing.key).length > 0)
     .map((t) => ({ key: t.key, name: t.name }))
@@ -144,8 +146,10 @@ export function GroupJoinPopup({ data, nav, thing, mode, apply, onClose }: { dat
     <Popup title={title} onClose={onClose}>
       {mode !== "new" && (
         <>
-          {choices.length === 0 && <p className="sub">{mode === "into" ? "No group would take it: a group kind's card says what it takes." : "Nothing the group kinds take is left to add."}</p>}
+          {choices.length === 0 && <p className="sub">{mode === "into" ? (everything ? "No item would take it as a group: a group kind's card says what it takes." : "No group it can go in yet.") : "Nothing the group kinds take is left to add."}</p>}
           {choices.length > 0 && <PickOne choices={choices} value={picked} onChange={(k) => (setPicked(k), setBrings(undefined))} empty={mode === "into" ? "Which group…" : "Which item…"} />}
+          {/* Groups are items with members; an empty one (just made), or any other item, is offered on asking. */}
+          {mode === "into" && <label className="choice"><input type="checkbox" checked={everything} onChange={() => (setEverything(!everything), setPicked(""))} /> Show every item that could be a group</label>}
         </>
       )}
       {mode === "new" && kinds.length === 0 && <p className="sub">No group kind takes it: a group kind's card says what it takes.</p>}

@@ -9,7 +9,9 @@ import type { Item, Link, Thing, ThingField, ThingName } from "../../../items/it
 import { linkKindsIn, linksIn, mapsIn, removeThing, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
 import { childrenOf, descendantsOf, firstTree, isInScope, pathOf, removeFromScope, setParent, treeKinds } from "../../../world/places";
 import { iconOf, mapsShowing } from "../../../world/maps";
-import { addToGroup, broughtNow, broughtOptions, effectiveMembers, excludeFromGroup, groupLinkKinds, groupsIn, groupsWithMember, membersOf, removeFromGroup, setBrings, type Brings } from "../../../world/groups";
+import { addToGroup, broughtByGroupIn, broughtNow, broughtOptions, effectiveMembers, excludeFromGroup, groupKindsFor, groupLinkKinds, groupsIn, groupsWithMember, membersOf, removeFromGroup, setBrings, type Brings, type Membership } from "../../../world/groups";
+import { GroupKindChoice } from "./brings-popup";
+import { SplitPopup } from "./split-popup";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { NewPlace, usualKindInside } from "./WorldScreen";
@@ -439,16 +441,21 @@ function TreeSection({ data, nav, thing, editing, save, display, tree, treeName 
 
 function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart) {
   const [joining, setJoining] = useState(""); // a group chosen, waiting for what it brings
+  const [splitting, setSplitting] = useState<{ nested: Membership; out: string[] } | null>(null);
+  // Which group kind it goes in by (owner, 30 Nov: "what is the point of group kind"): those that take
+  // it; more than one, chosen here.
+  const [chosenKind, setChosenKind] = useState("");
   const world = thing.world;
   const kinds = groupLinkKinds(data.items, world);
   if (kinds.length === 0) return null;
-  const linkKind = kinds[0].key;
+  const joinKinds = groupKindsFor(data.items, world, [thing.key]).map((k) => k.key);
+  const linkKind = joinKinds.includes(chosenKind) ? chosenKind : joinKinds[0] ?? kinds[0].key;
   const inGroups = groupsWithMember(data.items, world, thing.key);
   const members = effectiveMembers(data.items, world, thing.key);
   const direct = membersOf(data.items, world, thing.key);
   const excluded = thingsIn(data.items, world).filter((t) => (thing.excludedMembers ?? []).includes(t.key));
   const canJoin = !refusal(data.items, world, linkKind, "from", thing.key);
-  const canGroup = !refusal(data.items, world, linkKind, "to", thing.key);
+  const canGroup = kinds.some((k) => !refusal(data.items, world, k.key, "to", thing.key));
   if (!editing && inGroups.length === 0 && members.length === 0) return null;
   const treesOf = treeKinds(data.items, world).map((k) => ({ key: k.key, name: k.name }));
 
@@ -470,10 +477,24 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
     if (link) await save(removeFromGroup(data.items, world, thing.key, link.linkKind.key, group.key));
   };
   const viaNote = (via: Thing | null) => (via ? `via ${via.name}` : "");
+  const bringers = direct.filter((d) => d.link.brings);
+  const alone = members.filter((m) => !m.via && !bringers.some((b) => b.thing.key === m.thing.key));
+  const broughtBy = (key: string) => members.filter((m) => m.via?.key === key).map((m) => m.thing);
+  // Taking a member out: its own membership goes; brought in by a member, it's left out; brought in by a
+  // group in this group, that group is split (owner, 30 Nov).
+  const takeOut = (t: Thing) => {
+    const m = members.find((x) => x.thing.key === t.key);
+    if (!m) return;
+    if (m.link && !m.via) return save(removeFromGroup(data.items, world, t.key, m.link.linkKind, thing.key));
+    const nested = broughtByGroupIn(data.items, world, thing.key, t.key);
+    if (nested) return setSplitting({ nested, out: [t.key] });
+    return save(excludeFromGroup(data.items, thing.key, t.key, true));
+  };
 
   return (
     <Fold id="groups" title={`Groups${inGroups.length ? ` · in ${inGroups.length}` : ""}${members.length ? ` · ${members.length} members` : ""}`}>
       {(inGroups.length > 0 || (editing && canJoin)) && <div className="sub field-group">Groups it's in ({inGroups.length})</div>}
+      {editing && canJoin && <GroupKindChoice data={data} world={world} kinds={joinKinds} value={linkKind} onChange={setChosenKind} />}
       {editing && canJoin && (
         <select className="tree-select" value="" onChange={(e) => chooseGroup(e.target.value)}>
           <option value="">Put it in a group…</option>
@@ -502,31 +523,18 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
       ))}
 
       {(members.length > 0 || (editing && canGroup)) && <div className="sub field-group">Members of this group ({members.length})</div>}
-      {editing && canGroup && <AddMember data={data} world={world} group={thing} linkKind={linkKind} treesOf={treesOf} save={save} />}
-      {direct.length > 0 && (
-        <>
-          {members.length > direct.length && <p className="sub">Added: {direct.map((m) => `${m.thing.name}${scopeWords(m.link, treesOf)}`).join(", ")}</p>}
-          <ItemsShown
-            data={data}
-            nav={nav}
-            things={members.map((m) => m.thing)}
-            display={display}
-            note={(t) => {
-              const m = members.find((x) => x.thing.key === t.key)!;
-              return m.via ? `via ${m.via.name}` : scopeWords(m.link, treesOf).trim();
-            }}
-            action={{
-              label: "Take out",
-              run: (t) => {
-                const m = members.find((x) => x.thing.key === t.key)!;
-                if (m.via || !m.link) return save(excludeFromGroup(data.items, thing.key, t.key, true)); // brought in: left out
-                save(removeFromGroup(data.items, world, t.key, m.link.linkKind, thing.key));
-              },
-            }}
-          />
-        </>
-      )}
+      {editing && canGroup && <AddMember data={data} world={world} group={thing} treesOf={treesOf} save={save} />}
+      {/* Cleaner (owner, 30 Nov: "if there's a group or a tree put it and its members on a new line"):
+          those in alone first, then each member that brings more, on its own line with what it brings. */}
+      <ItemsShown data={data} nav={nav} things={alone.map((m) => m.thing)} display={display} action={{ label: "Take out", run: takeOut }} />
+      {bringers.map((b) => (
+        <div key={b.thing.key} className="brought-block">
+          <div className="sub">{b.thing.name}{scopeWords(b.link, treesOf)} ({broughtBy(b.thing.key).length})</div>
+          <ItemsShown data={data} nav={nav} things={[b.thing, ...broughtBy(b.thing.key)]} display={display} action={{ label: "Take out", run: takeOut }} />
+        </div>
+      ))}
       {members.length > 0 && <GroupLookSettings thing={thing} items={data.items} save={save} />}
+      {splitting && <SplitPopup data={data} world={world} group={thing.key} {...splitting} apply={save} onClose={() => setSplitting(null)} />}
       {excluded.length > 0 && (
         <p className="sub">
           Left out: {excluded.map((t, n) => (
@@ -557,8 +565,8 @@ function GroupLookSettings({ thing, items, save }: { thing: Thing; items: Item[]
         <button className={!trees ? "on" : ""} onClick={() => set({ broughtTrees: "as items" })}>As items</button>
       </nav>
       <p className="sub">{trees ? 'As trees: drawn as the tree it comes from, labelled with the tree; brought from two trees, it\'s two roots.' : "As items: every member once, in a grid."}</p>
-      <label className="choice"><input type="checkbox" checked={look.repeatLines !== false} onChange={() => set({ repeatLines: look.repeatLines === false ? undefined : false })} /> Dotted line between an item's copies</label>
-      <label className="choice"><input type="checkbox" checked={look.nestedLines !== false} onChange={() => set({ nestedLines: look.nestedLines === false ? undefined : false })} /> Dotted lines from a group in it to that group's members</label>
+      <label className="choice"><input type="checkbox" checked={look.repeatLines !== false} onChange={() => set({ repeatLines: look.repeatLines === false ? undefined : false })} /> Ring an item's copies</label>
+      <label className="choice"><input type="checkbox" checked={look.nestedLines !== false} onChange={() => set({ nestedLines: look.nestedLines === false ? undefined : false })} /> Highlight groups</label>
     </>
   );
 }
@@ -601,8 +609,11 @@ function scopeWords(link: Link | null, treesOf: { key: string; name: string }[])
 
 // Adds a member: pick the item, then, if it holds things or is a group, say what it brings (alone,
 // its contents in one tree, its members). Asked only when there's a choice (owner, 26 Nov).
-function AddMember({ data, world, group, linkKind, treesOf, save }: { data: AppData; world: string; group: Thing; linkKind: string; treesOf: { key: string; name: string }[]; save: (items: Item[]) => Promise<void> }) {
+function AddMember({ data, world, group, treesOf, save }: { data: AppData; world: string; group: Thing; treesOf: { key: string; name: string }[]; save: (items: Item[]) => Promise<void> }) {
   const [picked, setPicked] = useState("");
+  const [chosenKind, setChosenKind] = useState("");
+  const kinds = groupKindsFor(data.items, world, [], group.key).map((k) => k.key); // those that take it as a group
+  const linkKind = kinds.includes(chosenKind) ? chosenKind : kinds[0] ?? "";
   const existing = new Set(membersOf(data.items, world, group.key).map((m) => m.thing.key));
   const choices = thingsIn(data.items, world)
     .filter((t) => t.key !== group.key && !existing.has(t.key) && !refusal(data.items, world, linkKind, "from", t.key))
@@ -622,6 +633,7 @@ function AddMember({ data, world, group, linkKind, treesOf, save }: { data: AppD
   const pickedName = thingsIn(data.items, world).find((t) => t.key === picked)?.name;
   return (
     <>
+      <GroupKindChoice data={data} world={world} kinds={kinds} value={linkKind} onChange={setChosenKind} />
       <select className="tree-select" value="" onChange={(e) => choose(e.target.value)}>
         <option value="">{membersOf(data.items, world, group.key).length ? "Add a member…" : "Add a member (makes this a group)…"}</option>
         {choices.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}

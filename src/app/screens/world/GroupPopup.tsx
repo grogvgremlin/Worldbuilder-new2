@@ -10,7 +10,8 @@
 // Core: src/world/bulk.ts, src/world/groups.ts.
 import { useState } from "react";
 import type { Item, Thing } from "../../../items/items";
-import { broughtRefused, groupLinkKinds, groupsIn, type Brings } from "../../../world/groups";
+import { broughtRefused, groupKindsFor, groupLinkKinds, groupsIn, type Brings } from "../../../world/groups";
+import { GroupKindChoice } from "./brings-popup";
 import { groupKindFor, groupSelected, moveSelectedInto, suggestions, type BulkResult } from "../../../world/bulk";
 import { firstTree, pathOf, treeKinds } from "../../../world/places";
 import { refusal } from "../../../world/kinds";
@@ -37,7 +38,10 @@ export function GroupPopup({ data, nav, world, selected, tree, apply, onClose }:
   // What each brings into a group, the same for all selected.
   const broughtTrees = bring === "themselves" ? [] : bring === "branch" ? (treeKey ? [treeKey] : []) : chosenTrees;
   const scopes = new Map<string, Brings>(broughtTrees.length ? selected.map((k) => [k, { brings: "contents", trees: broughtTrees }]) : []);
-  const groupKind = groupLinkKinds(data.items, world)[0];
+  // Which group kind they go in by, when more than one takes them all (owner, 30 Nov).
+  const kindKeys = groupKindsFor(data.items, world, selected).map((k) => k.key);
+  const [chosenKind, setChosenKind] = useState("");
+  const groupKind = groupLinkKinds(data.items, world).find((k) => k.key === (kindKeys.includes(chosenKind) ? chosenKind : kindKeys[0])) ?? groupLinkKinds(data.items, world)[0];
   const refused = groupKind && broughtTrees.length ? broughtRefused(data.items, world, selected, broughtTrees, groupKind.key) : [];
   const run = async (result: BulkResult) => {
     if (result.done > 0) await apply(result.items);
@@ -48,9 +52,10 @@ export function GroupPopup({ data, nav, world, selected, tree, apply, onClose }:
   const newGroup = () => {
     const keys = selected;
     const brings = scopes;
-    const token = whenMade((items, key) => groupSelected(items, world, keys, key, undefined, brings).items);
+    const kind = groupKind?.key;
+    const token = whenMade((items, key) => groupSelected(items, world, keys, key, kind, brings).items);
     onClose();
-    nav.open({ name: "new-item", world, kind: groupKindFor(data.items, world), title: `A new group, with the ${keys.length} selected in it`, token });
+    nav.open({ name: "new-item", world, kind: groupKindFor(data.items, world, kind), title: `A new group, with the ${keys.length} selected in it`, token });
   };
 
   return (
@@ -71,6 +76,7 @@ export function GroupPopup({ data, nav, world, selected, tree, apply, onClose }:
 
         <h3>Group</h3>
         <p className="sub">Many at once: they stay where they are, and keep their other groups.</p>
+        <GroupKindChoice data={data} world={world} kinds={kindKeys} value={groupKind?.key ?? ""} onChange={setChosenKind} />
         <div className="field-group sub">What they bring</div>
         <div className="choices">
           <label className="choice"><input type="radio" checked={bring === "themselves"} onChange={() => setBring("themselves")} /> As themselves</label>
@@ -85,10 +91,10 @@ export function GroupPopup({ data, nav, world, selected, tree, apply, onClose }:
           {refused.length > 0 && <p className="sub warn">⚠ The group won't take {refused.length}: {refused.slice(0, 6).map((t) => t.name).join(", ")}{refused.length > 6 ? " …" : ""}. They're left out.</p>}
         </div>
         {suggest.groups.map((g) => (
-          <div key={g.key} className="buttons"><button className="primary" onClick={() => run(groupSelected(data.items, world, selected, g.key, undefined, scopes))}>Put the other {others(g.key)} in the group {g.name}</button></div>
+          <div key={g.key} className="buttons"><button className="primary" onClick={() => run(groupSelected(data.items, world, selected, g.key, groupKind?.key, scopes))}>Put the other {others(g.key)} in the group {g.name}</button></div>
         ))}
         {groups.length > 0 && (
-          <select value="" onChange={(e) => e.target.value && run(groupSelected(data.items, world, selected, e.target.value, undefined, scopes))}>
+          <select value="" onChange={(e) => e.target.value && run(groupSelected(data.items, world, selected, e.target.value, groupKind?.key, scopes))}>
             <option value="">Into a group…</option>
             {groups.map((g) => <option key={g.key} value={g.key}>{g.name}</option>)}
           </select>

@@ -491,7 +491,7 @@ export const Sandbox = z.strictObject({
   // Where boxes were dragged in the Diagram (owner, 25 Nov: arrange by hand), per tree and per
   // direction. A box with no position here is laid out automatically. Only how it's drawn.
   diagrams: z.array(z.strictObject({
-    tree: z.string(), // the tree link kind
+    tree: z.string(), // the tree link kind (or "group:<thing key>": a group's frame, arranged by hand)
     direction: z.enum(["across", "down"]),
     positions: z.array(z.strictObject({ thing: z.string(), x: z.number(), y: z.number() })),
   })).optional(),

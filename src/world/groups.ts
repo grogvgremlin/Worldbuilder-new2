@@ -8,7 +8,7 @@
 // is a group of the two.
 
 import type { Item, Link, LinkKind, Thing } from "../items/items";
-import { linkKindsIn, linksIn, newLink, thingsIn, worldOf } from "./world";
+import { linkKindsIn, linksIn, newKey, newLink, thingsIn, worldOf } from "./world";
 import { refusal } from "./kinds";
 import { descendantsOf, firstTree } from "./places";
 
@@ -210,4 +210,60 @@ export function broughtRefused(items: Item[], world: string, keys: string[], tre
   const out = new Map<string, Thing>();
   for (const key of keys) for (const tree of trees) for (const d of descendantsOf(items, world, key, tree)) if (refusal(items, world, linkKind, "from", d.key)) out.set(d.key, d);
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// --- Group kinds (owner, 30 Nov: "what is the point of group kind … I can't seem to allocate one") --
+// A group kind is a kind of membership ("in area", "in alliance"), with its own rules for what may be a
+// member and what may be a group. Those that fit: every member taken at its "from" end, the group at its
+// "to" end. More than one: the owner picks.
+export function groupKindsFor(items: Item[], world: string, members: string[], group?: string): LinkKind[] {
+  return groupLinkKinds(items, world).filter((k) => members.every((m) => !refusal(items, world, k.key, "from", m)) && (!group || !refusal(items, world, k.key, "to", group)));
+}
+
+// --- A group in a group, with something taken out (owner, 30 Nov: "if then removing something create a
+// new group with the new scope (if the same scope exists ask to merge or keep separate)") -------------
+
+// The member of a group that brought an item in as one of its own members (a group in the group), if so.
+export function broughtByGroupIn(items: Item[], world: string, group: string, thing: string): Membership | undefined {
+  const found = effectiveMembers(items, world, group).find((m) => m.thing.key === thing);
+  if (!found?.via) return undefined;
+  const direct = membersOf(items, world, group).find((m) => m.thing.key === found.via!.key);
+  return direct?.link.brings === "members" ? direct : undefined;
+}
+
+// What a group would hold without some of its members (and with them, whatever they brought).
+export function scopeWithout(items: Item[], world: string, group: string, out: string[]): string[] {
+  return effectiveMembers(items, world, group).map((m) => m.thing.key).filter((k) => !out.includes(k));
+}
+
+// Another group holding exactly these, if there is one (the first by name).
+export function groupWithScope(items: Item[], world: string, keys: string[], skip: string[] = []): Thing | undefined {
+  const wanted = [...keys].sort().join("|");
+  return groupsIn(items, world).find((g) => !skip.includes(g.key) && effectiveMembers(items, world, g.key).map((m) => m.thing.key).sort().join("|") === wanted);
+}
+
+// A new group: the nested group's own members (as each was added), less those taken out; what a member
+// brought that's taken out is left out of it. The outer group then brings the new group's members in
+// place of the nested group's.
+export function splitNestedGroup(items: Item[], world: string, group: string, nested: Membership, out: string[], name: string): { items: Item[]; group: string } {
+  const old = nested.thing;
+  const key = newKey(items, world, "thing", name);
+  const direct = membersOf(items, world, old.key);
+  const leftOut = out.filter((k) => !direct.some((m) => m.thing.key === k));
+  const made: Thing = { key, kind: "thing", world, name, kinds: old.kinds, fields: [], ...(old.groupLook ? { groupLook: old.groupLook } : {}), ...(leftOut.length ? { excludedMembers: leftOut } : {}) };
+  let next: Item[] = [...items, made];
+  for (const m of direct.filter((d) => !out.includes(d.thing.key))) {
+    const link = newLink(next, world, m.thing.key, m.linkKind.key, key);
+    if (m.link.brings) Object.assign(link, { brings: m.link.brings, ...(m.link.broughtFrom ? { broughtFrom: m.link.broughtFrom } : {}) });
+    next = [...next, link];
+  }
+  return { items: swapNestedGroup(next, world, group, nested, key), group: key };
+}
+
+// The outer group brings another group's members in place of the nested one's (merge: a group that
+// holds the same already).
+export function swapNestedGroup(items: Item[], world: string, group: string, nested: Membership, replacement: string): Item[] {
+  const without = removeFromGroup(items, world, nested.thing.key, nested.linkKind.key, group);
+  const added = addToGroup(without, world, replacement, nested.linkKind.key, group, { brings: "members" });
+  return added.problem ? without : added.items;
 }

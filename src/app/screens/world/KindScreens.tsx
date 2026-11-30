@@ -4,7 +4,7 @@
 // direction, hierarchy, what it expects at each end; the app warns, never blocks).
 import { useState } from "react";
 import type { Item, LinkKind, ThingKind } from "../../../items/items";
-import { linkKindsIn, linksIn, newKey, removeThingKind, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
+import { linkKindsIn, linksIn, newKey, removeThingKind, thingKindsIn, thingsIn } from "../../../world/world";
 import { cloneLinkKind, fieldsOffered, flavoursOf, hasKind, kindTree, misfitLinks, removeLinkKind, setEndsDiffer, setFlavourOf } from "../../../world/kinds";
 import { MisfitList } from "./WorldScreen";
 import type { AppData } from "../../app-data";

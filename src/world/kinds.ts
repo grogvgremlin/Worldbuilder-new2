@@ -32,13 +32,6 @@ export function hasKind(items: Item[], world: string, kinds: string[], wanted: s
   return kinds.some((k) => kindLine(items, world, k).some((a) => a.key === wanted));
 }
 
-// Whether an item fits what a link kind expects at one end: nothing expected fits all; otherwise
-// one of its kinds is an expected kind or a flavour of one (§3: a misfit warns, never blocks).
-export function fitsExpected(items: Item[], world: string, kinds: string[], expected: string[] | undefined): boolean {
-  if (!expected || expected.length === 0) return true;
-  return expected.some((e) => hasKind(items, world, kinds, e));
-}
-
 // The fields a kind offers, its own and its parents': each with the kind it's named under
 // (fields are named per kind, §2, so an inherited field stays the parent's).
 export function fieldsOffered(items: Item[], world: string, kind: string): { of: string; field: KindField; inherited: boolean }[] {
@@ -151,18 +144,34 @@ export function fitsTree(items: Item[], world: string, tree: string | undefined,
 // (owner, 26 Nov: "both cases should at least warn"). Flagged, never removed: the owner decides.
 export type Misfit = { link: Link; why: string };
 
+// One check for the whole world (owner, 30 Nov: one mechanism): a link whose ends its kind doesn't take,
+// and, in a tree, a second parent for the same item or a link that closes a loop (from an upload; the
+// tree's own moves refuse both). Design: world-structure §11.
 export function misfitLinks(items: Item[], world: string): Misfit[] {
+  const links = items.filter((i): i is Link => i.kind === "link" && i.world === world);
   const out: Misfit[] = [];
-  for (const l of items) {
-    if (l.kind !== "link" || l.world !== world) continue;
-    const why = misfit(items, world, l.linkKind, "from", l.from) ?? misfit(items, world, l.linkKind, "to", l.to);
+  for (const l of links) {
+    const why = misfit(items, world, l.linkKind, "from", l.from) ?? misfit(items, world, l.linkKind, "to", l.to) ?? treeMisfit(items, world, links, l);
     if (why) out.push({ link: l, why });
   }
   return out;
 }
 
-export function linkMisfits(items: Item[], world: string): string[] {
-  return misfitLinks(items, world).map((m) => m.why);
+// In a tree: this link is an item's second parent, or it closes a loop.
+function treeMisfit(items: Item[], world: string, links: Link[], link: Link): string | null {
+  const kind = linkKindsIn(items, world).find((k) => k.key === link.linkKind);
+  if (kind?.hierarchy !== "one parent") return null;
+  const tree = links.filter((l) => l.linkKind === link.linkKind);
+  const name = (key: string) => items.find((i) => i.key === key)?.name ?? key;
+  const first = tree.find((l) => l.from === link.from);
+  if (first && first.key !== link.key) return `${name(link.from)} is in ${name(first.to)} already`;
+  const seen = new Set([link.from]);
+  for (let at: string | undefined = link.to; at; at = tree.find((l) => l.from === at)?.to) {
+    if (at === link.from) return `${name(link.from)} ends up inside itself (a loop)`;
+    if (seen.has(at)) break;
+    seen.add(at);
+  }
+  return null;
 }
 
 // The items at either end of a link that doesn't fit, to mark them in lists and on the Diagram. In a
@@ -220,4 +229,15 @@ export function kindsForNewItems(items: Item[], world: string, linkKinds: string
   return thingKindsIn(items, world)
     .filter((t) => kinds.some((k) => ends.some((end) => itemFits(items, world, [t.key], endRule(k, end)))))
     .map((t) => t.key);
+}
+
+// The icon an item shows: its own, else its first kind's that has one, looking up through the kinds
+// it's a flavour of (a City with no icon of its own shows Place's).
+export function iconOf(items: Item[], thing: Thing): string {
+  if (thing.icon) return thing.icon;
+  for (const k of thing.kinds) {
+    const icon = kindLine(items, thing.world, k).find((kind) => kind.icon)?.icon;
+    if (icon) return icon;
+  }
+  return "•";
 }

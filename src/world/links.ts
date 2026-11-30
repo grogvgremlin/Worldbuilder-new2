@@ -8,7 +8,7 @@
 // spec/authoring/authoring-v2.md §1.1 (ends first; misfits greyed with the reason). Strict by default
 // is the owner's (build log, 26 Nov, "Questions for design").
 
-import type { Item, Link, LinkKind, Thing, WorldMap } from "../items/items";
+import type { Item, Link, LinkKind, Thing } from "../items/items";
 import { inOrder, isStrict, itemFits, misfit } from "./kinds";
 import { addToGroup } from "./groups";
 import { descendantsOf, parentOf, setParent } from "./places";
@@ -375,11 +375,6 @@ export function removePartOf(items: Item[], key: string, whole: string): Item[] 
   });
 }
 
-// The links that are part of an item, in order along it (see `alongLinks`).
-export function linksPartOf(items: Item[], world: string, whole: string): Link[] {
-  return alongLinks(items, world, whole).pieces.flatMap((p) => p.runs.flatMap((r) => r.links));
-}
-
 // Along an item made of links (owner, 27 Nov), worked out from its links, never stored:
 //   - pieces: stretches that join up; more than one piece means a gap (flagged, not refused);
 //   - each piece's runs: walked end to end from its start; a fork's other branch is a further run;
@@ -481,17 +476,9 @@ export function splitLink(items: Item[], world: string, key: string, at: string)
   const out: Item[] = [];
   for (const i of items) {
     if (i.key === key) out.push(first, second);
-    else if (i.kind === "map") out.push(pinHalfway(i, link.from, link.to, at));
     else out.push(i);
   }
   return { items: out, second: second.key };
-}
-
-function pinHalfway(map: WorldMap, a: string, b: string, at: string): WorldMap {
-  const pa = map.pins.find((p) => p.thing === a);
-  const pb = map.pins.find((p) => p.thing === b);
-  if (!pa || !pb || map.pins.some((p) => p.thing === at)) return map;
-  return { ...map, pins: [...map.pins, { thing: at, x: Math.round((pa.x + pb.x) / 2), y: Math.round((pa.y + pb.y) / 2) }] };
 }
 
 // Makes a world item stand for a link (a stretch with its own name, entry and links). Named from the
@@ -568,23 +555,6 @@ export function newLinkContainerKindFor(items: Item[], world: string, keys: stri
   const linkKinds = [...new Set(keys.map((k) => linkOf(items, k)?.linkKind).filter((k): k is string => !!k))];
   const name = `made of ${linkKinds.map((k) => linkKindOf(items, k)?.name ?? k).join(" and ")}`;
   return { key: newKey(items, world, "link-kind", name), kind: "link-kind", world, name, reverseName: "part of", direction: "one-way", hierarchy: "links", endsDiffer: true, expectsFrom: linkKinds, expectsTo: [itemKind] };
-}
-
-// A new item holding these links (owner, 28 Nov): of the kind given, with a link container kind made
-// first if none holds them in that kind of item.
-export function newContainerOfLinks(items: Item[], world: string, keys: string[], name: string, itemKind: string): { items: Item[]; thing?: string; madeKind?: string; problems: string[] } {
-  if (!name.trim()) return { items, problems: ["it needs a name"] };
-  if (!itemKind) return { items, problems: ["a world item needs a kind"] };
-  let out = items;
-  let madeKind: string | undefined;
-  if (!holdsAll(items, world, keys, itemKind)) {
-    const kind = newLinkContainerKindFor(items, world, keys, itemKind);
-    out = [...out, kind];
-    madeKind = kind.key;
-  }
-  const thing: Thing = { key: newKey(out, world, "thing", name), kind: "thing", world, name: name.trim(), kinds: [itemKind], fields: [] };
-  const result = addLinksTo([...out, thing], keys, thing.key);
-  return { items: result.items, thing: thing.key, madeKind, problems: result.problems };
 }
 
 // The links put in an item just made through its card (owner, 28 Nov): a link container kind made to fit

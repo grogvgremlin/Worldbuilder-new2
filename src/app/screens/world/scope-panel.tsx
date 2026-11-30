@@ -12,7 +12,7 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from "react";
 import type { Thing } from "../../../items/items";
 import { kindTree } from "../../../world/kinds";
-import { iconOf } from "../../../world/maps";
+import { iconOf } from "../../../world/kinds";
 import type { AppData } from "../../app-data";
 import { useFoldAll } from "./fold-all";
 import { DOUBLE_TAP_MS } from "./gestures";

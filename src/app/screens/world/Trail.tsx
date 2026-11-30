@@ -1,6 +1,6 @@
 // The World bar (owner, 26 Nov: "the navigation buttons disappear … and they jump around for diagram
-// and map because of the screen widening: can they stay consistently placed, in a header as section
-// links"): the world's sections (Items · Diagram · Maps · Kinds) and, below, every screen on the way
+// because of the screen widening: can they stay consistently placed, in a header as section links"):
+// the world's sections (Diagram · Kinds; Items and Maps taken out 30 Nov) and, below, every screen on the way
 // here, each tappable (owner, 26 Nov: "show the tree you've come from"). Fixed under the header.
 import type { Screen } from "../../App";
 import type { AppData } from "../../app-data";
@@ -8,15 +8,19 @@ import { worldOf } from "../../../world/world";
 import { recall, remember } from "./remembered";
 
 export const WORLD_TABS = [
-  { id: "items", label: "Items" },
   { id: "diagram", label: "Diagram" },
-  { id: "maps", label: "Maps" },
   { id: "kinds", label: "Kinds" },
 ];
 
+// The section open: one of the tabs; anything else kept from before (Items, Maps) reads as the Diagram.
+export function worldTab(world: string): string {
+  const kept = recall(`${world}|tab`, "diagram");
+  return WORLD_TABS.some((t) => t.id === kept) ? kept : "diagram";
+}
+
 export function WorldBar({ data, stack, popTo }: { data: AppData; stack: Screen[]; popTo: (index: number) => void }) {
   const world = data.openWorld ?? "";
-  const current = recall(`${world}|tab`, "items");
+  const current = worldTab(world);
   const atRoot = stack.length < 2;
   const toTab = (tab: string) => {
     remember(`${world}|tab`, tab);
@@ -51,7 +55,6 @@ function labelOf(screen: Screen, data: AppData): string {
     case "worlds":
       return "Worlds";
     case "place":
-    case "map":
     case "thing-kind":
     case "link-kind":
       return nameOf(screen.key);

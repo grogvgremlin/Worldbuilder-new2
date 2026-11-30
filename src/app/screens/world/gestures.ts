@@ -5,7 +5,6 @@
 export const TAP_SLOP_TOUCH = 14; // px
 export const TAP_SLOP_MOUSE = 5; // px
 export const DOUBLE_TAP_MS = 450;
-export const DOUBLE_TAP_PX = 40;
 
 export function tapSlop(pointerType: string): number {
   return pointerType === "mouse" ? TAP_SLOP_MOUSE : TAP_SLOP_TOUCH;

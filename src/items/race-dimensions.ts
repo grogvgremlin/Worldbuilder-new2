@@ -95,7 +95,10 @@ function freeKey(items: Item[], base: string): string {
 // field named as its link kind named it ("Distance"); the link kind's "carries a value" becomes that
 // field, offered on its links.
 export function upgradeItems(items: Item[]): Item[] {
-  return upgradeLinkContainers(upgradeLinkValues(items));
+  // Maps and their pins were taken out on 30 Nov (owner: "will come back to them later"); any kept
+  // on the device are dropped as they're read.
+  const kept = items.filter((i) => (i as { kind: string }).kind !== "map");
+  return upgradeLinkContainers(upgradeLinkValues(kept));
 }
 
 function upgradeLinkValues(items: Item[]): Item[] {

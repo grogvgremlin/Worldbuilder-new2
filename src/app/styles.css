@@ -234,8 +234,6 @@ h2 .sub { text-transform: none; letter-spacing: normal; }
 .game-unit-summary { list-style: none; cursor: pointer; }
 .game-unit-summary::-webkit-details-marker { display: none; }
 .game-unit:not([open]) .game-unit-head::after { content: " ▸"; color: var(--muted); }
-.summary-group { margin: 6px 0; }
-.summary-group ul { margin: 2px 0 0; }
 .summary-rule .row { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; } .summary-rule .row input { flex: 1; min-width: 0; margin: 0; }
 .search-row { position: relative; }
 .search-row .search-box { padding-right: 40px; }
@@ -271,63 +269,36 @@ label.stack { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8p
 .list.tree li.branch { margin-bottom: 0; }
 .list.tree li.branch > button:not(.twisty) { margin-bottom: 6px; }
 
-.map-screen h1 { margin: 0; font-size: 1.15rem; }
-.map-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 8px; }
 .map-tools { display: flex; gap: 6px; flex-wrap: wrap; }
 .map-tools button { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); }
 .map-tools button.primary { background: var(--accent); }
 .map-tools button.tool.on { background: var(--ink); color: var(--ground); border-color: var(--ink); }
-.map-banner { background: var(--panel); border: 1px solid var(--accent); border-radius: var(--radius); padding: 8px 12px; margin-bottom: 8px; }
 .map-wrap { position: relative; height: calc(100dvh - 200px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height: 300px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--line); touch-action: none; user-select: none; -webkit-user-select: none; }
 .map-wrap svg { display: block; touch-action: none; cursor: grab; } .map-wrap svg.placing { cursor: crosshair; }
-.map-sheet { fill: var(--panel); }
-.pin { cursor: pointer; }
-.pin-dot { fill: var(--ground); stroke: var(--muted); stroke-width: 1.5; }
-.pin.on .pin-dot { stroke: var(--accent); stroke-width: 3; }
-.pin-icon { font-size: 14px; text-anchor: middle; pointer-events: none; }
-.pin-label { font-size: 11px; font-weight: 600; text-anchor: middle; fill: var(--ink); stroke: var(--panel); stroke-width: 3px; paint-order: stroke; pointer-events: none; }
 .area path { stroke-linejoin: round; stroke-linecap: round; opacity: .16; pointer-events: none; }
 .area text { fill: var(--muted); text-anchor: middle; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; pointer-events: none; }
-.area.depth-0 path { fill: #8a6d3b; stroke: #8a6d3b; }
-.area.depth-1 path { fill: #2f6f8f; stroke: #2f6f8f; }
-.area.depth-2 path { fill: #6b8f2f; stroke: #6b8f2f; }
-.area.depth-3 path { fill: #8f2f5e; stroke: #8f2f5e; }
-.pin-card { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(62px + env(safe-area-inset-bottom)); width: calc(100% - 24px); max-width: 520px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px 4px; box-shadow: 0 6px 24px rgba(0,0,0,.18); z-index: 10; }
-.pin-card .title { font-weight: 700; font-size: 1.1rem; padding-right: 24px; } .pin-card p { margin: 6px 0; }
-.map-settings { margin-top: 12px; }
 .list li button.twisty { flex: 0 0 28px; width: 28px; background: none; border: 0; padding: 0; color: var(--muted); }
 .areas-menu { position: relative; }
 .areas-panel { left: 0; right: auto; max-height: 50vh; overflow: auto; }
 .areas-panel .choice { display: flex; gap: 8px; align-items: center; padding: 5px 0; white-space: nowrap; }
 .menu-catcher { position: fixed; inset: 0; z-index: 19; }
-.area.group .group-fill { fill: #b07a1f; stroke: #b07a1f; opacity: .10; }
-.area.group .group-edge { fill: none; stroke: #b07a1f; opacity: .9; }
 .area.group text { fill: #8a5d10; }
 .menu-heading { text-transform: uppercase; font-size: .72rem; letter-spacing: .05em; margin-top: 8px; }
 .segments.small button { padding: 4px 12px; font-size: .9rem; }
-.pick-list { max-height: 40vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); padding: 4px 10px; margin-bottom: 8px; }
-.pick-list .choice { display: block; padding: 6px 0; border-bottom: 1px solid var(--line); }
-.pick-list .choice:last-child { border-bottom: 0; }
 .list li.branch > .remove-x { flex: none; padding: 0 6px 6px; }
-.view-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
-.view-row .segments { margin: 0; }
 .tree-picker { display: flex; align-items: center; gap: 6px; }
-.list.tree .tree-root { font-weight: 700; padding: 4px 0 8px; }
 .diagram-wrap { background: var(--panel); }
 .diagram-edge { fill: none; stroke: var(--muted); stroke-width: 1.5; opacity: .6; }
 .diagram-node rect { fill: var(--ground); stroke: var(--line); stroke-width: 1.5; }
 .diagram-node text { font-size: 13px; font-weight: 600; fill: var(--ink); pointer-events: none; }
 .diagram-node { cursor: grab; }
 .diagram-node.root rect { fill: var(--ink); stroke: var(--ink); } .diagram-node.root text { fill: var(--ground); }
-.diagram-node.dragging { opacity: .35; }
 .diagram-node.target rect { stroke: var(--accent); stroke-width: 3; }
 .diagram-node.refused rect { stroke: var(--warn, #b4541f); stroke-width: 3; stroke-dasharray: 4 3; }
 .diagram-node.ghost { opacity: .85; pointer-events: none; } .diagram-node.ghost rect { stroke: var(--accent); }
-.swipe-hint { margin: 0 0 6px; font-size: .8rem; } @media (hover: hover) and (pointer: fine) { .swipe-hint { display: none; } }
 .diagram-bar { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 4px; }
 .diagram-bar .segments { margin: 0; }
 .diagram-bar .choice { display: flex; gap: 6px; align-items: center; font-size: .9rem; }
-.diagram-hint { margin: 2px 0 8px; }
 .diagram-node.moving rect { stroke: var(--accent); }
 .kind-field.inherited { opacity: .7; }
 .fold { margin: 0 0 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 12px; }
@@ -336,12 +307,7 @@ label.stack { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8p
 .fold .form h2 { display: none; }
 
 .tool:disabled { opacity: .4; }
-.area-badge { cursor: pointer; }
-.area-badge circle { fill: var(--panel); stroke: var(--muted); stroke-width: 1.2; }
-.area-badge text { font-size: 11px; text-anchor: middle; fill: var(--muted); pointer-events: none; text-transform: none; letter-spacing: 0; }
 .area.selected path { opacity: .32; }
-.area.selected .area-badge circle { stroke: var(--link); stroke-width: 2.5; }
-.area.group.selected .group-edge { stroke-width: 3; }
 .selection-bar { position: relative; background: var(--panel); border: 1px solid var(--link); border-radius: var(--radius); padding: 6px 36px 6px 12px; margin-bottom: 8px; }
 .selection-bar .title { font-weight: 700; }
 .selection-bar .popup-close { top: 4px; }
@@ -354,24 +320,15 @@ label.stack { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8p
 .selection-bar .title, .selection-bar > .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .selection-buttons { flex-wrap: nowrap; overflow-x: auto; }
 .selection-buttons button { white-space: nowrap; flex: none; }
-.map-screen .map-tools { gap: 4px; }
-.map-screen .map-tools button { padding: 6px 10px; }
-.diagram-hint { height: 2.8em; overflow: hidden; }
 .fold-toggle { cursor: pointer; }
 .fold-toggle circle { fill: var(--panel); stroke: var(--muted); stroke-width: 1.5; }
 .fold-toggle text { font-size: 11px; font-weight: 700; text-anchor: middle; fill: var(--muted); pointer-events: none; }
 .fold-toggle.folded circle { fill: var(--ink); stroke: var(--ink); } .fold-toggle.folded text { fill: var(--ground); }
 .trail { display: flex; flex-direction: column; gap: 2px; font-size: .85rem; color: var(--muted); margin: 0 0 8px; padding-bottom: 6px; border-bottom: 1px dashed var(--line); }
-.trail-tabs { display: flex; gap: 14px; }
 .trail-steps { overflow-x: auto; white-space: nowrap; }
 .trail-sep { color: var(--muted); }
 .tree-chips { margin: 4px 0; } .tree-chips button { padding: 4px 10px; font-size: .85rem; }
 .menu-section > summary { cursor: pointer; padding: 4px 0; }
-.area.other .group-fill { opacity: .06; }
-.area.other .group-edge { fill: none; opacity: .9; }
-.area.other.tree-0 .group-fill, .area.other.tree-0 .group-edge { stroke: #2f6f8f; fill: #2f6f8f; } .area.other.tree-0 .group-edge { fill: none; } .area.other.tree-0 text { fill: #2f6f8f; }
-.area.other.tree-1 .group-fill, .area.other.tree-1 .group-edge { stroke: #6b8f2f; fill: #6b8f2f; } .area.other.tree-1 .group-edge { fill: none; } .area.other.tree-1 text { fill: #4f6b20; }
-.area.other.tree-2 .group-fill, .area.other.tree-2 .group-edge { stroke: #8f2f5e; fill: #8f2f5e; } .area.other.tree-2 .group-edge { fill: none; } .area.other.tree-2 text { fill: #8f2f5e; }
 .startup-error { padding: 24px 16px; max-width: 640px; margin: 0 auto; } .startup-error pre { white-space: pre-wrap; }
 .kind-chips { margin: 6px 0; } .kind-chips .chips { margin-top: 2px; }
 .list li.ordered-row { display: flex; align-items: flex-start; gap: 4px; }
@@ -388,10 +345,8 @@ label.stack { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8p
 .links .link-word { color: var(--muted); }
 .place-title .stack { margin: 4px 0 0; }
 .item-fold .form h2 { display: none; } .item-fold .form .buttons { margin-top: 4px; }
-.shape-row { margin: 2px 0 6px; }
-.kind-row { align-items: center; margin-top: 0; }
 /* Maps and the Diagram use the whole width on a laptop (owner, 26 Nov). */
-main:has(.map-screen), main:has(.diagram-wrap) { max-width: none; }
+main:has(.diagram-wrap) { max-width: none; }
 .map-layout { display: grid; grid-template-columns: 1fr; gap: 10px; }
 @media (min-width: 900px) { .map-layout { grid-template-columns: 1fr 240px; } .map-layout .area-list { max-height: calc(100dvh - 200px); overflow: auto; } }
 .area-list { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 10px; }
@@ -400,10 +355,8 @@ main:has(.map-screen), main:has(.diagram-wrap) { max-width: none; }
 .area-row.lit { background: var(--ground); outline: 2px solid var(--link); }
 .area-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex: none; }
 .area.lit path { opacity: .38; }
-.area.lit .group-edge { stroke-width: 3; }
 .area.lit text { font-weight: 800; }
 @media (min-width: 900px) { .selection-bar { height: 76px; } }
-.problems-line { color: var(--warn); margin: 4px 0 8px; }
 .misfit-row { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 .diagram-node.misfit rect { stroke: var(--warn); stroke-width: 2.5; stroke-dasharray: 5 3; }
 .fold-all { font-size: .85rem; font-weight: normal; text-transform: none; letter-spacing: 0; margin-left: 6px; } .card > .fold-all { display: block; margin: 0 0 4px; }
@@ -415,8 +368,6 @@ main:has(.map-screen), main:has(.diagram-wrap) { max-width: none; }
 .outline.group { color: #b07a1f; } .outline.group rect, .outline.group .outline-join { stroke-dasharray: 7 4; }
 .outline.tree-0 { color: #2f6f8f; } .outline.tree-1 { color: #6b8f2f; } .outline.tree-2 { color: #8f2f5e; }
 .outline[class*="tree-"] rect, .outline[class*="tree-"] .outline-join { stroke-dasharray: 2 4; stroke-width: 2; }
-.tree-swatch { display: inline-block; width: 12px; height: 3px; border-top: 3px dotted currentColor; vertical-align: middle; }
-.tree-swatch.tree-0 { color: #2f6f8f; } .tree-swatch.tree-1 { color: #6b8f2f; } .tree-swatch.tree-2 { color: #8f2f5e; }
 .area-dot { border: 2px solid var(--muted); box-sizing: border-box; width: 12px; height: 12px; }
 .area-dot.dashed { border-style: dashed; }
 .area-row:not(.on) { opacity: .65; }
@@ -433,18 +384,12 @@ main:has(.map-screen), main:has(.diagram-wrap) { max-width: none; }
 .world-bar .trail-steps { font-size: .85rem; color: var(--muted); overflow-x: auto; white-space: nowrap; }
 @media print { .top-wrap { display: none !important; } }
 .fold-all button, .filter-panel .fold-all button { border: 0; background: none; padding: 0; border-radius: 0; color: var(--link); font-size: .85rem; }
-.tree-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0; }
-.tree-row .tree-label { flex: 0 0 110px; min-width: 0; color: var(--muted); font-size: .9rem; }
-.tree-row select { flex: 1; min-width: 160px; }
-.tree-row > .sub { flex-basis: 100%; }
-.tree-row.misfit { display: block; }
 .card > .parents { margin: 2px 0 8px; padding: 6px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 .display-switch { margin: 4px 0 2px; }
 .tree-select { width: 100%; margin: 2px 0 6px; }
 .link-list { margin: 2px 0 6px; line-height: 1.6; }
 .scope-choice { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0 8px; padding: 8px; background: var(--panel); border: 1px solid var(--link); border-radius: var(--radius); }
 .scope-choice button:not(.link) { padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--ground); }
-.scope-picks { margin: 6px 0 10px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 
 /* Joining two items (owner, 27 Nov): link kinds that don't fit are greyed with the reason. */
 .join-choices li.greyed { opacity: .5; }
@@ -471,7 +416,6 @@ main:has(.map-screen), main:has(.diagram-wrap) { max-width: none; }
 .kind-field { flex-wrap: wrap; } .kind-field > .field-box { flex: 1 1 90px; min-width: 0; } .kind-field > .row-buttons { order: 2; } .kind-field > .choices-box { order: 3; flex: 1 1 100%; }
 .link-field-row { flex-wrap: wrap; gap: 8px; } .link-field-row .choices-box { flex: 1 1 140px; }
 /* Items: the type row wraps on a phone rather than running off the screen (owner, 27 Nov). */
-.segments.items-types { flex-wrap: wrap; max-width: 100%; } .segments.items-types button { white-space: nowrap; flex: 0 0 auto; }
 .tree-select.which { margin: 6px 0; }
 /* Kinds: sections fold; a kind's flavours fold under it (owner, 28 Nov). */
 .kinds-section > summary { font-weight: 600; }

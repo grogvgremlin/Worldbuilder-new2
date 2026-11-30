@@ -5,7 +5,7 @@ import type { Item, Thing } from "../src/items/items";
 import { newWorld, worldOf } from "../src/world/world";
 import { addToGroup, broughtOptions, effectiveMembers, excludeFromGroup, groupLinkKinds, groupsWithMember } from "../src/world/groups";
 import { descendantsOf, setParent, treeKinds } from "../src/world/places";
-import { newGroupOf } from "../src/world/bulk";
+import { groupSelected } from "../src/world/bulk";
 
 const W = "averland-borders";
 const key = (items: Item[], name: string) => (items.find((i) => i.kind === "thing" && i.name === name) as Thing).key;
@@ -59,8 +59,9 @@ describe("scoped groups", () => {
 
   it("a new group from a selection can bring contents", () => {
     const { items, tree } = setUp();
-    const result = newGroupOf(items, W, [key(items, "Stirland"), key(items, "Kleindorf")], "North", undefined, new Map([[key(items, "Stirland"), { brings: "contents" as const, trees: [tree] }]]));
-    expect(names(effectiveMembers(result.items, W, result.group!))).toEqual(["Kleindorf", "Stirland", "Wurtbad"]);
+    const group: Thing = { key: `${W}.thing.north`, kind: "thing", world: W, name: "North", kinds: [(items.find((i) => i.kind === "thing-kind") as Item).key], fields: [] };
+    const result = groupSelected([...items, group], W, [key(items, "Stirland"), key(items, "Kleindorf")], group.key, undefined, new Map([[key(items, "Stirland"), { brings: "contents" as const, trees: [tree] }]]));
+    expect(names(effectiveMembers(result.items, W, group.key))).toEqual(["Kleindorf", "Stirland", "Wurtbad"]);
   });
 });
 

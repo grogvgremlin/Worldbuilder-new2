@@ -35,8 +35,8 @@ function treeLinks(items: Item[], world: string, tree?: string): Link[] {
   return linksIn(items, world).filter((l) => l.linkKind === kind);
 }
 
-// An item's parent, or null at the top. With more than one (from an upload), the first; see
-// `treeWarnings`.
+// An item's parent, or null at the top. With more than one (from an upload), the first; the second
+// is flagged by `misfitLinks`.
 export function parentOf(items: Item[], world: string, thing: string, tree?: string): string | null {
   return treeLinks(items, world, tree).find((l) => l.from === thing)?.to ?? null;
 }
@@ -144,19 +144,6 @@ export function upgradeScopes(items: Item[]): Item[] {
   return out;
 }
 
-// How deep an item sits: 0 at the top.
-export function depthOf(items: Item[], world: string, thing: string, tree?: string): number {
-  return pathOf(items, world, thing, tree).length - 1;
-}
-
-// A container holds something by a hierarchical link kind (any tree, or a group); a base item holds
-// nothing. Worked out from the links, never stored (owner, 25 Nov: filter by containers / base items).
-export function isContainer(items: Item[], world: string, thing: string): boolean {
-  const hierarchical = new Set(linkKindsIn(items, world).filter((k) => k.hierarchy !== "none").map((k) => k.key));
-  // An item made of links holds them (a link container, owner, 27 Nov), so it's a container too.
-  return linksIn(items, world).some((l) => (l.to === thing && hierarchical.has(l.linkKind)) || !!l.partOf?.includes(thing));
-}
-
 // Puts an item inside another (or at the top, with null), in one tree. Refused if it would make a
 // loop: an item can't be inside itself or anything it holds.
 export function setParent(items: Item[], world: string, thing: string, parent: string | null, tree?: string): { items: Item[]; problem?: string } {
@@ -172,30 +159,6 @@ export function setParent(items: Item[], world: string, thing: string, parent: s
   // A container out of scope comes into scope at the top as it takes something in.
   const placed = isInScope(kept, world, parent, kind) ? kept : bringIntoScope(kept, kind, parent);
   return { items: [...dropFromScopeList(placed, kind, thing), newLink(placed, world, thing, kind, parent)] };
-}
-
-// What can't be walked or looks wrong in a tree (§11): two parents at once; a loop.
-export function treeWarnings(items: Item[], world: string, tree?: string): string[] {
-  const names = new Map(thingsIn(items, world).map((t) => [t.key, t.name]));
-  const out: string[] = [];
-  const parents = new Map<string, string[]>();
-  for (const l of treeLinks(items, world, tree)) parents.set(l.from, [...(parents.get(l.from) ?? []), l.to]);
-  for (const [child, ps] of parents) {
-    if (ps.length > 1) out.push(`${names.get(child) ?? child} is in ${ps.map((p) => names.get(p) ?? p).join(" and ")} at once`);
-  }
-  for (const t of thingsIn(items, world)) {
-    let at = parentOf(items, world, t.key, tree);
-    const seen = new Set([t.key]);
-    while (at) {
-      if (seen.has(at)) {
-        if (at === t.key) out.push(`${t.name} is inside itself (a loop)`);
-        break;
-      }
-      seen.add(at);
-      at = parentOf(items, world, at, tree);
-    }
-  }
-  return out;
 }
 
 function byName(things: Thing[]): Thing[] {

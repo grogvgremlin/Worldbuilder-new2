@@ -5,7 +5,7 @@
 // content, never code).
 
 import { slug } from "../items/keys";
-import type { Item, Link, LinkKind, Sandbox, Thing, ThingKind, WorldMap } from "../items/items";
+import type { Item, Link, LinkKind, Sandbox, Thing, ThingKind } from "../items/items";
 import starter from "./starter-world.json";
 import sample from "./sample-world.json";
 
@@ -37,10 +37,6 @@ export function linksIn(items: Item[], world: string): Link[] {
   return items.filter((i): i is Link => i.kind === "link" && i.world === world);
 }
 
-export function mapsIn(items: Item[], world: string): WorldMap[] {
-  return items.filter((i): i is WorldMap => i.kind === "map" && i.world === world);
-}
-
 // Whether an item is world content (belongs to some world).
 export function isWorldItem(item: Item): boolean {
   return "world" in item && typeof item.world === "string";
@@ -50,7 +46,7 @@ export function isWorldItem(item: Item): boolean {
 // A world item's key reads world.kind.name: "averland-borders.thing.averheim". The world keeps
 // two worlds' Averheims apart; the kind keeps a thing and a kind of the same name apart.
 
-const KIND_IN_KEY: Record<string, string> = { thing: "thing", "thing-kind": "kind", "link-kind": "link-kind", link: "link", map: "map" };
+const KIND_IN_KEY: Record<string, string> = { thing: "thing", "thing-kind": "kind", "link-kind": "link-kind", link: "link" };
 
 export function newKey(items: Item[], world: string, kind: keyof typeof KIND_IN_KEY | string, name: string): string {
   const base = `${world}.${KIND_IN_KEY[kind] ?? kind}.${slug(name) || "unnamed"}`;
@@ -72,7 +68,7 @@ function newWorldKey(items: Item[], name: string): string {
 
 // --- Making a world ------------------------------------------------------------------------------
 // From the starter (one generic kind, "Place", and "in": owner, 25 Nov), blank (nothing), or the
-// sample (the starter plus a handful of places and a map, to try things out on).
+// sample (the starter plus a handful of places and groups, to try things out on).
 
 type StarterFile = {
   tree: string; // the name of the link kind places are contained by
@@ -86,7 +82,6 @@ type SampleFile = {
   description?: string;
   things: { name: string; kinds: string[]; in?: string; summary?: string; fields?: Record<string, string> }[];
   groups?: { group: string; members: string[] }[];
-  maps: { name: string; width: number; height: number; pins: { thing: string; x: number; y: number }[] }[];
 };
 
 export function newWorld(items: Item[], name: string, start: WorldStart): Item[] {
@@ -131,10 +126,6 @@ function addSample(made: Item[], world: Sandbox, file: SampleFile, groupKindName
     if (!groupKind) continue;
     for (const member of g.members) made.push(newLink(made, world.key, thingKey.get(member)!, groupKind, thingKey.get(g.group)!));
   }
-  for (const m of file.maps) {
-    const pins = m.pins.map((p) => ({ thing: thingKey.get(p.thing)!, x: p.x, y: p.y }));
-    made.push({ key: newKey(made, world.key, "map", m.name), kind: "map", world: world.key, name: m.name, width: m.width, height: m.height, pins });
-  }
 }
 
 // --- Links ---------------------------------------------------------------------------------------
@@ -146,7 +137,7 @@ export function newLink(items: Item[], world: string, from: string, linkKind: st
 
 // --- Removing ------------------------------------------------------------------------------------
 
-// A thing goes with its links and its pins; what it held is left at the top of that tree, still in its
+// A thing goes with its links; what it held is left at the top of that tree, still in its
 // scope (owner, 28 Nov), one level up being a choice the owner makes. Links that were stretches of it,
 // or that it stood for, stay: they're just no longer part of it.
 export function removeThing(items: Item[], key: string): Item[] {
@@ -159,7 +150,6 @@ export function removeThing(items: Item[], key: string): Item[] {
   });
   return kept
     .filter((i) => i.key !== key && !(i.kind === "link" && (i.from === key || i.to === key)))
-    .map((i) => (i.kind === "map" ? { ...i, pins: i.pins.filter((p) => p.thing !== key) } : i))
     .map((i) => (i.kind === "link" && (i.partOf?.includes(key) || i.asThing === key) ? withoutThing(i, key) : i));
 }
 

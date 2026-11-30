@@ -8,7 +8,7 @@
 // is a group of the two.
 
 import type { Item, Link, LinkKind, Thing } from "../items/items";
-import { linkKindsIn, linksIn, newKey, newLink, thingsIn, worldOf } from "./world";
+import { linkKindsIn, linksIn, newKey, newLink, thingsIn } from "./world";
 import { refusal } from "./kinds";
 import { descendantsOf, firstTree } from "./places";
 
@@ -114,11 +114,6 @@ export function setBrings(items: Item[], world: string, member: string, linkKind
 
 export function removeFromGroup(items: Item[], world: string, member: string, linkKind: string, group: string): Item[] {
   return items.filter((i) => !(i.kind === "link" && i.world === world && i.linkKind === linkKind && i.from === member && i.to === group));
-}
-
-// A grouping link kind for a world made before groups came (owner, 25 Nov): "in area" / "covers".
-export function newGroupLinkKind(items: Item[], world: string, key: string): LinkKind {
-  return { key, kind: "link-kind", world, name: "in area", reverseName: "covers", direction: "one-way", hierarchy: "several parents", about: "A place in a group: many groups at once, overlaps allowed." };
 }
 
 // --- Scoped groups: members worked out from what each membership brings (owner, 26 Nov) ----------

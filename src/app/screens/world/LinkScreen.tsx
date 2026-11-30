@@ -7,7 +7,7 @@ import { useState } from "react";
 import type { Item, Link, Thing } from "../../../items/items";
 import { changeEnd, fieldsOfLink, linkValue, removeLinkField, setLinkValue, type LinkDirection, changeLink, changeLinkKind, linkKindOf, linkKindStyle, linkKindsInOrder, linkStyle, removeLink, swapEnds } from "../../../world/links";
 import { isStrict, misfit } from "../../../world/kinds";
-import { newKey, thingKindsIn, thingsIn } from "../../../world/world";
+import { thingKindsIn, thingsIn } from "../../../world/world";
 import { addPartOf, canBePartOf, holderKindsFor, linkContainerKinds, linkTitle, makeLinkAThing, partOfMisfit, removePartOf, splitLink, unlinkThing } from "../../../world/links";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
@@ -174,7 +174,6 @@ function Carries({ data, link, name, save }: { data: AppData; link: Link; name: 
 function AsAThing({ data, nav, link, things, save }: { data: AppData; nav: Nav; link: Link; things: Thing[]; save: (items: Item[]) => Promise<void> }) {
   const world = link.world;
   const kinds = thingKindsIn(data.items, world);
-  const [name, setName] = useState("");
   // A new one starts as the first kind a link container kind holding this link takes (its settings).
   const holders = holderKindsFor(data.items, world, link.linkKind);
   const [kind, setKind] = useState(holders[0] ?? kinds[0]?.key ?? "");
@@ -267,7 +266,6 @@ function SplitAt({ data, nav, link, things, save }: { data: AppData; nav: Nav; l
   const kinds = thingKindsIn(data.items, world);
   const ends = [link.from, link.to];
   const endKinds = things.find((t) => t.key === link.from)?.kinds ?? [];
-  const [name, setName] = useState("");
   const [kind, setKind] = useState(endKinds[0] ?? kinds[0]?.key ?? "");
   const [done, setDone] = useState<string | null>(null); // the second half, once split
   const strict = isStrict(data.items, link.linkKind);

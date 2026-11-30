@@ -1,26 +1,26 @@
 // World → a world item: its entry, read like a wiki page, edited in place.
 // Design: design/world-structure.md §1 (a thing with attributes; contents), §2 (several kinds; a
 // kind's fields offered, not exclusive; fields named per kind), §3 (links, read from both ends),
-// §4 (containment), §5 (the maps it's pinned on), §10 (a list of names).
+// §4 (containment), §10 (a list of names).
 // The form is worked out from the place's kinds (one definition drives every surface,
 // authoring-v2 §5.2); it will join the shared form when Lists' editor brings one.
 import { useState, type ReactNode } from "react";
 import type { Item, Link, Thing, ThingField, ThingName } from "../../../items/items";
-import { linkKindsIn, linksIn, mapsIn, removeThing, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
+import { linkKindsIn, removeThing, thingsIn } from "../../../world/world";
 import { childrenOf, descendantsOf, firstTree, isInScope, pathOf, removeFromScope, setParent, treeKinds } from "../../../world/places";
-import { iconOf, mapsShowing } from "../../../world/maps";
+import { iconOf } from "../../../world/kinds";
 import { addToGroup, broughtByGroupIn, collapseNestedGroup, broughtNow, broughtOptions, effectiveMembers, excludeFromGroup, groupKindsFor, groupLinkKinds, groupsIn, groupsWithMember, membersOf, removeFromGroup, setBrings, type Brings, type Membership } from "../../../world/groups";
 import { GroupKindChoice } from "./brings-popup";
 import { SplitPopup } from "./split-popup";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
-import { NewPlace, usualKindInside } from "./WorldScreen";
+import { usualKindInside } from "./WorldScreen";
 import { whenMade } from "./pending";
 import { TextBox, ValueBox } from "./text-box";
 import { SwipeRow } from "../../swipe";
 import { useChosenTree } from "./tree-picker";
 import { recalled, rememberAll, useRemembered } from "./remembered";
-import { fitsTree, isStrict, kindLine, kindTree, refusal } from "../../../world/kinds";
+import { fitsTree, kindLine, kindTree, refusal } from "../../../world/kinds";
 import { addPartOf, alongLinks, canBePartOf, linkStoodFor, linkTitle, partOfMisfit, plainLinks, removePartOf } from "../../../world/links";
 import { fieldSummary, join, linksFrom, offersFor, removeLink, type Offer } from "../../../world/links";
 import { JoinChoices, NewConnection } from "./JoinPopup";
@@ -108,7 +108,6 @@ export function PlaceScreen({ data, nav, thingKey, startEditing }: { data: AppDa
         <WhereItSits data={data} nav={nav} thing={thing} editing={editing} save={save} />
         <Connections data={data} nav={nav} thing={thing} editing={editing} save={save} />
         <PartsOfIt data={data} nav={nav} thing={thing} editing={editing} save={save} />
-        <OnMaps data={data} nav={nav} thing={thing} />
       </Fold>
 
       {(editing || thing.reference) && (
@@ -786,30 +785,6 @@ function dates(link: Link): string {
   if (link.start) return `from ${link.start}`;
   if (link.end) return `until ${link.end}`;
   return "";
-}
-
-// The maps it's pinned on; or pin it on one.
-function OnMaps({ data, nav, thing }: { data: AppData; nav: Nav; thing: Thing }) {
-  const on = mapsShowing(data.items, thing.key);
-  const others = mapsIn(data.items, thing.world).filter((m) => !on.some((o) => o.key === m.key));
-  return (
-    <Fold id="maps" title={`On maps (${on.length})`}>
-      {others.length > 0 && (
-        <label className="stack">
-          <select value="" onChange={(e) => e.target.value && nav.open({ name: "map", key: e.target.value, place: thing.key })}>
-            <option value="">Pin it on a map…</option>
-            {others.map((m) => <option key={m.key} value={m.key}>{m.name}</option>)}
-          </select>
-        </label>
-      )}
-      {on.length === 0 && <p className="sub">Not on any map yet.</p>}
-      <ul className="plain">
-        {on.map((m) => (
-          <li key={m.key}><button className="link" onClick={() => nav.open({ name: "map", key: m.key, focus: thing.key })}>🗺️ {m.name}</button></li>
-        ))}
-      </ul>
-    </Fold>
-  );
 }
 
 function splitList(text: string): string[] | undefined {

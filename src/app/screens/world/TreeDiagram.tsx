@@ -27,13 +27,13 @@ import { groupOutlines, treeOutlines, type Outline } from "../../../world/outlin
 import { colourOf } from "./area-colours";
 import { OverlayList, OverlayMenu, type OverlayRow, type OverlaySet } from "./overlays";
 import { itemsWithMisfits, refusal } from "../../../world/kinds";
-import { iconOf } from "../../../world/maps";
+import { iconOf } from "../../../world/kinds";
 import { linkKindsIn, worldOf } from "../../../world/world";
 import { arrangedLayout, boxesThatMove, hasHandPlacing, moveBoxes, NODE_H, NODE_W, ROOT, tidyLayout, type Box, type Direction } from "../../../world/diagram";
 import { useDiagramView, viewKeyOf, ViewPicker } from "./tree-picker";
 import { recall, remember, useKept, useRemembered } from "./remembered";
 import { whenMade } from "./pending";
-import { NewPlace, type Part } from "./WorldScreen";
+import type { Part } from "./WorldScreen";
 import { useUndo } from "./undo";
 import { GroupPopup } from "./GroupPopup";
 import { JoinPopup } from "./JoinPopup";

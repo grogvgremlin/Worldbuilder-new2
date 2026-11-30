@@ -1,10 +1,10 @@
 // World: places, containment and pins (design/world-structure.md §3–5).
 import { describe, expect, it } from "vitest";
-import type { LinkKind, Item, Thing, WorldMap } from "../src/items/items";
+import type { LinkKind, Item, Thing } from "../src/items/items";
 import { Item as ItemSchema } from "../src/items/items";
-import { linksIn, mapsIn, newKey, newWorld, removeThing, removeThingKind, thingsIn, worldOf } from "../src/world/world";
-import { bringIntoScope, childrenOf, firstTree, isContainer, isInScope, looseItems, outOfScope, removeFromScope, upgradeScopes, parentOf, pathOf, setParent, topPlaces, treeKinds, treeWarnings } from "../src/world/places";
-import { areasOn, convexHull, notOnMap, placePin, removePin, sheetOf } from "../src/world/maps";
+import { linksIn, newKey, newWorld, removeThing, removeThingKind, thingsIn, worldOf } from "../src/world/world";
+import { misfitLinks } from "../src/world/kinds";
+import { bringIntoScope, childrenOf, firstTree, isInScope, looseItems, outOfScope, removeFromScope, upgradeScopes, parentOf, pathOf, setParent, topPlaces, treeKinds } from "../src/world/places";
 
 const sample = () => newWorld([], "Averland borders", "sample");
 const key = (items: Item[], name: string) => (items.find((i) => i.kind === "thing" && i.name === name) as Thing).key;
@@ -69,11 +69,14 @@ describe("containment", () => {
     expect(result.items).toBe(items);
   });
 
-  it("two parents at once (from an upload) is a warning", () => {
+  it("two parents at once, or a loop (from an upload), doesn't fit", () => {
     const items = sample();
     const world = worldOf(items, "averland-borders")!;
     const extra: Item = { key: "x", kind: "link", world: world.key, name: "", from: key(items, "Nuln"), linkKind: world.tree!, to: key(items, "Averland") };
-    expect(treeWarnings([...items, extra], world.key)).toEqual(["Nuln is in Wissenland and Averland at once"]);
+    expect(misfitLinks([...items, extra], world.key).map((m) => m.why)).toEqual(["Nuln is in Wissenland already"]);
+    const loop: Item = { key: "y", kind: "link", world: world.key, name: "", from: key(items, "The Empire"), linkKind: world.tree!, to: key(items, "Averheim") };
+    // Every link in the loop is flagged: taking out any one of them mends it.
+    expect(misfitLinks([...items, loop], world.key).map((m) => m.why)).toEqual(["Averland ends up inside itself (a loop)", "Averheim ends up inside itself (a loop)", "The Empire ends up inside itself (a loop)"]);
   });
 
   it("removing a place takes its links and pins, and leaves what it held at the top", () => {
@@ -99,36 +102,6 @@ describe("containment", () => {
   });
 });
 
-describe("maps", () => {
-  const mapOf = (items: Item[]) => mapsIn(items, "averland-borders")[0];
-
-  it("pins, moves and unpins, anywhere: the sheet grows to hold them", () => {
-    const items = sample();
-    let map: WorldMap = mapOf(items);
-    const wissenland = key(items, "Wissenland");
-    expect(notOnMap(items, map).map((t) => t.name)).toContain("Wissenland");
-    map = placePin(map, wissenland, 250.4, 1200);
-    expect(map.pins.find((p) => p.thing === wissenland)).toEqual({ thing: wissenland, x: 250, y: 1200 }); // the sheet grows
-    expect(sheetOf(map).height).toBe(1280);
-    map = placePin(map, wissenland, 10, 10);
-    expect(map.pins.filter((p) => p.thing === wissenland)).toHaveLength(1);
-    expect(removePin(map, wissenland).pins.some((p) => p.thing === wissenland)).toBe(false);
-  });
-
-  it("a place holding pinned places is an area around them, deeper ones after", () => {
-    const items = sample();
-    const areas = areasOn(items, mapOf(items));
-    expect(areas.map((a) => a.thing.name)).toEqual(["The Empire", "Averland", "Stirland", "Wissenland"]);
-    const averland = areas.find((a) => a.thing.name === "Averland")!.outline;
-    expect(averland).toHaveLength(5); // Averheim sits inside the others
-    expect(averland).not.toContainEqual({ x: 640, y: 330 });
-  });
-
-  it("the hull keeps only the outside points", () => {
-    expect(convexHull([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }, { x: 5, y: 5 }])).toHaveLength(4);
-  });
-});
-
 describe("several trees (owner, 25 Nov: by province, by terrain …)", () => {
   const W = "averland-borders";
   const withTerrain = () => {
@@ -150,23 +123,6 @@ describe("several trees (owner, 25 Nov: by province, by terrain …)", () => {
   it("the world's trees: one-parent link kinds, the main one first", () => {
     const { items } = withTerrain();
     expect(treeKinds(items, W).map((k) => k.name)).toEqual(["in", "in terrain"]);
-  });
-
-  it("an item holding something by any tree or group is a container; the rest are base items", () => {
-    const { items, tree, hills } = withTerrain();
-    const after = setParent(items, W, key(items, "Heideck"), hills, tree).items;
-    expect(isContainer(after, W, hills)).toBe(true); // by terrain
-    expect(isContainer(after, W, key(items, "Averland"))).toBe(true); // by province
-    expect(isContainer(after, W, key(items, "Zweibrücken"))).toBe(true); // a group
-    expect(isContainer(after, W, key(items, "Heideck"))).toBe(false);
-  });
-
-  it("map areas follow the tree chosen", () => {
-    const { items, tree, hills } = withTerrain();
-    let after = setParent(items, W, key(items, "Heideck"), hills, tree).items;
-    after = setParent(after, W, key(items, "Kleindorf"), hills, tree).items;
-    const map = mapsIn(after, W)[0];
-    expect(areasOn(after, map, tree).map((a) => a.thing.name)).toEqual(["Hill country"]);
   });
 });
 

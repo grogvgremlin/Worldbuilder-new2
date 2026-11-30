@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { Item, Thing } from "../src/items/items";
 import { newWorld } from "../src/world/world";
-import { groupSelected, moveSelectedInto, newGroupOf, suggestions } from "../src/world/bulk";
+import { groupKindFor, groupSelected, moveSelectedInto, suggestions } from "../src/world/bulk";
 import { groupsOf, membersOf } from "../src/world/groups";
 import { parentOf } from "../src/world/places";
 
@@ -11,14 +11,6 @@ const sample = () => newWorld([], "Averland borders", "sample");
 const key = (items: Item[], name: string) => (items.find((i) => i.kind === "thing" && i.name === name) as Thing).key;
 
 describe("acting on a selection", () => {
-  it("a new group of the selected items", () => {
-    const items = sample();
-    const picked = [key(items, "Nuln"), key(items, "Heideck")];
-    const result = newGroupOf(items, W, picked, "Gun route");
-    expect(result.done).toBe(2);
-    expect(membersOf(result.items, W, result.group!).map((m) => m.thing.name)).toEqual(["Heideck", "Nuln"]);
-  });
-
   it("into an existing group; the group itself, if selected, is skipped", () => {
     const items = sample();
     const valley = key(items, "Aver valley");
@@ -49,9 +41,6 @@ describe("a new group starts as a kind its link kind takes (owner, 26 Nov)", () 
     const items = sample();
     const place = items.find((i) => i.kind === "thing-kind")!.key;
     const person: Item = { key: `${W}.kind.person`, kind: "thing-kind", world: W, name: "Person", fields: [] };
-    const result = newGroupOf([...items, person], W, [key(items, "Nuln"), key(items, "Streissen")], "Powerhouse");
-    expect(result.problems).toEqual([]);
-    expect(result.done).toBe(2);
-    expect((result.items.find((i) => i.key === result.group) as Thing).kinds).toEqual([place]);
+    expect(groupKindFor([...items, person], W)).toBe(place);
   });
 });

@@ -8,7 +8,7 @@
 import { useRef, useState } from "react";
 import type { Link, Thing } from "../../../items/items";
 import { kindTree } from "../../../world/kinds";
-import { iconOf } from "../../../world/maps";
+import { iconOf } from "../../../world/kinds";
 import { linkContainersIn } from "./link-lines";
 import { fieldSummary, linkTitle } from "../../../world/links";
 import type { AppData } from "../../app-data";

@@ -6,7 +6,7 @@
 // Design: spec/authoring/authoring-v2.md §1.1; design/world-structure.md §3. Core: src/world/links.ts.
 import { useState } from "react";
 import type { Item } from "../../../items/items";
-import { joinPairs, newConnectionKindFor, offersForPairs, type Offer } from "../../../world/links";
+import { joinPairs, newConnectionKindFor, offersFor, type Offer } from "../../../world/links";
 import { thingsIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
@@ -20,7 +20,7 @@ export function JoinPopup({ data, nav, world, ends, apply, onClose }: { data: Ap
   const name = (key: string) => thingsIn(data.items, world).find((t) => t.key === key)?.name ?? key;
   const names = (keys: string[]) => keys.map(name).join(", ");
   const [fromText, toText] = swapped ? [name(ends[1]), names(froms)] : [names(froms), name(ends[1])];
-  const offers = offersForPairs(data.items, world, pairs, true);
+  const offers = offersFor(data.items, world, pairs, true);
   const pick = async (offer: Offer) => {
     const result = joinPairs(data.items, world, pairs, offer.kind.key);
     if (result.links.length === 0) return alert(result.problems.join("\n"));
@@ -45,7 +45,7 @@ export function JoinPopup({ data, nav, world, ends, apply, onClose }: { data: Ap
 
 // The link kinds offered, as rows: each reads as a sentence ("Nuln in Averland"), with what joining
 // also does, or why it can't.
-export function JoinChoices({ offers, from, to, onPick }: { data: AppData; offers: Offer[]; from: string; to: string; onPick: (offer: Offer) => void }) {
+function JoinChoices({ offers, from, to, onPick }: { data: AppData; offers: Offer[]; from: string; to: string; onPick: (offer: Offer) => void }) {
   if (offers.length === 0) return <p className="sub">No network types yet: make one below, or under Kinds → Network types.</p>;
   return (
     <ul className="list join-choices">
@@ -73,7 +73,7 @@ function kindWord(o: Offer): string {
 
 // A new network type for these two (owner, 28 Nov: create goes through the card, pre-filled): its card
 // opens with its ends taken from the two items' kinds; once named, the two are connected by it.
-export function NewConnection({ data, nav, world, from, to, pairs, onMade }: { data: AppData; nav: Nav; world: string; from: string; to: string; pairs?: [string, string][]; onMade?: () => void }) {
+function NewConnection({ data, nav, world, from, to, pairs, onMade }: { data: AppData; nav: Nav; world: string; from: string; to: string; pairs?: [string, string][]; onMade?: () => void }) {
   const open = () => {
     const { key: _k, name: _n, ...draft } = newConnectionKindFor(data.items, world, "new", from, to);
     const all = pairs ?? [[from, to]];

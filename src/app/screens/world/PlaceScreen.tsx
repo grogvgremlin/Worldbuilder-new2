@@ -22,8 +22,8 @@ import { useChosenTree } from "./tree-picker";
 import { recalled, rememberAll, useRemembered } from "./remembered";
 import { fitsTree, kindLine, kindTree, refusal } from "../../../world/kinds";
 import { addPartOf, alongLinks, canBePartOf, linkStoodFor, linkTitle, partOfMisfit, plainLinks, removePartOf } from "../../../world/links";
-import { fieldSummary, join, linksFrom, offersFor, removeLink, type Offer } from "../../../world/links";
-import { JoinChoices, NewConnection } from "./JoinPopup";
+import { fieldSummary, linksFrom, removeLink } from "../../../world/links";
+import { JoinPopup } from "./JoinPopup";
 
 export function PlaceScreen({ data, nav, thingKey, startEditing }: { data: AppData; nav: Nav; thingKey: string; startEditing?: boolean }) {
   const [editing, setEditing] = useState(!!startEditing); // just made: open for editing
@@ -713,29 +713,20 @@ function PartsOfIt({ data, nav, thing, editing, save }: { data: AppData; nav: Na
 // 27 Nov): the link kinds that fit, then the rest with the reason. Swipe a row left to remove it.
 function Connections({ data, nav, thing, editing, save }: { data: AppData; nav: Nav; thing: Thing; editing: boolean; save: (items: Item[]) => Promise<void> }) {
   const world = thing.world;
-  const [other, setOther] = useState("");
+  const [other, setOther] = useState(""); // the item to connect to: the Connect pop-up opens (the Diagram's)
   const names = new Map(thingsIn(data.items, world).map((t) => [t.key, t.name]));
   const rows = linksFrom(data.items, world, thing.key);
   if (rows.length === 0 && !editing) return null;
   const others = thingsIn(data.items, world).filter((t) => t.key !== thing.key).sort((a, b) => a.name.localeCompare(b.name));
-  const pick = async (offer: Offer) => {
-    const result = join(data.items, world, thing.key, offer.kind.key, other);
-    if (result.problem) return alert(result.problem);
-    await save(result.items);
-    setOther("");
-  };
   return (
     <Fold id="links" title={`Connectors${rows.length ? ` (${rows.length})` : ""}`}>
       {editing && (
-        <>
-          <select className="tree-select" value={other} onChange={(e) => setOther(e.target.value)}>
-            <option value="">Connect to…</option>
-            {others.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
-          </select>
-          {other && <JoinChoices data={data} offers={offersFor(data.items, world, thing.key, other, true)} from={thing.name} to={names.get(other) ?? other} onPick={pick} />}
-          {other && <NewConnection data={data} nav={nav} world={world} from={thing.key} to={other} onMade={() => setOther("")} />}
-        </>
+        <select className="tree-select" value={other} onChange={(e) => setOther(e.target.value)}>
+          <option value="">Connect to…</option>
+          {others.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
+        </select>
       )}
+      {other && <JoinPopup data={data} nav={nav} world={world} ends={[thing.key, other]} apply={save} onClose={() => setOther("")} />}
       <ul className="list">
         {rows.map((r) => (
           <li key={r.link.key}>

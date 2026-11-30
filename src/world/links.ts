@@ -26,9 +26,13 @@ export function linkKindsInOrder(items: Item[], world: string): LinkKind[] {
 
 // Every link kind, for A then B: those that fit first, then the reversed ones, then the rest; each
 // group in the world's order.
-export function offersFor(items: Item[], world: string, from: string, to: string, connectionsOnly = false): Offer[] {
+// The link kinds offered to join each pair (one pair, or several onto one: owner, 30 Nov "connect both"),
+// those that fit first, then those that fit turned round, then the rest. With several pairs a kind is
+// pickable when it is for every pair, and its reasons name the item.
+export function offersFor(items: Item[], world: string, pairs: [string, string][], connectionsOnly = false): Offer[] {
   // Connect offers connections only (owner, 28 Nov: trees are Move inside, groups are Group).
-  const offers = linkKindsInOrder(items, world).filter((k) => (connectionsOnly ? k.hierarchy === "none" : k.hierarchy !== "links")).map((kind) => offerOne(items, world, kind, from, to));
+  const kinds = linkKindsInOrder(items, world).filter((k) => (connectionsOnly ? k.hierarchy === "none" : k.hierarchy !== "links"));
+  const offers = kinds.map((kind) => (pairs.length === 1 ? offerOne(items, world, kind, pairs[0][0], pairs[0][1]) : combined(items, kind, pairs, pairs.map(([a, b]) => offerOne(items, world, kind, a, b)))));
   const rank = (o: Offer) => (o.fits === "yes" && o.canPick ? 0 : o.fits === "reversed" && o.canPick ? 1 : o.canPick ? 2 : 3);
   return offers.map((o, n) => ({ o, n })).sort((a, b) => rank(a.o) - rank(b.o) || a.n - b.n).map(({ o }) => o);
 }
@@ -568,16 +572,7 @@ export function containLinksIn(items: Item[], world: string, keys: string[], thi
 // --- Several to one (owner, 30 Nov: "I dragged two items into another and it only connected the last
 // one … it should just offer up the connect and connect both") ----------------------------------------
 
-// Each pair is [from, to]. A kind is offered as for one pair; it can be picked when it can for every
-// pair; it fits when it fits them all (turned round where needed).
-export function offersForPairs(items: Item[], world: string, pairs: [string, string][], connectionsOnly = false): Offer[] {
-  if (pairs.length === 1) return offersFor(items, world, pairs[0][0], pairs[0][1], connectionsOnly);
-  const kinds = linkKindsInOrder(items, world).filter((k) => (connectionsOnly ? k.hierarchy === "none" : k.hierarchy !== "links"));
-  const offers = kinds.map((kind) => combined(items, kind, pairs, pairs.map(([a, b]) => offerOne(items, world, kind, a, b))));
-  const rank = (o: Offer) => (o.fits === "yes" && o.canPick ? 0 : o.fits === "reversed" && o.canPick ? 1 : o.canPick ? 2 : 3);
-  return offers.map((o, n) => ({ o, n })).sort((a, b) => rank(a.o) - rank(b.o) || a.n - b.n).map(({ o }) => o);
-}
-
+// One offer for a kind across several pairs: it fits as they all do; its reasons name the item.
 function combined(items: Item[], kind: LinkKind, pairs: [string, string][], each: Offer[]): Offer {
   const fits = each.every((o) => o.fits === "reversed") ? "reversed" : each.some((o) => o.fits === "no") ? "no" : "yes";
   const said = (pick: (o: Offer) => string | undefined) => each.map((o, n) => (pick(o) ? `${nameOf(items, pairs[n][0])}: ${pick(o)}` : "")).filter(Boolean).join("; ") || undefined;

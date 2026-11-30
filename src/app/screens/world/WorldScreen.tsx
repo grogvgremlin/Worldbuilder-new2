@@ -1,5 +1,5 @@
 // World → the open world: the Diagram (the central tool) and Kinds (the world's settings), plus the
-// screens for a new kind and a new item. Items and Maps were taken out on 30 Nov (owner: "will come
+// screen for a new kind (a new item is its own card: PlaceScreen). Items and Maps were taken out on 30 Nov (owner: "will come
 // back to them later"); Find in the World bar reaches any item.
 // Design: design/world-structure.md §1 (one kind of node: a thing, here a "world item": owner,
 // 25 Nov), §2 (kinds as world content), §3 (several trees: "different views are different link
@@ -7,8 +7,7 @@
 import { useState, type ReactNode } from "react";
 import type { Item, LinkKind, ThingKind } from "../../../items/items";
 import { LinkKindScreen, ThingKindScreen } from "./KindScreens";
-import { settle } from "./pending";
-import { linkKindsIn, linksIn, newLinkKind, newThing, newThingKind, removeThingKind, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
+import { linkKindsIn, linksIn, newLinkKind, newThingKind, removeThingKind, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
 import { SwipeRow } from "../../swipe";
 import { childrenOf } from "../../../world/places";
 import type { AppData } from "../../app-data";
@@ -166,48 +165,6 @@ export function NewKindScreen({ data, nav, world, what, token, draft: given }: {
   // the two items it will connect.
   const draft = newLinkKind(data.items, world, "", what, given);
   return <LinkKindScreen data={data} nav={nav} draft={draft} token={token} />;
-}
-
-// A new item (owner, 28 Nov: create goes through the edit card): its name and kind first (every item
-// has a kind), nothing saved until it has a name; then its own card, open for editing. What was
-// waiting on it (put inside a box, connected, in a group …) runs as it's saved.
-// `only`: the kinds the view it's made in takes (owner, 29 Nov), when it doesn't allow any.
-export function NewItemScreen({ data, nav, world, kind: preset, token, title, only }: { data: AppData; nav: Nav; world: string; kind?: string; token?: string; title?: string; only?: string[] }) {
-  const kinds = thingKindsIn(data.items, world).filter((k) => !only || only.includes(k.key));
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState(preset && kinds.some((k) => k.key === preset) ? preset : kinds[0]?.key ?? "");
-  const create = async () => {
-    if (!name.trim() || !kind) return;
-    const thing = newThing(data.items, world, name, [kind]);
-    await data.setItems(settle(token, [...data.items, thing], thing.key));
-    nav.back();
-    nav.open({ name: "place", key: thing.key, edit: true });
-  };
-  return (
-    <article className="card place">
-      <p className="sub">{title ?? "A new item"}: nothing is saved until it has a name.</p>
-      <div className="place-head">
-        <span className="place-icon">{kinds.find((k) => k.key === kind)?.icon ?? "•"}</span>
-        <div className="place-title">
-          <input className="name-box" autoFocus placeholder="Its name" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && create()} />
-        </div>
-      </div>
-      {kinds.length === 0 ? (
-        <p className="sub warn">{only ? "This view takes no kind of item yet: set what it takes on its card (⚙), or let it take any kind for new items." : "Every item has a kind: add a kind of item first (Kinds → Items)."}</p>
-      ) : (
-        <>
-          <div className="chips">
-            {kinds.map((k) => <button key={k.key} className={kind === k.key ? "on" : ""} onClick={() => setKind(k.key)}>{k.icon} {k.name}</button>)}
-          </div>
-          {only && <p className="sub">Only the kinds this view takes (its card's setting).</p>}
-        </>
-      )}
-      <div className="buttons">
-        <button className="primary" disabled={!name.trim() || !kind} onClick={create}>Create and open its card</button>
-        <button onClick={() => nav.back()}>Cancel</button>
-      </div>
-    </article>
-  );
 }
 
 // One section's link kinds: tap to open, swipe to remove, ↑ ↓ to order within the section.

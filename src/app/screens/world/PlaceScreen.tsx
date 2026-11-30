@@ -6,7 +6,7 @@
 // authoring-v2 §5.2); it will join the shared form when Lists' editor brings one.
 import { useState, type ReactNode } from "react";
 import type { Item, Link, Thing, ThingField, ThingName } from "../../../items/items";
-import { linkKindsIn, removeThing, thingsIn } from "../../../world/world";
+import { linkKindsIn, newThing, removeThing, thingKindsIn, thingsIn } from "../../../world/world";
 import { childrenOf, descendantsOf, firstTree, isInScope, pathOf, removeFromScope, setParent } from "../../../world/places";
 import { iconOf, linkKindsOf } from "../../../world/kinds";
 import { addToGroup, broughtByGroupIn, collapseNestedGroup, broughtNow, broughtOptions, effectiveMembers, excludeFromGroup, groupKindsFor, groupsIn, groupsWithMember, membersOf, removeFromGroup, setBrings, type Brings, type Membership } from "../../../world/groups";
@@ -15,7 +15,7 @@ import { SplitPopup } from "./split-popup";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { usualKindInside } from "./WorldScreen";
-import { whenMade } from "./pending";
+import { settle, whenMade } from "./pending";
 import { TextBox, ValueBox } from "./text-box";
 import { SwipeRow } from "../../swipe";
 import { useChosenTree } from "./tree-picker";
@@ -24,17 +24,35 @@ import { fitsTree, kindLine, kindTree, refusal } from "../../../world/kinds";
 import { addPartOf, alongLinks, canBePartOf, linkStoodFor, linkTitle, partOfMisfit, plainLinks, removePartOf } from "../../../world/links";
 import { fieldSummary, linksFrom, removeLink } from "../../../world/links";
 import { JoinPopup } from "./JoinPopup";
+import { CardFold, useCardFolds } from "./card-fold";
 
-export function PlaceScreen({ data, nav, thingKey, startEditing }: { data: AppData; nav: Nav; thingKey: string; startEditing?: boolean }) {
-  const [editing, setEditing] = useState(!!startEditing); // just made: open for editing
-  const [epoch, setEpoch] = useState(0); // bumped by Fold all / Open all: the sections redraw
+// A new item (owner, 30 Nov: "one step, not two"): this same card, open for editing, held here and saved
+// only once it has a name. What was waiting on it (put inside a box, connected, added to a group) runs
+// as it's saved. `only`: the kinds the place it's made from takes; `kind`: the one it starts as.
+export type NewItem = { world: string; kind?: string; only?: string[]; title?: string; token?: string };
+
+export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data: AppData; nav: Nav; thingKey?: string; startEditing?: boolean; made?: NewItem }) {
+  const [editing, setEditing] = useState(!!startEditing || !!made); // just made: open for editing
+  const folds = useCardFolds("item"); // Fold all / Open all: every section, folded to start
   const [, setChanged] = useState(0);
-  const thing = data.items.find((i): i is Thing => i.kind === "thing" && i.key === thingKey);
+  const allowed = made ? thingKindsIn(data.items, made.world).filter((k) => !made.only || made.only.includes(k.key)).map((k) => k.key) : [];
+  const [draft, setDraft] = useState<Thing | undefined>(() => (made ? newThing(data.items, made.world, "", [made.kind && allowed.includes(made.kind) ? made.kind : allowed[0]].filter(Boolean)) : undefined));
+  const saved = thingKey ? data.items.find((i): i is Thing => i.kind === "thing" && i.key === thingKey) : undefined;
+  const thing = saved ?? draft;
   const [viewed] = useChosenTree(data, thing?.world ?? "");
   if (!thing) return <p className="hint">This item isn't in the world any more.</p>;
   const world = thing.world;
+  const isDraft = !saved;
   const save = async (items: Item[]) => (await data.setItems(items), setChanged((n) => n + 1));
-  const change = (patch: Partial<Thing>) => save(data.items.map((i) => (i.key === thing.key ? ({ ...thing, ...patch } as Thing) : i)));
+  const change = async (patch: Partial<Thing>) => {
+    const next = { ...thing, ...patch } as Thing;
+    if (!isDraft) return save(data.items.map((i) => (i.key === thing.key ? next : i)));
+    if (!next.name.trim()) return setDraft(next);
+    const created = { ...next, key: newThing(data.items, world, next.name, next.kinds).key, name: next.name.trim() };
+    await data.setItems(settle(made?.token, [...data.items, created], created.key));
+    nav.back();
+    nav.open({ name: "place", key: created.key, edit: true });
+  };
   // The trail under the name follows the tree being viewed (owner, 26 Nov), else the main tree.
   const main = firstTree(data.items, world);
   const viewedPath = viewed ? pathOf(data.items, world, thing.key, viewed).slice(0, -1) : [];
@@ -43,7 +61,7 @@ export function PlaceScreen({ data, nav, thingKey, startEditing }: { data: AppDa
   const trailLabel = trailTree && trailTree !== main ? linkKindsIn(data.items, world).find((k) => k.key === trailTree)?.name : undefined;
 
   return (
-    <article className="card place" key={epoch}>
+    <article className="card place" key={folds.epoch}>
       <div className="place-head">
         {editing ? (
           <TextBox className="icon-box" value={thing.icon ?? ""} placeholder={iconOf(data.items, thing)} onSave={(v) => change({ icon: v || undefined })} />
@@ -51,19 +69,17 @@ export function PlaceScreen({ data, nav, thingKey, startEditing }: { data: AppDa
           <span className="place-icon">{iconOf(data.items, thing)}</span>
         )}
         <div className="place-title">
-          {editing ? <TextBox className="name-box" value={thing.name} onSave={(v) => v && change({ name: v })} /> : <h1>{thing.name}</h1>}
+          {editing ? <TextBox className="name-box" autoFocus={isDraft} placeholder="Its name" value={thing.name} onSave={(v) => v && change({ name: v })} /> : <h1>{thing.name}</h1>}
           {/* Editing: where it is, as a dropdown per tree (the read-only trail would say it twice). */}
           {!editing && <Breadcrumb nav={nav} path={path} label={trailLabel} />}
         </div>
-        <button className="link edit-toggle" onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit"}</button>
+        {isDraft ? <button className="link edit-toggle" onClick={() => nav.back()}>Cancel</button> : <button className="link edit-toggle" onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit"}</button>}
       </div>
+      {isDraft && <p className="sub">{made?.title ?? "A new item"}: nothing is saved until it has a name.</p>}
       {/* Editing: where it is, a labelled row per tree, full width (owner, 26 Nov). */}
-      <span className="fold-all">
-        <button className="link" onClick={() => (rememberAll("item-fold|", false), setEpoch((n) => n + 1))}>Fold all</button> ·{" "}
-        <button className="link" onClick={() => (rememberAll("item-fold|", true), setEpoch((n) => n + 1))}>Open all</button>
-      </span>
+      {folds.controls}
 
-      <Kinds data={data} thing={thing} editing={editing} change={change} />
+      <Kinds data={data} thing={thing} editing={editing} change={change} only={isDraft ? made?.only : undefined} />
       {editing && (
         // Its outline's colour on the Diagram (owner, 26 Nov: "a colour option for containers").
         <label className="colour-row">
@@ -74,8 +90,8 @@ export function PlaceScreen({ data, nav, thingKey, startEditing }: { data: AppDa
       )}
 
       {/* The owner's layout (26 Nov mock-up): two folding groups, each section folding inside. */}
-      <Fold id="wiki" title="Wiki entry" big>
-        <Fold id="entry" title="Entry" show={editing || Boolean(thing.summary || thing.description)}>
+      <CardFold card="item" id="wiki" title="Wiki entry" big>
+        <CardFold card="item" id="entry" title="Entry" show={editing || Boolean(thing.summary || thing.description)}>
           {editing ? (
             <>
               <TextBox className="filter" value={thing.summary ?? ""} placeholder="One line: what it is" onSave={(v) => change({ summary: v || undefined })} />
@@ -87,11 +103,11 @@ export function PlaceScreen({ data, nav, thingKey, startEditing }: { data: AppDa
               {thing.description && <div className="description">{thing.description}</div>}
             </>
           )}
-        </Fold>
+        </CardFold>
         {!editing && !thing.summary && !thing.description && <p className="sub">No entry yet: Edit to write one.</p>}
         <Fields data={data} thing={thing} editing={editing} change={change} />
         <OtherNames thing={thing} editing={editing} change={change} />
-      </Fold>
+      </CardFold>
 
       {(editing || (thing.tags ?? []).length > 0) && (
         <section>
@@ -104,11 +120,11 @@ export function PlaceScreen({ data, nav, thingKey, startEditing }: { data: AppDa
         </section>
       )}
 
-      <Fold id="where" title="Where it sits" big>
+      {!isDraft && <CardFold card="item" id="where" title="Where it sits" big>
         <WhereItSits data={data} nav={nav} thing={thing} editing={editing} save={save} />
         <Connections data={data} nav={nav} thing={thing} editing={editing} save={save} />
         <PartsOfIt data={data} nav={nav} thing={thing} editing={editing} save={save} />
-      </Fold>
+      </CardFold>}
 
       {(editing || thing.reference) && (
         <section>
@@ -123,15 +139,15 @@ export function PlaceScreen({ data, nav, thingKey, startEditing }: { data: AppDa
           )}
         </section>
       )}
-      <Fold id="notes" title="Notes" show={editing || Boolean(thing.notes)}>
+      <CardFold card="item" id="notes" title="Notes" show={editing || Boolean(thing.notes)}>
         {editing ? (
           <TextBox multiline className="description-box" value={thing.notes ?? ""} placeholder="Your own notes" onSave={(v) => change({ notes: v || undefined })} />
         ) : (
           <div className="description">{thing.notes}</div>
         )}
-      </Fold>
+      </CardFold>
 
-      {editing && (
+      {editing && !isDraft && (
         <div className="buttons">
           <button className="danger" onClick={async () => {
             const held = childrenOf(data.items, world, thing.key).length;
@@ -142,19 +158,6 @@ export function PlaceScreen({ data, nav, thingKey, startEditing }: { data: AppDa
         </div>
       )}
     </article>
-  );
-}
-
-// A section that folds (owner, 26 Nov mock-up: the arrows); remembered while the app is open.
-// `big` is one of the two groups (Wiki entry; Where it sits). `show` false: not drawn at all.
-function Fold({ id, title, big, show = true, children }: { id: string; title: string; big?: boolean; show?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useRemembered(`item-fold|${id}`, recalled(`item-fold|${id}`, "item-fold|", true));
-  if (!show) return null;
-  return (
-    <details className={big ? "item-fold big" : "item-fold"} open={open} onToggle={(e) => e.target === e.currentTarget && setOpen((e.target as HTMLDetailsElement).open)}>
-      <summary>{title}</summary>
-      <div className="item-fold-body">{children}</div>
-    </details>
   );
 }
 
@@ -174,8 +177,8 @@ function Breadcrumb({ nav, path, label }: { nav: Nav; path: Thing[]; label?: str
 }
 
 // Kinds as chips; editing, every kind of the world to switch on or off, flavours after their kind.
-function Kinds({ data, thing, editing, change }: { data: AppData; thing: Thing; editing: boolean; change: (p: Partial<Thing>) => void }) {
-  const kinds = kindTree(data.items, thing.world).map((k) => k.kind);
+function Kinds({ data, thing, editing, change, only }: { data: AppData; thing: Thing; editing: boolean; change: (p: Partial<Thing>) => void; only?: string[] }) {
+  const kinds = kindTree(data.items, thing.world).map((k) => k.kind).filter((k) => !only || only.includes(k.key)); // a new item: the kinds where it's made takes
   // Every item has a kind (owner, 28 Nov): one without is flagged, and its last kind can't be taken off.
   const none = thing.kinds.length === 0;
   if (kinds.length <= 1 && !none) return null; // one generic kind, and it has it: nothing to show or choose
@@ -220,7 +223,7 @@ function Fields({ data, thing, editing, change }: { data: AppData; thing: Thing;
   if (!editing && rows.length === 0 && others.length === 0) return null;
 
   return (
-    <Fold id="details" title="Details">
+    <CardFold card="item" id="details" title="Details">
       {rows.map((g) => (
         <div key={g.of}>
           {g.title && <div className="sub field-group">{g.title}</div>}
@@ -244,7 +247,7 @@ function Fields({ data, thing, editing, change }: { data: AppData; thing: Thing;
           <button disabled={!newField.trim()} onClick={() => (setValue(undefined, newField.trim(), "?"), setNewField(""))}>Add</button>
         </div>
       )}
-    </Fold>
+    </CardFold>
   );
 }
 
@@ -262,7 +265,7 @@ function OtherNames({ thing, editing, change }: { thing: Thing; editing: boolean
     setDraft({ name: "" });
   };
   return (
-    <Fold id="names" title="Other names">
+    <CardFold card="item" id="names" title="Other names">
       <ul className="plain">
         {names.map((n, i) => (
           <li key={i}>
@@ -284,7 +287,7 @@ function OtherNames({ thing, editing, change }: { thing: Thing; editing: boolean
           </div>
         </div>
       )}
-    </Fold>
+    </CardFold>
   );
 }
 
@@ -386,7 +389,7 @@ function TreeSection({ data, nav, thing, editing, save, display, tree, treeName 
   if (!editing && fits && !outside && path.length === 0 && children.length === 0) return null;
 
   return (
-    <Fold id={`tree|${tree}`} title={`${treeName}${children.length ? ` · ${holdsWord.toLowerCase()} ${children.length}` : ""}`}>
+    <CardFold card="item" id={`tree|${tree}`} title={`${treeName}${children.length ? ` · ${holdsWord.toLowerCase()} ${children.length}` : ""}`}>
       <div className="sub field-group">Where it is</div>
       {!fits && (
         <p className="sub warn">
@@ -429,7 +432,7 @@ function TreeSection({ data, nav, thing, editing, save, display, tree, treeName 
         note={(c) => (childrenOf(data.items, world, c.key, tree).length ? `${childrenOf(data.items, world, c.key, tree).length} inside` : "")}
         action={{ label: "Take out", run: (c) => save(setParent(data.items, world, c.key, null, tree).items) }}
       />
-    </Fold>
+    </CardFold>
   );
 }
 
@@ -491,7 +494,7 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
   };
 
   return (
-    <Fold id="groups" title={`Groups${inGroups.length ? ` · in ${inGroups.length}` : ""}${members.length ? ` · ${members.length} members` : ""}`}>
+    <CardFold card="item" id="groups" title={`Groups${inGroups.length ? ` · in ${inGroups.length}` : ""}${members.length ? ` · ${members.length} members` : ""}`}>
       {(inGroups.length > 0 || (editing && canJoin)) && <div className="sub field-group">Groups it's in ({inGroups.length})</div>}
       {editing && canJoin && <GroupKindChoice data={data} world={world} kinds={joinKinds} value={linkKind} onChange={setChosenKind} />}
       {editing && canJoin && (
@@ -540,7 +543,7 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
           ))}
         </p>
       )}
-    </Fold>
+    </CardFold>
   );
 }
 
@@ -647,7 +650,7 @@ function PartsOfIt({ data, nav, thing, editing, save }: { data: AppData; nav: Na
       )}
       {parts.length > 0 && (
         // Along it (owner, 27 Nov): worked out from its links; where it meets other link containers; gaps.
-        <Fold id="along" title="Along it">
+        <CardFold card="item" id="along" title="Along it">
           {along.pieces.length > 1 && <p className="sub warn">⚠ In {along.pieces.length} pieces: nothing joins them. Add the missing link, or leave it if there really is a break.</p>}
           {along.pieces.map((piece, n) => (
             <div key={n} className="along-piece">
@@ -675,10 +678,10 @@ function PartsOfIt({ data, nav, thing, editing, save }: { data: AppData; nav: Na
               </select>
             </label>
           )}
-        </Fold>
+        </CardFold>
       )}
       {(parts.length > 0 || (editing && canHold)) && (
-        <Fold id="stretches" title={`Made of links${parts.length ? ` (${parts.length})` : ""}`}>
+        <CardFold card="item" id="stretches" title={`Made of links${parts.length ? ` (${parts.length})` : ""}`}>
           {editing && canHold && (
             <select className="tree-select" value="" onChange={(e) => {
               if (!e.target.value) return;
@@ -702,7 +705,7 @@ function PartsOfIt({ data, nav, thing, editing, save }: { data: AppData; nav: Na
             ))}
           </ul>
           {parts.length === 0 && <p className="sub">No links in it yet. A link's card can also say it's part of this (Part of).</p>}
-        </Fold>
+        </CardFold>
       )}
     </>
   );
@@ -719,7 +722,7 @@ function Connections({ data, nav, thing, editing, save }: { data: AppData; nav: 
   if (rows.length === 0 && !editing) return null;
   const others = thingsIn(data.items, world).filter((t) => t.key !== thing.key).sort((a, b) => a.name.localeCompare(b.name));
   return (
-    <Fold id="links" title={`Connectors${rows.length ? ` (${rows.length})` : ""}`}>
+    <CardFold card="item" id="links" title={`Connectors${rows.length ? ` (${rows.length})` : ""}`}>
       {editing && (
         <select className="tree-select" value={other} onChange={(e) => setOther(e.target.value)}>
           <option value="">Connect to…</option>
@@ -740,7 +743,7 @@ function Connections({ data, nav, thing, editing, save }: { data: AppData; nav: 
         ))}
       </ul>
       {rows.length === 0 && <p className="sub">Not joined to anything yet.</p>}
-    </Fold>
+    </CardFold>
   );
 }
 

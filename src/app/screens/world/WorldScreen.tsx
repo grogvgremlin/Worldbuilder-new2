@@ -100,7 +100,7 @@ function Kinds({ data, nav, world, save }: Part) {
       ))}
       {section("networks", "Network types", (
         <>
-          <p className="sub">What a connector is: it joins two items (a road, an alliance, a feud), one way or both. Drawn as lines on maps and the Diagram, with fields; each type can be shown as a network on the Diagram.</p>
+          <p className="sub">What a connector is: it joins two items (a road, an alliance, a feud), one way or both. Drawn as lines on the Diagram, with fields; each type can be shown as a network on the Diagram.</p>
           <LinkKindList data={data} nav={nav} world={world} save={save} kinds={of("none")} onRemove={removeLink} />
           <div className="buttons"><button onClick={() => add("none")}>+ New network type</button></div>
         </>
@@ -170,7 +170,7 @@ export function NewKindScreen({ data, nav, world, what, token, draft: given }: {
 
 // A new item (owner, 28 Nov: create goes through the edit card): its name and kind first (every item
 // has a kind), nothing saved until it has a name; then its own card, open for editing. What was
-// waiting on it (pinned on a map, put inside a box …) runs as it's saved.
+// waiting on it (put inside a box, connected, in a group …) runs as it's saved.
 // `only`: the kinds the view it's made in takes (owner, 29 Nov), when it doesn't allow any.
 export function NewItemScreen({ data, nav, world, kind: preset, token, title, only }: { data: AppData; nav: Nav; world: string; kind?: string; token?: string; title?: string; only?: string[] }) {
   const kinds = thingKindsIn(data.items, world).filter((k) => !only || only.includes(k.key));

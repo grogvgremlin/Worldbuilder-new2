@@ -65,9 +65,9 @@ export function PlaceScreen({ data, nav, thingKey, startEditing }: { data: AppDa
 
       <Kinds data={data} thing={thing} editing={editing} change={change} />
       {editing && (
-        // How it shows as an area on maps (owner, 26 Nov: "a colour option for containers").
+        // Its outline's colour on the Diagram (owner, 26 Nov: "a colour option for containers").
         <label className="colour-row">
-          <span className="sub">Area colour on maps</span>
+          <span className="sub">Outline colour</span>
           <input type="color" value={thing.colour ?? "#8a6d3b"} onChange={(e) => change({ colour: e.target.value })} />
           {thing.colour && <button className="link" onClick={() => change({ colour: undefined })}>Use the default</button>}
         </label>

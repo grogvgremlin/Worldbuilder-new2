@@ -1,4 +1,4 @@
-// Links drawn on a map and on the Diagram (owner, 27 Nov), the same way in both:
+// Links drawn on the Diagram (owner, 27 Nov):
 //   - a line between the two ends, in its link kind's colour and line (or the link's own);
 //   - one-way links carry an arrow at the middle, pointing from → to;
 //   - several links between the same two items are spread apart, so each can be tapped;

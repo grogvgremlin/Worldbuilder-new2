@@ -1,4 +1,4 @@
-// "Create Container" for several selected items, on the map and the Diagram (owner, 26–28 Nov; was
+// "Create Container" for several selected items, on the Diagram (owner, 26–28 Nov; was
 // "Group / move into"):
 //   1. Move into, in the current tree: a container they go inside (one at a time); a selected item that
 //      already holds things is suggested first.

@@ -157,8 +157,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     setHiddenOutlines([...hiddenOutlines.filter((h) => h !== id && !others.includes(h)), ...others]);
     setOutlined([...outlined, categoryOf(o)]);
   };
-  const outlineColour = (o: Outline) => colourOf(o.thing, o.by, o.by === "group" ? 0 : otherTrees.findIndex((k) => k.key === o.tree) + 1, 0);
-  // The sets for the shared filter menu and key: groups, then each other tree (as on maps).
+  const outlineColour = (o: Outline) => colourOf(o.thing, o.by, otherTrees.findIndex((k) => k.key === o.tree));
+  // The sets for the filter menu and key: groups, then each other tree.
   const outlineRow = (o: Outline): OverlayRow => ({ id: outlineId(o), name: o.thing.name, key: o.thing.key, opens: "place", depth: 0, on: drawnOutlines.includes(o), colour: outlineColour(o), line: o.by === "group" ? "dashed" : "dotted" });
   const outlineSets: OverlaySet[] = [
     { id: "groups", title: "Groups", on: outlined.includes("groups"), rows: everyOutline.filter((o) => o.by === "group").map(outlineRow) },
@@ -762,8 +762,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           <button className={tab === "list" ? "on" : ""} onClick={() => setTab("list")}>List</button>
         </nav>
         <ViewPicker data={data} world={world} view={dview} onChange={setDview} onOpen={(key) => nav.open({ name: groupView ? "place" : "link-kind", key })} />
-        {misfits.length > 0 && <span className="map-tools"><button className="tool warn-tool" onClick={() => setMisfitsShown(true)}>⚠ {misfits.length} {misfits.length === 1 ? "doesn't" : "don't"} fit</button></span>}
-        <span className="map-tools">
+        {misfits.length > 0 && <span className="tool-row"><button className="tool warn-tool" onClick={() => setMisfitsShown(true)}>⚠ {misfits.length} {misfits.length === 1 ? "doesn't" : "don't"} fit</button></span>}
+        <span className="tool-row">
           <button className="tool" onClick={() => newView("one parent")}>+ New tree</button>
           <button className="tool" onClick={() => newView("none")}>+ New network type</button>
           <button className="tool" onClick={newGroup}>+ New group</button>
@@ -774,7 +774,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           <button className={direction === "down" ? "on" : ""} onClick={() => setDirection("down")}>Down</button>
         </nav>
         {groupView && (
-          <span className="map-tools areas-menu">
+          <span className="tool-row areas-menu">
             <button className={Object.keys(lookHere).length ? "tool on" : "tool"} onClick={() => setLookMenu(!lookMenu)}>Look ▾</button>
             {lookMenu && frames[0] && <GroupLookMenu look={{ ...groupLookOf(data.items, world, frames[0].group), ...lookHere }} changed={Object.keys(lookHere).length > 0} onChange={(patch) => setLookHere({ ...lookHere, ...patch })} onReset={() => setLookHere({})} onClose={() => setLookMenu(false)} />}
           </span>
@@ -786,13 +786,13 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         </nav>}
         {!network && !groupView && <label className="choice"><input type="checkbox" checked={withBranch} onChange={() => setWithBranch(!withBranch)} /> Branch follows</label>}
         <label className="choice"><input type="checkbox" checked={scopeShown} onChange={() => setScopeShown(!scopeShown)} /> Out of scope ({outside.length})</label>
-        <span className="map-tools outlines-menu">
+        <span className="tool-row outlines-menu">
           <button className={outlined.length || linksOn ? "tool on" : "tool"} onClick={() => setOutlineMenu(!outlineMenu)}>Layers ▾</button>
           {outlineMenu && (
             <OverlayMenu label="outlines and links" master={outlinesAll} onMaster={() => setOutlinesAll(!outlinesAll)} sets={outlineSets} onSet={pickSet} onRow={pickRow} onClose={() => setOutlineMenu(false)} />
           )}
         </span>
-        <span className="map-tools">
+        <span className="tool-row">
           <button className="tool" disabled={!undo.canUndo} onClick={undo.undo} aria-label="Undo">↶ Undo</button>
           <button className="tool" disabled={!undo.canRedo} onClick={undo.redo} aria-label="Redo">↷ Redo</button>
           {handPlaced && <button className="tool" onClick={() => confirm("Back to the automatic layout for this tree, this way round?") && undo.apply(tidy())}>Tidy</button>}
@@ -800,7 +800,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         </span>
         </>}
         {tab === "list" && (
-          <span className="map-tools">
+          <span className="tool-row">
             <button className="tool" disabled={!undo.canUndo} onClick={undo.undo} aria-label="Undo">↶ Undo</button>
             <button className="tool" disabled={!undo.canRedo} onClick={undo.redo} aria-label="Redo">↷ Redo</button>
           </span>
@@ -848,8 +848,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           </span>
         )}
       </div>
-      <div className="map-layout">
-      <div className="map-wrap diagram-wrap" ref={wrap} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.preventDefault()} onWheel={wheel}>
+      <div className="diagram-layout">
+      <div className="canvas-wrap diagram-wrap" ref={wrap} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.preventDefault()} onWheel={wheel}>
         {size && view && (
           <svg style={network || groupView ? undefined : selectedLook(linkKindsIn(data.items, world).find((k) => k.key === tree))} width={size.w} height={size.h} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
             <g transform={`translate(${view.tx} ${view.ty}) scale(${view.k})`}>

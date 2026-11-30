@@ -259,8 +259,7 @@ function AsAThing({ data, nav, link, things, save }: { data: AppData; nav: Nav; 
 
 // Split this link at an item (owner, 27 Nov: "splitting an existing link into two pieces and inserting
 // an item"): A–B becomes A–X and X–B, both with what this link is part of, its fields and dates (correct each
-// half's distance after). An existing item, or a new one made here. The new item is pinned halfway on
-// maps showing both ends.
+// half's distance after). An existing item, or a new one made here.
 function SplitAt({ data, nav, link, things, save }: { data: AppData; nav: Nav; link: Link; things: Thing[]; save: (items: Item[]) => Promise<void> }) {
   const world = link.world;
   const kinds = thingKindsIn(data.items, world);

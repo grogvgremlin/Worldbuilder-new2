@@ -1,5 +1,5 @@
 // Creating through the edit card (owner, 28 Nov: "wherever 'create new' is found it should bring up
-// the edit card for the thing being created"). Where a thing is made from somewhere (a diagram, a map,
+// the edit card for the thing being created"). Where a thing is made from somewhere (the Diagram,
 // a pop-up), what should happen to it once made (pinned where tapped, put inside a box, connected,
 // added to a group) waits here under a token; the card runs it when the thing is saved, with a name.
 // Then Back returns to where it was made. Kept while the app is open.

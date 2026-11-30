@@ -1,4 +1,4 @@
-// Areas on a map and outlines on the Diagram, chosen the same way in both (owner, 26 Nov: "outlines
+// Outlines and links on the Diagram, chosen in one menu and listed in one key (owner, 26 Nov: "outlines
 // in diagrams is still not the same as areas for options to filter"):
 //   - the filter menu: show them at all; a chip per set (groups, each tree); each set's rows as
 //     checklists, folding, with Fold all / Open all;

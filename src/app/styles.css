@@ -269,12 +269,12 @@ label.stack { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8p
 .list.tree li.branch { margin-bottom: 0; }
 .list.tree li.branch > button:not(.twisty) { margin-bottom: 6px; }
 
-.map-tools { display: flex; gap: 6px; flex-wrap: wrap; }
-.map-tools button { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); }
-.map-tools button.primary { background: var(--accent); }
-.map-tools button.tool.on { background: var(--ink); color: var(--ground); border-color: var(--ink); }
-.map-wrap { position: relative; height: calc(100dvh - 200px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height: 300px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--line); touch-action: none; user-select: none; -webkit-user-select: none; }
-.map-wrap svg { display: block; touch-action: none; cursor: grab; } .map-wrap svg.placing { cursor: crosshair; }
+.tool-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.tool-row button { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); }
+.tool-row button.primary { background: var(--accent); }
+.tool-row button.tool.on { background: var(--ink); color: var(--ground); border-color: var(--ink); }
+.canvas-wrap { position: relative; height: calc(100dvh - 200px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); min-height: 300px; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--line); touch-action: none; user-select: none; -webkit-user-select: none; }
+.canvas-wrap svg { display: block; touch-action: none; cursor: grab; } .canvas-wrap svg.placing { cursor: crosshair; }
 .area path { stroke-linejoin: round; stroke-linecap: round; opacity: .16; pointer-events: none; }
 .area text { fill: var(--muted); text-anchor: middle; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; pointer-events: none; }
 .list li button.twisty { flex: 0 0 28px; width: 28px; background: none; border: 0; padding: 0; color: var(--muted); }
@@ -347,8 +347,8 @@ label.stack { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8p
 .item-fold .form h2 { display: none; } .item-fold .form .buttons { margin-top: 4px; }
 /* Maps and the Diagram use the whole width on a laptop (owner, 26 Nov). */
 main:has(.diagram-wrap) { max-width: none; }
-.map-layout { display: grid; grid-template-columns: 1fr; gap: 10px; }
-@media (min-width: 900px) { .map-layout { grid-template-columns: 1fr 240px; } .map-layout .area-list { max-height: calc(100dvh - 200px); overflow: auto; } }
+.diagram-layout { display: grid; grid-template-columns: 1fr; gap: 10px; }
+@media (min-width: 900px) { .diagram-layout { grid-template-columns: 1fr 240px; } .diagram-layout .area-list { max-height: calc(100dvh - 200px); overflow: auto; } }
 .area-list { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 10px; }
 .area-list ul { margin: 2px 0 6px; padding: 0; list-style: none; }
 .area-row { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left; background: none; border: 0; padding: 5px 4px; border-radius: 6px; cursor: pointer; }
@@ -475,6 +475,6 @@ main:has(.diagram-wrap) { max-width: none; }
 .tree-note { font-size: 11px; font-style: italic; fill: var(--muted); pointer-events: none; }
 .brought-block { margin-top: 10px; padding-left: 8px; border-left: 2px solid var(--line, #ccc); }
 /* No long-press menu on the Diagram or a map: a held finger is a drag (owner, 30 Nov). */
-.map-wrap, .map-wrap * { -webkit-touch-callout: none; }
+.canvas-wrap, .canvas-wrap * { -webkit-touch-callout: none; }
 
-.map-tools button.tool.warn-tool { color: var(--warn); border-color: var(--warn); }
+.tool-row button.tool.warn-tool { color: var(--warn); border-color: var(--warn); }

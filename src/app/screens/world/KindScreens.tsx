@@ -373,7 +373,7 @@ function LinkFields({ kind, change }: { kind: LinkKind; change: (patch: Partial<
   );
 }
 
-// How links of this kind are drawn on maps and the Diagram: colour, line, arrows (one way). A link can
+// How links of this kind are drawn on the Diagram: colour, line, arrows (one way). A link can
 // override the colour and line on its own card.
 function DrawnAs({ data, kind, change }: { data: AppData; kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void> }) {
   const style = linkKindStyle(data.items, kind.world, kind);
@@ -445,19 +445,19 @@ function whatItDoes(kind: LinkKind, isMain: boolean): string[] {
   const lines: string[] = [];
   if (kind.hierarchy === "one parent") {
     lines.push("A tree: an item is in at most one at a time, so containers of this kind don't overlap.");
-    lines.push("Shown under Items → Tree and in the Diagram (choose the tree there), as a line on each item's page, and as areas on maps (Layers ▾ → the tree).");
+    lines.push("Shown on the Diagram (Show: Tree, then this one), as a line on each item's page (Where it sits), and as outlines on other views (Layers ▾ → the tree).");
     if (isMain) lines.push("First in the order (Kinds tab, ↑ ↓): shown first, and used wherever no tree is chosen.");
   } else if (kind.hierarchy === "several parents") {
     lines.push("Groups: an item can be in many at once, and groups can overlap.");
-    lines.push("Shown under Items → Groups, as Groups and members on each item's page, and as dashed areas on maps.");
+    lines.push("Shown on the Diagram (Show: Group) as frames, set below; as Groups and members on each item's page; and as dashed outlines on other views (Layers ▾ → Groups).");
   } else if (kind.hierarchy === "links") {
     lines.push("A link container: an item of the kinds it's held by holds connectors of the network types it holds, many at once; a connector can be in several.");
-    lines.push("On a link's card, Part of puts it in one (or makes a new one); on the container's card, Made of links lists them in order, with Along it; on maps and the Diagram, Layers ▾ → Made of links.");
+    lines.push("On a link's card, Part of puts it in one (or makes a new one); on the container's card, Made of links lists them in order, with Along it; on the Diagram, Layers ▾ → Made of links.");
     lines.push(kind.strictness === "warn" ? "What it holds (below) is a warning: misfits are allowed and flagged." : "What it holds (below) is enforced: misfits are refused.");
     return lines;
   } else {
     lines.push("A network type: each connector joins two items and contains nothing (a road, an alliance).");
-    lines.push("Connect two items with it from the map or the Diagram (select two, Connect…, or the Connect mode) or an item's card (Connect to…). Its links are drawn on both, switched under Layers ▾ → Links, and listed under Connections on each item's page.");
+    lines.push("Connect two items with it on the Diagram (select two, Connect…, or the Connect mode) or from an item's card (Connect to…). Its links are drawn on the Diagram, switched under Layers ▾ → Links, and listed under Connectors on each item's page.");
   }
   if (kind.fields?.length) lines.push(`Each link carries ${kind.fields.map((f) => (f.byDirection ? `${f.name} (each way)` : f.name)).join(", ")}, filled in on the link's card.`);
   lines.push(kind.direction === "both ways" ? "Both ways: it reads the same from either end." : `One way: from the other end it reads "${kind.reverseName ?? `${kind.name} (from)`}".`);

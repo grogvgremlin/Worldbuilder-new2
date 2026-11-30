@@ -455,8 +455,7 @@ function walk(items: Item[], piece: Link[], start?: string): Run[] {
 // Splits a link in two at an item (owner, 27 Nov: "splitting an existing link into two pieces and
 // inserting an item"): A–B becomes A–X (keeping the link's key, so its card and its world item stay
 // with it) and X–B, both with the same kind, road, fields, dates, note and look. Each half's fields
-// (a distance) are then corrected on its card. On each map with both ends pinned and X not, X is
-// pinned halfway. Refused if X is an end already, or a Strict link kind doesn't take it.
+// (a distance) are then corrected on its card. Refused if X is an end already, or a Strict link kind doesn't take it.
 export function splitLink(items: Item[], world: string, key: string, at: string): { items: Item[]; second?: string; problem?: string } {
   const link = linkOf(items, key);
   if (!link) return { items, problem: "that link isn't there" };

@@ -1,6 +1,6 @@
 // One undo history per world (owner, 28 Nov: "undo should be able to undo actions launched from
 // diagrams … I'd expect the first step to be undoing the colour"): every change to a world's items is
-// kept, whichever screen or card made it, so Undo on the Diagram or a map steps back through them all
+// kept, whichever screen or card made it, so Undo on the Diagram steps back through them all
 // in order. Quick runs of changes to one item (a colour being dragged, a name typed) count as one step.
 // Kept while the app is open; a fresh start forgets. Nothing outside the world is touched.
 import type { Item } from "../items/items";

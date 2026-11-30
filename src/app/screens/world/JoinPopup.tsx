@@ -1,4 +1,4 @@
-// Connect two world items (or several to one), ends first (owner, 26–28 Nov), on the map, the Diagram and the item card.
+// Connect two world items (or several to one), ends first (owner, 26–28 Nov), on the Diagram and the item card.
 // A then B, in the order they were tapped (Swap turns it round). The world's connections are offered
 // (trees are Move inside, groups are Group: owner, 28 Nov): those whose ends fit first, those that fit
 // only the other way round next (connecting turns them round), then the rest, greyed with the reason; a

@@ -20,6 +20,7 @@ import { bringIntoScope, descendantsOf, looseItems, outOfScope, pathOf, removeFr
 import { groupOfBox, kindsOfView, memberOfBox, networkOfThing, networkOutOfScope } from "../../../world/network";
 import { addToGroup, broughtByGroupIn, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupLinkKinds, groupOutOfScope, groupsOf, removeFromGroup, type Brings, type Membership } from "../../../world/groups";
 import { kindsForNewItems } from "../../../world/kinds";
+import { groupKindFor } from "../../../world/bulk";
 import { GROUP_FRAME, groupLayout, groupLookOf, moveGroupBoxes, type GroupLook } from "../../../world/diagram";
 import { join, joinPairs, linkKindStyle, plainLinks as connectorsOf, removeLink } from "../../../world/links";
 import { ScopePanel } from "./scope-panel";
@@ -563,17 +564,13 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     const kind = linkKindsIn(data.items, world).find((k) => k.key === networkOfThing(data.items, world, kindsOfView(tree ?? ""), itemOf(boxKey)));
     return selectedLook(kind, kind ? linkKindStyle(data.items, world, kind).colour : undefined);
   };
-  // A new tree or network type from the Diagram (owner, 28 Nov): its card, then back to it, empty,
-  // with Out of scope open to bring items in.
-  const newView = (what: "one parent" | "none") => {
-    const token = whenMade((items, key) => {
-      if (what === "one parent") {
-        remember(`${world}|view-type`, "tree");
-        remember(`${world}|tree`, key);
-      } else {
-        remember(`${world}|view-type`, "network");
-        remember(`${world}|view-networks`, [key]);
-      }
+  // Once a new tree, network type or group is named, the Diagram shows it, empty, with Out of scope
+  // open to bring items in (owner, 28 and 30 Nov): one step for all three.
+  const showOnceMade = (type: "tree" | "network" | "group") =>
+    whenMade((items, key) => {
+      remember(`${world}|view-type`, type);
+      if (type === "tree") remember(`${world}|tree`, key);
+      else remember(`${world}|${type === "network" ? "view-networks" : "view-groups"}`, [key]);
       try {
         localStorage.setItem(`worldbuilder.view.diagram-scope|${world}`, "true");
       } catch {
@@ -581,7 +578,15 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       }
       return items;
     });
-    nav.open({ name: "new-kind", world, what, token });
+  // A new tree or network type: its card first.
+  const newView = (what: "one parent" | "none") => nav.open({ name: "new-kind", world, what, token: showOnceMade(what === "one parent" ? "tree" : "network") });
+  // A new group (owner, 30 Nov: "also need new group"): an item, made through its card, of a kind a group
+  // kind takes as the group; shown as its own frame. It becomes a group as its first member comes in.
+  const newGroup = () => {
+    const kinds = groupLinkKinds(data.items, world);
+    if (kinds.length === 0) return alert("This world has no group kind yet: add one under Kinds → Containers → + New group kind.");
+    const token = showOnceMade("group");
+    nav.open({ name: "new-item", world, kind: groupKindFor(data.items, world), title: "A new group: bring its members in from Out of scope", token, only: kindsForNewItems(data.items, world, kinds.map((k) => k.key), ["to"]) });
   };
   // "+ Create new" with one box selected (owner, 28 Nov): inside it (a tree), connected to it (a
   // network showing one type; with several, into the workspace), or in its group; placed beside it.
@@ -620,7 +625,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // Which group kind: one that fits them all and the group; more than one fits, the owner picks
   // (owner, 30 Nov: "what is the point of group kind given that I can't seem to allocate one").
   const addMembers = (boxKeys: string[], group: string) => {
-    if (groupLinkKinds(data.items, world).length === 0) return alert("This world has no group kind yet (Kinds → Containers → + New group).");
+    if (groupLinkKinds(data.items, world).length === 0) return alert("This world has no group kind yet (Kinds → Containers → + New group kind).");
     const keys = boxKeys.map(itemOf);
     const problems = keys.map((k) => ({ k, problem: addToGroup(data.items, world, k, kindFor([k], group), group).problem })).filter((p) => p.problem);
     if (problems.length) alert(`Not added to ${nameOfKey(group)}:\n${problems.map((p) => `${nameOfKey(p.k)}: ${p.problem}`).join("\n")}`);
@@ -761,6 +766,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         <span className="map-tools">
           <button className="tool" onClick={() => newView("one parent")}>+ New tree</button>
           <button className="tool" onClick={() => newView("none")}>+ New network type</button>
+          <button className="tool" onClick={newGroup}>+ New group</button>
         </span>
         {tab === "diagram" && <>
         <nav className="segments small">

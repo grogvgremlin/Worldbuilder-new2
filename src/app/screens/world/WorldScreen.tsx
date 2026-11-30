@@ -111,9 +111,9 @@ function Kinds({ data, nav, world, save }: Part) {
           <div className="sub field-group">Trees · shown in this order: the first is used wherever no tree is chosen</div>
           <LinkKindList data={data} nav={nav} world={world} save={save} kinds={of("one parent")} onRemove={removeLink} />
           <div className="buttons"><button onClick={() => add("one parent")}>+ New tree</button></div>
-          <div className="sub field-group">Groups</div>
+          <div className="sub field-group">Group kinds · a kind of membership ("in area", "in alliance"); a group itself is an item (the Diagram's + New group)</div>
           <LinkKindList data={data} nav={nav} world={world} save={save} kinds={of("several parents")} onRemove={removeLink} />
-          <div className="buttons"><button onClick={() => add("several parents")}>+ New group</button></div>
+          <div className="buttons"><button onClick={() => add("several parents")}>+ New group kind</button></div>
           <div className="sub field-group">Link containers</div>
           <LinkKindList data={data} nav={nav} world={world} save={save} kinds={of("links")} onRemove={removeLink} />
           <div className="buttons"><button onClick={() => add("links")}>+ New link container</button></div>

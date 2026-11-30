@@ -9,6 +9,7 @@
 import type { Item, Link, LinkKind, Thing } from "../items/items";
 import { linksIn, newLink, thingsIn } from "./world";
 import { fitsTree, refusal, linkKindsOf } from "./kinds";
+import { holdsAs } from "./containers";
 
 // The first tree in the order: used wherever no tree is chosen (owner, 26 Nov: no "main", just priority).
 export function firstTree(items: Item[], world: string): string | undefined {
@@ -141,8 +142,11 @@ export function setParent(items: Item[], world: string, thing: string, parent: s
   const kept = items.filter((i) => !(i.kind === "link" && i.world === world && i.linkKind === kind && i.from === thing));
   // At the top, it stays in scope (owner, 28 Nov); inside something, it's in the tree by its link.
   if (!parent) return { items: bringIntoScope(kept, kind, thing) };
+  // The parent becomes a tree container, or refuses if it's another sort (owner, 30 Nov).
+  const holding = holdsAs(kept, world, parent, kind);
+  if (holding.problem) return { items, problem: holding.problem };
   // A container out of scope comes into scope at the top as it takes something in.
-  const placed = isInScope(kept, world, parent, kind) ? kept : bringIntoScope(kept, kind, parent);
+  const placed = isInScope(holding.items, world, parent, kind) ? holding.items : bringIntoScope(holding.items, kind, parent);
   return { items: [...dropFromScopeList(placed, kind, thing), newLink(placed, world, thing, kind, parent)] };
 }
 

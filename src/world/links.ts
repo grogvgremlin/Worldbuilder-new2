@@ -13,6 +13,7 @@ import { isStrict, itemFits, misfit, linkKindsOf } from "./kinds";
 import { addToGroup } from "./groups";
 import { descendantsOf, parentOf, setParent } from "./places";
 import { linkKindsIn, linksIn, newKey, newLink, newLinkKind, newThing } from "./world";
+import { holdsAs } from "./containers";
 
 // One link kind offered for joining A to B.
 //   fits: "yes" (both ends fit), "reversed" (only B to A fits: joining swaps them), "no";
@@ -358,7 +359,11 @@ export function addPartOf(items: Item[], key: string, whole: string): { items: I
   if (link.partOf?.includes(whole)) return { items };
   const wrong = partOfMisfit(items, link.world, key, whole);
   if (wrong && partOfRefused(items, link.world, link.linkKind)) return { items, problem: wrong };
-  return { items: items.map((i) => (i.kind === "link" && i.key === key ? { ...i, partOf: [...(i.partOf ?? []), whole] } : i)) };
+  // The item becomes a link container of a kind that holds it, or refuses if it's another sort (owner, 30 Nov).
+  const holder = containerKindsFor(items, link.world, link.linkKind, whole)[0] ?? linkKindsOf(items, link.world, "links")[0];
+  const holding = holder ? holdsAs(items, link.world, whole, holder.key) : { items };
+  if (holding.problem) return { items, problem: holding.problem };
+  return { items: holding.items.map((i) => (i.kind === "link" && i.key === key ? { ...i, partOf: [...(i.partOf ?? []), whole] } : i)) };
 }
 
 export function removePartOf(items: Item[], key: string, whole: string): Item[] {

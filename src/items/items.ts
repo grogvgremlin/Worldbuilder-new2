@@ -698,6 +698,13 @@ export const Thing = z.strictObject({
   kinds: z.array(z.string()), // thing-kind keys; several allowed (Nuln: settlement + polity)
   icon: z.string().optional(), // overrides its kind's icon
   colour: z.string().optional(), // its outline on the Diagram ("#2f6f8f"); blank: by depth
+  // What it is as a container (owner, 30 Nov: one of none, tree, group or link container): "tree" may
+  // hold in several trees (different views of the same thing); a group or a link container by one
+  // kind. Absent: worked out from its links. Kept when emptied, so an empty group stays a group.
+  container: z.strictObject({
+    type: z.enum(["tree", "group", "links"]),
+    kinds: z.array(z.string()), // the link kinds it holds by: tree kinds, one group kind, one link container kind
+  }).optional(),
   excludedMembers: z.array(z.string()).optional(), // as a group: items brought in by a member, left out
   startsAt: z.string().optional(), // made of links: the item it's read from (Altdorf → Middenheim); thing key
   summary: z.string().optional(), // one line, shown under the name

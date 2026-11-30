@@ -11,6 +11,7 @@ import type { Item, Link, LinkKind, Thing } from "../items/items";
 import { linksIn, newLink, newThing, thingsIn } from "./world";
 import { refusal, linkKindsOf } from "./kinds";
 import { descendantsOf, firstTree } from "./places";
+import { containerOf, holdsAs } from "./containers";
 
 export type Membership = { link: Link; linkKind: LinkKind; thing: Thing };
 
@@ -39,10 +40,10 @@ export function membersOf(items: Item[], world: string, group: string): Membersh
     .sort((a, b) => a.thing.name.localeCompare(b.thing.name));
 }
 
-// Every thing that has members: the world's groups.
+// The world's groups: every item that has members, or is set as a group (an empty one, just made).
 export function groupsIn(items: Item[], world: string): Thing[] {
   const keys = new Set(groupLinks(items, world).map((g) => g.link.to));
-  return thingsIn(items, world).filter((t) => keys.has(t.key)).sort((a, b) => a.name.localeCompare(b.name));
+  return thingsIn(items, world).filter((t) => keys.has(t.key) || t.container?.type === "group").sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // A group and nothing else: it has members but sits nowhere in the containment tree, so the tree
@@ -81,6 +82,10 @@ export function addToGroup(items: Item[], world: string, member: string, linkKin
   if (withinGroup(items, world, member, linkKind).has(group)) return { items, problem: "that group is inside this one already" };
   const wrong = refusal(items, world, linkKind, "from", member) ?? refusal(items, world, linkKind, "to", group);
   if (wrong) return { items, problem: wrong };
+  // The group becomes a group container of this kind, or refuses if it's another sort (owner, 30 Nov).
+  const holding = holdsAs(items, world, group, linkKind);
+  if (holding.problem) return { items, problem: holding.problem };
+  items = holding.items;
   const link = newLink(items, world, member, linkKind, group);
   if (scope?.brings === "contents") Object.assign(link, { brings: "contents", broughtFrom: scope.trees });
   if (scope?.brings === "members") Object.assign(link, { brings: "members" });
@@ -195,8 +200,14 @@ export function broughtRefused(items: Item[], world: string, keys: string[], tre
 // A group kind is a kind of membership ("in area", "in alliance"), with its own rules for what may be a
 // member and what may be a group. Those that fit: every member taken at its "from" end, the group at its
 // "to" end. More than one: the owner picks.
+// With a group: only the kind it holds by, if it's a group already; none, if it's another sort of
+// container (owner, 30 Nov: one sort of container, a group by one kind).
 export function groupKindsFor(items: Item[], world: string, members: string[], group?: string): LinkKind[] {
-  return linkKindsOf(items, world, "several parents").filter((k) => members.every((m) => !refusal(items, world, k.key, "from", m)) && (!group || !refusal(items, world, k.key, "to", group)));
+  const holds = group ? containerOf(items, world, group) : null;
+  if (holds && holds.type !== "none" && holds.type !== "group") return [];
+  return linkKindsOf(items, world, "several parents")
+    .filter((k) => !holds || holds.type === "none" || holds.kinds.includes(k.key))
+    .filter((k) => members.every((m) => !refusal(items, world, k.key, "from", m)) && (!group || !refusal(items, world, k.key, "to", group)));
 }
 
 // --- A group in a group, with something taken out (owner, 30 Nov: "if then removing something create a

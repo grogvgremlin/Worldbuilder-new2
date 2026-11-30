@@ -4,8 +4,6 @@
 import type { AppData } from "../../app-data";
 import { groupsViewKey, networksViewKey } from "../../../world/views";
 import { groupsIn } from "../../../world/groups";
-import { thingsIn } from "../../../world/world";
-import type { Thing } from "../../../items/items";
 import { useState } from "react";
 import { useRemembered } from "./remembered";
 import { linkKindsOf } from "../../../world/kinds";
@@ -29,7 +27,7 @@ export function useDiagramView(data: AppData, world: string): [DiagramView, (v: 
   const [type, setType] = useRemembered<ViewType>(`${world}|view-type`, "tree");
   const [nets, setNets] = useRemembered<string[]>(`${world}|view-networks`, networks[0] ? [networks[0].key] : []);
   const [grps, setGrps] = useRemembered<string[]>(`${world}|view-groups`, groupsIn(data.items, world)[0] ? [groupsIn(data.items, world)[0].key] : []);
-  const groups = groupsShown(data, world, grps);
+  const groups = groupsIn(data.items, world);
   const view: DiagramView = {
     type: type === "network" && networks.length === 0 ? "tree" : type === "group" && groups.length === 0 ? "tree" : type,
     tree,
@@ -52,19 +50,11 @@ export function viewKeyOf(view: DiagramView): string | undefined {
   return view.tree;
 }
 
-// The groups a group view can show: those with members, and any item chosen as one that has none yet (a
-// group just made with + New group: it becomes a group as its first member comes in).
-function groupsShown(data: AppData, world: string, chosen: string[]): Thing[] {
-  const groups = groupsIn(data.items, world);
-  const empty = thingsIn(data.items, world).filter((t) => chosen.includes(t.key) && !groups.some((g) => g.key === t.key));
-  return [...groups, ...empty];
-}
-
 export function ViewPicker({ data, world, view, onChange, onOpen }: { data: AppData; world: string; view: DiagramView; onChange: (v: Partial<DiagramView>) => void; onOpen: (key: string) => void }) {
   const [open, setOpen] = useState(false);
   const trees = linkKindsOf(data.items, world, "one parent");
   const networks = linkKindsOf(data.items, world, "none");
-  const groups = groupsShown(data, world, view.groups);
+  const groups = groupsIn(data.items, world);
   const list = view.type === "network" ? networks.map((k) => ({ key: k.key, name: k.name })) : groups.map((g) => ({ key: g.key, name: g.name }));
   const chosen = view.type === "network" ? view.networks : view.groups;
   const toggle = (key: string) => {

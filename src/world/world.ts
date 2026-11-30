@@ -104,14 +104,14 @@ export function newWorld(items: Item[], name: string, start: WorldStart): Item[]
 
 function addStarter(made: Item[], world: Sandbox, file: StarterFile) {
   for (const k of file.thingKinds) {
-    made.push({ key: newKey(made, world.key, "thing-kind", k.name), kind: "thing-kind", world: world.key, name: k.name, icon: k.icon, about: k.about, fields: k.fields });
+    made.push(newThingKind(made, world.key, k.name, { icon: k.icon, about: k.about, fields: k.fields }));
   }
   for (const k of file.linkKinds) {
-    const key = newKey(made, world.key, "link-kind", k.name);
     // Expects name kinds; stored as the kinds' keys (owner, 26 Nov: "in" and "in area" take places only).
     const kindKeys = (names?: string[]) => names?.map((n) => thingKindsIn(made, world.key).find((t) => t.name === n)?.key ?? n);
-    made.push({ key, kind: "link-kind", world: world.key, name: k.name, reverseName: k.reverseName, direction: k.direction, hierarchy: k.hierarchy, about: k.about, scope: kindKeys(k.scope) });
-    if (k.name === file.tree) world.tree = key;
+    const kind = newLinkKind(made, world.key, k.name, k.hierarchy, { reverseName: k.reverseName, direction: k.direction, about: k.about, scope: kindKeys(k.scope) });
+    made.push(kind);
+    if (k.name === file.tree) world.tree = kind.key;
   }
 }
 
@@ -120,11 +120,10 @@ function addSample(made: Item[], world: Sandbox, file: SampleFile, groupKindName
   const kindKey = (name: string) => thingKindsIn(made, world.key).find((k) => k.name === name)?.key ?? name;
   const thingKey = new Map<string, string>();
   for (const t of file.things) {
-    const key = newKey(made, world.key, "thing", t.name);
-    thingKey.set(t.name, key);
-    const kinds = t.kinds.map(kindKey);
     const fields = Object.entries(t.fields ?? {}).map(([field, value]) => ({ field, value })); // the place's own fields
-    made.push({ key, kind: "thing", world: world.key, name: t.name, kinds, summary: t.summary, fields });
+    const thing = newThing(made, world.key, t.name, t.kinds.map(kindKey), { summary: t.summary, fields });
+    thingKey.set(t.name, thing.key);
+    made.push(thing);
   }
   for (const t of file.things) {
     if (!t.in || !world.tree) continue;
@@ -135,6 +134,29 @@ function addSample(made: Item[], world: Sandbox, file: SampleFile, groupKindName
     if (!groupKind) continue;
     for (const member of g.members) made.push(newLink(made, world.key, thingKey.get(member)!, groupKind, thingKey.get(g.group)!));
   }
+}
+
+// --- Making world items: one way for each (owner, 30 Nov: "one core mechanism for adding new instances
+// that can be called from anywhere") --------------------------------------------------------------
+// Each takes what's wanted beyond the essentials as `extra`. A blank name makes a draft (key ""): its
+// card gives it a key once it's named.
+
+export function newThing(items: Item[], world: string, name: string, kinds: string[], extra: Partial<Thing> = {}): Thing {
+  const key = name.trim() ? newKey(items, world, "thing", name) : "";
+  return { key, kind: "thing", world, name: name.trim(), kinds, fields: [], ...extra };
+}
+
+export function newThingKind(items: Item[], world: string, name: string, extra: Partial<ThingKind> = {}): ThingKind {
+  const key = name.trim() ? newKey(items, world, "thing-kind", name) : "";
+  return { key, kind: "thing-kind", world, name: name.trim(), fields: [], ...extra };
+}
+
+// A link kind with what its sort starts with: a tree its (empty) list of items at the top; a link
+// container "part of", its ends differing (links in, an item holding them).
+export function newLinkKind(items: Item[], world: string, name: string, hierarchy: LinkKind["hierarchy"], extra: Partial<LinkKind> = {}): LinkKind {
+  const key = name.trim() ? newKey(items, world, "link-kind", name) : "";
+  const bySort = hierarchy === "links" ? { reverseName: "part of", endsDiffer: true } : hierarchy === "one parent" ? { inScope: [] } : {};
+  return { key, kind: "link-kind", world, name: name.trim(), direction: "one-way", hierarchy, ...bySort, ...extra };
 }
 
 // --- Links ---------------------------------------------------------------------------------------
@@ -186,7 +208,7 @@ export function removeWorld(items: Item[], world: string): Item[] {
 // when scope came in (owner, 28 Nov). (Kept here, not in places.ts, which reads this file.)
 function inScopeAtTheTop(made: Item[]): Item[] {
   return made.map((i) => {
-    if (i.kind !== "link-kind" || i.hierarchy !== "one parent" || i.inScope !== undefined) return i;
+    if (i.kind !== "link-kind" || i.hierarchy !== "one parent" || (i.inScope ?? []).length > 0) return i;
     const linked = new Set(made.filter((l): l is Link => l.kind === "link" && l.linkKind === i.key).flatMap((l) => [l.from, l.to]));
     const takes = new Set(i.scope ?? []);
     const loose = made.filter((t): t is Thing => t.kind === "thing" && t.world === i.world && !linked.has(t.key) && (takes.size === 0 || t.kinds.some((k) => takes.has(k))));

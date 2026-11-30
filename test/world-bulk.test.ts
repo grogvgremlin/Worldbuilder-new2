@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Item, Thing } from "../src/items/items";
 import { newWorld } from "../src/world/world";
 import { groupKindFor, groupSelected, moveSelectedInto, suggestions } from "../src/world/bulk";
-import { groupsOf, membersOf } from "../src/world/groups";
+import { groupsOf } from "../src/world/groups";
 import { parentOf } from "../src/world/places";
 
 const W = "averland-borders";

@@ -183,9 +183,10 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
         <>
           <h2>Diagram settings</h2>
           <p className="sub">
-            {kind.hierarchy === "one parent" ? "Drawn as a tree: areas on maps, branches on the Diagram." : kind.hierarchy === "several parents" ? "Drawn as groups: dashed areas on maps, outlines on the Diagram." : "Drawn as a band under its connectors, with its name, on maps and the Diagram (Layers ▾ → Made of links)."}
+            {kind.hierarchy === "one parent" ? "Drawn as a tree: branches on the Diagram." : kind.hierarchy === "several parents" ? "Drawn as groups: a frame round each group's members on the Diagram (Show: Group), outlines elsewhere. These are the defaults for every group of this kind; the Diagram's Look ▾ changes them for its view." : "Drawn as a band under its connectors, with its name, on the Diagram (Layers ▾ → Made of links)."}
           </p>
           {kind.hierarchy === "one parent" && <SelectedLook kind={kind} change={change} />}
+          {kind.hierarchy === "several parents" && <GroupLookSettings kind={kind} change={change} />}
         </>
       )}
       <h2>What this does here</h2>
@@ -196,7 +197,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
         <button className={!strict ? "on" : ""} onClick={() => change({ strictness: "warn" })}>Warn only</button>
       </nav>
       <p className="sub">
-        {strict ? "Strict: an item that doesn't fit isn't offered and can't be put in." : "Warn only: anything can be put in; what doesn't fit is flagged on the Items tab."} A kind's flavours count too, even ones added later; the nearest kind decides, so a flavour can be put back after its kind is left out.
+        {strict ? "Strict: an item that doesn't fit isn't offered and can't be put in." : "Warn only: anything can be put in; what doesn't fit is flagged (the Diagram's ⚠ button)."} A kind's flavours count too, even ones added later; the nearest kind decides, so a flavour can be put back after its kind is left out.
       </p>
       {kind.hierarchy !== "links" && (
         <>
@@ -287,6 +288,29 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
 // How a selected box is marked on the Diagram when this tree or network is shown (owner, 28 Nov):
 // border colour and style, and whether it's filled with a tint of the colour. A network type's is its
 // own colour unless changed here (owner, 30 Nov), with a way back to it.
+// How this kind's groups' frames are drawn on the Diagram (owner, 30 Nov: one template per kind; was
+// on each group's card). The Diagram's Look menu can change it for its view.
+function GroupLookSettings({ kind, change }: { kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void> }) {
+  const look = kind.groupLook ?? {};
+  const set = (patch: Partial<NonNullable<LinkKind["groupLook"]>>) => {
+    const kept = Object.fromEntries(Object.entries({ ...look, ...patch }).filter(([, v]) => v !== undefined));
+    return change({ groupLook: Object.keys(kept).length ? kept : undefined });
+  };
+  const trees = look.broughtTrees !== "as items";
+  return (
+    <>
+      <div className="sub field-group">What members bring from a tree</div>
+      <nav className="segments small">
+        <button className={trees ? "on" : ""} onClick={() => set({ broughtTrees: undefined })}>As trees</button>
+        <button className={!trees ? "on" : ""} onClick={() => set({ broughtTrees: "as items" })}>As items</button>
+      </nav>
+      <p className="sub">{trees ? "As trees: drawn as the tree it comes from, labelled with the tree; brought from two trees, it's two roots." : "As items: every member once, in a grid."}</p>
+      <label className="choice"><input type="checkbox" checked={look.repeatLines !== false} onChange={() => set({ repeatLines: look.repeatLines === false ? undefined : false })} /> Ring an item's copies</label>
+      <label className="choice"><input type="checkbox" checked={look.nestedLines !== false} onChange={() => set({ nestedLines: look.nestedLines === false ? undefined : false })} /> Highlight groups</label>
+    </>
+  );
+}
+
 function SelectedLook({ kind, change, own }: { kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void>; own?: string }) {
   const changed = !!kind.selectedColour || !!kind.selectedLine || kind.selectedFill === false;
   return (

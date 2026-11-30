@@ -123,7 +123,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // card says (as trees or as items, dotted lines) unless changed here for the view (owner, 30 Nov).
   const [lookHere, setLookHere] = useKept<Partial<GroupLook>>(`diagram-group-look|${world}`, {});
   const [lookMenu, setLookMenu] = useState(false);
-  const groupDrawing = groupView ? groupLayout(data.items, world, dview.groups, direction, (g) => ({ ...groupLookOf(g), ...lookHere })) : null;
+  const groupDrawing = groupView ? groupLayout(data.items, world, dview.groups, direction, (g) => ({ ...groupLookOf(data.items, world, g), ...lookHere })) : null;
   const boxes = groupDrawing ? groupDrawing.boxes : arrangedLayout(data.items, world, tree, direction, folded, workspace);
   const frames = groupDrawing?.frames ?? [];
   // A group's own handle on its frame (owner, 30 Nov: "a tap to be able to select a group"): its key
@@ -770,7 +770,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         {groupView && (
           <span className="map-tools areas-menu">
             <button className={Object.keys(lookHere).length ? "tool on" : "tool"} onClick={() => setLookMenu(!lookMenu)}>Look ▾</button>
-            {lookMenu && frames[0] && <GroupLookMenu look={{ ...groupLookOf(frames[0].group), ...lookHere }} changed={Object.keys(lookHere).length > 0} onChange={(patch) => setLookHere({ ...lookHere, ...patch })} onReset={() => setLookHere({})} onClose={() => setLookMenu(false)} />}
+            {lookMenu && frames[0] && <GroupLookMenu look={{ ...groupLookOf(data.items, world, frames[0].group), ...lookHere }} changed={Object.keys(lookHere).length > 0} onChange={(patch) => setLookHere({ ...lookHere, ...patch })} onReset={() => setLookHere({})} onClose={() => setLookMenu(false)} />}
           </span>
         )}
         {<nav className="segments small">

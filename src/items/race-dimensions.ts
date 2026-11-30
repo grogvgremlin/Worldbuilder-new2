@@ -98,7 +98,26 @@ export function upgradeItems(items: Item[]): Item[] {
   // Maps and their pins were taken out on 30 Nov (owner: "will come back to them later"); any kept
   // on the device are dropped as they're read.
   const kept = items.filter((i) => (i as { kind: string }).kind !== "map");
-  return upgradeLinkContainers(upgradeLinkValues(kept));
+  return upgradeGroupLooks(upgradeLinkContainers(upgradeLinkValues(kept)));
+}
+
+// A group's frame settings, kept on each group until 30 Nov, now on its group kind (one template per
+// kind): the first group's setting goes to the kind of its first membership, unless the kind has one.
+function upgradeGroupLooks(items: Item[]): Item[] {
+  const moved = new Map<string, unknown>();
+  for (const thing of items as any[]) {
+    if (thing.kind !== "thing" || !thing.groupLook) continue;
+    const link = items.find((i) => i.kind === "link" && i.to === thing.key && items.some((k) => k.key === i.linkKind && k.kind === "link-kind" && k.hierarchy === "several parents"));
+    if (link && link.kind === "link" && !moved.has(link.linkKind)) moved.set(link.linkKind, thing.groupLook);
+  }
+  return items.map((i: any) => {
+    if (i.kind === "thing" && "groupLook" in i) {
+      const { groupLook, ...rest } = i;
+      return rest;
+    }
+    if (i.kind === "link-kind" && moved.has(i.key) && !i.groupLook) return { ...i, groupLook: moved.get(i.key) };
+    return i;
+  });
 }
 
 function upgradeLinkValues(items: Item[]): Item[] {

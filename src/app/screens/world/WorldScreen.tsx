@@ -5,10 +5,10 @@
 // 25 Nov), §2 (kinds as world content), §3 (several trees: "different views are different link
 // kinds"), §4 (containment; groups as area things); spec/session-20-notes-3.md §0.1.
 import { useState, type ReactNode } from "react";
-import type { Item, LinkKind, Thing, ThingKind } from "../../../items/items";
+import type { Item, LinkKind, ThingKind } from "../../../items/items";
 import { LinkKindScreen, ThingKindScreen } from "./KindScreens";
 import { settle } from "./pending";
-import { linkKindsIn, linksIn, newKey, removeThingKind, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
+import { linkKindsIn, linksIn, newLinkKind, newThing, newThingKind, removeThingKind, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
 import { SwipeRow } from "../../swipe";
 import { childrenOf } from "../../../world/places";
 import type { AppData } from "../../app-data";
@@ -161,10 +161,10 @@ function ItemKindRow({ data, nav, world, save, kind: k, siblings, depth, onRemov
 export type NewKindWhat = "item" | LinkKind["hierarchy"];
 
 export function NewKindScreen({ data, nav, world, what, token, draft: given }: { data: AppData; nav: Nav; world: string; what: NewKindWhat; token?: string; draft?: Partial<LinkKind> }) {
-  if (what === "item") return <ThingKindScreen data={data} nav={nav} token={token} draft={{ key: "", kind: "thing-kind", world, name: "", fields: [] }} />;
+  if (what === "item") return <ThingKindScreen data={data} nav={nav} token={token} draft={newThingKind(data.items, world, "")} />;
   // A draft can come pre-filled (owner, 28 Nov: "pre populate the types"): a network type's ends from
   // the two items it will connect.
-  const draft: LinkKind = { key: "", kind: "link-kind", world, name: "", direction: "one-way", hierarchy: what, ...(what === "links" ? { reverseName: "part of", endsDiffer: true } : {}), ...(what === "one parent" ? { inScope: [] } : {}), ...(given ?? {}) };
+  const draft = newLinkKind(data.items, world, "", what, given);
   return <LinkKindScreen data={data} nav={nav} draft={draft} token={token} />;
 }
 
@@ -178,11 +178,10 @@ export function NewItemScreen({ data, nav, world, kind: preset, token, title, on
   const [kind, setKind] = useState(preset && kinds.some((k) => k.key === preset) ? preset : kinds[0]?.key ?? "");
   const create = async () => {
     if (!name.trim() || !kind) return;
-    const key = newKey(data.items, world, "thing", name);
-    const thing: Thing = { key, kind: "thing", world, name: name.trim(), kinds: [kind], fields: [] };
-    await data.setItems(settle(token, [...data.items, thing], key));
+    const thing = newThing(data.items, world, name, [kind]);
+    await data.setItems(settle(token, [...data.items, thing], thing.key));
     nav.back();
-    nav.open({ name: "place", key, edit: true });
+    nav.open({ name: "place", key: thing.key, edit: true });
   };
   return (
     <article className="card place">

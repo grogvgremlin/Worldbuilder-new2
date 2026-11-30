@@ -134,8 +134,10 @@ const FRAME_TITLE = 40; // room for the group's name tab above its boxes
 const TREE_NOTE = 18; // room for a tree's label above its root
 const GAP = 12;
 
-export function groupLookOf(group: Thing): GroupLook {
-  return { trees: group.groupLook?.broughtTrees !== "as items", repeatLines: group.groupLook?.repeatLines !== false, nestedLines: group.groupLook?.nestedLines !== false };
+// A group's look: its group kind's (the kind of its first membership), else the defaults.
+export function groupLookOf(items: Item[], world: string, group: Thing): GroupLook {
+  const look = membersOf(items, world, group.key)[0]?.linkKind.groupLook;
+  return { trees: look?.broughtTrees !== "as items", repeatLines: look?.repeatLines !== false, nestedLines: look?.nestedLines !== false };
 }
 
 type TreeNode = { thing: Thing; parent: number | null; depth: number };
@@ -174,7 +176,7 @@ function blockSpots(block: TreeBlock): { along: number; spot: number }[] {
 
 export type GroupDrawing = { frames: Frame[]; boxes: Box[]; rings: FrameRing[]; notes: { box: string; text: string }[]; treeOf: Map<string, string> };
 
-export function groupLayout(items: Item[], world: string, groups: string[], direction: Direction, lookFor: (group: Thing) => GroupLook = groupLookOf): GroupDrawing {
+export function groupLayout(items: Item[], world: string, groups: string[], direction: Direction, lookFor: (group: Thing) => GroupLook = (g) => groupLookOf(items, world, g)): GroupDrawing {
   const frames: Frame[] = [];
   const boxes: Box[] = [];
   const rings: FrameRing[] = [];

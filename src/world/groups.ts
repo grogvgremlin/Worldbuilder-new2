@@ -8,7 +8,7 @@
 // is a group of the two.
 
 import type { Item, Link, LinkKind, Thing } from "../items/items";
-import { linkKindsIn, linksIn, newKey, newLink, thingsIn } from "./world";
+import { linkKindsIn, linksIn, newLink, newThing, thingsIn } from "./world";
 import { refusal } from "./kinds";
 import { descendantsOf, firstTree } from "./places";
 
@@ -242,10 +242,10 @@ export function groupWithScope(items: Item[], world: string, keys: string[], ski
 // place of the nested group's.
 export function splitNestedGroup(items: Item[], world: string, group: string, nested: Membership, out: string[], name: string): { items: Item[]; group: string } {
   const old = nested.thing;
-  const key = newKey(items, world, "thing", name);
   const direct = membersOf(items, world, old.key);
   const leftOut = out.filter((k) => !direct.some((m) => m.thing.key === k));
-  const made: Thing = { key, kind: "thing", world, name, kinds: old.kinds, fields: [], ...(old.groupLook ? { groupLook: old.groupLook } : {}), ...(leftOut.length ? { excludedMembers: leftOut } : {}) };
+  const made = newThing(items, world, name, old.kinds, leftOut.length ? { excludedMembers: leftOut } : {});
+  const key = made.key;
   let next: Item[] = [...items, made];
   for (const m of direct.filter((d) => !out.includes(d.thing.key))) {
     const link = newLink(next, world, m.thing.key, m.linkKind.key, key);

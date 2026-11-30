@@ -532,7 +532,6 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
           <ItemsShown data={data} nav={nav} things={[b.thing, ...broughtBy(b.thing.key)]} display={display} action={{ label: "Take out", run: takeOut }} />
         </div>
       ))}
-      {members.length > 0 && <GroupLookSettings thing={thing} items={data.items} save={save} />}
       {splitting && <SplitPopup data={data} world={world} group={thing.key} {...splitting} apply={save} onClose={() => setSplitting(null)} />}
       {excluded.length > 0 && (
         <p className="sub">
@@ -542,31 +541,6 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
         </p>
       )}
     </Fold>
-  );
-}
-
-// How this group's frame is drawn on the Diagram (owner, 30 Nov: "the defaults … captured in the
-// diagram settings in the group item card"); the Diagram's Look menu can change it for its view.
-function GroupLookSettings({ thing, items, save }: { thing: Thing; items: Item[]; save: (items: Item[]) => Promise<void> }) {
-  const look = thing.groupLook ?? {};
-  const set = (patch: Partial<NonNullable<Thing["groupLook"]>>) => {
-    const next = { ...look, ...patch };
-    const kept = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined));
-    return save(items.map((i) => (i.key === thing.key && i.kind === "thing" ? { ...i, groupLook: Object.keys(kept).length ? kept : undefined } : i)));
-  };
-  const trees = look.broughtTrees !== "as items";
-  return (
-    <>
-      <div className="sub field-group">Diagram settings (its frame)</div>
-      <div className="sub">What members bring from a tree</div>
-      <nav className="segments small">
-        <button className={trees ? "on" : ""} onClick={() => set({ broughtTrees: undefined })}>As trees</button>
-        <button className={!trees ? "on" : ""} onClick={() => set({ broughtTrees: "as items" })}>As items</button>
-      </nav>
-      <p className="sub">{trees ? 'As trees: drawn as the tree it comes from, labelled with the tree; brought from two trees, it\'s two roots.' : "As items: every member once, in a grid."}</p>
-      <label className="choice"><input type="checkbox" checked={look.repeatLines !== false} onChange={() => set({ repeatLines: look.repeatLines === false ? undefined : false })} /> Ring an item's copies</label>
-      <label className="choice"><input type="checkbox" checked={look.nestedLines !== false} onChange={() => set({ nestedLines: look.nestedLines === false ? undefined : false })} /> Highlight groups</label>
-    </>
   );
 }
 

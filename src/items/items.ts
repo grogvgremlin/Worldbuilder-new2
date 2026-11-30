@@ -640,6 +640,14 @@ export const LinkKind = z.strictObject({
   // A tree's scope (owner, 28 Nov): items brought in at the top though they hold nothing yet. Items in
   // the tree by a link are in scope anyway; everything else it would take is out of scope.
   inScope: z.array(z.string()).optional(),
+  // A group kind: how its groups' frames are drawn on the Diagram (owner, 30 Nov; on the kind, one
+  // template for all its groups); absent: what a member brings from a tree drawn as that tree, an
+  // item's copies and groups in a group ringed.
+  groupLook: z.strictObject({
+    broughtTrees: z.enum(["as trees", "as items"]).optional(),
+    repeatLines: z.boolean().optional(),
+    nestedLines: z.boolean().optional(),
+  }).optional(),
   // What its links carry: named fields, offered on each link (owner, 27 Nov: "links may carry multiple
   // values … and those values may be asymmetrical"). §3's "carries a value"; speed by direction (§4),
   // conductance by direction (§6). "A kind" (fear, kinship type) comes later.
@@ -689,15 +697,8 @@ export const Thing = z.strictObject({
   world: z.string(),
   kinds: z.array(z.string()), // thing-kind keys; several allowed (Nuln: settlement + polity)
   icon: z.string().optional(), // overrides its kind's icon
-  colour: z.string().optional(), // how it shows as an area on maps ("#2f6f8f"); blank: by depth
+  colour: z.string().optional(), // its outline on the Diagram ("#2f6f8f"); blank: by depth
   excludedMembers: z.array(z.string()).optional(), // as a group: items brought in by a member, left out
-  // As a group: how its frame is drawn on the Diagram (owner, 30 Nov); absent: what a member brings
-  // from a tree drawn as that tree, repeats and groups in it joined by dotted lines.
-  groupLook: z.strictObject({
-    broughtTrees: z.enum(["as trees", "as items"]).optional(),
-    repeatLines: z.boolean().optional(),
-    nestedLines: z.boolean().optional(),
-  }).optional(),
   startsAt: z.string().optional(), // made of links: the item it's read from (Altdorf → Middenheim); thing key
   summary: z.string().optional(), // one line, shown under the name
   description: z.string().optional(), // the entry's text

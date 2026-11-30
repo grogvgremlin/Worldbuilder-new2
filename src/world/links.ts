@@ -12,7 +12,7 @@ import type { Item, Link, LinkKind, Thing } from "../items/items";
 import { inOrder, isStrict, itemFits, misfit } from "./kinds";
 import { addToGroup } from "./groups";
 import { descendantsOf, parentOf, setParent } from "./places";
-import { linkKindsIn, linksIn, newKey, newLink } from "./world";
+import { linkKindsIn, linksIn, newKey, newLink, newLinkKind, newThing } from "./world";
 
 // One link kind offered for joining A to B.
 //   fits: "yes" (both ends fit), "reversed" (only B to A fits: joining swaps them), "no";
@@ -489,9 +489,8 @@ export function makeLinkAThing(items: Item[], world: string, key: string, kinds:
   if (kinds.length === 0) return { items, problem: "a world item needs a kind" };
   if (link.asThing) return { items, thing: link.asThing };
   const name = `${nameOf(items, link.from)} – ${nameOf(items, link.to)}`;
-  const thingKey = newKey(items, world, "thing", name);
-  const thing: Thing = { key: thingKey, kind: "thing", world, name, kinds, fields: [], summary: `${linkKindOf(items, link.linkKind)?.name ?? "link"}, as a world item` };
-  return { items: [...items.map((i) => (i.key === key ? { ...link, asThing: thingKey } : i)), thing], thing: thingKey };
+  const thing = newThing(items, world, name, kinds, { summary: `${linkKindOf(items, link.linkKind)?.name ?? "link"}, as a world item` });
+  return { items: [...items.map((i) => (i.key === key ? { ...link, asThing: thing.key } : i)), thing], thing: thing.key };
 }
 
 // The link a world item stands for, if it stands for one.
@@ -514,9 +513,8 @@ export function unlinkThing(items: Item[], key: string): Item[] {
 export function newConnectionKindFor(items: Item[], world: string, name: string, from: string, to: string): LinkKind {
   const kindOf = (k: string) => items.find((i): i is Thing => i.kind === "thing" && i.key === k)?.kinds[0];
   const [a, b] = [kindOf(from), kindOf(to)];
-  const key = newKey(items, world, "link-kind", name);
   const ends = a && a === b ? { scope: [a], direction: "both ways" as const } : { endsDiffer: true, expectsFrom: a ? [a] : undefined, expectsTo: b ? [b] : undefined, direction: "one-way" as const };
-  return { key, kind: "link-kind", world, name: name.trim(), hierarchy: "none", ...ends };
+  return newLinkKind(items, world, name, "none", ends);
 }
 
 // --- Several links into a link container at once (owner, 28 Nov: "select multiple links to group in
@@ -554,7 +552,7 @@ export function holdsAll(items: Item[], world: string, keys: string[], itemKind:
 export function newLinkContainerKindFor(items: Item[], world: string, keys: string[], itemKind: string): LinkKind {
   const linkKinds = [...new Set(keys.map((k) => linkOf(items, k)?.linkKind).filter((k): k is string => !!k))];
   const name = `made of ${linkKinds.map((k) => linkKindOf(items, k)?.name ?? k).join(" and ")}`;
-  return { key: newKey(items, world, "link-kind", name), kind: "link-kind", world, name, reverseName: "part of", direction: "one-way", hierarchy: "links", endsDiffer: true, expectsFrom: linkKinds, expectsTo: [itemKind] };
+  return newLinkKind(items, world, name, "links", { expectsFrom: linkKinds, expectsTo: [itemKind] });
 }
 
 // The links put in an item just made through its card (owner, 28 Nov): a link container kind made to fit

@@ -26,7 +26,7 @@ import { useBackSwipe } from "./swipe";
 import { PresetScreen } from "./screens/config/PresetScreen";
 import { SettingScreen } from "./screens/config/SettingScreen";
 import { WorldsScreen } from "./screens/world/WorldsScreen";
-import { NewItemScreen, NewKindScreen, WorldScreen, type NewKindWhat } from "./screens/world/WorldScreen";
+import { NewKindScreen, WorldScreen, type NewKindWhat } from "./screens/world/WorldScreen";
 import { PlaceScreen } from "./screens/world/PlaceScreen";
 import { LinkKindScreen, ThingKindScreen } from "./screens/world/KindScreens";
 import { LinkScreen } from "./screens/world/LinkScreen";
@@ -199,7 +199,7 @@ function render(screen: Screen, data: AppData, nav: Nav, draft: Draft | null, se
     case "place":
       return <PlaceScreen key={screen.key} data={data} nav={nav} thingKey={screen.key} startEditing={screen.edit} />;
     case "new-item":
-      return <NewItemScreen key={screen.token ?? "new"} data={data} nav={nav} world={screen.world} kind={screen.kind} token={screen.token} title={screen.title} only={screen.only} />;
+      return <PlaceScreen key={screen.token ?? "new"} data={data} nav={nav} made={{ world: screen.world, kind: screen.kind, only: screen.only, title: screen.title, token: screen.token }} />;
     case "thing-kind":
       return <ThingKindScreen key={screen.key} data={data} nav={nav} kindKey={screen.key} />;
     case "new-kind":

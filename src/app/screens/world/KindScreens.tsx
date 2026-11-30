@@ -18,6 +18,7 @@ import { ChoicesBox, TextBox } from "./text-box";
 import { SELECTED_COLOUR } from "./selected-look";
 import { settle } from "./pending";
 import { useFoldAll } from "./fold-all";
+import { CardFold, useCardFolds } from "./card-fold";
 
 // A kind being made is its own card from the start, held here and saved only once it has a name
 // (owner, 28 Nov: "just have the button go straight to the card … don't create/save unless the name
@@ -48,7 +49,8 @@ function useKindCard<T extends ThingKind | LinkKind>(data: AppData, nav: Nav, ki
 
 export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: AppData; nav: Nav; kindKey?: string; draft?: ThingKind; token?: string }) {
   const [field, setField] = useState("");
-  const folds = useFoldAll();
+  const folds = useFoldAll(); // the items list's own folds
+  const cardFolds = useCardFolds("thing-kind"); // Fold all / Open all: every section, folded to start
   const { kind, isDraft, save, change } = useKindCard(data, nav, kindKey, draft, token);
   if (!kind) return <p className="hint">This kind isn't in the world any more.</p>;
   const used = thingsIn(data.items, kind.world).filter((t) => hasKind(data.items, kind.world, t.kinds, kind.key));
@@ -72,7 +74,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
   };
 
   return (
-    <article className="card">
+    <article className="card" key={cardFolds.epoch}>
       {isDraft && <p className="sub">A new kind of item: nothing is saved until it has a name.</p>}
       <div className="place-head">
         <TextBox className="icon-box" value={kind.icon ?? ""} placeholder="•" onSave={(v) => change({ icon: v || undefined })} />
@@ -89,7 +91,8 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
       {flavours.length > 0 && (
         <p className="sub">Its flavours: {flavours.map((f, n) => <span key={f.key}>{n > 0 && ", "}<button className="link" onClick={() => nav.open({ name: "thing-kind", key: f.key })}>{f.name}</button></span>)}</p>
       )}
-      <h2>Fields offered</h2>
+      {cardFolds.controls}
+      <CardFold card="thing-kind" id="fields" title="Fields offered">
       {inherited.map((f) => (
         <div className="field kind-field inherited" key={`${f.of}|${f.field.name}`}>
           <span className="label">{f.field.name}</span>
@@ -113,7 +116,9 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
         <input className="filter" placeholder="New field (e.g. population)" value={field} onChange={(e) => setField(e.target.value)} onKeyDown={(e) => e.key === "Enter" && field.trim() && (change({ fields: [...kind.fields, { name: field.trim() }] }), setField(""))} />
         <button disabled={!field.trim()} onClick={() => (change({ fields: [...kind.fields, { name: field.trim() }] }), setField(""))}>Add</button>
       </div>
-      <h2>Items of this kind ({used.length}) {folds.controls}</h2>
+      </CardFold>
+      <CardFold card="thing-kind" id="items" title={`Items of this kind (${used.length})`}>
+      <p className="sub">{folds.controls}</p>
       {/* Split: this kind itself, then each flavour (any depth), each folding (owner, 26 Nov). */}
       {[{ key: kind.key, name: `${kind.name} itself`, list: used.filter((t) => t.kinds.includes(kind.key)) }, ...allFlavours.map((f) => ({ key: f.key, name: f.name, list: used.filter((t) => t.kinds.includes(f.key) && !t.kinds.includes(kind.key)) }))]
         .filter((g) => g.list.length > 0 || g.key === kind.key)
@@ -125,6 +130,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
             </ul>
           </details>
         ))}
+      </CardFold>
       <div className="buttons">
         <button className="danger" onClick={async () => {
           const only = used.filter((t) => t.kinds.length === 1 && t.kinds[0] === kind.key).length;
@@ -140,6 +146,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
 
 export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: AppData; nav: Nav; kindKey?: string; draft?: LinkKind; token?: string }) {
   const { kind, isDraft, save, change, replace } = useKindCard(data, nav, kindKey, draft, token);
+  const cardFolds = useCardFolds("link-kind"); // Fold all / Open all: every section, folded to start
   if (!kind) return <p className="hint">This kind isn't in the world any more.</p>;
   const thingKinds = kindTree(data.items, kind.world); // flavours after their kind
   const count = linksIn(data.items, kind.world).filter((l) => l.linkKind === kind.key).length;
@@ -155,7 +162,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
   };
 
   return (
-    <article className="card">
+    <article className="card" key={cardFolds.epoch}>
       <TextBox className="name-box" value={kind.name} placeholder={`Its name (${kindExample(kind)})`} onSave={(v) => v && change({ name: v })} />
       {isDraft && <p className="sub">Nothing is saved until it has a name.</p>}
       <TextBox className="filter" value={kind.about ?? ""} placeholder="What it means (one line)" onSave={(v) => change({ about: v || undefined })} />
@@ -175,23 +182,24 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
       )}
       {/* What it is, set when it was made (owner, 28 Nov: the switch was redundant). */}
       <p className="sub">{isConnection ? "A network type: its connectors join two items." : kind.hierarchy === "one parent" ? "A tree: one container at a time." : kind.hierarchy === "several parents" ? "A group: many at once, no loops." : "A link container: an item that holds connectors (a road made of its stretches, a border, a trade route)."}</p>
+      {cardFolds.controls}
       {/* What its links carry, and how they're drawn (owner, 27 Nov): connections only. */}
       {isConnection && <LinkFields kind={kind} change={change} />}
       {isConnection ? (
         <DrawnAs data={data} kind={kind} change={change} />
       ) : (
-        <>
-          <h2>Diagram settings</h2>
+        <CardFold card="link-kind" id="diagram" title="Diagram settings">
           <p className="sub">
             {kind.hierarchy === "one parent" ? "Drawn as a tree: branches on the Diagram." : kind.hierarchy === "several parents" ? "Drawn as groups: a frame round each group's members on the Diagram (Show: Group), outlines elsewhere. These are the defaults for every group of this kind; the Diagram's Look ▾ changes them for its view." : "Drawn as a band under its connectors, with its name, on the Diagram (Layers ▾ → Made of links)."}
           </p>
           {kind.hierarchy === "one parent" && <SelectedLook kind={kind} change={change} />}
           {kind.hierarchy === "several parents" && <GroupLookSettings kind={kind} change={change} />}
-        </>
+        </CardFold>
       )}
-      <h2>What this does here</h2>
-      <ul className="plain does">{whatItDoes(kind, isTree).map((line) => <li key={line}>{line}</li>)}</ul>
-      <h2>What it takes</h2>
+      <CardFold card="link-kind" id="does" title="What this does here">
+        <ul className="plain does">{whatItDoes(kind, isTree).map((line) => <li key={line}>{line}</li>)}</ul>
+      </CardFold>
+      <CardFold card="link-kind" id="takes" title="What it takes">
       <nav className="segments small">
         <button className={strict ? "on" : ""} onClick={() => change({ strictness: undefined })}>Strict</button>
         <button className={!strict ? "on" : ""} onClick={() => change({ strictness: "warn" })}>Warn only</button>
@@ -220,7 +228,6 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
           </div>
           <KindChips label="Held by these kinds of item" hint="Nothing ticked: any item not left out." kinds={thingKinds} on={kind.expectsTo} onToggle={(k) => change({ endsDiffer: true, expectsTo: toggle(kind.expectsTo, k) })} />
           <KindChips label="Leaves out" hint="Their flavours too, unless ticked to take." kinds={thingKinds} on={kind.exclude} onToggle={(k) => change({ exclude: toggle(kind.exclude, k) })} />
-          <LinkContainersOf data={data} nav={nav} kind={kind} />
         </>
       ) : (
         <>
@@ -240,18 +247,19 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
       <KindChips label="Leaves out (both ends)" hint="Their flavours too, unless ticked to take." kinds={thingKinds} on={kind.exclude} onToggle={(k) => change({ exclude: toggle(kind.exclude, k) })} />
         </>
       )}
+      </CardFold>
+      {isLinkContainer && <LinkContainersOf data={data} nav={nav} kind={kind} />}
       {(kind.hierarchy === "one parent" || kind.hierarchy === "none") && !isDraft && (
-        <>
+        <CardFold card="link-kind" id="scope" title="Scope">
           {/* Scope (owner, 28 Nov: "loose" is now "out of scope"). */}
-          <h2>Scope</h2>
           <p className="sub">
             {kind.hierarchy === "none"
               ? `In scope: the items with a connector of this type. ${outOfScope(data.items, kind.world, "network", [kind.key]).length} more it would join are out of scope: on the Diagram (Show → Network, then this), the Out of scope panel brings them into the workspace to be connected.`
               : `In scope: the items in this tree, and ${(kind.inScope ?? []).length} brought in at the top. ${outOfScope(data.items, kind.world, "tree", [kind.key]).length} more it would take are out of scope: the Diagram's Out of scope panel brings them in (dragged onto a box, inside it; elsewhere, at the top).`}
           </p>
-        </>
+        </CardFold>
       )}
-      {!isLinkContainer && <p className="sub">{count} link{count === 1 ? "" : "s"} of this kind.</p>}
+      <CardFold card="link-kind" id="links" title={`Its links (${count})`} show={!isLinkContainer || count > 0}>
       {count > 0 && (
         <ul className="list">
           {linksIn(data.items, kind.world).filter((l) => l.linkKind === kind.key).map((l) => (
@@ -266,6 +274,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
       )}
       {/* Links that no longer fit, after a change to what it takes: flagged, strict or warn. */}
       <MisfitList data={data} nav={nav} misfits={misfitLinks(data.items, kind.world).filter((m) => m.link.linkKind === kind.key)} save={save} />
+      </CardFold>
       <div className="buttons">
         <button onClick={async () => {
           const name = prompt("Name for the copy (its settings, not its links):", `${kind.name} (copy)`);
@@ -285,9 +294,6 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
   );
 }
 
-// How a selected box is marked on the Diagram when this tree or network is shown (owner, 28 Nov):
-// border colour and style, and whether it's filled with a tint of the colour. A network type's is its
-// own colour unless changed here (owner, 30 Nov), with a way back to it.
 // How this kind's groups' frames are drawn on the Diagram (owner, 30 Nov: one template per kind; was
 // on each group's card). The Diagram's Look menu can change it for its view.
 function GroupLookSettings({ kind, change }: { kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void> }) {
@@ -311,6 +317,9 @@ function GroupLookSettings({ kind, change }: { kind: LinkKind; change: (patch: P
   );
 }
 
+// How a selected box is marked on the Diagram when this tree or network is shown (owner, 28 Nov):
+// border colour and style, and whether it's filled with a tint of the colour. A network type's is its
+// own colour unless changed here (owner, 30 Nov), with a way back to it.
 function SelectedLook({ kind, change, own }: { kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void>; own?: string }) {
   const changed = !!kind.selectedColour || !!kind.selectedLine || kind.selectedFill === false;
   return (
@@ -349,8 +358,7 @@ function LinkFields({ kind, change }: { kind: LinkKind; change: (patch: Partial<
     setName("");
   };
   return (
-    <>
-      <h2>What its connectors carry</h2>
+    <CardFold card="link-kind" id="carries" title="What its connectors carry">
       {fields.length === 0 && <p className="sub">Nothing yet. Add a field (distance, loyalty, toll); tick "each way" for one that differs by direction (speed uphill and down).</p>}
       <ul className="list">
         {fields.map((f, n) => (
@@ -369,7 +377,7 @@ function LinkFields({ kind, change }: { kind: LinkKind; change: (patch: Partial<
         <input className="filter" placeholder="A field (e.g. distance)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
         <button onClick={add}>Add</button>
       </div>
-    </>
+    </CardFold>
   );
 }
 
@@ -378,8 +386,7 @@ function LinkFields({ kind, change }: { kind: LinkKind; change: (patch: Partial<
 function DrawnAs({ data, kind, change }: { data: AppData; kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void> }) {
   const style = linkKindStyle(data.items, kind.world, kind);
   return (
-    <>
-      <h2>Diagram settings</h2>
+    <CardFold card="link-kind" id="diagram" title="Diagram settings">
       <div className="sub field-group">Its connectors</div>
       <label className="colour-row">
         <span className="sub">Colour</span>
@@ -398,7 +405,7 @@ function DrawnAs({ data, kind, change }: { data: AppData; kind: LinkKind; change
         <label className="choice"><input type="checkbox" checked={kind.arrows !== false} onChange={() => change({ arrows: kind.arrows === false ? undefined : false })} /> An arrow on each connector, pointing from → to</label>
       )}
       <SelectedLook kind={kind} change={change} own={style.colour} />
-    </>
+    </CardFold>
   );
 }
 
@@ -408,8 +415,7 @@ function LinkContainersOf({ data, nav, kind }: { data: AppData; nav: Nav; kind: 
     .map((t) => ({ t, links: linksIn(data.items, kind.world).filter((l) => l.partOf?.includes(t.key) && containerKindsFor(data.items, kind.world, l.linkKind, t.key).some((k) => k.key === kind.key)) }))
     .filter((r) => r.links.length > 0);
   return (
-    <>
-      <h2>Items of this kind ({holding.length})</h2>
+    <CardFold card="link-kind" id="holding" title={`Items of this kind (${holding.length})`}>
       {holding.length === 0 && <p className="sub">None yet: on a link's card, Part of puts it in one, or makes a new one.</p>}
       <ul className="list">
         {holding.map(({ t, links }) => (
@@ -421,7 +427,7 @@ function LinkContainersOf({ data, nav, kind }: { data: AppData; nav: Nav; kind: 
           </li>
         ))}
       </ul>
-    </>
+    </CardFold>
   );
 }
 

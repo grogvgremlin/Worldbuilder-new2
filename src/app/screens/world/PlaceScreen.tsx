@@ -526,6 +526,7 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
           />
         </>
       )}
+      {members.length > 0 && <GroupLookSettings thing={thing} items={data.items} save={save} />}
       {excluded.length > 0 && (
         <p className="sub">
           Left out: {excluded.map((t, n) => (
@@ -534,6 +535,31 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
         </p>
       )}
     </Fold>
+  );
+}
+
+// How this group's frame is drawn on the Diagram (owner, 30 Nov: "the defaults … captured in the
+// diagram settings in the group item card"); the Diagram's Look menu can change it for its view.
+function GroupLookSettings({ thing, items, save }: { thing: Thing; items: Item[]; save: (items: Item[]) => Promise<void> }) {
+  const look = thing.groupLook ?? {};
+  const set = (patch: Partial<NonNullable<Thing["groupLook"]>>) => {
+    const next = { ...look, ...patch };
+    const kept = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined));
+    return save(items.map((i) => (i.key === thing.key && i.kind === "thing" ? { ...i, groupLook: Object.keys(kept).length ? kept : undefined } : i)));
+  };
+  const trees = look.broughtTrees !== "as items";
+  return (
+    <>
+      <div className="sub field-group">Diagram settings (its frame)</div>
+      <div className="sub">What members bring from a tree</div>
+      <nav className="segments small">
+        <button className={trees ? "on" : ""} onClick={() => set({ broughtTrees: undefined })}>As trees</button>
+        <button className={!trees ? "on" : ""} onClick={() => set({ broughtTrees: "as items" })}>As items</button>
+      </nav>
+      <p className="sub">{trees ? 'As trees: drawn as the tree it comes from, labelled with the tree; brought from two trees, it\'s two roots.' : "As items: every member once, in a grid."}</p>
+      <label className="choice"><input type="checkbox" checked={look.repeatLines !== false} onChange={() => set({ repeatLines: look.repeatLines === false ? undefined : false })} /> Dotted line between an item's copies</label>
+      <label className="choice"><input type="checkbox" checked={look.nestedLines !== false} onChange={() => set({ nestedLines: look.nestedLines === false ? undefined : false })} /> Dotted lines from a group in it to that group's members</label>
+    </>
   );
 }
 

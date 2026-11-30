@@ -113,8 +113,9 @@ export function groupsOfView(key: string): string[] {
   return key.startsWith(GROUPS) ? key.slice(GROUPS.length).split(",").filter(Boolean) : [];
 }
 
+// A group view's box: "group::item", or "group::item@2" for a second copy (owner, 30 Nov: drawn as trees).
 export function memberOfBox(boxKey: string): string {
-  return boxKey.includes("::") ? boxKey.slice(boxKey.indexOf("::") + 2) : boxKey;
+  return boxKey.includes("::") ? boxKey.slice(boxKey.indexOf("::") + 2).split("@")[0] : boxKey;
 }
 
 export function groupOfBox(boxKey: string): string | null {

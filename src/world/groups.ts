@@ -267,3 +267,15 @@ export function swapNestedGroup(items: Item[], world: string, group: string, nes
   const added = addToGroup(without, world, replacement, nested.linkKind.key, group, { brings: "members" });
   return added.problem ? without : added.items;
 }
+
+// One item left (owner, 30 Nov: "if there's 1 item left in a group it should revert to the single item"):
+// the outer group takes that item alone in place of the nested group; none left, the nested group just
+// goes. Two or more left: null, and a new group is made (splitNestedGroup) or one holding the same used.
+export function collapseNestedGroup(items: Item[], world: string, group: string, nested: Membership, out: string[]): Item[] | null {
+  const left = scopeWithout(items, world, nested.thing.key, out);
+  if (left.length > 1) return null;
+  const without = removeFromGroup(items, world, nested.thing.key, nested.linkKind.key, group);
+  if (left.length === 0) return without;
+  const added = addToGroup(without, world, left[0], nested.linkKind.key, group);
+  return added.problem ? without : added.items;
+}

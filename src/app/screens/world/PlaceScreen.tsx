@@ -9,7 +9,7 @@ import type { Item, Link, Thing, ThingField, ThingName } from "../../../items/it
 import { linkKindsIn, linksIn, mapsIn, removeThing, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
 import { childrenOf, descendantsOf, firstTree, isInScope, pathOf, removeFromScope, setParent, treeKinds } from "../../../world/places";
 import { iconOf, mapsShowing } from "../../../world/maps";
-import { addToGroup, broughtByGroupIn, broughtNow, broughtOptions, effectiveMembers, excludeFromGroup, groupKindsFor, groupLinkKinds, groupsIn, groupsWithMember, membersOf, removeFromGroup, setBrings, type Brings, type Membership } from "../../../world/groups";
+import { addToGroup, broughtByGroupIn, collapseNestedGroup, broughtNow, broughtOptions, effectiveMembers, excludeFromGroup, groupKindsFor, groupLinkKinds, groupsIn, groupsWithMember, membersOf, removeFromGroup, setBrings, type Brings, type Membership } from "../../../world/groups";
 import { GroupKindChoice } from "./brings-popup";
 import { SplitPopup } from "./split-popup";
 import type { AppData } from "../../app-data";
@@ -487,7 +487,7 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
     if (!m) return;
     if (m.link && !m.via) return save(removeFromGroup(data.items, world, t.key, m.link.linkKind, thing.key));
     const nested = broughtByGroupIn(data.items, world, thing.key, t.key);
-    if (nested) return setSplitting({ nested, out: [t.key] });
+    if (nested) return collapseNestedGroup(data.items, world, thing.key, nested, [t.key]) ? save(collapseNestedGroup(data.items, world, thing.key, nested, [t.key])!) : setSplitting({ nested, out: [t.key] });
     return save(excludeFromGroup(data.items, thing.key, t.key, true));
   };
 

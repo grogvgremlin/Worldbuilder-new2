@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { Item, LinkKind, Thing } from "../src/items/items";
 import { linksIn, linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { joinPairs, offersForPairs } from "../src/world/links";
-import { addToGroup, broughtByGroupIn, effectiveMembers, groupKindsFor, groupWithScope, membersOf, scopeWithout, splitNestedGroup, swapNestedGroup } from "../src/world/groups";
+import { addToGroup, broughtByGroupIn, collapseNestedGroup, effectiveMembers, groupKindsFor, groupWithScope, membersOf, scopeWithout, splitNestedGroup, swapNestedGroup } from "../src/world/groups";
 
 const W = "mine";
 function world() {
@@ -66,5 +66,16 @@ describe("taking out what a group in a group brought", () => {
     expect(found?.key).toBe(same.key);
     items = swapNestedGroup(items, W, w.valley, broughtByGroupIn(items, W, w.valley, w.west)!, same.key);
     expect(effectiveMembers(items, W, w.valley).map((m) => m.thing.name).sort()).toEqual(["East bank", "Eastside"]);
+  });
+
+  it("one item left: the outer group takes it alone, no new group; two or more left: a new group is needed", () => {
+    const w = world();
+    const nested = broughtByGroupIn(w.items, W, w.valley, w.west)!;
+    const items = collapseNestedGroup(w.items, W, w.valley, nested, [w.west])!;
+    expect(membersOf(items, W, w.valley).map((m) => [m.thing.key, m.link.brings])).toEqual([[w.east, undefined]]);
+    expect(items.filter((i) => i.kind === "thing").length).toBe(w.items.filter((i) => i.kind === "thing").length);
+    const third: Thing = { key: `${W}.mid`, kind: "thing", world: W, name: "Mid", kinds: [w.place], fields: [] };
+    const more = addToGroup([...w.items, third], W, third.key, w.group, w.town).items;
+    expect(collapseNestedGroup(more, W, w.valley, broughtByGroupIn(more, W, w.valley, w.west)!, [w.west])).toBeNull();
   });
 });

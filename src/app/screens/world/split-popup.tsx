@@ -3,6 +3,7 @@
 // seperate)"). Zweibrücken is in Aver valley with its members; taking its west bank out of Aver valley
 // makes a new group of Zweibrücken's members less the west bank, and Aver valley brings that instead.
 // Zweibrücken itself is unchanged. A group that holds exactly the same already can be used instead.
+// Only asked when two or more are left; one left, the outer group takes it alone (collapseNestedGroup).
 // Core: src/world/groups.ts (splitNestedGroup, groupWithScope).
 import { useState } from "react";
 import type { Item } from "../../../items/items";

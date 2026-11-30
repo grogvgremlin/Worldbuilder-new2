@@ -120,3 +120,10 @@ export function memberOfBox(boxKey: string): string {
 export function groupOfBox(boxKey: string): string | null {
   return boxKey.includes("::") ? boxKey.slice(0, boxKey.indexOf("::")) : null;
 }
+
+// Which of the network types shown a box is selected in (owner, 30 Nov: its selected look follows its
+// network): the first it has a connector of, else the first shown.
+export function networkOfThing(items: Item[], world: string, kinds: string[], thing: string): string | undefined {
+  const links = linksIn(items, world);
+  return kinds.find((k) => links.some((l) => l.linkKind === k && (l.from === thing || l.to === thing))) ?? kinds[0];
+}

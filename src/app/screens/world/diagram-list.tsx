@@ -15,10 +15,11 @@ import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { useFoldAll } from "./fold-all";
 import { DOUBLE_TAP_MS } from "./gestures";
+import { BringInButton, type IntoChoice } from "./scope-panel";
 
 type Row = { key: string; thing: Thing; note?: string }; // key: what the view calls it (a group view: "group::member")
 
-export function DiagramList({ data, nav, world, inScope, outOfScope, connectors, onBringIn, onTakeOut, network }: {
+export function DiagramList({ data, nav, world, inScope, outOfScope, connectors, onBringIn, onTakeOut, network, into }: {
   data: AppData;
   nav: Nav;
   world: string;
@@ -28,6 +29,7 @@ export function DiagramList({ data, nav, world, inScope, outOfScope, connectors,
   onBringIn: (keys: string[]) => void;
   onTakeOut: (keys: string[]) => void;
   network: boolean;
+  into?: IntoChoice; // a group view: which group Bring in puts them in
 }) {
   const [picked, setPicked] = useState<string[]>([]);
   const pickedIn = picked.filter((k) => inScope.some((r) => r.key === k));
@@ -49,7 +51,7 @@ export function DiagramList({ data, nav, world, inScope, outOfScope, connectors,
         <h3>Out of scope ({outOfScope.length})</h3>
         {pickedOut.length > 0 && (
           <div className="buttons">
-            <button className="primary" onClick={() => (onBringIn(pickedOut), setPicked([]))}>Bring {pickedOut.length} in{network ? " (workspace)" : ""}</button>
+            <BringInButton count={pickedOut.length} network={network} into={into} onClick={() => (onBringIn(pickedOut), setPicked([]))} />
             <button onClick={() => setPicked([])}>Clear</button>
           </div>
         )}

@@ -92,6 +92,26 @@ export function addToGroup(items: Item[], world: string, member: string, linkKin
   return { items: [...items, link] };
 }
 
+// What a membership brings now (undefined: the member alone).
+export function broughtNow(items: Item[], world: string, member: string, linkKind: string, group: string): Brings | undefined {
+  const link = linksIn(items, world).find((l) => l.linkKind === linkKind && l.from === member && l.to === group);
+  if (link?.brings === "members") return { brings: "members" };
+  if (link?.brings === "contents") return { brings: "contents", trees: link.broughtFrom ?? [] };
+  return undefined;
+}
+
+// Changes what a membership brings (owner, 30 Nov: chosen when it's added, and on the item's card
+// after): its contents in some trees, a group's members, or (undefined) the member alone.
+export function setBrings(items: Item[], world: string, member: string, linkKind: string, group: string, scope: Brings | undefined): Item[] {
+  return items.map((i) => {
+    if (!(i.kind === "link" && i.world === world && i.linkKind === linkKind && i.from === member && i.to === group)) return i;
+    const { brings: _b, broughtFrom: _f, ...rest } = i;
+    if (scope?.brings === "contents") return { ...rest, brings: "contents" as const, broughtFrom: scope.trees };
+    if (scope?.brings === "members") return { ...rest, brings: "members" as const };
+    return rest;
+  });
+}
+
 export function removeFromGroup(items: Item[], world: string, member: string, linkKind: string, group: string): Item[] {
   return items.filter((i) => !(i.kind === "link" && i.world === world && i.linkKind === linkKind && i.from === member && i.to === group));
 }

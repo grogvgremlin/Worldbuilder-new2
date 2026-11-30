@@ -285,15 +285,17 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
 }
 
 // How a selected box is marked on the Diagram when this tree or network is shown (owner, 28 Nov):
-// border colour and style, and whether it's filled with a tint of the colour.
-function SelectedLook({ kind, change }: { kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void> }) {
+// border colour and style, and whether it's filled with a tint of the colour. A network type's is its
+// own colour unless changed here (owner, 30 Nov), with a way back to it.
+function SelectedLook({ kind, change, own }: { kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void>; own?: string }) {
+  const changed = !!kind.selectedColour || !!kind.selectedLine || kind.selectedFill === false;
   return (
     <>
       <div className="sub field-group">Selected items on its diagram</div>
+      <p className="sub">A selected box is bordered{own ? " in the network's colour" : ""} and filled with a tint of it, unless changed here.</p>
       <label className="colour-row">
         <span className="sub">Border colour</span>
-        <input type="color" value={kind.selectedColour ?? SELECTED_COLOUR} onChange={(e) => change({ selectedColour: e.target.value })} />
-        {kind.selectedColour && <button className="link" onClick={() => change({ selectedColour: undefined })}>Use the default</button>}
+        <input type="color" value={kind.selectedColour ?? own ?? SELECTED_COLOUR} onChange={(e) => change({ selectedColour: e.target.value })} />
       </label>
       <div className="field">
         <span className="label">Border</span>
@@ -304,6 +306,7 @@ function SelectedLook({ kind, change }: { kind: LinkKind; change: (patch: Partia
         </select>
       </div>
       <label className="choice"><input type="checkbox" checked={kind.selectedFill !== false} onChange={() => change({ selectedFill: kind.selectedFill === false ? undefined : false })} /> Highlighted (filled with a tint)</label>
+      {changed && <div className="buttons"><button onClick={() => change({ selectedColour: undefined, selectedLine: undefined, selectedFill: undefined })}>{own ? "Back to the network's own look" : "Back to the default look"}</button></div>}
     </>
   );
 }
@@ -370,7 +373,7 @@ function DrawnAs({ data, kind, change }: { data: AppData; kind: LinkKind; change
       {kind.direction === "one-way" && (
         <label className="choice"><input type="checkbox" checked={kind.arrows !== false} onChange={() => change({ arrows: kind.arrows === false ? undefined : false })} /> An arrow on each connector, pointing from → to</label>
       )}
-      <SelectedLook kind={kind} change={change} />
+      <SelectedLook kind={kind} change={change} own={style.colour} />
     </>
   );
 }

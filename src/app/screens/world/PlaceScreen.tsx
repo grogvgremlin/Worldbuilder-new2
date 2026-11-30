@@ -9,7 +9,7 @@ import type { Item, Link, Thing, ThingField, ThingName } from "../../../items/it
 import { linkKindsIn, linksIn, mapsIn, removeThing, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
 import { childrenOf, descendantsOf, firstTree, isInScope, pathOf, removeFromScope, setParent, treeKinds } from "../../../world/places";
 import { iconOf, mapsShowing } from "../../../world/maps";
-import { addToGroup, broughtOptions, effectiveMembers, excludeFromGroup, groupLinkKinds, groupsIn, groupsWithMember, membersOf, removeFromGroup, type Brings } from "../../../world/groups";
+import { addToGroup, broughtNow, broughtOptions, effectiveMembers, excludeFromGroup, groupLinkKinds, groupsIn, groupsWithMember, membersOf, removeFromGroup, setBrings, type Brings } from "../../../world/groups";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { NewPlace, usualKindInside } from "./WorldScreen";
@@ -438,6 +438,7 @@ function TreeSection({ data, nav, thing, editing, save, display, tree, treeName 
 // out.
 
 function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart) {
+  const [joining, setJoining] = useState(""); // a group chosen, waiting for what it brings
   const world = thing.world;
   const kinds = groupLinkKinds(data.items, world);
   if (kinds.length === 0) return null;
@@ -454,11 +455,15 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
   const groupChoices = thingsIn(data.items, world)
     .filter((t) => t.key !== thing.key && !inGroups.some((g) => g.group.key === t.key) && !refusal(data.items, world, linkKind, "to", t.key))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const join = async (group: string) => {
-    const result = addToGroup(data.items, world, thing.key, linkKind, group);
+  const options = broughtOptions(data.items, world, thing.key, treesOf);
+  const join = async (group: string, scope?: Brings) => {
+    setJoining("");
+    const result = addToGroup(data.items, world, thing.key, linkKind, group, scope);
     if (result.problem) return alert(result.problem);
     await save(result.items);
   };
+  // Holding things (or having members): what it brings is asked first (owner, 30 Nov).
+  const chooseGroup = (group: string) => (!group ? undefined : options.length ? setJoining(group) : join(group));
   const leave = async (group: Thing, via: Thing | null) => {
     if (via) return save(excludeFromGroup(data.items, group.key, thing.key, true)); // brought in: left out of that group
     const link = membersOf(data.items, world, group.key).find((m) => m.thing.key === thing.key);
@@ -470,10 +475,18 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
     <Fold id="groups" title={`Groups${inGroups.length ? ` · in ${inGroups.length}` : ""}${members.length ? ` · ${members.length} members` : ""}`}>
       {(inGroups.length > 0 || (editing && canJoin)) && <div className="sub field-group">Groups it's in ({inGroups.length})</div>}
       {editing && canJoin && (
-        <select className="tree-select" value="" onChange={(e) => e.target.value && join(e.target.value)}>
+        <select className="tree-select" value="" onChange={(e) => chooseGroup(e.target.value)}>
           <option value="">Put it in a group…</option>
           {groupChoices.map((t) => <option key={t.key} value={t.key}>{t.name}{groupsIn(data.items, world).some((g) => g.key === t.key) ? "" : " (makes it a group)"}</option>)}
         </select>
+      )}
+      {joining && (
+        <div className="scope-choice">
+          <span className="sub">Into {thingsIn(data.items, world).find((t) => t.key === joining)?.name}:</span>
+          <button onClick={() => join(joining)}>alone</button>
+          {options.map((o) => <button key={o.label} onClick={() => join(joining, o.scope)}>{o.label}</button>)}
+          <button className="link" onClick={() => setJoining("")}>Cancel</button>
+        </div>
       )}
       <ItemsShown
         data={data}
@@ -483,6 +496,10 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
         note={(g) => viaNote(inGroups.find((x) => x.group.key === g.key)?.via ?? null)}
         action={{ label: "Leave", run: (g) => leave(g, inGroups.find((x) => x.group.key === g.key)?.via ?? null) }}
       />
+      {/* What it brings into each group it's in itself (owner, 30 Nov: "be in the item card if in a group"). */}
+      {options.length > 0 && inGroups.filter((g) => !g.via).map((g) => (
+        <BringsRow key={g.group.key} data={data} world={world} member={thing.key} group={g.group} options={options} save={save} />
+      ))}
 
       {(members.length > 0 || (editing && canGroup)) && <div className="sub field-group">Members of this group ({members.length})</div>}
       {editing && canGroup && <AddMember data={data} world={world} group={thing} linkKind={linkKind} treesOf={treesOf} save={save} />}
@@ -517,6 +534,35 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
         </p>
       )}
     </Fold>
+  );
+}
+
+// What a member brings into one group it's in, changed here: alone, everything inside it in a tree
+// (one or several), or its members.
+function BringsRow({ data, world, member, group, options, save }: { data: AppData; world: string; member: string; group: Thing; options: { scope: Brings; label: string }[]; save: (items: Item[]) => Promise<void> }) {
+  const link = membersOf(data.items, world, group.key).find((m) => m.thing.key === member);
+  if (!link) return null;
+  const now = broughtNow(data.items, world, member, link.linkKind.key, group.key);
+  const set = (scope: Brings | undefined) => save(setBrings(data.items, world, member, link.linkKind.key, group.key, scope));
+  const treesNow = now?.brings === "contents" ? now.trees : [];
+  const toggleTree = (tree: string) => {
+    const next = treesNow.includes(tree) ? treesNow.filter((t) => t !== tree) : [...treesNow, tree];
+    set(next.length ? { brings: "contents", trees: next } : undefined);
+  };
+  return (
+    <div className="scope-choice">
+      <span className="sub">Into {group.name} it brings:</span>
+      <span className="chips">
+        <button className={!now ? "on" : ""} onClick={() => set(undefined)}>itself alone</button>
+        {options.map((o) =>
+          o.scope.brings === "members" ? (
+            <button key={o.label} className={now?.brings === "members" ? "on" : ""} onClick={() => set({ brings: "members" })}>{o.label}</button>
+          ) : (
+            <button key={o.label} className={treesNow.includes(o.scope.trees[0]) ? "on" : ""} onClick={() => toggleTree((o.scope as { trees: string[] }).trees[0])}>{o.label}</button>
+          ),
+        )}
+      </span>
+    </div>
   );
 }
 

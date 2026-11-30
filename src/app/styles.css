@@ -524,5 +524,6 @@ main:has(.map-screen), main:has(.diagram-wrap) { max-width: none; }
 .group-line { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 2 4; pointer-events: none; }
 .group-line.nested { stroke: var(--link); }
 .tree-note { font-size: 11px; font-style: italic; fill: var(--muted); pointer-events: none; }
+.brought-block { margin-top: 10px; padding-left: 8px; border-left: 2px solid var(--line, #ccc); }
 /* No long-press menu on the Diagram or a map: a held finger is a drag (owner, 30 Nov). */
 .map-wrap, .map-wrap * { -webkit-touch-callout: none; }

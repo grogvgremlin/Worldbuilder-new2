@@ -115,16 +115,20 @@ function updateWorld(items: Item[], world: string, change: (w: Sandbox) => Sandb
 }
 
 // Groups as mini diagrams (owner, 28 Nov): each group a frame, its members' boxes inside; frames one
-// after another (across: in a row; down: in a column). Worked out each time.
+// after another (across: in a row; down: in a column). Worked out each time, then wherever the owner
+// arranged a box in its frame (owner, 30 Nov: groups get Arrange too), kept on the world as the
+// diagram "group:<group key>", each box by its item key ("<item>@2" for a second copy).
 // How a frame is drawn (owner, 30 Nov), the group's own setting unless the Diagram says otherwise:
 //   - trees: what a member brings from a tree is drawn as that tree, its root labelled with the tree
 //     ("in"); a member brought from two trees is two roots. Otherwise every member once, in a grid;
-//   - repeatLines: an item drawn more than once (two trees, two groups) has its copies joined by a
-//     dotted line;
-//   - nestedLines: a group in the group is joined by dotted lines to the members it brings.
+//   - repeatLines: an item drawn more than once in the frame has its copies ringed by a dotted line;
+//   - nestedLines ("highlight groups"): a group in the group is ringed, with the members it brings.
+// Rings stay inside their frame (owner, 30 Nov: "only within the group not across the whole screen";
+// "go round the thumbnails rather than just end at them").
 export type Frame = { group: Thing; x: number; y: number; w: number; h: number };
 export type GroupLook = { trees: boolean; repeatLines: boolean; nestedLines: boolean };
-export type FrameLine = { from: string; to: string; why: "repeat" | "nested" };
+export type FrameRing = { boxes: string[]; why: "repeat" | "nested"; name: string };
+export const GROUP_FRAME = "group:"; // a frame's hand placing, as a diagram on the world
 const FRAME_PAD = 14;
 const FRAME_TITLE = 40; // room for the group's name tab above its boxes
 const TREE_NOTE = 18; // room for a tree's label above its root
@@ -168,12 +172,14 @@ function blockSpots(block: TreeBlock): { along: number; spot: number }[] {
   return out;
 }
 
-export function groupLayout(items: Item[], world: string, groups: string[], direction: Direction, lookFor: (group: Thing) => GroupLook = groupLookOf): { frames: Frame[]; boxes: Box[]; lines: FrameLine[]; notes: { box: string; text: string }[] } {
+export type GroupDrawing = { frames: Frame[]; boxes: Box[]; rings: FrameRing[]; notes: { box: string; text: string }[]; treeOf: Map<string, string> };
+
+export function groupLayout(items: Item[], world: string, groups: string[], direction: Direction, lookFor: (group: Thing) => GroupLook = groupLookOf): GroupDrawing {
   const frames: Frame[] = [];
   const boxes: Box[] = [];
-  const lines: FrameLine[] = [];
+  const rings: FrameRing[] = [];
   const notes: { box: string; text: string }[] = [];
-  const repeatsShown = new Set<string>(); // box keys in frames that join their repeats
+  const treeOf = new Map<string, string>(); // a box in a tree block: that tree
   let at = 0;
   for (const key of groups) {
     const group = items.find((i): i is Thing => i.kind === "thing" && i.key === key);
@@ -198,7 +204,6 @@ export function groupLayout(items: Item[], world: string, groups: string[], dire
     const cols = Math.max(1, Math.min(4, Math.ceil(Math.sqrt(flat.length))));
     const rows = flat.length ? Math.ceil(flat.length / cols) : 0;
     flat.forEach((m, n) => local.push({ key: boxKey(m.key), thing: m, parent: null, x: FRAME_PAD + (n % cols) * (NODE_W + GAP), y: FRAME_TITLE + Math.floor(n / cols) * (NODE_H + 10), holds: 0, hidden: 0 }));
-    let w = flat.length ? cols * NODE_W + (cols - 1) * GAP : NODE_W;
     let y = FRAME_TITLE + (rows ? rows * (NODE_H + 10) : 0);
     // Then each tree brought in, one under the other, its root labelled.
     for (const block of blocks) {
@@ -210,32 +215,56 @@ export function groupLayout(items: Item[], world: string, groups: string[], dire
           ? [FRAME_PAD + spots[i].along * (NODE_W + 30), top + spots[i].spot * (NODE_H + 10)]
           : [FRAME_PAD + spots[i].spot * (NODE_W + GAP), top + spots[i].along * (NODE_H + 30)];
         local.push({ key: keys[i], thing: n.thing, parent: n.parent === null ? null : keys[n.parent], x, y: by, holds: 0, hidden: 0 });
+        treeOf.set(keys[i], block.tree);
       });
       const treeName = items.find((i) => i.kind === "link-kind" && i.key === block.tree)?.name ?? "?";
       notes.push({ box: keys[0], text: `tree "${treeName}"` });
-      const right = Math.max(...local.slice(-block.nodes.length).map((b) => b.x + NODE_W)) - FRAME_PAD;
-      const bottom = Math.max(...local.slice(-block.nodes.length).map((b) => b.y + NODE_H));
-      w = Math.max(w, right);
-      y = bottom + 14;
+      y = Math.max(...local.slice(-block.nodes.length).map((b) => b.y + NODE_H)) + 14;
     }
-    // A group in the group: dotted lines to the members it brings, in this frame.
+    // Arranged by hand: where the owner put each box in this frame.
+    const placed = new Map((savedFor(items, world, `${GROUP_FRAME}${key}`, direction)?.positions ?? []).map((p) => [p.thing, p]));
+    for (const b of local) {
+      const p = placed.get(b.key.slice(key.length + 2));
+      if (p) Object.assign(b, { x: Math.max(4, p.x), y: Math.max(FRAME_TITLE - 6, p.y) });
+    }
+    // Rings, inside this frame: an item's copies; a group in the group with the members it brings.
+    if (look.repeatLines) {
+      const byThing = new Map<string, Box[]>();
+      for (const b of local) if (b.thing) byThing.set(b.thing.key, [...(byThing.get(b.thing.key) ?? []), b]);
+      for (const list of byThing.values()) if (list.length > 1) rings.push({ boxes: list.map((b) => b.key), why: "repeat", name: list[0].thing!.name });
+    }
     if (look.nestedLines) {
       for (const m of direct.filter((d) => d.link.brings === "members")) {
-        const from = local.find((b) => b.thing?.key === m.thing.key);
-        const theirs = new Set(effectiveMembers(items, world, m.thing.key).map((x) => x.thing.key));
-        if (from) for (const b of local) if (b !== from && b.thing && theirs.has(b.thing.key)) lines.push({ from: from.key, to: b.key, why: "nested" });
+        const theirs = new Set([m.thing.key, ...effectiveMembers(items, world, m.thing.key).map((x) => x.thing.key)]);
+        const ringed = local.filter((b) => b.thing && theirs.has(b.thing.key));
+        if (ringed.length) rings.push({ boxes: ringed.map((b) => b.key), why: "nested", name: m.thing.name });
       }
     }
-    if (look.repeatLines) local.forEach((b) => repeatsShown.add(b.key));
-    const h = Math.max(y, FRAME_TITLE + NODE_H) + FRAME_PAD;
-    const fw = Math.max(w + FRAME_PAD * 2, 180);
+    const right = Math.max(NODE_W + FRAME_PAD, ...local.map((b) => b.x + NODE_W));
+    const bottom = Math.max(FRAME_TITLE + NODE_H, y - 14, ...local.map((b) => b.y + NODE_H));
+    const h = bottom + FRAME_PAD;
+    const fw = Math.max(right + FRAME_PAD, 180);
     frames.push({ group, x: fx, y: fy, w: fw, h });
     for (const b of local) boxes.push({ ...b, x: b.x + fx, y: b.y + fy });
     at += (direction === "across" ? fw : h) + 36;
   }
-  // An item drawn more than once: its copies joined, one to the next.
-  const byThing = new Map<string, Box[]>();
-  for (const b of boxes) if (b.thing && repeatsShown.has(b.key)) byThing.set(b.thing.key, [...(byThing.get(b.thing.key) ?? []), b]);
-  for (const list of byThing.values()) for (let i = 1; i < list.length; i++) lines.push({ from: list[i - 1].key, to: list[i].key, why: "repeat" });
-  return { frames, boxes, lines, notes };
+  return { frames, boxes, rings, notes, treeOf };
+}
+
+// Keeps where boxes in group frames now are, moved by (dx, dy), each in its own frame's diagram.
+export function moveGroupBoxes(items: Item[], world: string, drawing: GroupDrawing, keys: string[], dx: number, dy: number, direction: Direction): Item[] {
+  let out = items;
+  for (const frame of drawing.frames) {
+    const g = frame.group.key;
+    const mine = drawing.boxes.filter((b) => keys.includes(b.key) && b.key.startsWith(`${g}::`));
+    if (mine.length === 0) continue;
+    const view = `${GROUP_FRAME}${g}`;
+    const moved = mine.map((b) => ({ thing: b.key.slice(g.length + 2), x: Math.round(b.x - frame.x + dx), y: Math.round(b.y - frame.y + dy) }));
+    out = updateWorld(out, world, (w) => {
+      const others = (w.diagrams ?? []).filter((d) => !(d.tree === view && d.direction === direction));
+      const kept = (savedFor(out, world, view, direction)?.positions ?? []).filter((p) => !moved.some((m) => m.thing === p.thing));
+      return { ...w, diagrams: [...others, { tree: view, direction, positions: [...kept, ...moved] }] };
+    });
+  }
+  return out;
 }

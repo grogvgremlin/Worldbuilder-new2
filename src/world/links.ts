@@ -596,3 +596,35 @@ export function containLinksIn(items: Item[], world: string, keys: string[], thi
   if (itemKind && !holdsAll(out, world, keys, itemKind)) out = [...out, newLinkContainerKindFor(out, world, keys, itemKind)];
   return addLinksTo(out, keys, thingKey).items;
 }
+
+// --- Several to one (owner, 30 Nov: "I dragged two items into another and it only connected the last
+// one … it should just offer up the connect and connect both") ----------------------------------------
+
+// Each pair is [from, to]. A kind is offered as for one pair; it can be picked when it can for every
+// pair; it fits when it fits them all (turned round where needed).
+export function offersForPairs(items: Item[], world: string, pairs: [string, string][], connectionsOnly = false): Offer[] {
+  if (pairs.length === 1) return offersFor(items, world, pairs[0][0], pairs[0][1], connectionsOnly);
+  const kinds = linkKindsInOrder(items, world).filter((k) => (connectionsOnly ? k.hierarchy === "none" : k.hierarchy !== "links"));
+  const offers = kinds.map((kind) => combined(items, kind, pairs, pairs.map(([a, b]) => offerOne(items, world, kind, a, b))));
+  const rank = (o: Offer) => (o.fits === "yes" && o.canPick ? 0 : o.fits === "reversed" && o.canPick ? 1 : o.canPick ? 2 : 3);
+  return offers.map((o, n) => ({ o, n })).sort((a, b) => rank(a.o) - rank(b.o) || a.n - b.n).map(({ o }) => o);
+}
+
+function combined(items: Item[], kind: LinkKind, pairs: [string, string][], each: Offer[]): Offer {
+  const fits = each.every((o) => o.fits === "reversed") ? "reversed" : each.some((o) => o.fits === "no") ? "no" : "yes";
+  const said = (pick: (o: Offer) => string | undefined) => each.map((o, n) => (pick(o) ? `${nameOf(items, pairs[n][0])}: ${pick(o)}` : "")).filter(Boolean).join("; ") || undefined;
+  return { kind, fits, canPick: each.every((o) => o.canPick), why: said((o) => (o.fits !== "yes" || !o.canPick ? o.why : undefined)), note: said((o) => o.note) };
+}
+
+// Joins every pair by one link kind; what can't be joined is said, the rest done.
+export function joinPairs(items: Item[], world: string, pairs: [string, string][], linkKind: string): { items: Item[]; links: string[]; problems: string[] } {
+  let out = items;
+  const links: string[] = [];
+  const problems: string[] = [];
+  for (const [a, b] of pairs) {
+    const result = join(out, world, a, linkKind, b);
+    if (result.problem) problems.push(`${nameOf(items, a)}: ${result.problem}`);
+    else (out = result.items), result.link && links.push(result.link);
+  }
+  return { items: out, links, problems };
+}

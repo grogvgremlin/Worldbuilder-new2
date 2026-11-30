@@ -6,7 +6,7 @@ import type { Item, LinkKind, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { addToGroup } from "../src/world/groups";
 import { firstTree, setParent } from "../src/world/places";
-import { groupLayout } from "../src/world/diagram";
+import { groupLayout, moveGroupBoxes } from "../src/world/diagram";
 import { memberOfBox } from "../src/world/network";
 
 const W = "mine";
@@ -28,25 +28,47 @@ function world() {
 describe("a group's frame", () => {
   it("as trees: a member brought from two trees is two labelled roots, joined by a dotted line", () => {
     const w = world();
-    const { boxes, lines, notes } = groupLayout(w.items, W, [w.valley], "across");
+    const { boxes, rings, notes, treeOf } = groupLayout(w.items, W, [w.valley], "across");
     const stirlands = boxes.filter((b) => memberOfBox(b.key) === w.stirland);
     expect(stirlands.length).toBe(2);
     expect(notes.map((n) => n.text)).toEqual(['tree "in"', 'tree "terrain"']);
-    expect(lines).toEqual([{ from: stirlands[0].key, to: stirlands[1].key, why: "repeat" }]);
+    expect(rings).toEqual([{ boxes: stirlands.map((b) => b.key), why: "repeat", name: "Stirland" }]);
+    expect(stirlands.map((b) => treeOf.get(b.key))).toEqual([w.tree, w.terrain]);
     expect(boxes.filter((b) => b.parent).map((b) => b.thing?.name).sort()).toEqual(["Great Forest", "Wurtbad"]);
   });
 
   it("as items: every member once, no lines", () => {
     const w = world();
     const items = w.items.map((i) => (i.key === w.valley ? { ...(i as Thing), groupLook: { broughtTrees: "as items" as const } } : i));
-    const { boxes, lines } = groupLayout(items, W, [w.valley], "across");
+    const { boxes, rings } = groupLayout(items, W, [w.valley], "across");
     expect(boxes.map((b) => b.thing?.name).sort()).toEqual(["Great Forest", "Stirland", "Wurtbad"]);
-    expect(lines).toEqual([]);
+    expect(rings).toEqual([]);
   });
 
   it("the Diagram can draw it otherwise than its own setting", () => {
     const w = world();
     const { boxes } = groupLayout(w.items, W, [w.valley], "down", () => ({ trees: false, repeatLines: true, nestedLines: true }));
     expect(boxes.length).toBe(3);
+  });
+
+  it("rings stay in their frame: an item in two groups is not ringed across them", () => {
+    const w = world();
+    const group = linkKindsIn(w.items, W).find((k) => k.hierarchy === "several parents")!.key;
+    const other: Thing = { key: `${W}.other`, kind: "thing", world: W, name: "Other", kinds: [], fields: [] };
+    const items = addToGroup([...w.items, other], W, w.stirland, group, other.key).items;
+    const { rings } = groupLayout(items, W, [w.valley, other.key], "across");
+    expect(rings.every((r) => r.boxes.every((b) => b.startsWith(`${w.valley}::`)) || r.boxes.every((b) => b.startsWith(`${other.key}::`)))).toBe(true);
+    expect(rings.length).toBe(1);
+  });
+
+  it("a box arranged by hand stays where it was put in its frame, and the frame grows round it", () => {
+    const w = world();
+    const before = groupLayout(w.items, W, [w.valley], "across");
+    const box = before.boxes.find((b) => b.thing?.name === "Wurtbad")!;
+    const items = moveGroupBoxes(w.items, W, before, [box.key], 400, 0, "across");
+    const after = groupLayout(items, W, [w.valley], "across");
+    expect(after.boxes.find((b) => b.key === box.key)!.x).toBe(box.x + 400);
+    expect(after.frames[0].w).toBeGreaterThan(before.frames[0].w + 300);
+    expect(groupLayout(items, W, [w.valley], "down").boxes.find((b) => b.key === box.key)!.x).not.toBe(box.x + 400); // each way round its own
   });
 });

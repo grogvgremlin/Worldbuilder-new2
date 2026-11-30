@@ -16,30 +16,32 @@
 // canvas as another view on the same structure). Layout: src/world/diagram.ts.
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from "react";
 import type { Item } from "../../../items/items";
-import { bringIntoScope, descendantsOf, outOfScope, pathOf, removeFromScope, setParent, treeKinds } from "../../../world/places";
-import { groupOfBox, kindsOfView, memberOfBox, networkOfThing, networkOutOfScope } from "../../../world/network";
-import { addToGroup, broughtByGroupIn, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupLinkKinds, groupOutOfScope, groupsOf, removeFromGroup, type Brings, type Membership } from "../../../world/groups";
-import { kindsForNewItems } from "../../../world/kinds";
+import { bringIntoScope, descendantsOf, looseItems, pathOf, removeFromScope, setParent } from "../../../world/places";
+import { groupOfBox, kindsOfView, memberOfBox, networkOfThing, outOfScope } from "../../../world/views";
+import { addToGroup, broughtByGroupIn, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupsOf, removeFromGroup, type Brings, type Membership } from "../../../world/groups";
+import { kindsForNewItems, linkKindsOf } from "../../../world/kinds";
+import { groupKindFor } from "../../../world/bulk";
 import { GROUP_FRAME, groupLayout, groupLookOf, moveGroupBoxes, type GroupLook } from "../../../world/diagram";
 import { join, joinPairs, linkKindStyle, plainLinks as connectorsOf, removeLink } from "../../../world/links";
 import { ScopePanel } from "./scope-panel";
 import { groupOutlines, treeOutlines, type Outline } from "../../../world/outlines";
 import { colourOf } from "./area-colours";
 import { OverlayList, OverlayMenu, type OverlayRow, type OverlaySet } from "./overlays";
-import { itemsWithMisfits, refusal } from "../../../world/kinds";
-import { iconOf } from "../../../world/maps";
+import { itemsWithMisfits, misfitLinks, refusal } from "../../../world/kinds";
+import { MisfitList } from "./misfit-list";
+import { iconOf } from "../../../world/kinds";
 import { linkKindsIn, worldOf } from "../../../world/world";
 import { arrangedLayout, boxesThatMove, hasHandPlacing, moveBoxes, NODE_H, NODE_W, ROOT, tidyLayout, type Box, type Direction } from "../../../world/diagram";
 import { useDiagramView, viewKeyOf, ViewPicker } from "./tree-picker";
 import { recall, remember, useKept, useRemembered } from "./remembered";
 import { whenMade } from "./pending";
-import { NewPlace, type Part } from "./WorldScreen";
+import type { Part } from "./WorldScreen";
 import { useUndo } from "./undo";
 import { GroupPopup } from "./GroupPopup";
 import { JoinPopup } from "./JoinPopup";
 import { ContainerBands, containerBands, containerRowId, LINK_CONTAINERS_SET, linkContainerSet, linkContainersIn, LinkBar, LinkContainerPopup, LinkLines, linkLines, linkRowId, LINKS_SET, linkSet } from "./link-lines";
 import { plainLinks } from "../../../world/links";
-import { isNetwork } from "../../../world/network";
+import { isNetwork } from "../../../world/views";
 import { selectedLook } from "./selected-look";
 import { DOUBLE_TAP_MS, swallowNextClick, tapSlop } from "./gestures";
 import { DiagramList } from "./diagram-list";
@@ -89,6 +91,9 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const [linksShown, setLinksShown] = useKept(`diagram-links|${world}`, true); // the Links set
   const [containersShown, setContainersShown] = useKept(`diagram-link-containers|${world}`, true); // the Made of links set
   const flagged = itemsWithMisfits(data.items, world, tree); // in one of this tree's links that doesn't fit
+  // Every link in the world that doesn't fit (owner, 30 Nov: kept from Items): a ⚠ button, a pop-up list.
+  const misfits = misfitLinks(data.items, world);
+  const [misfitsShown, setMisfitsShown] = useState(false);
   // Scope (owner, 28 Nov): a network's workspace holds items brought in to be connected (for now,
   // not stored); the Out of scope panel shows what the view would take but isn't in it.
   const [workspaces, setWorkspaces] = useRemembered<Record<string, string[]>>(`${world}|workspaces`, {});
@@ -104,7 +109,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const [intoGroup, setIntoGroup] = useState<string | null>(null);
   // A box to show once drawn (brought in, it may be off screen: owner, 30 Nov "the item just disappears").
   const [focus, setFocus] = useState<string | null>(null);
-  const outside = !tree ? [] : network ? networkOutOfScope(data.items, world, tree, workspace) : groupView ? groupOutOfScope(data.items, world, dview.groups) : outOfScope(data.items, world, tree);
+  const outside = !tree ? [] : outOfScope(data.items, world, dview.type, network ? kindsOfView(tree) : groupView ? dview.groups : [tree], workspace);
   // Carrying items out of the panel onto the diagram: where the pointer is, until let go.
   const [carry, setCarry] = useState<{ keys: string[]; at: { x: number; y: number }; moved: boolean } | null>(null);
   const lastTap = useRef<{ key: string; time: number; before: string[] } | null>(null);
@@ -119,7 +124,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // card says (as trees or as items, dotted lines) unless changed here for the view (owner, 30 Nov).
   const [lookHere, setLookHere] = useKept<Partial<GroupLook>>(`diagram-group-look|${world}`, {});
   const [lookMenu, setLookMenu] = useState(false);
-  const groupDrawing = groupView ? groupLayout(data.items, world, dview.groups, direction, (g) => ({ ...groupLookOf(g), ...lookHere })) : null;
+  const groupDrawing = groupView ? groupLayout(data.items, world, dview.groups, direction, (g) => ({ ...groupLookOf(data.items, world, g), ...lookHere })) : null;
   const boxes = groupDrawing ? groupDrawing.boxes : arrangedLayout(data.items, world, tree, direction, folded, workspace);
   const frames = groupDrawing?.frames ?? [];
   // A group's own handle on its frame (owner, 30 Nov: "a tap to be able to select a group"): its key
@@ -130,7 +135,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // Outlines of groups and of other trees' containers round the boxes they hold (owner, 26 Nov).
   const [outlined, setOutlined] = useKept<string[]>(`diagram-outlines|${world}`, []); // "groups" and tree keys
   const [outlineMenu, setOutlineMenu] = useState(false);
-  const otherTrees = treeKinds(data.items, world).filter((k) => k.key !== tree);
+  const otherTrees = linkKindsOf(data.items, world, "one parent").filter((k) => k.key !== tree);
   const [hiddenOutlines, setHiddenOutlines] = useKept<string[]>(`diagram-outlines-hidden|${world}`, []); // single ones switched off
   const [outlineHover, setOutlineHover] = useState<string | null>(null);
   // Every outline there could be; those drawn (their kind on, not switched off); one pointed at is drawn too.
@@ -152,8 +157,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     setHiddenOutlines([...hiddenOutlines.filter((h) => h !== id && !others.includes(h)), ...others]);
     setOutlined([...outlined, categoryOf(o)]);
   };
-  const outlineColour = (o: Outline) => colourOf(o.thing, o.by, o.by === "group" ? 0 : otherTrees.findIndex((k) => k.key === o.tree) + 1, 0);
-  // The sets for the shared filter menu and key: groups, then each other tree (as on maps).
+  const outlineColour = (o: Outline) => colourOf(o.thing, o.by, otherTrees.findIndex((k) => k.key === o.tree));
+  // The sets for the filter menu and key: groups, then each other tree.
   const outlineRow = (o: Outline): OverlayRow => ({ id: outlineId(o), name: o.thing.name, key: o.thing.key, opens: "place", depth: 0, on: drawnOutlines.includes(o), colour: outlineColour(o), line: o.by === "group" ? "dashed" : "dotted" });
   const outlineSets: OverlaySet[] = [
     { id: "groups", title: "Groups", on: outlined.includes("groups"), rows: everyOutline.filter((o) => o.by === "group").map(outlineRow) },
@@ -449,7 +454,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       let out = items;
       let ws = (recall<Record<string, string[]>>(`${world}|workspaces`, {})[viewKey ?? ""] ?? []);
       if (inGroup) {
-        const groupKind = groupKindsFor(out, world, [key], inGroup)[0] ?? groupLinkKinds(out, world)[0];
+        const groupKind = groupKindsFor(out, world, [key], inGroup)[0] ?? linkKindsOf(out, world, "several parents")[0];
         return groupKind ? addToGroup(out, world, key, groupKind.key, inGroup).items : out;
       }
       if (kind && viewKey) {
@@ -559,17 +564,13 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     const kind = linkKindsIn(data.items, world).find((k) => k.key === networkOfThing(data.items, world, kindsOfView(tree ?? ""), itemOf(boxKey)));
     return selectedLook(kind, kind ? linkKindStyle(data.items, world, kind).colour : undefined);
   };
-  // A new tree or network type from the Diagram (owner, 28 Nov): its card, then back to it, empty,
-  // with Out of scope open to bring items in.
-  const newView = (what: "one parent" | "none") => {
-    const token = whenMade((items, key) => {
-      if (what === "one parent") {
-        remember(`${world}|view-type`, "tree");
-        remember(`${world}|tree`, key);
-      } else {
-        remember(`${world}|view-type`, "network");
-        remember(`${world}|view-networks`, [key]);
-      }
+  // Once a new tree, network type or group is named, the Diagram shows it, empty, with Out of scope
+  // open to bring items in (owner, 28 and 30 Nov): one step for all three.
+  const showOnceMade = (type: "tree" | "network" | "group") =>
+    whenMade((items, key) => {
+      remember(`${world}|view-type`, type);
+      if (type === "tree") remember(`${world}|tree`, key);
+      else remember(`${world}|${type === "network" ? "view-networks" : "view-groups"}`, [key]);
       try {
         localStorage.setItem(`worldbuilder.view.diagram-scope|${world}`, "true");
       } catch {
@@ -577,7 +578,15 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       }
       return items;
     });
-    nav.open({ name: "new-kind", world, what, token });
+  // A new tree or network type: its card first.
+  const newView = (what: "one parent" | "none") => nav.open({ name: "new-kind", world, what, token: showOnceMade(what === "one parent" ? "tree" : "network") });
+  // A new group (owner, 30 Nov: "also need new group"): an item, made through its card, of a kind a group
+  // kind takes as the group; shown as its own frame. It becomes a group as its first member comes in.
+  const newGroup = () => {
+    const kinds = linkKindsOf(data.items, world, "several parents");
+    if (kinds.length === 0) return alert("This world has no group kind yet: add one under Kinds → Containers → + New group kind.");
+    const token = showOnceMade("group");
+    nav.open({ name: "new-item", world, kind: groupKindFor(data.items, world), title: "A new group: bring its members in from Out of scope", token, only: kindsForNewItems(data.items, world, kinds.map((k) => k.key), ["to"]) });
   };
   // "+ Create new" with one box selected (owner, 28 Nov): inside it (a tree), connected to it (a
   // network showing one type; with several, into the workspace), or in its group; placed beside it.
@@ -605,7 +614,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // in a network, either end of a type shown. Undefined: any kind (the view's card allows any).
   const kindsHere = (boxKey: string | null): string[] | undefined => {
     if (!tree) return undefined;
-    if (groupView) return kindsForNewItems(data.items, world, groupLinkKinds(data.items, world).map((k) => k.key).slice(0, 1), ["from"]);
+    if (groupView) return kindsForNewItems(data.items, world, linkKindsOf(data.items, world, "several parents").map((k) => k.key).slice(0, 1), ["from"]);
     if (network) return kindsForNewItems(data.items, world, kindsOfView(tree), ["from", "to"]);
     return kindsForNewItems(data.items, world, [tree], boxKey && boxKey !== ROOT ? ["from"] : ["from", "to"]);
   };
@@ -616,7 +625,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // Which group kind: one that fits them all and the group; more than one fits, the owner picks
   // (owner, 30 Nov: "what is the point of group kind given that I can't seem to allocate one").
   const addMembers = (boxKeys: string[], group: string) => {
-    if (groupLinkKinds(data.items, world).length === 0) return alert("This world has no group kind yet (Kinds → Containers → + New group).");
+    if (linkKindsOf(data.items, world, "several parents").length === 0) return alert("This world has no group kind yet (Kinds → Containers → + New group kind).");
     const keys = boxKeys.map(itemOf);
     const problems = keys.map((k) => ({ k, problem: addToGroup(data.items, world, k, kindFor([k], group), group).problem })).filter((p) => p.problem);
     if (problems.length) alert(`Not added to ${nameOfKey(group)}:\n${problems.map((p) => `${nameOfKey(p.k)}: ${p.problem}`).join("\n")}`);
@@ -626,7 +635,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (needsBringsChoice(data.items, world, fine) || kinds.length > 1) return setBringing({ keys: fine, group, kinds });
     return addAll(fine, group, new Map(), kinds[0] ?? kindFor(fine, group));
   };
-  const kindFor = (keys: string[], group: string) => (groupKindsFor(data.items, world, keys, group)[0] ?? groupKindsFor(data.items, world, keys)[0] ?? groupLinkKinds(data.items, world)[0]).key;
+  const kindFor = (keys: string[], group: string) => (groupKindsFor(data.items, world, keys, group)[0] ?? groupKindsFor(data.items, world, keys)[0] ?? linkKindsOf(data.items, world, "several parents")[0]).key;
   const addAll = async (keys: string[], group: string, scopes: Map<string, Brings>, kind: string) => {
     let items = data.items;
     const problems: string[] = [];
@@ -753,9 +762,11 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           <button className={tab === "list" ? "on" : ""} onClick={() => setTab("list")}>List</button>
         </nav>
         <ViewPicker data={data} world={world} view={dview} onChange={setDview} onOpen={(key) => nav.open({ name: groupView ? "place" : "link-kind", key })} />
-        <span className="map-tools">
+        {misfits.length > 0 && <span className="tool-row"><button className="tool warn-tool" onClick={() => setMisfitsShown(true)}>⚠ {misfits.length} {misfits.length === 1 ? "doesn't" : "don't"} fit</button></span>}
+        <span className="tool-row">
           <button className="tool" onClick={() => newView("one parent")}>+ New tree</button>
           <button className="tool" onClick={() => newView("none")}>+ New network type</button>
+          <button className="tool" onClick={newGroup}>+ New group</button>
         </span>
         {tab === "diagram" && <>
         <nav className="segments small">
@@ -763,9 +774,9 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           <button className={direction === "down" ? "on" : ""} onClick={() => setDirection("down")}>Down</button>
         </nav>
         {groupView && (
-          <span className="map-tools areas-menu">
+          <span className="tool-row areas-menu">
             <button className={Object.keys(lookHere).length ? "tool on" : "tool"} onClick={() => setLookMenu(!lookMenu)}>Look ▾</button>
-            {lookMenu && frames[0] && <GroupLookMenu look={{ ...groupLookOf(frames[0].group), ...lookHere }} changed={Object.keys(lookHere).length > 0} onChange={(patch) => setLookHere({ ...lookHere, ...patch })} onReset={() => setLookHere({})} onClose={() => setLookMenu(false)} />}
+            {lookMenu && frames[0] && <GroupLookMenu look={{ ...groupLookOf(data.items, world, frames[0].group), ...lookHere }} changed={Object.keys(lookHere).length > 0} onChange={(patch) => setLookHere({ ...lookHere, ...patch })} onReset={() => setLookHere({})} onClose={() => setLookMenu(false)} />}
           </span>
         )}
         {<nav className="segments small">
@@ -775,13 +786,13 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         </nav>}
         {!network && !groupView && <label className="choice"><input type="checkbox" checked={withBranch} onChange={() => setWithBranch(!withBranch)} /> Branch follows</label>}
         <label className="choice"><input type="checkbox" checked={scopeShown} onChange={() => setScopeShown(!scopeShown)} /> Out of scope ({outside.length})</label>
-        <span className="map-tools outlines-menu">
+        <span className="tool-row outlines-menu">
           <button className={outlined.length || linksOn ? "tool on" : "tool"} onClick={() => setOutlineMenu(!outlineMenu)}>Layers ▾</button>
           {outlineMenu && (
             <OverlayMenu label="outlines and links" master={outlinesAll} onMaster={() => setOutlinesAll(!outlinesAll)} sets={outlineSets} onSet={pickSet} onRow={pickRow} onClose={() => setOutlineMenu(false)} />
           )}
         </span>
-        <span className="map-tools">
+        <span className="tool-row">
           <button className="tool" disabled={!undo.canUndo} onClick={undo.undo} aria-label="Undo">↶ Undo</button>
           <button className="tool" disabled={!undo.canRedo} onClick={undo.redo} aria-label="Redo">↷ Redo</button>
           {handPlaced && <button className="tool" onClick={() => confirm("Back to the automatic layout for this tree, this way round?") && undo.apply(tidy())}>Tidy</button>}
@@ -789,7 +800,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         </span>
         </>}
         {tab === "list" && (
-          <span className="map-tools">
+          <span className="tool-row">
             <button className="tool" disabled={!undo.canUndo} onClick={undo.undo} aria-label="Undo">↶ Undo</button>
             <button className="tool" disabled={!undo.canRedo} onClick={undo.redo} aria-label="Redo">↷ Redo</button>
           </span>
@@ -804,6 +815,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
             network={network}
             inScope={boxes.filter((b) => b.key !== ROOT && b.thing).map((b) => ({ key: b.key, thing: b.thing!, note: groupView ? nameOfKey(groupOfBox(b.key) ?? "") : undefined }))}
             outOfScope={outside}
+            loose={looseItems(data.items, world)}
             connectors={network ? connectorsOf(data.items, world).filter((l) => kindsOfView(tree).includes(l.linkKind)) : []}
             onBringIn={(keys) => bringIn(keys, null, null)}
             onTakeOut={takeOutOfScope}
@@ -836,8 +848,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           </span>
         )}
       </div>
-      <div className="map-layout">
-      <div className="map-wrap diagram-wrap" ref={wrap} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.preventDefault()} onWheel={wheel}>
+      <div className="diagram-layout">
+      <div className="canvas-wrap diagram-wrap" ref={wrap} onTouchStart={(e) => e.stopPropagation()} onTouchEnd={(e) => e.preventDefault()} onWheel={wheel}>
         {size && view && (
           <svg style={network || groupView ? undefined : selectedLook(linkKindsIn(data.items, world).find((k) => k.key === tree))} width={size.w} height={size.h} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
             <g transform={`translate(${view.tx} ${view.ty}) scale(${view.k})`}>
@@ -924,6 +936,15 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       {carry?.moved && <div className="carry-ghost" style={{ left: carry.at.x + 12, top: carry.at.y + 12 }}>{carry.keys.length === 1 ? nameOfKey(carry.keys[0]) : `${carry.keys.length} items`}</div>}
       </div>
       </>}
+      {misfitsShown && (
+        <div className="popup-back" onClick={() => setMisfitsShown(false)}>
+          <div className="popup" onClick={(e) => e.stopPropagation()}>
+            <button className="link popup-close" aria-label="Close" onClick={() => setMisfitsShown(false)}>✕</button>
+            <h2>Links that don't fit</h2>
+            <MisfitList data={data} nav={nav} misfits={misfits} save={(items) => undo.apply(items)} />
+          </div>
+        </div>
+      )}
       {joining && (
         <JoinPopup
           data={data}

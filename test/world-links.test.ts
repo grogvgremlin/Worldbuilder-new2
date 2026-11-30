@@ -29,7 +29,7 @@ function setUp() {
 describe("offering link kinds for two items", () => {
   it("those whose ends fit come first; the rest say why", () => {
     const { items } = setUp();
-    const offers = offersFor(items, W, key("countess"), key("nuln"));
+    const offers = offersFor(items, W, [[key("countess"), key("nuln")]]);
     const first = offers.filter((o) => o.fits === "yes").map((o) => o.kind.name);
     expect(first).toContain("rules");
     expect(first).toContain("feud with");
@@ -41,7 +41,7 @@ describe("offering link kinds for two items", () => {
 
   it("a one-way kind that fits only the other way round is offered reversed", () => {
     const { items } = setUp();
-    const rules = offersFor(items, W, key("nuln"), key("countess")).find((o) => o.kind.name === "rules")!;
+    const rules = offersFor(items, W, [[key("nuln"), key("countess")]]).find((o) => o.kind.name === "rules")!;
     expect(rules.fits).toBe("reversed");
     expect(rules.canPick).toBe(true);
   });
@@ -49,7 +49,7 @@ describe("offering link kinds for two items", () => {
   it("a warn-only misfit can be picked, and is flagged once made", () => {
     const { items, kinds } = setUp();
     const loose = items.map((i) => (i.key === kinds.get("rules") ? { ...(i as LinkKind), strictness: "warn" as const } : i));
-    const offer = offersFor(loose, W, key("averland"), key("nuln")).find((o) => o.kind.name === "rules")!;
+    const offer = offersFor(loose, W, [[key("averland"), key("nuln")]]).find((o) => o.kind.name === "rules")!;
     expect(offer.fits).toBe("no");
     expect(offer.canPick).toBe(true);
     const made = join(loose, W, key("averland"), kinds.get("rules")!, key("nuln"));
@@ -62,8 +62,8 @@ describe("offering link kinds for two items", () => {
     const inside = setParent(items, W, key("nuln"), key("averland"), kinds.get("in")).items;
     const other = { ...(inside.find((i) => i.key === key("averland")) as Thing), key: key("wissenland"), name: "Wissenland" };
     const three = [...inside, other];
-    expect(offersFor(three, W, key("nuln"), key("wissenland")).find((o) => o.kind.name === "in")!.note).toBe("moves nuln out of averland");
-    const loop = offersFor(three, W, key("averland"), key("nuln")).find((o) => o.kind.name === "in")!;
+    expect(offersFor(three, W, [[key("nuln"), key("wissenland")]]).find((o) => o.kind.name === "in")!.note).toBe("moves nuln out of averland");
+    const loop = offersFor(three, W, [[key("averland"), key("nuln")]]).find((o) => o.kind.name === "in")!;
     expect(loop.canPick).toBe(false);
     expect(loop.why).toMatch(/inside averland already/);
   });
@@ -103,7 +103,7 @@ describe("joining", () => {
   it("links of a kind can repeat (dates tell them apart)", () => {
     const { items, kinds } = setUp();
     const once = join(items, W, key("countess"), kinds.get("feud with")!, key("count"));
-    const offer = offersFor(once.items, W, key("count"), key("countess")).find((o) => o.kind.name === "feud with")!;
+    const offer = offersFor(once.items, W, [[key("count"), key("countess")]]).find((o) => o.kind.name === "feud with")!;
     expect(offer.note).toMatch(/joined by this already/);
     const twice = join(once.items, W, key("count"), kinds.get("feud with")!, key("countess"));
     expect(linksFrom(twice.items, W, key("count"))).toHaveLength(2);
@@ -213,7 +213,7 @@ describe("what a link carries: fields (owner, 27 Nov)", () => {
 
 describe("roads and links that become things (owner, 27 Nov)", () => {
   it("a road is a world item; its stretches are links marked part of it, in order end to end", async () => {
-    const { addPartOf, linksPartOf } = await import("../src/world/links");
+    const { addPartOf } = await import("../src/world/links");
     const { items, kinds } = setUp();
     const road: Thing = { key: key("north-road"), kind: "thing", world: W, name: "The Great North Road", kinds: [], fields: [] };
     const town = { ...(items.find((i) => i.key === key("nuln")) as Thing), key: key("wurtbad"), name: "wurtbad" };
@@ -223,7 +223,7 @@ describe("roads and links that become things (owner, 27 Nov)", () => {
     const a = join(next, W, key("nuln"), adj, key("wurtbad"));
     const b = join(a.items, W, key("averland"), adj, key("nuln"));
     next = addPartOf(addPartOf(b.items, b.link!, road.key).items, a.link!, road.key).items;
-    expect(linksPartOf(next, W, road.key).map((l) => linkTitle(next, l))).toEqual(["averland — adjacent to — nuln", "nuln — adjacent to — wurtbad"]);
+    expect([linkOf(next, a.link!)!.partOf, linkOf(next, b.link!)!.partOf]).toEqual([[road.key], [road.key]]);
     const { removePartOf } = await import("../src/world/links");
     expect(linkOf(removePartOf(next, a.link!, road.key), a.link!)!.partOf).toBeUndefined();
   });
@@ -246,7 +246,7 @@ describe("Connect (owner, 28 Nov)", () => {
   it("offers connections only, and a new one fitted to the two items", async () => {
     const { newConnectionKindFor } = await import("../src/world/links");
     const { items, kinds } = setUp();
-    expect(offersFor(items, W, key("nuln"), key("averland"), true).every((o) => o.kind.hierarchy === "none")).toBe(true);
+    expect(offersFor(items, W, [[key("nuln"), key("averland")]], true).every((o) => o.kind.hierarchy === "none")).toBe(true);
     const place = thingKindsIn(items, W)[0].key;
     const same = newConnectionKindFor(items, W, "road", key("nuln"), key("averland"));
     expect([same.scope, same.direction]).toEqual([[place], "both ways"]);

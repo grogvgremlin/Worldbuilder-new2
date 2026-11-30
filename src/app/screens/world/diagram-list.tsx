@@ -2,13 +2,15 @@
 // same view (a tree, networks, groups) as lists, to move items in and out of scope in bulk.
 //   - In scope and Out of scope, each grouped by kind (flavours under their kind), folding;
 //   - tap to select (several), double-tap to open; Take n out / Bring n in for what's selected;
-//   - a network: its connectors, and the link containers that hold them.
+//   - a network: its connectors, and the link containers that hold them;
+//   - at the bottom, Loose (owner, 30 Nov): items in no tree, no group and no network; those this view
+//     takes can be brought in from there too.
 // Bringing into a network puts items in its workspace, to be connected (owner); taking out removes
 // their connectors of the types shown (asked first). Core: places.ts, network.ts, groups.ts.
 import { useRef, useState } from "react";
 import type { Link, Thing } from "../../../items/items";
 import { kindTree } from "../../../world/kinds";
-import { iconOf } from "../../../world/maps";
+import { iconOf } from "../../../world/kinds";
 import { linkContainersIn } from "./link-lines";
 import { fieldSummary, linkTitle } from "../../../world/links";
 import type { AppData } from "../../app-data";
@@ -19,12 +21,13 @@ import { BringInButton, type IntoChoice } from "./scope-panel";
 
 type Row = { key: string; thing: Thing; note?: string }; // key: what the view calls it (a group view: "group::member")
 
-export function DiagramList({ data, nav, world, inScope, outOfScope, connectors, onBringIn, onTakeOut, network, into }: {
+export function DiagramList({ data, nav, world, inScope, outOfScope, loose, connectors, onBringIn, onTakeOut, network, into }: {
   data: AppData;
   nav: Nav;
   world: string;
   inScope: Row[];
   outOfScope: Thing[];
+  loose: Thing[];
   connectors: Link[];
   onBringIn: (keys: string[]) => void;
   onTakeOut: (keys: string[]) => void;
@@ -34,6 +37,7 @@ export function DiagramList({ data, nav, world, inScope, outOfScope, connectors,
   const [picked, setPicked] = useState<string[]>([]);
   const pickedIn = picked.filter((k) => inScope.some((r) => r.key === k));
   const pickedOut = picked.filter((k) => outOfScope.some((t) => t.key === k));
+  const pickedLoose = pickedOut.filter((k) => loose.some((t) => t.key === k)); // loose and this view takes them
   const containers = linkContainersIn(data.items, world).filter((c) => connectors.some((l) => l.partOf?.includes(c.key)));
   return (
     <div className="diagram-list">
@@ -84,6 +88,17 @@ export function DiagramList({ data, nav, world, inScope, outOfScope, connectors,
           {containers.length === 0 && <p className="sub">None holds these connectors yet (select lines on the Diagram → Link container…).</p>}
         </section>
       )}
+      <section>
+        <h3>Loose ({loose.length})</h3>
+        <p className="sub">In no tree, no group and no network.</p>
+        {pickedLoose.length > 0 && (
+          <div className="buttons">
+            <BringInButton count={pickedLoose.length} network={network} into={into} onClick={() => (onBringIn(pickedLoose), setPicked([]))} />
+            <button onClick={() => setPicked([])}>Clear</button>
+          </div>
+        )}
+        <Grouped data={data} world={world} rows={loose.map((t) => ({ key: t.key, thing: t, note: outOfScope.some((o) => o.key === t.key) ? undefined : "this view doesn't take it" }))} picked={picked} onPick={setPicked} onOpen={(k) => nav.open({ name: "place", key: k })} />
+      </section>
     </div>
   );
 }

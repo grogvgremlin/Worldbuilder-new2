@@ -28,7 +28,6 @@ import { SettingScreen } from "./screens/config/SettingScreen";
 import { WorldsScreen } from "./screens/world/WorldsScreen";
 import { NewItemScreen, NewKindScreen, WorldScreen, type NewKindWhat } from "./screens/world/WorldScreen";
 import { PlaceScreen } from "./screens/world/PlaceScreen";
-import { MapScreen } from "./screens/world/MapScreen";
 import { LinkKindScreen, ThingKindScreen } from "./screens/world/KindScreens";
 import { LinkScreen } from "./screens/world/LinkScreen";
 import { worldOf } from "../world/world";
@@ -55,7 +54,6 @@ export type Screen =
   | { name: "worlds" }
   | { name: "place"; key: string; edit?: boolean }
   | { name: "new-item"; world: string; kind?: string; token?: string; title?: string; only?: string[] }
-  | { name: "map"; key: string; focus?: string; place?: string }
   | { name: "thing-kind"; key: string }
   | { name: "link-kind"; key: string }
   | { name: "link"; key: string }
@@ -156,9 +154,9 @@ export function App({ data }: { data: AppData }) {
         </span>
       </header>
       {/* The World bar (owner, 26 Nov): the world's sections and the way here, fixed under the
-          header on every World screen, full width so it doesn't move when a map or the Diagram widens. */}
+          header on every World screen, full width so it doesn't move when the Diagram widens. */}
       {tool === "world" && data.openWorld && worldOf(data.items, data.openWorld) && screen?.name !== "worlds" && (
-        <WorldBar data={data} stack={stack} popTo={(n) => (nav.popTo(n), refresh())} />
+        <WorldBar data={data} stack={stack} popTo={(n) => (nav.popTo(n), refresh())} open={(next) => (nav.open(next), refresh())} />
       )}
       </div>
 
@@ -202,8 +200,6 @@ function render(screen: Screen, data: AppData, nav: Nav, draft: Draft | null, se
       return <PlaceScreen key={screen.key} data={data} nav={nav} thingKey={screen.key} startEditing={screen.edit} />;
     case "new-item":
       return <NewItemScreen key={screen.token ?? "new"} data={data} nav={nav} world={screen.world} kind={screen.kind} token={screen.token} title={screen.title} only={screen.only} />;
-    case "map":
-      return <MapScreen key={`${screen.key}|${screen.focus}|${screen.place}`} data={data} nav={nav} mapKey={screen.key} focus={screen.focus} place={screen.place} />;
     case "thing-kind":
       return <ThingKindScreen key={screen.key} data={data} nav={nav} kindKey={screen.key} />;
     case "new-kind":

@@ -3,15 +3,15 @@
 // town's halves each sit in their own province; the town as a whole groups the two (option A).
 import { describe, expect, it } from "vitest";
 import type { Item, Thing } from "../src/items/items";
-import { mapsIn, newWorld, removeThing } from "../src/world/world";
-import { addToGroup, groupLinkKinds, groupsIn, groupsOf, isOnlyAGroup, membersOf, removeFromGroup } from "../src/world/groups";
+import { newWorld, removeThing } from "../src/world/world";
+import { addToGroup, groupsIn, groupsOf, isOnlyAGroup, membersOf, removeFromGroup } from "../src/world/groups";
 import { parentOf, topPlaces } from "../src/world/places";
-import { groupAreasOn } from "../src/world/maps";
+import { linkKindsOf } from "../src/world/kinds";
 
 const W = "averland-borders";
 const sample = () => newWorld([], "Averland borders", "sample");
 const key = (items: Item[], name: string) => (items.find((i) => i.kind === "thing" && i.name === name) as Thing).key;
-const inArea = (items: Item[]) => groupLinkKinds(items, W)[0].key;
+const inArea = (items: Item[]) => linkKindsOf(items, W, "several parents")[0].key;
 
 describe("the bridge town (option A)", () => {
   it("each half sits in its own province; the town groups both", () => {
@@ -64,13 +64,3 @@ describe("many groups at once", () => {
   });
 });
 
-describe("groups on a map", () => {
-  it("a group is drawn round its pinned members, and what they hold", () => {
-    const items = sample();
-    const areas = groupAreasOn(items, mapsIn(items, W)[0]);
-    expect(areas.map((a) => a.thing.name)).toEqual(["Aver valley", "Zweibrücken"]);
-    expect(areas.every((a) => a.by === "group")).toBe(true);
-    // Zweibrücken: its two halves are pinned, the town itself isn't.
-    expect(areas.find((a) => a.thing.name === "Zweibrücken")!.outline).toHaveLength(2);
-  });
-});

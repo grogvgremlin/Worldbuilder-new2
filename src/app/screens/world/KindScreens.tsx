@@ -4,12 +4,12 @@
 // direction, hierarchy, what it expects at each end; the app warns, never blocks).
 import { useState } from "react";
 import type { Item, LinkKind, ThingKind } from "../../../items/items";
-import { linkKindsIn, linksIn, newKey, removeThingKind, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
+import { linkKindsIn, linksIn, newKey, removeThingKind, thingKindsIn, thingsIn } from "../../../world/world";
 import { cloneLinkKind, fieldsOffered, flavoursOf, hasKind, kindTree, misfitLinks, removeLinkKind, setEndsDiffer, setFlavourOf } from "../../../world/kinds";
-import { MisfitList } from "./WorldScreen";
+import { MisfitList } from "./misfit-list";
 import type { AppData } from "../../app-data";
-import { firstTree, outOfScope } from "../../../world/places";
-import { networkOutOfScope } from "../../../world/network";
+import { firstTree } from "../../../world/places";
+import { outOfScope } from "../../../world/views";
 import { containerKindsFor, fieldSummary, linkKindStyle, linkTitle, withColoursKept } from "../../../world/links";
 import { linkContainersIn } from "./link-lines";
 import { SwipeRow } from "../../swipe";
@@ -183,9 +183,10 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
         <>
           <h2>Diagram settings</h2>
           <p className="sub">
-            {kind.hierarchy === "one parent" ? "Drawn as a tree: areas on maps, branches on the Diagram." : kind.hierarchy === "several parents" ? "Drawn as groups: dashed areas on maps, outlines on the Diagram." : "Drawn as a band under its connectors, with its name, on maps and the Diagram (Layers ▾ → Made of links)."}
+            {kind.hierarchy === "one parent" ? "Drawn as a tree: branches on the Diagram." : kind.hierarchy === "several parents" ? "Drawn as groups: a frame round each group's members on the Diagram (Show: Group), outlines elsewhere. These are the defaults for every group of this kind; the Diagram's Look ▾ changes them for its view." : "Drawn as a band under its connectors, with its name, on the Diagram (Layers ▾ → Made of links)."}
           </p>
           {kind.hierarchy === "one parent" && <SelectedLook kind={kind} change={change} />}
+          {kind.hierarchy === "several parents" && <GroupLookSettings kind={kind} change={change} />}
         </>
       )}
       <h2>What this does here</h2>
@@ -196,7 +197,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
         <button className={!strict ? "on" : ""} onClick={() => change({ strictness: "warn" })}>Warn only</button>
       </nav>
       <p className="sub">
-        {strict ? "Strict: an item that doesn't fit isn't offered and can't be put in." : "Warn only: anything can be put in; what doesn't fit is flagged on the Items tab."} A kind's flavours count too, even ones added later; the nearest kind decides, so a flavour can be put back after its kind is left out.
+        {strict ? "Strict: an item that doesn't fit isn't offered and can't be put in." : "Warn only: anything can be put in; what doesn't fit is flagged (the Diagram's ⚠ button)."} A kind's flavours count too, even ones added later; the nearest kind decides, so a flavour can be put back after its kind is left out.
       </p>
       {kind.hierarchy !== "links" && (
         <>
@@ -245,8 +246,8 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
           <h2>Scope</h2>
           <p className="sub">
             {kind.hierarchy === "none"
-              ? `In scope: the items with a connector of this type. ${networkOutOfScope(data.items, kind.world, kind.key).length} more it would join are out of scope: on the Diagram (Show → Network, then this), the Out of scope panel brings them into the workspace to be connected.`
-              : `In scope: the items in this tree, and ${(kind.inScope ?? []).length} brought in at the top. ${outOfScope(data.items, kind.world, kind.key).length} more it would take are out of scope: the Diagram's Out of scope panel brings them in (dragged onto a box, inside it; elsewhere, at the top).`}
+              ? `In scope: the items with a connector of this type. ${outOfScope(data.items, kind.world, "network", [kind.key]).length} more it would join are out of scope: on the Diagram (Show → Network, then this), the Out of scope panel brings them into the workspace to be connected.`
+              : `In scope: the items in this tree, and ${(kind.inScope ?? []).length} brought in at the top. ${outOfScope(data.items, kind.world, "tree", [kind.key]).length} more it would take are out of scope: the Diagram's Out of scope panel brings them in (dragged onto a box, inside it; elsewhere, at the top).`}
           </p>
         </>
       )}
@@ -287,6 +288,29 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
 // How a selected box is marked on the Diagram when this tree or network is shown (owner, 28 Nov):
 // border colour and style, and whether it's filled with a tint of the colour. A network type's is its
 // own colour unless changed here (owner, 30 Nov), with a way back to it.
+// How this kind's groups' frames are drawn on the Diagram (owner, 30 Nov: one template per kind; was
+// on each group's card). The Diagram's Look menu can change it for its view.
+function GroupLookSettings({ kind, change }: { kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void> }) {
+  const look = kind.groupLook ?? {};
+  const set = (patch: Partial<NonNullable<LinkKind["groupLook"]>>) => {
+    const kept = Object.fromEntries(Object.entries({ ...look, ...patch }).filter(([, v]) => v !== undefined));
+    return change({ groupLook: Object.keys(kept).length ? kept : undefined });
+  };
+  const trees = look.broughtTrees !== "as items";
+  return (
+    <>
+      <div className="sub field-group">What members bring from a tree</div>
+      <nav className="segments small">
+        <button className={trees ? "on" : ""} onClick={() => set({ broughtTrees: undefined })}>As trees</button>
+        <button className={!trees ? "on" : ""} onClick={() => set({ broughtTrees: "as items" })}>As items</button>
+      </nav>
+      <p className="sub">{trees ? "As trees: drawn as the tree it comes from, labelled with the tree; brought from two trees, it's two roots." : "As items: every member once, in a grid."}</p>
+      <label className="choice"><input type="checkbox" checked={look.repeatLines !== false} onChange={() => set({ repeatLines: look.repeatLines === false ? undefined : false })} /> Ring an item's copies</label>
+      <label className="choice"><input type="checkbox" checked={look.nestedLines !== false} onChange={() => set({ nestedLines: look.nestedLines === false ? undefined : false })} /> Highlight groups</label>
+    </>
+  );
+}
+
 function SelectedLook({ kind, change, own }: { kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void>; own?: string }) {
   const changed = !!kind.selectedColour || !!kind.selectedLine || kind.selectedFill === false;
   return (
@@ -349,7 +373,7 @@ function LinkFields({ kind, change }: { kind: LinkKind; change: (patch: Partial<
   );
 }
 
-// How links of this kind are drawn on maps and the Diagram: colour, line, arrows (one way). A link can
+// How links of this kind are drawn on the Diagram: colour, line, arrows (one way). A link can
 // override the colour and line on its own card.
 function DrawnAs({ data, kind, change }: { data: AppData; kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void> }) {
   const style = linkKindStyle(data.items, kind.world, kind);
@@ -421,19 +445,19 @@ function whatItDoes(kind: LinkKind, isMain: boolean): string[] {
   const lines: string[] = [];
   if (kind.hierarchy === "one parent") {
     lines.push("A tree: an item is in at most one at a time, so containers of this kind don't overlap.");
-    lines.push("Shown under Items → Tree and in the Diagram (choose the tree there), as a line on each item's page, and as areas on maps (Layers ▾ → the tree).");
+    lines.push("Shown on the Diagram (Show: Tree, then this one), as a line on each item's page (Where it sits), and as outlines on other views (Layers ▾ → the tree).");
     if (isMain) lines.push("First in the order (Kinds tab, ↑ ↓): shown first, and used wherever no tree is chosen.");
   } else if (kind.hierarchy === "several parents") {
     lines.push("Groups: an item can be in many at once, and groups can overlap.");
-    lines.push("Shown under Items → Groups, as Groups and members on each item's page, and as dashed areas on maps.");
+    lines.push("Shown on the Diagram (Show: Group) as frames, set below; as Groups and members on each item's page; and as dashed outlines on other views (Layers ▾ → Groups).");
   } else if (kind.hierarchy === "links") {
     lines.push("A link container: an item of the kinds it's held by holds connectors of the network types it holds, many at once; a connector can be in several.");
-    lines.push("On a link's card, Part of puts it in one (or makes a new one); on the container's card, Made of links lists them in order, with Along it; on maps and the Diagram, Layers ▾ → Made of links.");
+    lines.push("On a link's card, Part of puts it in one (or makes a new one); on the container's card, Made of links lists them in order, with Along it; on the Diagram, Layers ▾ → Made of links.");
     lines.push(kind.strictness === "warn" ? "What it holds (below) is a warning: misfits are allowed and flagged." : "What it holds (below) is enforced: misfits are refused.");
     return lines;
   } else {
     lines.push("A network type: each connector joins two items and contains nothing (a road, an alliance).");
-    lines.push("Connect two items with it from the map or the Diagram (select two, Connect…, or the Connect mode) or an item's card (Connect to…). Its links are drawn on both, switched under Layers ▾ → Links, and listed under Connections on each item's page.");
+    lines.push("Connect two items with it on the Diagram (select two, Connect…, or the Connect mode) or from an item's card (Connect to…). Its links are drawn on the Diagram, switched under Layers ▾ → Links, and listed under Connectors on each item's page.");
   }
   if (kind.fields?.length) lines.push(`Each link carries ${kind.fields.map((f) => (f.byDirection ? `${f.name} (each way)` : f.name)).join(", ")}, filled in on the link's card.`);
   lines.push(kind.direction === "both ways" ? "Both ways: it reads the same from either end." : `One way: from the other end it reads "${kind.reverseName ?? `${kind.name} (from)`}".`);

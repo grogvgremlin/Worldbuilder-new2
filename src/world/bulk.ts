@@ -4,16 +4,16 @@
 // Design: design/world-structure.md §3–4 (containment one parent at a time; groups many at once).
 
 import type { Item, Thing } from "../items/items";
-import { addToGroup, groupLinkKinds, groupsIn, newGroupLinkKind, type Brings } from "./groups";
+import { addToGroup, groupsIn, type Brings } from "./groups";
 import { childrenOf, setParent } from "./places";
-import { newKey, thingKindsIn, thingsIn } from "./world";
-import { endRule } from "./kinds";
+import { thingKindsIn, thingsIn } from "./world";
+import { endRule, linkKindsOf } from "./kinds";
 
 export type BulkResult = { items: Item[]; done: number; problems: string[] };
 
 // Puts every selected item into a group (each one that can go; the rest say why).
 export function groupSelected(items: Item[], world: string, selected: string[], group: string, linkKind?: string, scopes: Map<string, Brings> = new Map()): BulkResult {
-  const kind = linkKind ?? groupLinkKinds(items, world)[0]?.key;
+  const kind = linkKind ?? linkKindsOf(items, world, "several parents")[0]?.key;
   if (!kind) return { items, done: 0, problems: ["this world has no link kind for groups"] };
   let out = items;
   let done = 0;
@@ -26,26 +26,11 @@ export function groupSelected(items: Item[], world: string, selected: string[], 
   return { items: out, done, problems };
 }
 
-// A new group holding the selected items.
-// With no group kind in the world yet, one is made to fit (owner, 28 Nov: "pre populate the types …
-// if it's a new container in general"): "in area", taking the selected items' kinds.
-export function newGroupOf(items: Item[], world: string, selected: string[], name: string, kind?: string, scopes: Map<string, Brings> = new Map()): BulkResult & { group?: string } {
-  if (!name.trim()) return { items, done: 0, problems: ["a group needs a name"] };
-  if (groupLinkKinds(items, world).length === 0) {
-    const takes = [...new Set(thingsIn(items, world).filter((t) => selected.includes(t.key)).flatMap((t) => t.kinds))];
-    items = [...items, { ...newGroupLinkKind(items, world, newKey(items, world, "link-kind", "in area")), ...(takes.length ? { scope: takes } : {}) }];
-  }
-  const key = newKey(items, world, "thing", name);
-  const chosen = kind ?? groupKindFor(items, world) ?? thingKindsIn(items, world)[0]?.key; // every item has a kind
-  const group: Thing = { key, kind: "thing", world, name: name.trim(), kinds: chosen ? [chosen] : [], fields: [] };
-  return { ...groupSelected([...items, group], world, selected, key, undefined, scopes), group: key };
-}
-
 // The kind a new group starts as: the first kind its link kind takes as the container (so it can hold
 // its members; owner, 26 Nov: a new group with no kind was refused by "in area takes Place"); else the
 // world's only kind; else none.
 export function groupKindFor(items: Item[], world: string, linkKind?: string): string | undefined {
-  const kind = groupLinkKinds(items, world).find((k) => !linkKind || k.key === linkKind);
+  const kind = linkKindsOf(items, world, "several parents").find((k) => !linkKind || k.key === linkKind);
   const takes = kind ? endRule(kind, "to").take : [];
   if (takes.length) return takes[0];
   const kinds = thingKindsIn(items, world);

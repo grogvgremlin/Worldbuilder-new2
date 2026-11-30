@@ -1,4 +1,4 @@
-// Undo and redo on the Diagram and the map (owner, 26–28 Nov): one history per world, kept by the
+// Undo and redo on the Diagram (owner, 26–28 Nov): one history per world, kept by the
 // app for every change to the world, whichever screen or card made it (src/world/history.ts), so a
 // colour changed on a connector's card opened from the Diagram is the first thing Undo takes back.
 import { useState } from "react";

@@ -4,10 +4,10 @@
 import { describe, expect, it } from "vitest";
 import type { Item, LinkKind, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
-import { addToGroup } from "../src/world/groups";
+import { addToGroup, membersOf } from "../src/world/groups";
 import { firstTree, setParent } from "../src/world/places";
 import { groupLayout, moveGroupBoxes } from "../src/world/diagram";
-import { memberOfBox } from "../src/world/network";
+import { memberOfBox } from "../src/world/views";
 
 const W = "mine";
 function world() {
@@ -39,7 +39,8 @@ describe("a group's frame", () => {
 
   it("as items: every member once, no lines", () => {
     const w = world();
-    const items = w.items.map((i) => (i.key === w.valley ? { ...(i as Thing), groupLook: { broughtTrees: "as items" as const } } : i));
+    const kind = membersOf(w.items, W, w.valley)[0].linkKind.key; // set on the group kind (one template)
+    const items = w.items.map((i) => (i.key === kind && i.kind === "link-kind" ? { ...i, groupLook: { broughtTrees: "as items" as const } } : i));
     const { boxes, rings } = groupLayout(items, W, [w.valley], "across");
     expect(boxes.map((b) => b.thing?.name).sort()).toEqual(["Great Forest", "Stirland", "Wurtbad"]);
     expect(rings).toEqual([]);
@@ -70,5 +71,17 @@ describe("a group's frame", () => {
     expect(after.boxes.find((b) => b.key === box.key)!.x).toBe(box.x + 400);
     expect(after.frames[0].w).toBeGreaterThan(before.frames[0].w + 300);
     expect(groupLayout(items, W, [w.valley], "down").boxes.find((b) => b.key === box.key)!.x).not.toBe(box.x + 400); // each way round its own
+  });
+});
+
+describe("a group's look kept before 30 Nov moves to its group kind (one template per kind)", () => {
+  it("the first group's setting goes to its kind; the group keeps none", async () => {
+    const { upgradeItems } = await import("../src/items/race-dimensions");
+    const w = world();
+    const kind = membersOf(w.items, W, w.valley)[0].linkKind.key;
+    const old = w.items.map((i) => (i.key === w.valley ? ({ ...i, groupLook: { broughtTrees: "as items" } } as unknown as Item) : i));
+    const up = upgradeItems(old);
+    expect((up.find((i) => i.key === kind) as LinkKind).groupLook).toEqual({ broughtTrees: "as items" });
+    expect("groupLook" in (up.find((i) => i.key === w.valley) as Thing)).toBe(false);
   });
 });

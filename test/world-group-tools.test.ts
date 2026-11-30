@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import type { Item, LinkKind, Thing } from "../src/items/items";
 import { linksIn, linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
-import { joinPairs, offersForPairs } from "../src/world/links";
+import { joinPairs, offersFor } from "../src/world/links";
 import { addToGroup, broughtByGroupIn, collapseNestedGroup, effectiveMembers, groupKindsFor, groupWithScope, membersOf, scopeWithout, splitNestedGroup, swapNestedGroup } from "../src/world/groups";
 
 const W = "mine";
@@ -26,7 +26,7 @@ describe("connecting several to one", () => {
   it("offers a kind that fits every pair, and connects them all", () => {
     const w = world();
     const pairs: [string, string][] = [[w.a, w.c], [w.b, w.c]];
-    const offer = offersForPairs(w.items, W, pairs, true).find((o) => o.kind.key === w.road)!;
+    const offer = offersFor(w.items, W, pairs, true).find((o) => o.kind.key === w.road)!;
     expect(offer.canPick).toBe(true);
     const result = joinPairs(w.items, W, pairs, w.road);
     expect(result.problems).toEqual([]);

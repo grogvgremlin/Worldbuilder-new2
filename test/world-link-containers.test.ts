@@ -3,11 +3,10 @@
 // A link kind can say what its links can be part of. A link can be split at an item.
 // Design: design/world-structure.md §3–4 (segments, points, part of; crossings and interchanges).
 import { describe, expect, it } from "vitest";
-import type { Item, LinkKind, Thing, WorldMap } from "../src/items/items";
+import type { Item, LinkKind, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { addPartOf, alongLinks, join, linkOf, partOfMisfit, removePartOf, splitLink } from "../src/world/links";
 import { upgradeItems } from "../src/items/race-dimensions";
-import { isContainer } from "../src/world/places";
 
 const W = "mine";
 const key = (name: string) => `${W}.thing.${name}`;
@@ -65,11 +64,6 @@ describe("along a road", () => {
     const gapped = addPartOf(made.items, made.link!, key("north")).items;
     expect(alongLinks(gapped, W, key("north")).pieces).toHaveLength(2);
   });
-
-  it("a road with stretches is a container", () => {
-    const { items } = world();
-    expect(isContainer(items, W, key("north"))).toBe(true);
-  });
 });
 
 describe("what a link can be part of: link container kinds (owner, 27 Nov)", () => {
@@ -120,14 +114,6 @@ describe("splitting a link", () => {
     expect(names(split.items, alongLinks(split.items, W, key("north")).pieces[0].runs[0].points)).toEqual(["altdorf", "inn", "delberz", "crossroads", "middenheim"]);
   });
 
-  it("pins the item halfway on a map with both ends pinned", () => {
-    const { items, links } = world();
-    const map: WorldMap = { key: `${W}.map.m`, kind: "map", world: W, name: "m", width: 100, height: 100, pins: [{ thing: key("altdorf"), x: 0, y: 0 }, { thing: key("delberz"), x: 100, y: 50 }] };
-    const inn: Thing = { ...(items.find((i) => i.key === key("altdorf")) as Thing), key: key("inn"), name: "inn" };
-    const split = splitLink([...items, inn, map], W, links["altdorf-delberz"], key("inn"));
-    expect((split.items.find((i) => i.key === map.key) as WorldMap).pins.find((p) => p.thing === key("inn"))).toMatchObject({ x: 50, y: 25 });
-  });
-
   it("refuses an end, or an item a strict link kind doesn't take", () => {
     const { items, links } = world();
     expect(splitLink(items, W, links["altdorf-delberz"], key("delberz")).problem).toMatch(/an end of this link already/);
@@ -146,16 +132,4 @@ describe("several links into a link container (owner, 28 Nov)", () => {
     expect([put.done, linkOf(put.items, a.link!)!.partOf]).toEqual([1, [key("forest")]]);
   });
 
-  it("into a new one, the link container kind made to fit when none holds them", async () => {
-    const { newContainerOfLinks } = await import("../src/world/links");
-    const { items, road, route } = world();
-    const place = thingKindsIn(items, W)[0].key;
-    const a = join(items, W, key("far-a"), road, key("far-b"));
-    const made = newContainerOfLinks(a.items.filter((i) => i.key !== route), W, [a.link!], "The Old Road", place);
-    const kind = made.items.find((i) => i.key === made.madeKind) as LinkKind;
-    expect([kind.hierarchy, kind.expectsFrom, kind.expectsTo, kind.name]).toEqual(["links", [road], [place], "made of adjacent to"]);
-    expect(linkOf(made.items, a.link!)!.partOf).toEqual([made.thing]);
-    const again = newContainerOfLinks(made.items, W, [a.link!], "Another", place);
-    expect(again.madeKind).toBeUndefined(); // a kind holds them now
-  });
 });

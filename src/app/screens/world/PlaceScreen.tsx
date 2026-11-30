@@ -1,29 +1,29 @@
 // World → a world item: its entry, read like a wiki page, edited in place.
 // Design: design/world-structure.md §1 (a thing with attributes; contents), §2 (several kinds; a
 // kind's fields offered, not exclusive; fields named per kind), §3 (links, read from both ends),
-// §4 (containment), §5 (the maps it's pinned on), §10 (a list of names).
+// §4 (containment), §10 (a list of names).
 // The form is worked out from the place's kinds (one definition drives every surface,
 // authoring-v2 §5.2); it will join the shared form when Lists' editor brings one.
 import { useState, type ReactNode } from "react";
 import type { Item, Link, Thing, ThingField, ThingName } from "../../../items/items";
-import { linkKindsIn, linksIn, mapsIn, removeThing, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
-import { childrenOf, descendantsOf, firstTree, isInScope, pathOf, removeFromScope, setParent, treeKinds } from "../../../world/places";
-import { iconOf, mapsShowing } from "../../../world/maps";
-import { addToGroup, broughtByGroupIn, collapseNestedGroup, broughtNow, broughtOptions, effectiveMembers, excludeFromGroup, groupKindsFor, groupLinkKinds, groupsIn, groupsWithMember, membersOf, removeFromGroup, setBrings, type Brings, type Membership } from "../../../world/groups";
+import { linkKindsIn, removeThing, thingsIn } from "../../../world/world";
+import { childrenOf, descendantsOf, firstTree, isInScope, pathOf, removeFromScope, setParent } from "../../../world/places";
+import { iconOf, linkKindsOf } from "../../../world/kinds";
+import { addToGroup, broughtByGroupIn, collapseNestedGroup, broughtNow, broughtOptions, effectiveMembers, excludeFromGroup, groupKindsFor, groupsIn, groupsWithMember, membersOf, removeFromGroup, setBrings, type Brings, type Membership } from "../../../world/groups";
 import { GroupKindChoice } from "./brings-popup";
 import { SplitPopup } from "./split-popup";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
-import { NewPlace, usualKindInside } from "./WorldScreen";
+import { usualKindInside } from "./WorldScreen";
 import { whenMade } from "./pending";
 import { TextBox, ValueBox } from "./text-box";
 import { SwipeRow } from "../../swipe";
 import { useChosenTree } from "./tree-picker";
 import { recalled, rememberAll, useRemembered } from "./remembered";
-import { fitsTree, isStrict, kindLine, kindTree, refusal } from "../../../world/kinds";
+import { fitsTree, kindLine, kindTree, refusal } from "../../../world/kinds";
 import { addPartOf, alongLinks, canBePartOf, linkStoodFor, linkTitle, partOfMisfit, plainLinks, removePartOf } from "../../../world/links";
-import { fieldSummary, join, linksFrom, offersFor, removeLink, type Offer } from "../../../world/links";
-import { JoinChoices, NewConnection } from "./JoinPopup";
+import { fieldSummary, linksFrom, removeLink } from "../../../world/links";
+import { JoinPopup } from "./JoinPopup";
 
 export function PlaceScreen({ data, nav, thingKey, startEditing }: { data: AppData; nav: Nav; thingKey: string; startEditing?: boolean }) {
   const [editing, setEditing] = useState(!!startEditing); // just made: open for editing
@@ -65,9 +65,9 @@ export function PlaceScreen({ data, nav, thingKey, startEditing }: { data: AppDa
 
       <Kinds data={data} thing={thing} editing={editing} change={change} />
       {editing && (
-        // How it shows as an area on maps (owner, 26 Nov: "a colour option for containers").
+        // Its outline's colour on the Diagram (owner, 26 Nov: "a colour option for containers").
         <label className="colour-row">
-          <span className="sub">Area colour on maps</span>
+          <span className="sub">Outline colour</span>
           <input type="color" value={thing.colour ?? "#8a6d3b"} onChange={(e) => change({ colour: e.target.value })} />
           {thing.colour && <button className="link" onClick={() => change({ colour: undefined })}>Use the default</button>}
         </label>
@@ -108,7 +108,6 @@ export function PlaceScreen({ data, nav, thingKey, startEditing }: { data: AppDa
         <WhereItSits data={data} nav={nav} thing={thing} editing={editing} save={save} />
         <Connections data={data} nav={nav} thing={thing} editing={editing} save={save} />
         <PartsOfIt data={data} nav={nav} thing={thing} editing={editing} save={save} />
-        <OnMaps data={data} nav={nav} thing={thing} />
       </Fold>
 
       {(editing || thing.reference) && (
@@ -331,7 +330,7 @@ function ItemsShown({ data, nav, things, display, note, action }: { data: AppDat
 
 function WhereItSits({ data, nav, thing, editing, save }: Omit<SectionPart, "display">) {
   const [display, setDisplay] = useRemembered<Display>("item-display", "thumbs");
-  const trees = treeKinds(data.items, thing.world);
+  const trees = linkKindsOf(data.items, thing.world, "one parent");
   // A tree's section shows if the item fits it, sits in it, or holds something in it.
   const shown = trees.filter((k) => fitsTree(data.items, thing.world, k.key, thing.key) || pathOf(data.items, thing.world, thing.key, k.key).length > 1 || childrenOf(data.items, thing.world, thing.key, k.key).length > 0);
   const left = trees.filter((k) => !shown.includes(k));
@@ -446,7 +445,7 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
   // it; more than one, chosen here.
   const [chosenKind, setChosenKind] = useState("");
   const world = thing.world;
-  const kinds = groupLinkKinds(data.items, world);
+  const kinds = linkKindsOf(data.items, world, "several parents");
   if (kinds.length === 0) return null;
   const joinKinds = groupKindsFor(data.items, world, [thing.key]).map((k) => k.key);
   const linkKind = joinKinds.includes(chosenKind) ? chosenKind : joinKinds[0] ?? kinds[0].key;
@@ -457,7 +456,7 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
   const canJoin = !refusal(data.items, world, linkKind, "from", thing.key);
   const canGroup = kinds.some((k) => !refusal(data.items, world, k.key, "to", thing.key));
   if (!editing && inGroups.length === 0 && members.length === 0) return null;
-  const treesOf = treeKinds(data.items, world).map((k) => ({ key: k.key, name: k.name }));
+  const treesOf = linkKindsOf(data.items, world, "one parent").map((k) => ({ key: k.key, name: k.name }));
 
   const groupChoices = thingsIn(data.items, world)
     .filter((t) => t.key !== thing.key && !inGroups.some((g) => g.group.key === t.key) && !refusal(data.items, world, linkKind, "to", t.key))
@@ -533,7 +532,6 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
           <ItemsShown data={data} nav={nav} things={[b.thing, ...broughtBy(b.thing.key)]} display={display} action={{ label: "Take out", run: takeOut }} />
         </div>
       ))}
-      {members.length > 0 && <GroupLookSettings thing={thing} items={data.items} save={save} />}
       {splitting && <SplitPopup data={data} world={world} group={thing.key} {...splitting} apply={save} onClose={() => setSplitting(null)} />}
       {excluded.length > 0 && (
         <p className="sub">
@@ -543,31 +541,6 @@ function GroupsSection({ data, nav, thing, editing, save, display }: SectionPart
         </p>
       )}
     </Fold>
-  );
-}
-
-// How this group's frame is drawn on the Diagram (owner, 30 Nov: "the defaults … captured in the
-// diagram settings in the group item card"); the Diagram's Look menu can change it for its view.
-function GroupLookSettings({ thing, items, save }: { thing: Thing; items: Item[]; save: (items: Item[]) => Promise<void> }) {
-  const look = thing.groupLook ?? {};
-  const set = (patch: Partial<NonNullable<Thing["groupLook"]>>) => {
-    const next = { ...look, ...patch };
-    const kept = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined));
-    return save(items.map((i) => (i.key === thing.key && i.kind === "thing" ? { ...i, groupLook: Object.keys(kept).length ? kept : undefined } : i)));
-  };
-  const trees = look.broughtTrees !== "as items";
-  return (
-    <>
-      <div className="sub field-group">Diagram settings (its frame)</div>
-      <div className="sub">What members bring from a tree</div>
-      <nav className="segments small">
-        <button className={trees ? "on" : ""} onClick={() => set({ broughtTrees: undefined })}>As trees</button>
-        <button className={!trees ? "on" : ""} onClick={() => set({ broughtTrees: "as items" })}>As items</button>
-      </nav>
-      <p className="sub">{trees ? 'As trees: drawn as the tree it comes from, labelled with the tree; brought from two trees, it\'s two roots.' : "As items: every member once, in a grid."}</p>
-      <label className="choice"><input type="checkbox" checked={look.repeatLines !== false} onChange={() => set({ repeatLines: look.repeatLines === false ? undefined : false })} /> Ring an item's copies</label>
-      <label className="choice"><input type="checkbox" checked={look.nestedLines !== false} onChange={() => set({ nestedLines: look.nestedLines === false ? undefined : false })} /> Highlight groups</label>
-    </>
   );
 }
 
@@ -740,29 +713,20 @@ function PartsOfIt({ data, nav, thing, editing, save }: { data: AppData; nav: Na
 // 27 Nov): the link kinds that fit, then the rest with the reason. Swipe a row left to remove it.
 function Connections({ data, nav, thing, editing, save }: { data: AppData; nav: Nav; thing: Thing; editing: boolean; save: (items: Item[]) => Promise<void> }) {
   const world = thing.world;
-  const [other, setOther] = useState("");
+  const [other, setOther] = useState(""); // the item to connect to: the Connect pop-up opens (the Diagram's)
   const names = new Map(thingsIn(data.items, world).map((t) => [t.key, t.name]));
   const rows = linksFrom(data.items, world, thing.key);
   if (rows.length === 0 && !editing) return null;
   const others = thingsIn(data.items, world).filter((t) => t.key !== thing.key).sort((a, b) => a.name.localeCompare(b.name));
-  const pick = async (offer: Offer) => {
-    const result = join(data.items, world, thing.key, offer.kind.key, other);
-    if (result.problem) return alert(result.problem);
-    await save(result.items);
-    setOther("");
-  };
   return (
     <Fold id="links" title={`Connectors${rows.length ? ` (${rows.length})` : ""}`}>
       {editing && (
-        <>
-          <select className="tree-select" value={other} onChange={(e) => setOther(e.target.value)}>
-            <option value="">Connect to…</option>
-            {others.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
-          </select>
-          {other && <JoinChoices data={data} offers={offersFor(data.items, world, thing.key, other, true)} from={thing.name} to={names.get(other) ?? other} onPick={pick} />}
-          {other && <NewConnection data={data} nav={nav} world={world} from={thing.key} to={other} onMade={() => setOther("")} />}
-        </>
+        <select className="tree-select" value={other} onChange={(e) => setOther(e.target.value)}>
+          <option value="">Connect to…</option>
+          {others.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
+        </select>
       )}
+      {other && <JoinPopup data={data} nav={nav} world={world} ends={[thing.key, other]} apply={save} onClose={() => setOther("")} />}
       <ul className="list">
         {rows.map((r) => (
           <li key={r.link.key}>
@@ -786,30 +750,6 @@ function dates(link: Link): string {
   if (link.start) return `from ${link.start}`;
   if (link.end) return `until ${link.end}`;
   return "";
-}
-
-// The maps it's pinned on; or pin it on one.
-function OnMaps({ data, nav, thing }: { data: AppData; nav: Nav; thing: Thing }) {
-  const on = mapsShowing(data.items, thing.key);
-  const others = mapsIn(data.items, thing.world).filter((m) => !on.some((o) => o.key === m.key));
-  return (
-    <Fold id="maps" title={`On maps (${on.length})`}>
-      {others.length > 0 && (
-        <label className="stack">
-          <select value="" onChange={(e) => e.target.value && nav.open({ name: "map", key: e.target.value, place: thing.key })}>
-            <option value="">Pin it on a map…</option>
-            {others.map((m) => <option key={m.key} value={m.key}>{m.name}</option>)}
-          </select>
-        </label>
-      )}
-      {on.length === 0 && <p className="sub">Not on any map yet.</p>}
-      <ul className="plain">
-        {on.map((m) => (
-          <li key={m.key}><button className="link" onClick={() => nav.open({ name: "map", key: m.key, focus: thing.key })}>🗺️ {m.name}</button></li>
-        ))}
-      </ul>
-    </Fold>
-  );
 }
 
 function splitList(text: string): string[] | undefined {

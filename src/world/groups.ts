@@ -8,19 +8,14 @@
 // is a group of the two.
 
 import type { Item, Link, LinkKind, Thing } from "../items/items";
-import { linkKindsIn, linksIn, newKey, newLink, thingsIn, worldOf } from "./world";
-import { refusal } from "./kinds";
+import { linksIn, newLink, newThing, thingsIn } from "./world";
+import { refusal, linkKindsOf } from "./kinds";
 import { descendantsOf, firstTree } from "./places";
 
 export type Membership = { link: Link; linkKind: LinkKind; thing: Thing };
 
-// The world's grouping link kinds: those declared "several parents".
-export function groupLinkKinds(items: Item[], world: string): LinkKind[] {
-  return linkKindsIn(items, world).filter((k) => k.hierarchy === "several parents");
-}
-
 function groupLinks(items: Item[], world: string): { link: Link; linkKind: LinkKind }[] {
-  const kinds = new Map(groupLinkKinds(items, world).map((k) => [k.key, k]));
+  const kinds = new Map(linkKindsOf(items, world, "several parents").map((k) => [k.key, k]));
   return linksIn(items, world)
     .filter((l) => kinds.has(l.linkKind))
     .map((l) => ({ link: l, linkKind: kinds.get(l.linkKind)! }));
@@ -116,11 +111,6 @@ export function removeFromGroup(items: Item[], world: string, member: string, li
   return items.filter((i) => !(i.kind === "link" && i.world === world && i.linkKind === linkKind && i.from === member && i.to === group));
 }
 
-// A grouping link kind for a world made before groups came (owner, 25 Nov): "in area" / "covers".
-export function newGroupLinkKind(items: Item[], world: string, key: string): LinkKind {
-  return { key, kind: "link-kind", world, name: "in area", reverseName: "covers", direction: "one-way", hierarchy: "several parents", about: "A place in a group: many groups at once, overlaps allowed." };
-}
-
 // --- Scoped groups: members worked out from what each membership brings (owner, 26 Nov) ----------
 // Design: rules-overlay.md §6, named scopes ("a saved query that follows the world"): a town added to
 // Averland later is in a group that took Averland with its contents, with no edit.
@@ -193,17 +183,6 @@ export function broughtOptions(items: Item[], world: string, thing: string, tree
   return out;
 }
 
-// Out of scope for groups shown together (owner, 28 Nov: groups as mini diagrams): what a group kind
-// would take as a member but is in none of them (nor one of the groups itself).
-export function groupOutOfScope(items: Item[], world: string, groups: string[]): Thing[] {
-  const kinds = groupLinkKinds(items, world);
-  const inside = new Set(groups.flatMap((g) => effectiveMembers(items, world, g).map((m) => m.thing.key)));
-  return thingsIn(items, world)
-    .filter((t) => !groups.includes(t.key) && !inside.has(t.key))
-    .filter((t) => kinds.some((k) => !refusal(items, world, k.key, "from", t.key)))
-    .sort((a, b) => a.name.localeCompare(b.name));
-}
-
 // What bringing contents would add but the group won't take (owner, 28 Nov: "warning … on errors"):
 // for each selected item, what it holds in the trees chosen that the group's link kind refuses.
 export function broughtRefused(items: Item[], world: string, keys: string[], trees: string[], linkKind: string): Thing[] {
@@ -217,7 +196,7 @@ export function broughtRefused(items: Item[], world: string, keys: string[], tre
 // member and what may be a group. Those that fit: every member taken at its "from" end, the group at its
 // "to" end. More than one: the owner picks.
 export function groupKindsFor(items: Item[], world: string, members: string[], group?: string): LinkKind[] {
-  return groupLinkKinds(items, world).filter((k) => members.every((m) => !refusal(items, world, k.key, "from", m)) && (!group || !refusal(items, world, k.key, "to", group)));
+  return linkKindsOf(items, world, "several parents").filter((k) => members.every((m) => !refusal(items, world, k.key, "from", m)) && (!group || !refusal(items, world, k.key, "to", group)));
 }
 
 // --- A group in a group, with something taken out (owner, 30 Nov: "if then removing something create a
@@ -247,10 +226,10 @@ export function groupWithScope(items: Item[], world: string, keys: string[], ski
 // place of the nested group's.
 export function splitNestedGroup(items: Item[], world: string, group: string, nested: Membership, out: string[], name: string): { items: Item[]; group: string } {
   const old = nested.thing;
-  const key = newKey(items, world, "thing", name);
   const direct = membersOf(items, world, old.key);
   const leftOut = out.filter((k) => !direct.some((m) => m.thing.key === k));
-  const made: Thing = { key, kind: "thing", world, name, kinds: old.kinds, fields: [], ...(old.groupLook ? { groupLook: old.groupLook } : {}), ...(leftOut.length ? { excludedMembers: leftOut } : {}) };
+  const made = newThing(items, world, name, old.kinds, leftOut.length ? { excludedMembers: leftOut } : {});
+  const key = made.key;
   let next: Item[] = [...items, made];
   for (const m of direct.filter((d) => !out.includes(d.thing.key))) {
     const link = newLink(next, world, m.thing.key, m.linkKind.key, key);

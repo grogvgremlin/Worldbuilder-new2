@@ -7,21 +7,12 @@
 // Every function here takes the tree to follow as its last argument; left out, the main tree.
 
 import type { Item, Link, LinkKind, Thing } from "../items/items";
-import { linkKindsIn, linksIn, newLink, thingsIn, worldOf } from "./world";
-import { fitsTree, inOrder, refusal } from "./kinds";
-
-// The world's trees: its link kinds declared "one parent", in the world's order (Kinds tab); with no
-// order set yet, the starter's "in" first.
-export function treeKinds(items: Item[], world: string): LinkKind[] {
-  const w = worldOf(items, world);
-  const trees = linkKindsIn(items, world).filter((k) => k.hierarchy === "one parent");
-  if (w?.kindOrder?.length) return inOrder(items, world, trees); // the owner's order (World → Kinds)
-  return trees.sort((a, b) => (a.key === w?.tree ? -1 : b.key === w?.tree ? 1 : a.name.localeCompare(b.name)));
-}
+import { linksIn, newLink, thingsIn } from "./world";
+import { fitsTree, refusal, linkKindsOf } from "./kinds";
 
 // The first tree in the order: used wherever no tree is chosen (owner, 26 Nov: no "main", just priority).
 export function firstTree(items: Item[], world: string): string | undefined {
-  return treeKinds(items, world)[0]?.key;
+  return linkKindsOf(items, world, "one parent")[0]?.key;
 }
 
 function treeOrMain(items: Item[], world: string, tree?: string): string | undefined {
@@ -35,8 +26,8 @@ function treeLinks(items: Item[], world: string, tree?: string): Link[] {
   return linksIn(items, world).filter((l) => l.linkKind === kind);
 }
 
-// An item's parent, or null at the top. With more than one (from an upload), the first; see
-// `treeWarnings`.
+// An item's parent, or null at the top. With more than one (from an upload), the first; the second
+// is flagged by `misfitLinks`.
 export function parentOf(items: Item[], world: string, thing: string, tree?: string): string | null {
   return treeLinks(items, world, tree).find((l) => l.from === thing)?.to ?? null;
 }
@@ -100,12 +91,6 @@ export function topPlaces(items: Item[], world: string, tree?: string): Thing[] 
   return byName(thingsIn(items, world).filter((t) => !hasParent.has(t.key) && (holds.has(t.key) || top.has(t.key)) && fitsTree(items, world, kind, t.key)));
 }
 
-// What the tree would take but isn't in its scope.
-export function outOfScope(items: Item[], world: string, tree?: string): Thing[] {
-  const kind = treeOrMain(items, world, tree);
-  return byName(thingsIn(items, world).filter((t) => fitsTree(items, world, kind, t.key) && !isInScope(items, world, t.key, kind)));
-}
-
 // Brings an item into a tree's scope at the top (or keeps it there).
 export function bringIntoScope(items: Item[], tree: string, thing: string): Item[] {
   return items.map((i) => (i.kind === "link-kind" && i.key === tree && !(i.inScope ?? []).includes(thing) ? { ...i, inScope: [...(i.inScope ?? []), thing] } : i));
@@ -144,19 +129,6 @@ export function upgradeScopes(items: Item[]): Item[] {
   return out;
 }
 
-// How deep an item sits: 0 at the top.
-export function depthOf(items: Item[], world: string, thing: string, tree?: string): number {
-  return pathOf(items, world, thing, tree).length - 1;
-}
-
-// A container holds something by a hierarchical link kind (any tree, or a group); a base item holds
-// nothing. Worked out from the links, never stored (owner, 25 Nov: filter by containers / base items).
-export function isContainer(items: Item[], world: string, thing: string): boolean {
-  const hierarchical = new Set(linkKindsIn(items, world).filter((k) => k.hierarchy !== "none").map((k) => k.key));
-  // An item made of links holds them (a link container, owner, 27 Nov), so it's a container too.
-  return linksIn(items, world).some((l) => (l.to === thing && hierarchical.has(l.linkKind)) || !!l.partOf?.includes(thing));
-}
-
 // Puts an item inside another (or at the top, with null), in one tree. Refused if it would make a
 // loop: an item can't be inside itself or anything it holds.
 export function setParent(items: Item[], world: string, thing: string, parent: string | null, tree?: string): { items: Item[]; problem?: string } {
@@ -174,39 +146,15 @@ export function setParent(items: Item[], world: string, thing: string, parent: s
   return { items: [...dropFromScopeList(placed, kind, thing), newLink(placed, world, thing, kind, parent)] };
 }
 
-// What can't be walked or looks wrong in a tree (§11): two parents at once; a loop.
-export function treeWarnings(items: Item[], world: string, tree?: string): string[] {
-  const names = new Map(thingsIn(items, world).map((t) => [t.key, t.name]));
-  const out: string[] = [];
-  const parents = new Map<string, string[]>();
-  for (const l of treeLinks(items, world, tree)) parents.set(l.from, [...(parents.get(l.from) ?? []), l.to]);
-  for (const [child, ps] of parents) {
-    if (ps.length > 1) out.push(`${names.get(child) ?? child} is in ${ps.map((p) => names.get(p) ?? p).join(" and ")} at once`);
-  }
-  for (const t of thingsIn(items, world)) {
-    let at = parentOf(items, world, t.key, tree);
-    const seen = new Set([t.key]);
-    while (at) {
-      if (seen.has(at)) {
-        if (at === t.key) out.push(`${t.name} is inside itself (a loop)`);
-        break;
-      }
-      seen.add(at);
-      at = parentOf(items, world, at, tree);
-    }
-  }
-  return out;
-}
-
 function byName(things: Thing[]): Thing[] {
   return [...things].sort((a, b) => a.name.localeCompare(b.name));
 }
 
-// Items in no tree and no group: neither inside anything nor holding anything, by any hierarchical
-// link kind (owner, 26 Nov: "a list of items which are not under any tree … base items floating
-// loose").
+// Loose (owner, 30 Nov: "not attached to a scope"): in no tree (neither linked in nor brought in at its
+// top), no group, and no network (no connector at either end), and not holding links (a road).
 export function looseItems(items: Item[], world: string): Thing[] {
-  const hierarchical = new Set(linkKindsIn(items, world).filter((k) => k.hierarchy !== "none").map((k) => k.key));
-  const linked = new Set(linksIn(items, world).filter((l) => hierarchical.has(l.linkKind)).flatMap((l) => [l.from, l.to]));
-  return byName(thingsIn(items, world).filter((t) => !linked.has(t.key)));
+  const links = linksIn(items, world);
+  const attached = new Set(links.flatMap((l) => [l.from, l.to, ...(l.partOf ?? []), ...(l.asThing ? [l.asThing] : [])]));
+  for (const k of linkKindsOf(items, world, "one parent")) for (const key of k.inScope ?? []) attached.add(key);
+  return byName(thingsIn(items, world).filter((t) => !attached.has(t.key)));
 }

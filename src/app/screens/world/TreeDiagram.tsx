@@ -18,7 +18,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 import type { Item } from "../../../items/items";
 import { bringIntoScope, descendantsOf, outOfScope, pathOf, removeFromScope, setParent, treeKinds } from "../../../world/places";
 import { groupOfBox, kindsOfView, memberOfBox, networkOfThing, networkOutOfScope } from "../../../world/network";
-import { addToGroup, broughtByGroupIn, effectiveMembers, excludeFromGroup, groupKindsFor, groupLinkKinds, groupOutOfScope, groupsOf, removeFromGroup, type Brings, type Membership } from "../../../world/groups";
+import { addToGroup, broughtByGroupIn, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupLinkKinds, groupOutOfScope, groupsOf, removeFromGroup, type Brings, type Membership } from "../../../world/groups";
 import { kindsForNewItems } from "../../../world/kinds";
 import { GROUP_FRAME, groupLayout, groupLookOf, moveGroupBoxes, type GroupLook } from "../../../world/diagram";
 import { join, joinPairs, linkKindStyle, plainLinks as connectorsOf, removeLink } from "../../../world/links";
@@ -528,8 +528,11 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         else if (nested && (!splits[0] || (splits[0].group === g && splits[0].nested.thing.key === nested.thing.key))) splits[0] = { group: g, nested, out: [...(splits[0]?.out ?? []), itemOf(k)] };
         else items = excludeFromGroup(items, g, itemOf(k), true); // brought in by a member: left out
       }
+      // One item (or none) left of the group in it: that item alone, no question; more: asked.
+      const collapsed = splits[0] ? collapseNestedGroup(items, world, splits[0].group, splits[0].nested, splits[0].out) : null;
+      if (collapsed) items = collapsed;
       if (items !== data.items) await undo.apply(items);
-      if (splits[0]) setSplitting(splits[0]);
+      if (splits[0] && !collapsed) setSplitting(splits[0]);
       return setSelected([]);
     }
     if (network) {

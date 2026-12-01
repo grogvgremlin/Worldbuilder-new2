@@ -66,7 +66,7 @@ export function newKey(items: Item[], world: string, kind: keyof typeof KIND_IN_
   return `${base}-${n}`;
 }
 
-function newWorldKey(items: Item[], name: string): string {
+export function newWorldKey(items: Item[], name: string): string {
   const base = slug(name) || "world";
   const taken = new Set(items.map((i) => i.key));
   if (!taken.has(base)) return base;
@@ -198,6 +198,33 @@ export function removeThingKind(items: Item[], key: string): Item[] {
     .filter((i) => i.key !== key)
     .map((i) => (i.kind === "thing-kind" && i.flavourOf === key ? { ...i, flavourOf: parent } : i))
     .map((i) => (i.kind === "thing" && i.kinds.includes(key) ? { ...i, kinds: i.kinds.filter((k) => k !== key), fields: i.fields.map((f) => (f.of === key ? { field: f.field, value: f.value } : f)) } : i));
+}
+
+// Everything that makes up a world: the world itself (with its Diagram placings) and its items.
+export function worldItems(items: Item[], world: string): Item[] {
+  return items.filter((i) => i.key === world || (isWorldItem(i) && (i as { world: string }).world === world));
+}
+
+// A world under a new key (owner, 1 Dec: copy a world; import one alongside the one it came from):
+// every key that starts with the world's ("averland." …) and every reference to it is moved across.
+// Nothing outside the world refers into it, so nothing else changes.
+export function rekeyWorld(worldItems: Item[], from: string, to: string, name?: string): Item[] {
+  const move = (v: unknown): unknown => {
+    if (typeof v === "string") return v === from ? to : v.startsWith(`${from}.`) ? `${to}.${v.slice(from.length + 1)}` : v;
+    if (Array.isArray(v)) return v.map(move);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, k === "name" || k === "description" || k === "summary" || k === "notes" ? x : move(x)]));
+    return v;
+  };
+  return worldItems.map((i) => {
+    const moved = move(i) as Item;
+    return i.key === from && name ? { ...moved, name } : moved;
+  });
+}
+
+// A copy of a world, side by side with it, named as given.
+export function copyWorld(items: Item[], world: string, name: string): { items: Item[]; key: string } {
+  const key = newWorldKey(items, name);
+  return { items: [...items, ...rekeyWorld(worldItems(items, world), world, key, name.trim())], key };
 }
 
 export function removeWorld(items: Item[], world: string): Item[] {

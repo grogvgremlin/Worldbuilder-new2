@@ -54,7 +54,32 @@ export function linkLines(items: Item[], world: string, links: Link[], at: (thin
 // would hide a straight line, so it bows out to the side).
 // A place sitting on a stretch, drawn on its line (owner, 1 Dec): at its share of the way from the
 // link's from end, or (no share derived) hollow, spread evenly. Tap and double-tap as a box.
-export type Mark = { key: string; label: string; share?: number; selected: boolean };
+// Or, for a world item shown as a thumbnail (owner, 1 Dec), the dot stays and a thin line runs from it
+// to a small box at `thumb` (an offset from the dot; tap, double-tap, and drag in Arrange).
+export type Mark = { key: string; label: string; share?: number; hollow?: boolean; selected: boolean; thumb?: { x: number; y: number } };
+export const THUMB_W = 120;
+export const THUMB_H = 30;
+
+// Where each mark on a line is drawn (the same curves as LinkLines), with the line's direction there.
+export function markPoints(lines: LinkLine[], marks: Map<string, Mark[]>, k: number, gap = 10, bulge?: Point): { line: LinkLine; mark: Mark; p: Point; normal: Point }[] {
+  const pairs = new Map<string, LinkLine[]>();
+  for (const l of lines) {
+    const id = [l.link.from, l.link.to].sort().join("|");
+    pairs.set(id, [...(pairs.get(id) ?? []), l]);
+  }
+  return lines.flatMap((l) => {
+    const all = marks.get(l.link.key) ?? [];
+    if (!all.length) return [];
+    const group = pairs.get([l.link.from, l.link.to].sort().join("|"))!;
+    const flip = l.link.from > l.link.to ? -1 : 1;
+    const offset = ((group.indexOf(l) - (group.length - 1) / 2) * gap * flip) / k;
+    const mid = bend(l.a, l.b, offset, bulge ?? l.bow);
+    const loose = all.filter((x) => x.share === undefined);
+    const length = Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y) || 1;
+    const normal = { x: -(l.b.y - l.a.y) / length, y: (l.b.x - l.a.x) / length };
+    return all.map((m) => ({ line: l, mark: m, normal, p: onCurve(l.a, mid.control, l.b, m.share ?? (loose.indexOf(m) + 1) / (loose.length + 1)) }));
+  });
+}
 
 export function LinkLines({ lines, k, picked, gap = 10, bulge }: { lines: LinkLine[]; k: number; picked: string[]; gap?: number; bulge?: Point }) {
   const pairs = new Map<string, LinkLine[]>();
@@ -88,33 +113,32 @@ export function LinkLines({ lines, k, picked, gap = 10, bulge }: { lines: LinkLi
 
 // The places on the lines, drawn above the boxes so a box never hides one: the same curves as LinkLines.
 export function SitterMarks({ lines, marks, k, gap = 10, bulge }: { lines: LinkLine[]; marks: Map<string, Mark[]>; k: number; gap?: number; bulge?: Point }) {
-  const pairs = new Map<string, LinkLine[]>();
-  for (const l of lines) {
-    const id = [l.link.from, l.link.to].sort().join("|");
-    pairs.set(id, [...(pairs.get(id) ?? []), l]);
-  }
+  const all = markPoints(lines, marks, k, gap, bulge);
+  // Names alternate below and above the line, in order along it, so near ones don't overlap.
+  const below = (x: (typeof all)[number]) => all.filter((y) => y.line === x.line).sort((a, b) => a.p.x - b.p.x || a.p.y - b.p.y).indexOf(x) % 2 === 0;
   return (
     <g className="sitter-marks">
-      {lines.flatMap((l) => {
-        const all = marks.get(l.link.key) ?? [];
-        if (!all.length) return [];
-        const group = pairs.get([l.link.from, l.link.to].sort().join("|"))!;
-        const flip = l.link.from > l.link.to ? -1 : 1;
-        const offset = ((group.indexOf(l) - (group.length - 1) / 2) * gap * flip) / k;
-        const mid = bend(l.a, l.b, offset, bulge ?? l.bow);
-        const hollow = all.filter((x) => x.share === undefined);
-        return all.map((m) => {
-          const t = m.share ?? (hollow.indexOf(m) + 1) / (hollow.length + 1);
-          const p = onCurve(l.a, mid.control, l.b, t);
-          return (
-            <g key={`${l.link.key}|${m.key}`} data-sitter={m.key} className={"sitter-mark" + (m.share === undefined ? " hollow" : "") + (m.selected ? " selected" : "")} transform={`translate(${p.x} ${p.y})`} style={{ color: l.style.colour }}>
+      {all.map((x) => {
+        const { line, mark: m, p } = x;
+        const cls = "sitter-mark" + (m.hollow || m.share === undefined ? " hollow" : "") + (m.selected ? " selected" : "");
+        return (
+          <g key={`${line.link.key}|${m.key}`} style={{ color: line.style.colour }}>
+            {m.thumb && <line className="sitter-leader" x1={p.x} y1={p.y} x2={p.x + m.thumb.x} y2={p.y + m.thumb.y} style={{ strokeWidth: 1 / k }} />}
+            <g data-sitter={m.key} className={cls} transform={`translate(${p.x} ${p.y})`}>
               <circle className="sitter-hit" r={14 / k} />
               <circle className="sitter-dot" r={6 / k} />
-              <text y={20 / k} style={{ fontSize: 11 / k }}>{m.label}</text>
+              {!m.thumb && <text y={(below(x) ? 20 : -11) / k} style={{ fontSize: 11 / k }}>{m.label}</text>}
             </g>
-          );
-        });
+          </g>
+        );
       })}
+      {/* Thumbnails last, so no dot sits over one. */}
+      {all.filter((x) => x.mark.thumb).map(({ line, mark: m, p }) => (
+        <g key={`thumb|${line.link.key}|${m.key}`} data-sitter={m.key} data-thumb={m.key} className={"diagram-node sitter-thumb" + (m.selected ? " selected" : "")} style={{ color: line.style.colour }} transform={`translate(${p.x + m.thumb!.x - THUMB_W / 2} ${p.y + m.thumb!.y - THUMB_H / 2})`}>
+          <rect width={THUMB_W} height={THUMB_H} rx={7} />
+          <text x={8} y={THUMB_H / 2 + 4} style={{ fontSize: 12 }}>{m.label}</text>
+        </g>
+      ))}
     </g>
   );
 }

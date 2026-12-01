@@ -3,10 +3,10 @@
 // the stretches'. Lengths and places are derived, never stored. Flags at three levels.
 // Design: design/world-structure.md §4 (measured positions; non-specific over distance), §11.
 import { describe, expect, it } from "vitest";
-import type { Item, LinkKind, Thing } from "../src/items/items";
+import type { Item, Link, LinkKind, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { addPartOf, changeLink, join, makeLinkAThing, setLinkValue } from "../src/world/links";
-import { measuresAlong, sittersOnStretch, sittersOffStretch } from "../src/world/positions";
+import { measuresAlong, moveToStretch, sittersOnStretch, sittersOffStretch } from "../src/world/positions";
 import { flagsIn } from "../src/world/kinds";
 
 const W = "mine";
@@ -32,9 +32,9 @@ function world(lengths: (number | undefined)[] = [10, 12, 5]) {
     if (lengths[i] !== undefined) items = setLinkValue(items, made.link!, "distance", `${lengths[i]} miles`);
     links.push(made.link!);
   }
-  const sit = (place: string, on: string, from: string, distance?: number) => {
+  const sit = (place: string, on: string, from: string, distance?: number | string, extra: { towards?: string; fraction?: boolean } = {}) => {
     const made = join(items, W, key(place), sits.key, on);
-    items = changeLink(made.items, made.link!, { measuredFrom: key(from) });
+    items = changeLink(made.items, made.link!, { measuredFrom: key(from), ...(extra.towards ? { towards: key(extra.towards) } : {}), ...(extra.fraction ? { fraction: true } : {}) });
     if (distance !== undefined) items = setLinkValue(items, made.link!, "distance", String(distance));
     return made.link!;
   };
@@ -157,5 +157,55 @@ describe("flags at three levels", () => {
     w.items = w.items.map((i) => (i.key === key("aver") ? { ...(i as Thing), fields: [{ field: "distance", value: "3" }] } : i)); // yellow
     const gone = { key: `${W}.link.gone`, kind: "link" as const, world: W, name: "", from: key("mill"), linkKind: `${W}.link-kind.sits`, to: `${W}.thing.nowhere` }; // red
     expect(flagsIn([...w.items, gone], W).map((f) => f.level)).toEqual(["break", "warn", "info"]);
+  });
+});
+
+describe("towards, and shares of the way (owner, 1 Dec)", () => {
+  it("from a middle point, towards either side", () => {
+    const w = world();
+    w.sit("shrine", key("aver"), "heideck", 4, { towards: "kleindorf" });
+    w.sit("mill", key("aver"), "heideck", 4, { towards: "averheim" });
+    const m = distance(w.items, key("aver"));
+    expect(m.sitting.map((s) => [s.place, s.at])).toEqual([[key("shrine"), 6], [key("mill"), 14]]);
+  });
+
+  it("50% and 1/2 are shares; 0.5 only with the fraction box ticked", () => {
+    const w = world();
+    w.sit("shrine", key("aver"), "heideck", "50%", { towards: "averheim" });
+    w.sit("mill", key("aver"), "kleindorf", "1/2", { towards: "heideck" });
+    w.sit("ferry", key("aver"), "averheim", "0.5", { towards: "heideck", fraction: true });
+    const at = Object.fromEntries(distance(w.items, key("aver")).sitting.map((s) => [s.place, s.at]));
+    expect(at).toEqual({ [key("shrine")]: 16, [key("mill")]: 5, [key("ferry")]: 16 });
+    const v = world();
+    v.sit("ferry", key("aver"), "averheim", "0.5", { towards: "heideck" });
+    expect(distance(v.items, key("aver")).sitting[0].at).toBe(21.5);
+  });
+
+  it("a share between a stretch's two ends is drawn there with no lengths known", () => {
+    const w = world([undefined, undefined, undefined]);
+    w.sit("shrine", key("aver"), "averheim", "1/4", { towards: "heideck" });
+    expect(distance(w.items, key("aver")).sitting[0].at).toBeUndefined();
+    const marks = sittersOnStretch(w.items, W, w.items.find((i) => i.key === w.links[1]) as never);
+    expect(marks.map((m) => m.share)).toEqual([0.75]);
+  });
+});
+
+describe("on the road, or on the stretch it falls on (owner, 1 Dec)", () => {
+  it("moves the position onto the stretch, made a world item, from its earlier end", () => {
+    const w = world();
+    const link = w.sit("shrine", key("aver"), "kleindorf", 11);
+    const moved = moveToStretch(w.items, W, link);
+    expect(moved.problem).toBeUndefined();
+    const l = moved.items.find((i) => i.key === link) as Link;
+    const stretch = moved.items.find((i) => i.key === w.links[1]) as Link;
+    expect(l.to).toBe(stretch.asThing);
+    expect([l.measuredFrom, l.towards, l.fields]).toEqual([key("heideck"), key("averheim"), [{ field: "distance", value: "1" }]]);
+    expect(distance(moved.items, key("aver")).sitting.find((s) => s.place === key("shrine"))!.at).toBe(11);
+  });
+
+  it("not offered when it doesn't fall on one stretch", () => {
+    const w = world();
+    const link = w.sit("ferry", key("aver"), "kleindorf");
+    expect(moveToStretch(w.items, W, link).problem).toBeDefined();
   });
 });

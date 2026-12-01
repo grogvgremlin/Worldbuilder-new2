@@ -22,7 +22,7 @@
 // never a derived length (owner, 1 Dec).
 
 import type { Item, Link, Thing } from "../items/items";
-import { alongLinks, linkValue, type Run } from "./links";
+import { alongLinks, linkValue, makeLinkAThing, type Run } from "./links";
 import { linksIn } from "./world";
 
 export type Level = "break" | "warn" | "info";
@@ -33,7 +33,9 @@ export type Sitting = {
   link: Link; // the sitting link (place → road or stretch item)
   place: string;
   field: string;
-  value?: number; // as stored, from measuredFrom
+  value?: number; // as stored, from measuredFrom: a distance
+  share?: number; // or a share of the way (0.5), from measuredFrom to `toward`
+  toward?: string; // the item it's measured towards (as stored, or the default end)
   at?: number; // along the whole, from where it reads
   stretch?: Link; // the stretch it's on
   into?: number; // from the stretch's earlier end (in reading order)
@@ -55,6 +57,20 @@ export type Measure = {
 };
 
 // --- Reading values ----------------------------------------------------------------------------------
+
+// A position's value (owner, 1 Dec): "50%" and "1/2" are always a share of the way; a plain number is
+// a distance, or a share when the position's fraction box is ticked. Blank: undefined; else NaN.
+export function positionValue(value: string, fraction: boolean): { distance?: number; share?: number } | undefined {
+  if (!value.trim()) return undefined;
+  const percent = value.match(/^\s*(\d+(?:\.\d+)?)\s*%/);
+  if (percent) return { share: Number(percent[1]) / 100 };
+  const ratio = value.match(/^\s*(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/);
+  if (ratio && Number(ratio[2]) > 0) return { share: Number(ratio[1]) / Number(ratio[2]) };
+  const n = numberIn(value);
+  if (n === undefined) return undefined;
+  if (Number.isNaN(n)) return { distance: NaN };
+  return fraction ? { share: n } : { distance: n };
+}
 
 // A value's leading number ("12 miles" → 12); undefined when blank; NaN when it isn't a number.
 export function numberIn(value: string): number | undefined {
@@ -195,31 +211,43 @@ function sittingAlong(items: Item[], world: string, whole: string, field: string
   const busy = new Set<string>();
   const ends = runs.length ? { first: runs[0].points[0], last: runs[0].points[runs[0].points.length - 1] } : undefined;
 
-  // A place's position: from a point on the whole, or from another item sitting on it.
+  // A place's position: from a point on the whole, or from another item sitting on it; towards another
+  // item on it (or, blank, inward from an end, else the reading direction); a distance or a share.
+  const positionOf = (key: string): number | undefined => {
+    if (m.points.has(key)) return m.points.get(key);
+    const other = own.find((l) => l.from === key && !busy.has(l.key));
+    return other ? placeOf(other).at : undefined;
+  };
+  const isOn = (key: string) => m.points.has(key) || own.some((l) => l.from === key);
+  const order = [...m.points.keys()];
   const placeOf = (link: Link): Sitting => {
     const done = out.get(link.key);
     if (done) return done;
-    const raw = numberIn(linkValue(link, field));
     const s: Sitting = { link, place: link.from, field };
-    if (Number.isNaN(raw)) s.flag = { level: "info", link, why: `${nameOf(items, link.from)}: ${field} isn't a number` };
-    else s.value = raw;
+    const parsed = positionValue(linkValue(link, field), !!link.fraction);
     const ref = link.measuredFrom ?? "";
-    if (s.value !== undefined && !s.flag) {
+    const back = !!ends && ref === ends.last && ref !== ends.first;
+    const toward = link.towards ?? (back ? ends?.first : ends?.last);
+    s.toward = toward;
+    if (parsed && Number.isNaN(parsed.distance)) s.flag = { level: "info", link, why: `${nameOf(items, link.from)}: ${field} isn't a number` };
+    else if (parsed) {
+      s.value = parsed.distance;
+      s.share = parsed.share;
       busy.add(link.key);
-      let base: number | undefined;
-      let back = false;
-      if (m.points.has(ref)) {
-        base = m.points.get(ref);
-        back = !!ends && ref === ends.last && ref !== ends.first;
-      } else {
-        const other = own.find((l) => l.from === ref && !busy.has(l.key));
-        base = other ? placeOf(other).at : undefined;
-      }
+      const base = positionOf(ref);
+      const target = toward && toward !== ref ? positionOf(toward) : undefined;
       busy.delete(link.key);
-      if (!thingOf(items, ref)) s.flag = { level: "break", link, why: `${nameOf(items, link.from)} is measured from an item that isn't there` };
-      else if (!m.points.has(ref) && !own.some((l) => l.from === ref)) s.flag = { level: "warn", link, why: `${nameOf(items, link.from)} is measured from ${nameOf(items, ref)}, which isn't on ${nameOf(items, whole)}` };
-      else if (base === undefined) s.flag = { level: "info", link, why: `${nameOf(items, link.from)} can't be placed on ${nameOf(items, whole)}: ${field} is missing before it` };
-      else s.at = base + (back ? -s.value : s.value);
+      // Which way: towards the item; with numbers unknown, by the order of the points.
+      const ahead = toward === undefined || toward === ref ? !back : target !== undefined && base !== undefined ? target >= base : order.indexOf(toward) >= order.indexOf(ref);
+      const who = nameOf(items, link.from);
+      if (!thingOf(items, ref)) s.flag = { level: "break", link, why: `${who} is measured from an item that isn't there` };
+      else if (!isOn(ref)) s.flag = { level: "warn", link, why: `${who} is measured from ${nameOf(items, ref)}, which isn't on ${nameOf(items, whole)}` };
+      else if (link.towards && !isOn(link.towards)) s.flag = { level: "warn", link, why: `${who} is measured towards ${nameOf(items, link.towards)}, which isn't on ${nameOf(items, whole)}` };
+      else if (s.share !== undefined) {
+        if (base !== undefined && target !== undefined) s.at = base + s.share * (target - base);
+        else s.flag = { level: "info", link, why: `${who} can't be placed on ${nameOf(items, whole)} by ${field}: lengths are missing between ${nameOf(items, ref)} and ${nameOf(items, toward ?? "")}` };
+      } else if (base === undefined) s.flag = { level: "info", link, why: `${who} can't be placed on ${nameOf(items, whole)}: ${field} is missing before it` };
+      else s.at = base + (ahead ? s.value! : -s.value!);
     }
     if (s.at !== undefined) placeOnStretch(items, whole, s, runs, m);
     out.set(link.key, s);
@@ -252,7 +280,7 @@ function placeOnStretch(items: Item[], whole: string, s: Sitting, runs: Run[], m
   const total = m.length;
   if (at < 0 || (total !== undefined && at > total + 1e-9)) {
     const length = total !== undefined ? `, but it's ${total} long` : "";
-    s.flag = { level: "warn", link: s.link, why: `${nameOf(items, s.place)} is past the end of ${nameOf(items, whole)}: ${s.field} ${s.value} from ${nameOf(items, s.link.measuredFrom ?? "")}${length}` };
+    s.flag = { level: "warn", link: s.link, why: `${nameOf(items, s.place)} is past the end of ${nameOf(items, whole)}: ${s.field} ${linkValue(s.link, s.field)} from ${nameOf(items, s.link.measuredFrom ?? "")}${length}` };
     return;
   }
   const ordered = [...runs].sort((a, b) => Number(b.points.includes(s.link.measuredFrom ?? "")) - Number(a.points.includes(s.link.measuredFrom ?? "")));
@@ -328,6 +356,14 @@ export function sittersOnStretch(items: Item[], world: string, stretch: Link): {
         const had = found.get(s.link.key);
         if (!had || (had.share === undefined && share !== undefined)) found.set(s.link.key, { place: s.place, share, link: s.link });
       }
+      // A share of the way between this stretch's two ends places it with no lengths known (owner, 1 Dec:
+      // halfway between the mill and Heideck is halfway, whatever the miles).
+      for (const s of m.sitting) {
+        if (s.stretch || s.share === undefined || found.has(s.link.key)) continue;
+        const ends = [s.link.measuredFrom, s.toward];
+        if (ends[0] === stretch.from && ends[1] === stretch.to) found.set(s.link.key, { place: s.place, share: s.share, link: s.link });
+        else if (ends[0] === stretch.to && ends[1] === stretch.from) found.set(s.link.key, { place: s.place, share: 1 - s.share, link: s.link });
+      }
     }
     // On a stretch's own item with no position derived: still on this stretch.
     if (whole === stretch.asThing) for (const l of sittingLinks(items, world, whole)) if (!found.has(l.key)) found.set(l.key, { place: l.from, link: l });
@@ -360,4 +396,53 @@ export function readsFrom(items: Item[], world: string, whole: string): string |
 // Where one sitting link is, per field (its own whole's derivation).
 export function placedLink(items: Item[], world: string, link: Link): Sitting[] {
   return measuresAlong(items, world, link.to).flatMap((m) => m.sitting.filter((s) => s.link.key === link.key));
+}
+
+// Where a position on a road falls on one stretch (owner, 1 Dec: "ask whether to make the placement on
+// the container or the individual connectors"): that stretch and the position as it would be there, or
+// null when it doesn't resolve to one.
+export function stretchFor(items: Item[], world: string, link: Link): Sitting | null {
+  if (!linksIn(items, world).some((l) => l.partOf?.includes(link.to))) return null; // not on a road
+  return placedLink(items, world, link).find((s) => s.stretch && s.into !== undefined && !s.flag) ?? null;
+}
+
+// Moves a position from the road onto the stretch it falls on: the stretch becomes a world item (of the
+// road's kinds) if it isn't one; the position is then measured from the stretch's earlier end towards
+// its later one, by how far in, per field that places it. Fields that don't place it are dropped.
+export function moveToStretch(items: Item[], world: string, key: string): { items: Item[]; problem?: string } {
+  const link = linksIn(items, world).find((l) => l.key === key);
+  const s = link ? stretchFor(items, world, link) : null;
+  if (!link || !s?.stretch) return { items, problem: "it doesn't fall on one stretch" };
+  let out = items;
+  let item = s.stretch.asThing;
+  if (!item) {
+    const made = makeLinkAThing(out, world, s.stretch.key, thingOf(items, link.to)?.kinds ?? []);
+    if (made.problem) return { items, problem: made.problem };
+    out = made.items;
+    item = made.thing!;
+  }
+  const placed = placedLink(items, world, link).filter((p) => p.stretch?.key === s.stretch!.key && p.into !== undefined);
+  const fields = (link.fields ?? []).filter((f) => f.direction || placed.some((p) => p.field === f.field) || !fieldsAlong(items, world, link.to).includes(f.field));
+  const moved: Link = {
+    ...link,
+    to: item,
+    measuredFrom: s.start,
+    towards: s.finish,
+    fields: fields.map((f) => {
+      const p = placed.find((x) => x.field === f.field && !f.direction);
+      return p ? { field: f.field, value: String(Math.round(p.into! * 1000) / 1000) } : f;
+    }),
+  };
+  delete moved.fraction;
+  if (!moved.fields?.length) delete moved.fields;
+  return { items: out.map((i) => (i.key === key ? moved : i)) };
+}
+
+// The way a blank Towards measures (owner, 1 Dec): inward from an end, else towards the far end.
+export function defaultTowards(items: Item[], world: string, whole: string, from: string): string | undefined {
+  const run = runsOf(items, world, whole).runs[0];
+  if (!run) return undefined;
+  const first = run.points[0];
+  const last = run.points[run.points.length - 1];
+  return from === last && from !== first ? first : last;
 }

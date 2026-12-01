@@ -9,7 +9,7 @@
 import { useState } from "react";
 import type { Item, Link, Thing } from "../../../items/items";
 import { changeLink, joinPairs, linkValue, offersFor, setLinkValue } from "../../../world/links";
-import { canSitOn, fieldsAlong, measuresAlong, measuringPoints, placedLink, readsFrom, type Measure, type Sitting } from "../../../world/positions";
+import { canSitOn, fieldsAlong, measuresAlong, measuringPoints, moveToStretch, defaultTowards, placedLink, readsFrom, stretchFor, type Measure, type Sitting } from "../../../world/positions";
 import { thingsIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
@@ -26,11 +26,40 @@ function nameIn(items: Item[], key: string | undefined): string {
   return items.find((i) => i.key === key)?.name ?? "(not there)";
 }
 
-// "distance 11 from Kleindorf", or "no distance from Kleindorf".
+// "distance 11 from Kleindorf towards Heideck", "distance 0.5 of the way …", or "from Kleindorf, no distance".
 export function storedWords(items: Item[], link: Link, field?: string): string {
   const from = nameIn(items, link.measuredFrom);
-  const values = (field ? [field] : fieldsAlong(items, link.world, link.to)).map((f) => (linkValue(link, f) ? `${f} ${linkValue(link, f)}` : "")).filter(Boolean);
-  return values.length ? `${values.join(" · ")} from ${from}` : `from ${from}, no distance`;
+  const towards = link.towards ? ` towards ${nameIn(items, link.towards)}` : "";
+  const values = (field ? [field] : fieldsAlong(items, link.world, link.to)).map((f) => (linkValue(link, f) ? `${f} ${linkValue(link, f)}${link.fraction ? " of the way" : ""}` : "")).filter(Boolean);
+  return values.length ? `${values.join(" · ")} from ${from}${towards}` : `from ${from}${towards}, no distance`;
+}
+
+// Towards (owner, 1 Dec): the items on it other than where it's measured from; blank: the default way.
+function TowardsField({ items, whole, from, value, defaultEnd, onChange, exclude }: { items: Item[]; whole: string; from: string; value: string; defaultEnd?: string; onChange: (v: string) => void; exclude?: string }) {
+  const world = items.find((i): i is Thing => i.kind === "thing" && i.key === whole)?.world ?? "";
+  const points = measuringPoints(items, world, whole).filter((k) => k !== from && k !== exclude);
+  return (
+    <div className="field">
+      <span className="label">Towards</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">{defaultEnd && defaultEnd !== from ? `(blank: towards ${nameIn(items, defaultEnd)})` : "(blank: the way it reads)"}</option>
+        {points.map((k) => <option key={k} value={k}>{nameIn(items, k)}</option>)}
+      </select>
+    </div>
+  );
+}
+
+// Asks whether a position that falls on one stretch should sit on that stretch rather than the road
+// (owner, 1 Dec); moves it if so.
+async function offerStretch(items: Item[], world: string, link: Link, save: Save): Promise<void> {
+  const s = stretchFor(items, world, link);
+  if (!s?.stretch) return;
+  const stretch = `${nameIn(items, s.start)} – ${nameIn(items, s.finish)}`;
+  const ok = confirm(`${nameIn(items, link.from)} falls on ${stretch}.\n\nOK: put it on that stretch (the stretch becomes a world item; it's then ${s.field} ${num(s.into!)} from ${nameIn(items, s.start)}).\nCancel: keep it on ${nameIn(items, link.to)}.`);
+  if (!ok) return;
+  const moved = moveToStretch(items, world, link.key);
+  if (moved.problem) return alert(moved.problem);
+  await save(moved.items);
 }
 
 // "on Kleindorf – Heideck: distance 1 in, 11 to Heideck (derived)", or the flag's reason.
@@ -65,10 +94,12 @@ export function SitOnForm({ data, thing, save }: { data: AppData; thing: Thing; 
   const [whole, setWhole] = useState("");
   const [kind, setKind] = useState("");
   const [from, setFrom] = useState("");
+  const [towards, setTowards] = useState("");
+  const [fraction, setFraction] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const wholes = thingsIn(data.items, world).filter((t) => t.key !== thing.key && canSitOn(data.items, world, t.key)).sort((a, b) => a.name.localeCompare(b.name));
   if (wholes.length === 0) return null;
-  const close = () => (setWhole(""), setKind(""), setFrom(""), setValues({}));
+  const close = () => (setWhole(""), setKind(""), setFrom(""), setTowards(""), setFraction(false), setValues({}));
   if (!whole) {
     return (
       <select className="tree-select" value="" onChange={(e) => {
@@ -91,10 +122,12 @@ export function SitOnForm({ data, thing, save }: { data: AppData; thing: Thing; 
     if (!kind) return alert("Pick a link kind (or make one under Kinds → Network types).");
     const result = joinPairs(data.items, world, [[thing.key, whole]], kind);
     if (!result.links.length) return alert(result.problems.join("\n") || "Not connected.");
-    let items = changeLink(result.items, result.links[0], { measuredFrom: from || points[0] });
+    let items = changeLink(result.items, result.links[0], { measuredFrom: from || points[0], towards: towards || undefined, fraction: fraction || undefined });
     for (const [f, v] of Object.entries(values)) if (v.trim()) items = setLinkValue(items, result.links[0], f, v);
     await save(items);
     close();
+    const made = items.find((i): i is Link => i.kind === "link" && i.key === result.links[0]);
+    if (made) await offerStretch(items, world, made, save);
   };
   return (
     <div className="holds-block">
@@ -112,12 +145,14 @@ export function SitOnForm({ data, thing, save }: { data: AppData; thing: Thing; 
           {points.map((k) => <option key={k} value={k}>{nameIn(data.items, k)}</option>)}
         </select>
       </div>
+      <TowardsField items={data.items} whole={whole} from={from || points[0]} value={towards} defaultEnd={defaultTowards(data.items, world, whole, from || points[0])} onChange={setTowards} exclude={thing.key} />
       {fields.map((f) => (
         <div key={f} className="field">
           <span className="label">{f}</span>
-          <ValueBox value={values[f] ?? ""} placeholder="blank: no distance" onSave={(v) => setValues({ ...values, [f]: v })} />
+          <ValueBox value={values[f] ?? ""} placeholder="e.g. 11, 50%, 1/2" onSave={(v) => setValues({ ...values, [f]: v })} />
         </div>
       ))}
+      {fields.length > 0 && <label className="choice"><input type="checkbox" checked={fraction} onChange={() => setFraction(!fraction)} /> Fraction of the way (0.5 = half)</label>}
       {fields.length === 0 && <p className="sub">Its stretches carry no fields yet: give it a position later, on the link's card.</p>}
       <div className="buttons">
         <button onClick={sit}>Sit on it</button>
@@ -145,13 +180,20 @@ export function PositionFold({ data, link, save }: { data: AppData; link: Link; 
           {points.map((k) => <option key={k} value={k}>{nameIn(data.items, k)}</option>)}
         </select>
       </div>
+      {link.measuredFrom !== undefined && (
+        <TowardsField items={data.items} whole={link.to} from={link.measuredFrom} value={link.towards ?? ""} defaultEnd={defaultTowards(data.items, world, link.to, link.measuredFrom)} onChange={(v) => save(changeLink(data.items, link.key, { towards: v || undefined }))} exclude={link.from} />
+      )}
       {link.measuredFrom !== undefined && missing.map((f) => (
         <div key={f} className="field">
           <span className="label">{f} <span className="sub">(suggested)</span></span>
-          <ValueBox value="" placeholder="blank: no distance" onSave={(v) => save(setLinkValue(data.items, link.key, f, v))} />
+          <ValueBox value="" placeholder="e.g. 11, 50%, 1/2" onSave={(v) => save(setLinkValue(data.items, link.key, f, v))} />
         </div>
       ))}
+      {link.measuredFrom !== undefined && <label className="choice"><input type="checkbox" checked={!!link.fraction} onChange={() => save(changeLink(data.items, link.key, { fraction: link.fraction ? undefined : true }))} /> Fraction of the way (0.5 = half; 50% and 1/2 always are)</label>}
       {link.measuredFrom !== undefined && <p className="link-list"><PositionLines data={data} link={link} /></p>}
+      {link.measuredFrom !== undefined && stretchFor(data.items, world, link) && (
+        <button className="link" onClick={() => offerStretch(data.items, world, link, save)}>Put it on the stretch it falls on…</button>
+      )}
     </CardFold>
   );
 }

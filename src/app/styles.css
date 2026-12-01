@@ -517,3 +517,6 @@ main:has(.diagram-wrap) { max-width: none; }
 .sitter-mark.selected .sitter-dot { stroke: var(--accent, #2f6f8f); stroke-width: 3.5; }
 .sitter-mark text { fill: var(--ink); text-anchor: middle; paint-order: stroke; stroke: var(--ground); stroke-width: 3px; }
 .position-line { display: block; }
+.sitter-leader { stroke: currentColor; opacity: 0.7; }
+.sitter-thumb rect { fill: var(--panel); stroke: currentColor; stroke-width: 1.2; }
+.sitter-thumb text { fill: var(--ink); }

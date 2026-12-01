@@ -747,6 +747,11 @@ export const Link = z.strictObject({
   // in the link's own fields, matched by name to the stretches' fields ("distance 11"). Nothing
   // derived is stored.
   measuredFrom: z.string().optional(), // thing key
+  // Which way from there (owner, 1 Dec: "towards H / towards K"): an item on it; blank: inward from
+  // an end, else the road's reading direction. A share of the way ("50%", "1/2", or a plain number with
+  // `fraction` ticked) is of the way from measuredFrom to towards.
+  towards: z.string().optional(), // thing key
+  fraction: z.boolean().optional(), // true: a plain number is a share of the way (0.5 = half), not a distance
   colour: z.string().optional(), // drawn in this colour, not its link kind's
   line: z.enum(["solid", "dashed", "dotted"]).optional(), // drawn with this line, not its link kind's
 });

@@ -1,9 +1,12 @@
-// World → your worlds: open one, start one, swipe one away. Also the header's world switcher
+// World → your worlds: open one, start one, swipe one away; export one to a file, copy one, or import
+// one from a file (owner, 1 Dec). Also the header's world switcher
 // (shown on World and Campaign only: kickoff, CLAUDE.md "Where things go").
 // Design: design/world-structure.md §2 (a world's kinds are its own content: a new world starts from
 // a starter set of kinds, or blank, or the sample to try things on).
-import { useState } from "react";
-import { newWorld, removeWorld, thingsIn, worlds, type WorldStart } from "../../../world/world";
+import { useRef, useState } from "react";
+import { copyWorld, newWorld, removeWorld, thingsIn, worlds, type WorldStart } from "../../../world/world";
+import { addWorld, readWorldFile, worldFile } from "../../../packages/world-file";
+import { saveFile } from "../../save-file";
 import type { AppData } from "../../app-data";
 import { SwipeRow } from "../../swipe";
 
@@ -16,6 +19,15 @@ export function WorldsScreen({ data, onOpen }: { data: AppData; onOpen: (world: 
     if (!confirm(`Remove ${name}${count ? ` and its ${count} thing${count > 1 ? "s" : ""}` : ""}? This can't be undone.`)) return;
     await data.setItems(removeWorld(data.items, key));
     if (data.openWorld === key) await data.setOpenWorld(null);
+    setChanged((n) => n + 1);
+  };
+
+  // A copy beside it, under the name given (owner, 1 Dec).
+  const copy = async (key: string, name: string) => {
+    const asked = prompt("Name for the copy:", `${name} (copy)`);
+    if (!asked?.trim()) return;
+    const made = copyWorld(data.items, key, asked);
+    await data.setItems(made.items);
     setChanged((n) => n + 1);
   };
 
@@ -32,10 +44,15 @@ export function WorldsScreen({ data, onOpen }: { data: AppData; onOpen: (world: 
                 <span className="sub">{thingsIn(data.items, w.key).length} items{w.description ? ` · ${w.description}` : ""}</span>
               </button>
             </SwipeRow>
+            <div className="row-links">
+              <button className="link" onClick={() => saveFile(worldFile(data.items, w.key))}>Export</button>
+              <button className="link" onClick={() => copy(w.key, w.name)}>Copy</button>
+            </div>
           </li>
         ))}
       </ul>
       <NewWorld data={data} onMade={onOpen} />
+      <ImportWorld data={data} onMade={onOpen} />
     </section>
   );
 }
@@ -67,6 +84,34 @@ function NewWorld({ data, onMade }: { data: AppData; onMade: (world: string) => 
       <div className="buttons">
         <button className="primary" onClick={make}>Start</button>
       </div>
+    </div>
+  );
+}
+
+// Import a world (owner, 1 Dec): a file exported here (YAML), the same as JSON, or a backup holding one
+// world. A world already here with the same key: asked whether to replace it or add this beside it.
+function ImportWorld({ data, onMade }: { data: AppData; onMade: (world: string) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const read = async (file: File | undefined) => {
+    if (!file) return;
+    const got = readWorldFile(await file.text());
+    if (!got.world) return alert(`Not imported:\n${got.problems.join("\n")}`);
+    const here = data.items.find((i) => i.key === got.world);
+    const clash = here && confirm(`${here.name} is here already.\n\nOK: replace it with the file.\nCancel: add the file as a copy beside it.`) ? "replace" : "copy";
+    const made = addWorld(data.items, got.items, got.world, clash);
+    await data.setItems(made.items);
+    if (got.problems.length) alert(`Imported, but ${got.problems.length} item${got.problems.length === 1 ? " was" : "s were"} left out:\n${got.problems.slice(0, 10).join("\n")}`);
+    if (input.current) input.current.value = "";
+    onMade(made.key);
+  };
+  return (
+    <div className="form">
+      <h2>Import a world</h2>
+      <p className="sub">A world exported from here (a .world.yaml file), or the same as JSON. Each world's Export, above, makes one.</p>
+      <div className="buttons">
+        <button onClick={() => input.current?.click()}>Import a world…</button>
+      </div>
+      <input ref={input} type="file" hidden onChange={(e) => read(e.target.files?.[0])} />
     </div>
   );
 }

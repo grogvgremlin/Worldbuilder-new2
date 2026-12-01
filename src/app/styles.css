@@ -525,3 +525,5 @@ main:has(.diagram-wrap) { max-width: none; }
 .container-name-hit { fill: var(--panel); fill-opacity: 0.85; stroke: currentColor; stroke-width: 0.8; cursor: pointer; }
 .container-bands g.picked .container-name-hit { stroke-width: 2.2; }
 .kinds-subhead { margin-top: 18px; font-weight: 700; }
+.row-links { display: flex; gap: 14px; padding: 2px 12px 8px; }
+.row-links button.link { display: inline; width: auto; padding: 0; border: 0; background: none; margin: 0; }

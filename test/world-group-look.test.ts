@@ -48,7 +48,7 @@ describe("a group's frame", () => {
 
   it("the Diagram can draw it otherwise than its own setting", () => {
     const w = world();
-    const { boxes } = groupLayout(w.items, W, [w.valley], "down", () => ({ trees: false, repeatLines: true, nestedLines: true }));
+    const { boxes } = groupLayout(w.items, W, [w.valley], "down", () => ({ trees: false, repeatLines: true, nestedLines: true, borderLine: "dashed" as const }));
     expect(boxes.length).toBe(3);
   });
 

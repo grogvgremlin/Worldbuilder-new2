@@ -11,7 +11,7 @@ import type { Item, Link, LinkKind, Thing } from "../items/items";
 import { linksIn, newLink, newThing, thingsIn } from "./world";
 import { refusal, linkKindsOf } from "./kinds";
 import { descendantsOf, firstTree } from "./places";
-import { containerOf, holdsAs } from "./containers";
+import { containerOf, holdsAs, setContainer } from "./containers";
 
 export type Membership = { link: Link; linkKind: LinkKind; thing: Thing };
 
@@ -272,4 +272,12 @@ export function collapseNestedGroup(items: Item[], world: string, group: string,
   if (left.length === 0) return without;
   const added = addToGroup(without, world, left[0], nested.linkKind.key, group);
   return added.problem ? without : added.items;
+}
+
+// A group moved onto another group kind (owner, 1 Dec: a group's own settings saved as a new template):
+// its memberships of its old kind become memberships of the new one, and it holds by the new kind.
+export function regroup(items: Item[], world: string, group: string, kind: string): Item[] {
+  const old = containerOf(items, world, group).kinds[0];
+  const moved = items.map((i) => (i.kind === "link" && i.world === world && i.to === group && i.linkKind === old ? { ...i, linkKind: kind } : i));
+  return setContainer(moved, world, group, { type: "group", kinds: [kind] });
 }

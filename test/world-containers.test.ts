@@ -63,3 +63,16 @@ describe("an item's container", () => {
     expect(holdsAs(made, W, w.key("valley"), w.tree).problem).toMatch(/is a group container/);
   });
 });
+
+describe("a group saved onto a new template (owner, 1 Dec)", () => {
+  it("its members move to the new group kind; it holds by that kind", async () => {
+    const { regroup, membersOf } = await import("../src/world/groups");
+    const { cloneLinkKind } = await import("../src/world/kinds");
+    const w = world();
+    const grouped = addToGroup(w.items, W, w.key("nuln"), w.group, w.key("valley")).items;
+    const copy = cloneLinkKind(grouped, W, w.group, "in area (valley)");
+    const moved = regroup(copy.items, W, w.key("valley"), copy.key!);
+    expect(membersOf(moved, W, w.key("valley")).map((m) => [m.thing.name, m.linkKind.key])).toEqual([["nuln", copy.key]]);
+    expect(containerOf(moved, W, w.key("valley"))).toEqual({ type: "group", kinds: [copy.key] });
+  });
+});

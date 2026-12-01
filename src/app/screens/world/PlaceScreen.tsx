@@ -15,7 +15,7 @@ import type { Nav } from "../../App";
 import { settle } from "./pending";
 import { TextBox, ValueBox } from "./text-box";
 import { useChosenTree } from "./tree-picker";
-import { Breadcrumb, ContainerSection, DraftContainer, firstGroupKind, NetworksSection, WhereItSits } from "./card-sections";
+import { Breadcrumb, ContainerSection, DraftContainer, firstGroupKind, FormattingSection, NetworksSection, WhereItSits } from "./card-sections";
 import { CardFold, useCardFolds } from "./card-fold";
 
 // A new item (owner, 30 Nov: "one step, not two"): this same card, open for editing, held here and saved
@@ -72,14 +72,6 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
       {folds.controls}
 
       <Kinds data={data} thing={thing} editing={editing} change={change} only={isDraft ? made?.only : undefined} />
-      {editing && (
-        // Its outline's colour on the Diagram (owner, 26 Nov: "a colour option for containers").
-        <label className="colour-row">
-          <span className="sub">Outline colour</span>
-          <input type="color" value={thing.colour ?? "#8a6d3b"} onChange={(e) => change({ colour: e.target.value })} />
-          {thing.colour && <button className="link" onClick={() => change({ colour: undefined })}>Use the default</button>}
-        </label>
-      )}
 
       {/* The owner's layout (26 Nov mock-up): two folding groups, each section folding inside. */}
       <CardFold card="item" id="wiki" title="Wiki entry" big>
@@ -117,6 +109,7 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
           <ContainerSection data={data} nav={nav} thing={thing} editing={editing} save={save} />
           <WhereItSits data={data} nav={nav} thing={thing} editing={editing} save={save} />
           <NetworksSection data={data} nav={nav} thing={thing} editing={editing} save={save} />
+          <FormattingSection data={data} nav={nav} thing={thing} editing={editing} save={save} change={change} />
         </>
       )}
 

@@ -14,16 +14,17 @@ import type { Item, Link, Thing } from "../../../items/items";
 import { thingsIn } from "../../../world/world";
 import { childrenOf, isInScope, pathOf, removeFromScope, setParent } from "../../../world/places";
 import { containerOf, CONTAINER_WORDS, heldUnder, setContainer, type ContainerType } from "../../../world/containers";
-import { addToGroup, broughtByGroupIn, broughtNow, broughtOptions, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupsIn, groupsWithMember, membersOf, removeFromGroup, setBrings, type Brings, type Membership } from "../../../world/groups";
+import { addToGroup, regroup, broughtByGroupIn, broughtNow, broughtOptions, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupsIn, groupsWithMember, membersOf, removeFromGroup, setBrings, type Brings, type Membership } from "../../../world/groups";
 import { groupSelected, moveSelectedInto } from "../../../world/bulk";
 import { addLinksTo, alongLinks, canBePartOf, fieldSummary, joinPairs, linkStoodFor, linkTitle, linksFrom, offersFor, partOfMisfit, plainLinks, removeLink, removePartOf } from "../../../world/links";
-import { iconOf, linkKindsOf, refusal } from "../../../world/kinds";
+import { cloneLinkKind, iconOf, linkKindsOf, refusal, takesText } from "../../../world/kinds";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { SwipeRow } from "../../swipe";
 import { CardFold } from "./card-fold";
 import { BringsPopup, needsBringsChoice } from "./brings-popup";
 import { SplitPopup } from "./split-popup";
+import { GroupLookFields, type StoredLook } from "./group-look";
 import { whenMade } from "./pending";
 import { useRemembered } from "./remembered";
 
@@ -225,10 +226,10 @@ export function ContainerSection({ data, nav, thing, editing, save }: Part) {
         </div>
       )}
       {now.type === "none" && <p className="sub">A plain item: it holds nothing. Choose a type to make it a container.</p>}
-      {now.type !== "none" && count > 0 && displaySwitch}
-
       {now.type === "tree" && (
         <>
+          {/* Links / Thumbnails next to the lists it changes (owner, 1 Dec). */}
+          {count > 0 && displaySwitch}
           {now.kinds.map((k) => <TreeHolds key={k} data={data} nav={nav} thing={thing} editing={editing} save={save} display={display} tree={k} onDrop={() => dropTree(k)} />)}
           {editing && now.kinds.length === 0 && <p className="sub">Choose a tree it holds in.</p>}
           {editing && (
@@ -254,6 +255,9 @@ export function ContainerSection({ data, nav, thing, editing, save }: Part) {
             </div>
           )}
           {!editing && now.kinds[0] && <p className="sub">By "{kindName(now.kinds[0])}".</p>}
+          {/* What it takes, from its kind: read here, changed on the kind's card (owner, 1 Dec). */}
+          {now.type === "group" && now.kinds[0] && <p className="sub">Takes {takesText(data.items, world, now.kinds[0], "from")} · <button className="link" onClick={() => nav.open({ name: "link-kind", key: now.kinds[0] })}>its kind's card</button></p>}
+          {count > 0 && displaySwitch}
           {now.type === "group" && now.kinds[0] && <GroupHolds data={data} nav={nav} thing={thing} editing={editing} save={save} display={display} kind={now.kinds[0]} />}
           {now.type === "links" && <LinksHolds data={data} nav={nav} thing={thing} editing={editing} save={save} />}
         </>
@@ -283,7 +287,7 @@ function TreeHolds({ data, nav, thing, editing, save, display, tree, onDrop }: P
   return (
     <div className="holds-block">
       <div className="sub field-group">
-        In "{kind?.name ?? tree}", {holds} ({children.length})
+        In "{kind?.name ?? tree}", {holds} ({children.length}) · takes {takesText(data.items, world, tree, "from")}
         {editing && <> · <button className="link" onClick={onDrop}>stop holding in this tree</button></>}
       </div>
       <ItemsShown data={data} nav={nav} things={children} display={display}
@@ -344,12 +348,24 @@ function GroupHolds({ data, nav, thing, editing, save, display, kind }: Part & {
     <div className="holds-block">
       <div className="sub field-group">Members ({members.length})</div>
       <ItemsShown data={data} nav={nav} things={alone.map((m) => m.thing)} display={display} action={{ label: "Take out", run: takeOut }} />
-      {bringers.map((b) => (
-        <div key={b.thing.key} className="brought-block">
-          <div className="sub">{b.thing.name}{scopeWords(b.link, treesOf)} ({broughtBy(b.thing.key).length})</div>
-          <ItemsShown data={data} nav={nav} things={[b.thing, ...broughtBy(b.thing.key)]} display={display} action={{ label: "Take out", run: takeOut }} />
-        </div>
-      ))}
+      {bringers.map((b) =>
+        display === "links" ? (
+          // As links (owner, 1 Dec): "Averland [in (copy)] > Grenzstadt, Heideck".
+          <p key={b.thing.key} className="link-list">
+            <button className="link" onClick={() => nav.open({ name: "place", key: b.thing.key })}>{b.thing.name}</button>{" "}
+            <span className="sub">[{broughtWord(b.link, treesOf)}]</span> &gt;{" "}
+            {broughtBy(b.thing.key).map((t, n) => (
+              <span key={t.key}>{n > 0 && ", "}<button className="link" onClick={() => nav.open({ name: "place", key: t.key })}>{t.name}</button></span>
+            ))}
+            {broughtBy(b.thing.key).length === 0 && <span className="sub">nothing yet</span>}
+          </p>
+        ) : (
+          <div key={b.thing.key} className="brought-block">
+            <div className="sub">{b.thing.name}{scopeWords(b.link, treesOf)} ({broughtBy(b.thing.key).length})</div>
+            <ItemsShown data={data} nav={nav} things={[b.thing, ...broughtBy(b.thing.key)]} display={display} action={{ label: "Take out", run: takeOut }} />
+          </div>
+        ),
+      )}
       {excluded.length > 0 && (
         <p className="sub">
           Left out: {excluded.map((t, n) => (
@@ -370,6 +386,12 @@ function usualKindInside(items: Item[], world: string, parent: string, tree: str
   const count = new Map<string, number>();
   for (const c of childrenOf(items, world, parent, tree)) for (const k of c.kinds) count.set(k, (count.get(k) ?? 0) + 1);
   return [...count.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+}
+
+// What a membership brings, in brackets: the trees it brings contents from, or "members".
+function broughtWord(link: Link | null, treesOf: { key: string; name: string }[]): string {
+  if (link?.brings === "members") return "members";
+  return (link?.broughtFrom ?? []).map((k) => treesOf.find((t) => t.key === k)?.name ?? "?").join(", ");
 }
 
 // "with everything inside it in 'in'" / "with its members", for a membership that brings more.
@@ -659,4 +681,73 @@ export function dates(link: Link): string {
   if (link.start) return `from ${link.start}`;
   if (link.end) return `until ${link.end}`;
   return "";
+}
+
+// --- Formatting: how the item is drawn (owner, 1 Dec: "all the formatting settings together in one
+// section, item and diagram, delineated") ---------------------------------------------------------
+// A group's frame settings come from its group kind (the template). Edit tries changes here only, as
+// a preview: Cancel, or leaving the card, drops them. Save as new template makes a copy of the group
+// kind with them and moves this group onto it, after asking (owner: "I don't want the grouping to
+// change unless you explicitly agree").
+
+export function FormattingSection({ data, thing, editing, save, change }: Part & { change: (patch: Partial<Thing>) => void }) {
+  const [trying, setTrying] = useState<StoredLook | undefined | null>(null); // null: not editing the frame
+  const world = thing.world;
+  const holds = containerOf(data.items, world, thing.key);
+  const kind = holds.type === "group" ? linkKindsOf(data.items, world).find((k) => k.key === holds.kinds[0]) : undefined;
+  if (!editing && !thing.colour && !kind) return null;
+  const saveAsTemplate = async () => {
+    if (!kind) return;
+    const name = prompt(`A new group kind with these settings; ${thing.name} moves onto it (its members stay). Its name:`, `${kind.name} (${thing.name})`);
+    if (!name) return;
+    const copy = cloneLinkKind(data.items, world, kind.key, name);
+    if (copy.problem || !copy.key) return alert(copy.problem);
+    const withLook = copy.items.map((i) => (i.kind === "link-kind" && i.key === copy.key ? { ...i, groupLook: trying ?? undefined } : i));
+    await save(regroup(withLook, world, thing.key, copy.key));
+    setTrying(null);
+  };
+  return (
+    <CardFold card="item" id="formatting" title="Formatting">
+      <div className="formatting-head">Item</div>
+      {editing ? (
+        <label className="colour-row">
+          <span className="sub">Outline colour</span>
+          <input type="color" value={thing.colour ?? "#8a6d3b"} onChange={(e) => change({ colour: e.target.value })} />
+          {thing.colour && <button className="link" onClick={() => change({ colour: undefined })}>Use the default</button>}
+        </label>
+      ) : (
+        <p className="sub">Outline colour: {thing.colour ? <span className="swatch" style={{ background: thing.colour }} /> : "the default"}</p>
+      )}
+      {kind && (
+        <>
+          <div className="formatting-head">Diagram (its frame)</div>
+          {trying === null ? (
+            <>
+              <p className="sub">{lookWords(kind.groupLook)} · from "{kind.name}", its template.</p>
+              <div className="buttons"><button onClick={() => setTrying(kind.groupLook)}>Edit</button></div>
+            </>
+          ) : (
+            <>
+              <p className="sub">Trying changes: nothing is kept unless you save them as a new template.</p>
+              <GroupLookFields value={trying} onChange={setTrying} />
+              <div className="buttons">
+                <button className="primary" onClick={saveAsTemplate}>Save as new template</button>
+                <button onClick={() => setTrying(null)}>Cancel</button>
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </CardFold>
+  );
+}
+
+// A group kind's frame settings in a few words.
+function lookWords(look: StoredLook | undefined): string {
+  return [
+    look?.broughtTrees === "as items" ? "as items" : "as trees",
+    look?.repeatLines === false ? "copies not ringed" : "copies ringed",
+    look?.nestedLines === false ? "groups not highlighted" : "groups highlighted",
+    `${look?.borderLine ?? "dashed"} border`,
+  ].join(" · ");
 }

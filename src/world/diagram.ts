@@ -9,7 +9,7 @@ import { childrenOf, descendantsOf, topPlaces } from "./places";
 import { isOnlyAGroup, membersOf } from "./groups";
 import { refusal } from "./kinds";
 import { worldOf } from "./world";
-import { GROUPS, groupsOfView, isNetwork, networkItems, networkLayers } from "./views";
+import { GROUPS, groupsOfView, isLoose, isNetwork, networkItems, networkLayers } from "./views";
 import { effectiveMembers } from "./groups";
 
 export type Direction = "across" | "down";
@@ -29,6 +29,7 @@ export type Box = { key: string; thing: Thing | null; parent: string | null; x: 
 export function autoLayout(items: Item[], world: string, tree: string | undefined, direction: Direction, folded: Set<string> = new Set(), workspace: string[] = []): Box[] {
   if (tree?.startsWith(GROUPS)) return groupLayout(items, world, groupsOfView(tree), direction).boxes;
   if (isNetwork(items, world, tree)) return networkLayout(items, world, tree!, direction, workspace);
+  if (isLoose(tree)) return looseLayout(items, world, direction, workspace);
   const step = direction === "across" ? ACROSS : DOWN;
   const boxes: Box[] = [];
   let leaf = 0;
@@ -80,10 +81,22 @@ export function networkLayout(items: Item[], world: string, kind: string, direct
   return boxes;
 }
 
+// The Loose view: the items given (the loose ones, and any kept on screen while the view is open), in
+// rows of five by name; no world box.
+function looseLayout(items: Item[], world: string, direction: Direction, keys: string[]): Box[] {
+  const step = direction === "across" ? ACROSS : DOWN;
+  const things = keys.map((k) => items.find((i): i is Thing => i.kind === "thing" && i.world === world && i.key === k)).filter((t): t is Thing => !!t).sort((a, b) => a.name.localeCompare(b.name));
+  const perRow = 5;
+  return things.map((thing, n) => {
+    const [col, row] = [n % perRow, Math.floor(n / perRow)];
+    return { key: thing.key, thing, parent: null, x: col * (direction === "across" ? step.depthStep : step.leafStep), y: row * (direction === "across" ? step.leafStep : step.depthStep), holds: 0, hidden: 0 };
+  });
+}
+
 // Which boxes move when one is dragged: the box alone, or with everything under it in this tree (a
 // network has no branches: the box alone).
 export function boxesThatMove(items: Item[], world: string, tree: string | undefined, key: string, withBranch: boolean): string[] {
-  if (!withBranch || isNetwork(items, world, tree) || tree?.startsWith(GROUPS)) return [key];
+  if (!withBranch || isNetwork(items, world, tree) || isLoose(tree) || tree?.startsWith(GROUPS)) return [key];
   return [key, ...descendantsOf(items, world, key, tree).map((t) => t.key)];
 }
 

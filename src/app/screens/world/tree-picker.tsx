@@ -2,7 +2,7 @@
 // terrain …): the one chosen last, remembered while the app is open, else the main tree.
 // Design: design/world-structure.md §3 ("different views are different link kinds").
 import type { AppData } from "../../app-data";
-import { groupsViewKey, networksViewKey } from "../../../world/views";
+import { groupsViewKey, LOOSE, networksViewKey } from "../../../world/views";
 import { groupsIn } from "../../../world/groups";
 import { useState } from "react";
 import { useRemembered } from "./remembered";
@@ -18,7 +18,7 @@ export function useChosenTree(data: AppData, world: string, withNetworks = false
 }
 
 // --- The Diagram's view (owner, 28 Nov): a tree (one), or networks or groups, several at once ---------
-export type ViewType = "tree" | "network" | "group";
+export type ViewType = "tree" | "network" | "group" | "loose";
 export type DiagramView = { type: ViewType; tree: string | undefined; networks: string[]; groups: string[] };
 
 export function useDiagramView(data: AppData, world: string): [DiagramView, (v: Partial<DiagramView>) => void] {
@@ -54,6 +54,7 @@ export function useDiagramView(data: AppData, world: string): [DiagramView, (v: 
 export function viewKeyOf(view: DiagramView): string | undefined {
   if (view.type === "network") return view.networks.length ? networksViewKey(view.networks) : undefined;
   if (view.type === "group") return view.groups.length ? groupsViewKey(view.groups) : undefined;
+  if (view.type === "loose") return LOOSE;
   return view.tree;
 }
 
@@ -75,8 +76,9 @@ export function ViewPicker({ data, world, view, onChange, onOpen }: { data: AppD
         <option value="tree">Tree</option>
         {networks.length > 0 && <option value="network">Network</option>}
         {groups.length > 0 && <option value="group">Group</option>}
+        <option value="loose">Loose</option>
       </select>
-      {view.type === "tree" ? (
+      {view.type === "loose" ? null : view.type === "tree" ? (
         <>
           <select value={view.tree ?? ""} onChange={(e) => onChange({ tree: e.target.value })}>
             {trees.map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}

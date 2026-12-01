@@ -44,7 +44,7 @@ import { GroupPopup } from "./GroupPopup";
 import { JoinPopup } from "./JoinPopup";
 import { ContainerBands, containerBands, containerRowId, LINK_CONTAINERS_SET, linkContainerSet, linkContainersIn, LinkBar, LinkContainerPopup, LinkLines, linkLines, linkRowId, LINKS_SET, linkSet, markPoints, SitterMarks, type Mark } from "./link-lines";
 import { alongLinks, plainLinks } from "../../../world/links";
-import { isNetwork } from "../../../world/views";
+import { isLoose, isNetwork } from "../../../world/views";
 import { sittersOffStretch, sittersOnStretch } from "../../../world/positions";
 
 const SITTERS_SET = "sitters";
@@ -99,7 +99,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const network = isNetwork(data.items, world, tree);
   const [direction, setDirection] = useKept<Direction>("diagram-direction", "across");
   const [keptMode, setMode] = useKept<DragMode>("diagram-drag", "arrange");
-  const mode: DragMode = network && keptMode === "inside" ? "arrange" : keptMode; // groups have all three (owner, 30 Nov)
+  const mode: DragMode = (network || dview.type === "loose") && keptMode === "inside" ? "arrange" : keptMode; // groups have all three (owner, 30 Nov)
   const [withBranch, setWithBranch] = useKept("diagram-branch", true);
   const [view, setViewRaw] = useState<View | null>(null);
   // Never a pan or zoom that can't be drawn (a pinch from one point, a size of 0): back to Fit instead.
@@ -133,7 +133,16 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // Scope (owner, 28 Nov): a network's workspace holds items brought in to be connected (for now,
   // not stored); the Out of scope panel shows what the view would take but isn't in it.
   const [workspaces, setWorkspaces] = useRemembered<Record<string, string[]>>(`${world}|workspaces`, {});
-  const workspace = (network && tree ? workspaces[tree] : undefined) ?? [];
+  // The Loose view (owner, 1 Dec): every loose item, and every one seen loose since the view was opened,
+  // so an item connected or grouped here stays on screen until the view is left.
+  const looseView = dview.type === "loose";
+  const looseNow = looseView ? looseItems(data.items, world).map((t) => t.key) : [];
+  const [looseKept, setLooseKept] = useState<string[]>([]);
+  useEffect(() => setLooseKept(looseView ? looseItems(data.items, world).map((t) => t.key) : []), [looseView, world]);
+  useEffect(() => {
+    if (looseView && looseNow.some((k) => !looseKept.includes(k))) setLooseKept([...new Set([...looseKept, ...looseNow])]);
+  }, [data.items]);
+  const workspace = looseView ? [...new Set([...looseKept, ...looseNow])] : (network && tree ? workspaces[tree] : undefined) ?? [];
   const setWorkspace = (next: string[]) => tree && setWorkspaces({ ...workspaces, [tree]: next });
   const [scopeShown, setScopeShown] = useKept(`diagram-scope|${world}`, false);
   // Diagram or List (owner, 28 Nov: "a tab in diagrams"): the same view, as lists to move in bulk.
@@ -145,7 +154,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const [intoGroup, setIntoGroup] = useState<string | null>(null);
   // A box to show once drawn (brought in, it may be off screen: owner, 30 Nov "the item just disappears").
   const [focus, setFocus] = useState<string | null>(null);
-  const outside = !tree ? [] : outOfScope(data.items, world, dview.type, network ? kindsOfView(tree) : groupView ? dview.groups : [tree], workspace);
+  const outside = !tree || dview.type === "loose" ? [] : outOfScope(data.items, world, dview.type, network ? kindsOfView(tree) : groupView ? dview.groups : [tree], workspace);
   // Carrying items out of the panel onto the diagram: where the pointer is, until let go.
   const [carry, setCarry] = useState<{ keys: string[]; at: { x: number; y: number }; moved: boolean } | null>(null);
   const lastTap = useRef<{ key: string; time: number; before: string[] } | null>(null);
@@ -459,7 +468,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       await undo.apply(items);
       return setSelected([]);
     }
-    await undo.apply(moveBoxes(data.items, world, tree, direction, done.moving, done.dx / factor, done.dy / factor));
+    await undo.apply(moveBoxes(data.items, world, tree, direction, done.moving, done.dx / factor, done.dy / factor, workspace));
     setSelected([]); // a move is done: start afresh (owner, 26 Nov)
   };
 
@@ -574,7 +583,9 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         const groupKind = groupKindsFor(out, world, [key], inGroup)[0] ?? linkKindsOf(out, world, "several parents")[0];
         return groupKind ? addToGroup(out, world, key, groupKind.key, inGroup).items : out;
       }
-      if (kind && viewKey) {
+      if (isLoose(viewKey)) {
+        ws = looseItems(out, world).map((t) => t.key); // the Loose view: it stays loose, beside the others
+      } else if (kind && viewKey) {
         ws = [...ws, key];
         remember(`${world}|workspaces`, { ...recall<Record<string, string[]>>(`${world}|workspaces`, {}), [viewKey]: ws });
       } else if (inside) out = setParent(out, world, key, inside, viewKey).items;
@@ -730,14 +741,14 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       });
       return nav.open({ name: "new-item", world, token, title: `A new item, connected to ${nameOfKey(boxKey)}`, only: kindsHere(boxKey) });
     }
-    const title = groupView ? `A new item, in ${groupAt(boxKey) ? nameOfKey(groupAt(boxKey)!) : "its group"}` : boxKey === ROOT ? "A new item, at the top" : `A new item, inside ${nameOfKey(boxKey)}`;
+    const title = looseView ? "A new item, loose" : groupView ? `A new item, in ${groupAt(boxKey) ? nameOfKey(groupAt(boxKey)!) : "its group"}` : boxKey === ROOT ? "A new item, at the top" : `A new item, inside ${nameOfKey(boxKey)}`;
     nav.open({ name: "new-item", world, token: madeAt(at, boxKey), title, only: kindsHere(boxKey) });
   };
   // The kinds a new item made here may have (owner, 29 Nov: "default is to not allow" what the view
   // doesn't take): inside a box in a tree, or in a group, the inside end; at a tree's top, either end;
   // in a network, either end of a type shown. Undefined: any kind (the view's card allows any).
   const kindsHere = (boxKey: string | null): string[] | undefined => {
-    if (!tree) return undefined;
+    if (!tree || looseView) return undefined;
     if (groupView) return kindsForNewItems(data.items, world, linkKindsOf(data.items, world, "several parents").map((k) => k.key).slice(0, 1), ["from"]);
     if (network) return kindsForNewItems(data.items, world, kindsOfView(tree), ["from", "to"]);
     return kindsForNewItems(data.items, world, [tree], boxKey && boxKey !== ROOT ? ["from"] : ["from", "to"]);
@@ -1036,10 +1047,10 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         )}
         {<nav className="segments small">
           <button className={mode === "arrange" ? "on" : ""} onClick={() => setMode("arrange")}>Arrange</button>
-          {!network && <button className={mode === "inside" ? "on" : ""} onClick={() => setMode("inside")}>Move inside</button>}
+          {!network && !looseView && <button className={mode === "inside" ? "on" : ""} onClick={() => setMode("inside")}>Move inside</button>}
           <button className={mode === "join" ? "on" : ""} onClick={() => setMode("join")}>Connect</button>
         </nav>}
-        {!network && <label className="choice"><input type="checkbox" checked={withBranch} onChange={() => setWithBranch(!withBranch)} /> Branch follows</label>}
+        {!network && !looseView && <label className="choice"><input type="checkbox" checked={withBranch} onChange={() => setWithBranch(!withBranch)} /> Branch follows</label>}
         <label className="choice"><input type="checkbox" checked={scopeShown} onChange={() => setScopeShown(!scopeShown)} /> Out of scope ({outsideShown.length})</label>
         {!groupView && <label className="choice"><input type="checkbox" checked={explode} onChange={() => setExplode(!explode)} /> Explode</label>}
         <span className="tool-row outlines-menu">
@@ -1114,7 +1125,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
               {selected.length > 2 && <button onClick={() => setJoining([selected.slice(0, -1).map(itemOf), itemOf(selected[selected.length - 1])])}>Connect to the last…</button>}
               {selected.length > 1 && <button className={selected.length === 2 ? "" : "primary"} onClick={() => setGrouping(true)}>Create Container…</button>}
               {selected.length === 1 && <button onClick={() => createBeside(selected[0])}>+ Create new</button>}
-              {tree && selected.some((k) => k !== ROOT && !isFrame(k)) && <button onClick={() => takeOutOfScope(selected.filter((k) => k !== ROOT && !isFrame(k)))}>Remove {selected.length > 1 ? `${selected.length} ` : ""}from scope</button>}
+              {tree && !looseView && selected.some((k) => k !== ROOT && !isFrame(k)) && <button onClick={() => takeOutOfScope(selected.filter((k) => k !== ROOT && !isFrame(k)))}>Remove {selected.length > 1 ? `${selected.length} ` : ""}from scope</button>}
               <button onClick={() => setSelected([])}>Clear</button>
             </div>
           </>
@@ -1234,7 +1245,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
             <h2>Delete {deleting.keys.length + deleting.links.length === 1 ? nameOfKey(deleting.keys[0] ?? "") || "this connector" : `${deleting.keys.length + deleting.links.length} things`}?</h2>
             <p className="sub">Shift+Delete deletes straight away. Undo brings it back.</p>
             <div className="buttons">
-              {deleting.keys.length > 0 && <button onClick={() => (outOfView(deleting.keys), setDeleting(null))}>{deleting.keys.every((k) => sitterKeys.has(k) && !byKey.has(k)) ? "Hide from view" : "Out of scope"}</button>}
+              {deleting.keys.length > 0 && !looseView && <button onClick={() => (outOfView(deleting.keys), setDeleting(null))}>{deleting.keys.every((k) => sitterKeys.has(k) && !byKey.has(k)) ? "Hide from view" : "Out of scope"}</button>}
               <button className="danger" onClick={() => deleteCompletely(deleting.keys, deleting.links)}>Delete completely</button>
               <button onClick={() => setDeleting(null)}>Cancel</button>
             </div>

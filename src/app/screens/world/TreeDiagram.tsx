@@ -42,7 +42,7 @@ import type { Part } from "./WorldScreen";
 import { useUndo } from "./undo";
 import { GroupPopup } from "./GroupPopup";
 import { JoinPopup } from "./JoinPopup";
-import { ContainerBands, containerBands, containerRowId, LINK_CONTAINERS_SET, linkContainerSet, linkContainersIn, LinkBar, LinkContainerPopup, LinkLines, linkLines, linkRowId, LINKS_SET, linkSet, markPoints, SitterMarks, type Mark } from "./link-lines";
+import { ContainerBands, containerBands, containerRowId, LINK_CONTAINERS_SET, linkContainerSet, linkContainersIn, LinkBar, LinkContainerPopup, LinkLines, takeResume, linkLines, linkRowId, LINKS_SET, linkSet, markPoints, SitterMarks, type Mark } from "./link-lines";
 import { alongLinks, plainLinks } from "../../../world/links";
 import { isLoose, isNetwork } from "../../../world/views";
 import { sittersOffStretch, sittersOnStretch } from "../../../world/positions";
@@ -114,6 +114,15 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const [splitting, setSplitting] = useState<{ group: string; nested: Membership; out: string[] } | null>(null);
   const [pickedLinks, setPickedLinks] = useState<string[]>([]); // links tapped (several, as items: owner, 28 Nov)
   const [linkContainer, setLinkContainer] = useState(false); // a link tapped on the Diagram
+  // Back from a new kind made from the Link container pop-up: it reopens, the links still chosen.
+  const [containerKind, setContainerKind] = useState<string | undefined>(undefined);
+  useEffect(() => {
+    const back = takeResume(world);
+    if (!back) return;
+    setPickedLinks(back.links);
+    setContainerKind(back.kind);
+    setLinkContainer(true);
+  }, []);
   const [linksShown, setLinksShown] = useKept(`diagram-links|${world}`, true); // the Links set
   const [containersShown, setContainersShown] = useKept(`diagram-link-containers|${world}`, true); // the Made of links set
   const [sittersShown, setSittersShown] = useKept(`diagram-sitters|${world}`, true); // Places along roads (owner, 1 Dec)
@@ -1280,7 +1289,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         <SplitPopup data={data} world={world} {...splitting} apply={(items) => undo.apply(items)} onClose={() => setSplitting(null)} />
       )}
       {linkContainer && pickedLinks.length > 0 && (
-        <LinkContainerPopup data={data} nav={nav} world={world} linkKeys={pickedLinks} apply={async (items) => (await undo.apply(items), setPickedLinks([]))} onClose={() => setLinkContainer(false)} />
+        <LinkContainerPopup data={data} nav={nav} world={world} linkKeys={pickedLinks} startKind={containerKind} apply={async (items) => (await undo.apply(items), setPickedLinks([]))} onClose={() => (setLinkContainer(false), setContainerKind(undefined))} />
       )}
       {grouping && (
         <GroupPopup

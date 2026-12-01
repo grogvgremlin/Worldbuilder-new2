@@ -7,15 +7,15 @@
 // it, swap its ends, remove it.
 // Design: design/world-structure.md §3 (topics are display groupings of link kinds, toggled like map
 // layers); spec/authoring/authoring-v2.md §1. Core: src/world/links.ts.
-import type { Item, Link, Thing } from "../../../items/items";
-import { addLinksTo, containersFitting, containLinksIn, holderKindsFor, holdsAll, linkKindStyle, linkStyle, linkTitle, removeLink, swapEnds, type LinkStyle } from "../../../world/links";
+import type { Item, Link, LinkKind, Thing } from "../../../items/items";
+import { addLinksTo, containersFitting, containLinksIn, holdsAll, linkKindStyle, linkStyle, linkTitle, removeLink, swapEnds, type LinkStyle } from "../../../world/links";
 import type { Nav } from "../../App";
 import { whenMade } from "./pending";
 import { thingKindsIn } from "../../../world/world";
 import { useState } from "react";
 import type { OverlayRow, OverlaySet } from "./overlays";
 import type { AppData } from "../../app-data";
-import { linkKindsOf } from "../../../world/kinds";
+import { hasKind, linkKindsOf } from "../../../world/kinds";
 
 type Point = { x: number; y: number };
 export type LinkLine = { link: Link; a: Point; b: Point; style: LinkStyle; via?: boolean; bow?: Point; curve: number };
@@ -223,47 +223,93 @@ export function LinkBar({ data, world, linkKeys, onOpen, onContainer, apply, onC
   );
 }
 
-// Put the selected links in a link container (owner, 28 Nov): one they all fit, or a new item of a
-// kind, pre-filled with a kind that can hold them; if no link container kind holds them in that kind
-// of item yet, one is made to fit ("made of road", held by that kind) and said so.
-export function LinkContainerPopup({ data, nav, world, linkKeys, apply, onClose }: { data: AppData; nav: Nav; world: string; linkKeys: string[]; apply: (items: Item[]) => Promise<void>; onClose: () => void }) {
+// Put the selected links in a link container (owner, 28 Nov; reworked 1 Dec: "first thing should be
+// choosing existing vs new, then if existing … filter on the type chosen"):
+//   - Existing or New first (Existing when one already fits);
+//   - Kind: for Existing, the kinds of item that can hold them all; for New, any kind (if no link
+//     container kind holds them in it yet, one is made to fit, and said so). It starts on the matching
+//     kind of their network type. + New kind… makes one through its card, then comes back here;
+//   - Existing: that kind's items that can take them all, searched once the list is long.
+let resume: { world: string; links: string[]; kind: string } | null = null;
+
+// Coming back from a new kind's card: the links and the kind to reopen the pop-up with.
+export function takeResume(world: string): { links: string[]; kind: string } | null {
+  if (!resume || resume.world !== world) return null;
+  const r = resume;
+  resume = null;
+  return r;
+}
+
+export function LinkContainerPopup({ data, nav, world, linkKeys, apply, onClose, startKind }: { data: AppData; nav: Nav; world: string; linkKeys: string[]; apply: (items: Item[]) => Promise<void>; onClose: () => void; startKind?: string }) {
   const kinds = thingKindsIn(data.items, world);
-  const linkKinds = [...new Set(linkKeys.map((k) => data.items.find((i): i is Link => i.kind === "link" && i.key === k)?.linkKind).filter((k): k is string => !!k))];
-  const holders = [...new Set(linkKinds.flatMap((lk) => holderKindsFor(data.items, world, lk)))];
-  const [kind, setKind] = useState(holders[0] ?? kinds[0]?.key ?? "");
+  const links = linkKeys.map((k) => data.items.find((i): i is Link => i.kind === "link" && i.key === k)).filter((l): l is Link => !!l);
+  const linkKinds = [...new Set(links.map((l) => l.linkKind))];
   const fitting = containersFitting(data.items, world, linkKeys);
+  const holding = kinds.filter((k) => holdsAll(data.items, world, linkKeys, k.key));
+  const matching = linkKinds.map((lk) => (data.items.find((i) => i.key === lk) as LinkKind | undefined)?.itemKind).find((k) => !!k);
+  const [mode, setMode] = useState<"existing" | "new">(startKind ? "new" : fitting.length ? "existing" : "new");
+  const [kind, setKind] = useState(startKind ?? (matching && holding.some((k) => k.key === matching) ? matching : holding[0]?.key ?? kinds[0]?.key ?? ""));
+  const [text, setText] = useState("");
+  const offered = mode === "existing" ? holding : kinds;
+  const shownKind = offered.some((k) => k.key === kind) ? kind : offered[0]?.key ?? "";
+  const ofKind = fitting.filter((t) => hasKind(data.items, world, t.kinds, shownKind));
+  const q = text.trim().toLowerCase();
+  const listed = ofKind.filter((t) => !q || t.name.toLowerCase().includes(q));
   const run = async (result: { items: Item[]; problems: string[] }) => {
     await apply(result.items);
     if (result.problems.length) alert(`Not done:\n${result.problems.join("\n")}`);
     onClose();
   };
-  const willMake = kind && !holdsAll(data.items, world, linkKeys, kind);
+  const newKind = () => {
+    const keys = linkKeys;
+    onClose();
+    nav.open({ name: "new-kind", world, what: "item", token: whenMade((items, key) => ((resume = { world, links: keys, kind: key }), items)) });
+  };
+  const willMake = mode === "new" && shownKind && !holdsAll(data.items, world, linkKeys, shownKind);
   return (
     <div className="popup-back" onClick={onClose}>
       <div className="popup" onClick={(e) => e.stopPropagation()}>
         <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
         <h2>{linkKeys.length} connector{linkKeys.length === 1 ? "" : "s"} into a link container</h2>
-        {fitting.length > 0 && (
-          <label className="stack">
-            <span className="sub">Into one they all fit</span>
-            <select value="" onChange={(e) => e.target.value && run(addLinksTo(data.items, linkKeys, e.target.value))}>
-              <option value="">Choose…</option>
-              {fitting.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
-            </select>
-          </label>
-        )}
-        <span className="sub">A new one, made through its card</span>
-        <div className="inline-add">
-          <select value={kind} onChange={(e) => setKind(e.target.value)}>
-            {kinds.map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
+        <nav className="segments small">
+          <button className={mode === "existing" ? "on" : ""} onClick={() => setMode("existing")}>Existing</button>
+          <button className={mode === "new" ? "on" : ""} onClick={() => setMode("new")}>New</button>
+        </nav>
+        <div className="field">
+          <span className="label">Kind</span>
+          <select value={shownKind} onChange={(e) => setKind(e.target.value)}>
+            {offered.length === 0 && <option value="">(none can hold these yet)</option>}
+            {offered.map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
           </select>
-          <button className="primary" disabled={!kind} onClick={() => {
-            const keys = linkKeys;
-            onClose();
-            nav.open({ name: "new-item", world, kind, title: "A new link container", token: whenMade((items, key) => containLinksIn(items, world, keys, key)) });
-          }}>+ New…</button>
+          <button className="link" onClick={newKind}>+ New kind…</button>
         </div>
-        {willMake && <p className="sub">No link container kind holds these in a {kinds.find((k) => k.key === kind)?.name} yet: one is made to fit ("made of {linkKinds.map((k) => data.items.find((i) => i.key === k)?.name).join(" and ")}"), to change under Kinds → Containers.</p>}
+        {mode === "existing" ? (
+          <>
+            {ofKind.length > 12 && <input className="filter" placeholder="Type to narrow the list" value={text} onChange={(e) => setText(e.target.value)} />}
+            {ofKind.length === 0 && <p className="sub">No {kinds.find((k) => k.key === shownKind)?.name ?? ""} can take these yet: choose New.</p>}
+            <ul className="list">
+              {listed.slice(0, 40).map((t) => (
+                <li key={t.key}>
+                  <button onClick={() => run(addLinksTo(data.items, linkKeys, t.key))}>
+                    <span className="title">{t.name}</span>
+                    {t.summary && <span className="sub">{t.summary}</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <>
+            <div className="buttons">
+              <button className="primary" disabled={!shownKind} onClick={() => {
+                const keys = linkKeys;
+                onClose();
+                nav.open({ name: "new-item", world, kind: shownKind, title: "A new link container", token: whenMade((items, key) => containLinksIn(items, world, keys, key)) });
+              }}>+ New {kinds.find((k) => k.key === shownKind)?.name ?? "item"}…</button>
+            </div>
+            {willMake && <p className="sub">No link container kind holds these in a {kinds.find((k) => k.key === shownKind)?.name} yet: one is made to fit ("made of {linkKinds.map((k) => data.items.find((i) => i.key === k)?.name).join(" and ")}"), to change under Kinds.</p>}
+          </>
+        )}
       </div>
     </div>
   );

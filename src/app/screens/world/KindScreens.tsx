@@ -175,13 +175,14 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
   const isConnection = kind.hierarchy === "none";
   const isLinkContainer = kind.hierarchy === "links";
   const connectionKinds = linkKindsIn(data.items, kind.world).filter((k) => k.hierarchy === "none");
-  // Ticking a network type to hold: its matching kind of item is ticked to hold it too (owner, 1 Dec:
-  // "should then default to the matching items"); untick either freely.
+  // Ticking a network type to hold: its matching kind of item is ticked to hold it too, while nothing
+  // holds it yet (owner, 1 Dec: "should then default to the matching items"); untick either freely.
   const holdsToggled = (container: LinkKind, network: LinkKind): Partial<LinkKind> => {
     const on = !(container.expectsFrom ?? []).includes(network.key);
     const expectsFrom = toggle(container.expectsFrom, network.key);
     const match = network.itemKind && thingKinds.some((t) => t.kind.key === network.itemKind) ? network.itemKind : undefined;
-    const expectsTo = on && match && !(container.expectsTo ?? []).includes(match) ? [...(container.expectsTo ?? []), match] : container.expectsTo;
+    // Only while nothing holds it yet (owner, 1 Dec: TradeRoute, held by TradeRoute, doesn't also get River and Road).
+    const expectsTo = on && match && (container.expectsTo ?? []).length === 0 ? [match] : container.expectsTo;
     return { endsDiffer: true, expectsFrom, expectsTo };
   };
   const toggle = (list: string[] | undefined, key: string) => {
@@ -266,7 +267,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
             {/* New ones straight from here (owner, 1 Dec), ticked once named. */}
             {!isDraft && <button className="link" onClick={() => nav.open({ name: "new-kind", world: kind.world, what: "none", token: whenMade((items, key) => items.map((i) => (i.key === kind.key && i.kind === "link-kind" ? { ...i, endsDiffer: true, expectsFrom: [...(i.expectsFrom ?? []), key] } : i))) })}>+ New network type</button>}
           </div>
-          <KindChips label="Held by these kinds of item" hint="Nothing ticked: any item not left out. Ticking a network type that has a matching kind of item ticks that kind here too." kinds={thingKinds} on={kind.expectsTo} onToggle={(k) => change({ endsDiffer: true, expectsTo: toggle(kind.expectsTo, k) })} />
+          <KindChips label="Held by these kinds of item" hint="Nothing ticked: any item not left out. While nothing is ticked here, ticking a network type that has a matching kind of item ticks that kind here." kinds={thingKinds} on={kind.expectsTo} onToggle={(k) => change({ endsDiffer: true, expectsTo: toggle(kind.expectsTo, k) })} />
           {!isDraft && <button className="link" onClick={() => nav.open({ name: "new-kind", world: kind.world, what: "item", token: whenMade((items, key) => items.map((i) => (i.key === kind.key && i.kind === "link-kind" ? { ...i, endsDiffer: true, expectsTo: [...(i.expectsTo ?? []), key] } : i))) })}>+ New item type</button>}
           <KindChips label="Leaves out" hint="Their flavours too, unless ticked to take." kinds={thingKinds} on={kind.exclude} onToggle={(k) => change({ exclude: toggle(kind.exclude, k) })} />
         </>

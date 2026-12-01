@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { LinkKind, Item, Thing } from "../src/items/items";
 import { Item as ItemSchema } from "../src/items/items";
 import { linksIn, newKey, newWorld, removeThing, removeThingKind, thingsIn, worldOf } from "../src/world/world";
-import { misfitLinks, linkKindsOf } from "../src/world/kinds";
+import { flagsIn, linkKindsOf } from "../src/world/kinds";
 import { outOfScope } from "../src/world/views";
 import { bringIntoScope, childrenOf, firstTree, isInScope, looseItems, removeFromScope, upgradeScopes, parentOf, pathOf, setParent, topPlaces } from "../src/world/places";
 
@@ -74,10 +74,10 @@ describe("containment", () => {
     const items = sample();
     const world = worldOf(items, "averland-borders")!;
     const extra: Item = { key: "x", kind: "link", world: world.key, name: "", from: key(items, "Nuln"), linkKind: world.tree!, to: key(items, "Averland") };
-    expect(misfitLinks([...items, extra], world.key).map((m) => m.why)).toEqual(["Nuln is in Wissenland already"]);
+    expect(flagsIn([...items, extra], world.key).map((m) => m.why)).toEqual(["Nuln is in Wissenland already"]);
     const loop: Item = { key: "y", kind: "link", world: world.key, name: "", from: key(items, "The Empire"), linkKind: world.tree!, to: key(items, "Averheim") };
     // Every link in the loop is flagged: taking out any one of them mends it.
-    expect(misfitLinks([...items, loop], world.key).map((m) => m.why)).toEqual(["Averland ends up inside itself (a loop)", "Averheim ends up inside itself (a loop)", "The Empire ends up inside itself (a loop)"]);
+    expect(flagsIn([...items, loop], world.key).map((m) => m.why)).toEqual(["Averland ends up inside itself (a loop)", "Averheim ends up inside itself (a loop)", "The Empire ends up inside itself (a loop)"]);
   });
 
   it("removing a place takes its links and pins, and leaves what it held at the top", () => {

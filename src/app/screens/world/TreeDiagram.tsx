@@ -27,14 +27,14 @@ import { ScopePanel } from "./scope-panel";
 import { groupOutlines, treeOutlines, type Outline } from "../../../world/outlines";
 import { colourOf } from "./area-colours";
 import { OverlayList, OverlayMenu, type OverlayRow, type OverlaySet } from "./overlays";
-import { itemsWithMisfits, misfitLinks, refusal, takesText } from "../../../world/kinds";
+import { itemsWithMisfits, flagsIn, refusal, takesText } from "../../../world/kinds";
 import { containerOf } from "../../../world/containers";
 import { thingKindsIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
-import { MisfitList } from "./misfit-list";
+import { FlagButtons, MisfitList } from "./misfit-list";
 import { iconOf } from "../../../world/kinds";
 import { linkKindsIn, worldOf } from "../../../world/world";
-import { arrangedLayout, boxesThatMove, hasHandPlacing, moveBoxes, NODE_H, NODE_W, ROOT, tidyLayout, type Box, type Direction } from "../../../world/diagram";
+import { arrangedLayout, boxesThatMove, hasHandPlacing, moveBoxes, NODE_H, NODE_W, ROOT, setThumbOffset, thumbOffsets, tidyLayout, type Box, type Direction } from "../../../world/diagram";
 import { useDiagramView, viewKeyOf, ViewPicker } from "./tree-picker";
 import { recall, remember, useKept, useRemembered } from "./remembered";
 import { whenMade } from "./pending";
@@ -42,9 +42,29 @@ import type { Part } from "./WorldScreen";
 import { useUndo } from "./undo";
 import { GroupPopup } from "./GroupPopup";
 import { JoinPopup } from "./JoinPopup";
-import { ContainerBands, containerBands, containerRowId, LINK_CONTAINERS_SET, linkContainerSet, linkContainersIn, LinkBar, LinkContainerPopup, LinkLines, linkLines, linkRowId, LINKS_SET, linkSet } from "./link-lines";
-import { plainLinks } from "../../../world/links";
+import { ContainerBands, containerBands, containerRowId, LINK_CONTAINERS_SET, linkContainerSet, linkContainersIn, LinkBar, LinkContainerPopup, LinkLines, linkLines, linkRowId, LINKS_SET, linkSet, markPoints, SitterMarks, type Mark } from "./link-lines";
+import { alongLinks, plainLinks } from "../../../world/links";
 import { isNetwork } from "../../../world/views";
+import { sittersOffStretch, sittersOnStretch } from "../../../world/positions";
+
+const SITTERS_SET = "sitters";
+const THUMBS_SET = "sitter-thumbs";
+
+// How far Explode spreads a view: enough that each stretch's dots and names fit between its boxes, and
+// never less than half again.
+function explodeFactor(items: Item[], world: string, boxes: Box[], sitters: boolean): number {
+  const at = new Map(boxes.map((b) => [b.key, b]));
+  let factor = 1.6;
+  for (const l of plainLinks(items, world)) {
+    const a = at.get(l.from);
+    const b = at.get(l.to);
+    if (!a || !b) continue;
+    const have = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+    const dots = sitters && (l.partOf?.length || l.asThing) ? sittersOnStretch(items, world, l).length : 0;
+    factor = Math.max(factor, (NODE_W + 40 + dots * 90) / have);
+  }
+  return Math.min(factor, 5);
+}
 import { selectedLook } from "./selected-look";
 import { DOUBLE_TAP_MS, swallowNextClick, tapSlop } from "./gestures";
 import { DiagramList } from "./diagram-list";
@@ -61,6 +81,7 @@ type Gesture =
   | { kind: "fold"; key: string; start: Point; from: View; moved: boolean }
   | { kind: "pinch"; startDistance: number; startCentre: Point; from: View }
   | { kind: "link"; link: string; start: Point; from: View; moved: boolean }
+  | { kind: "sitter" | "thumb"; key: string; start: Point; from: View; moved: boolean }
   | null;
 // A drag under way: the boxes dragged, those drawn moving (with their branches, if they follow), by
 // how much, and (Move inside) the box it would drop into, or one it's over that can't take it.
@@ -93,9 +114,17 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const [linkContainer, setLinkContainer] = useState(false); // a link tapped on the Diagram
   const [linksShown, setLinksShown] = useKept(`diagram-links|${world}`, true); // the Links set
   const [containersShown, setContainersShown] = useKept(`diagram-link-containers|${world}`, true); // the Made of links set
+  const [sittersShown, setSittersShown] = useKept(`diagram-sitters|${world}`, true); // Places along roads (owner, 1 Dec)
+  // Per view, on this device (owner, 1 Dec): dots hidden from view, dots or thumbnails, dots switched one
+  // by one, and Explode (spread out to see everything; viewing only).
+  const [hiddenByView, setHiddenByView] = useKept<Record<string, string[]>>(`diagram-sitters-hidden|${world}`, {});
+  const [thumbsByView, setThumbsByView] = useKept<Record<string, boolean>>(`diagram-sitter-thumbs|${world}`, {});
+  const [flippedByView, setFlippedByView] = useKept<Record<string, string[]>>(`diagram-sitters-flipped|${world}`, {});
+  const [explode, setExplode] = useKept(`diagram-explode|${world}`, false);
+  const [thumbDrag, setThumbDrag] = useState<{ key: string; dx: number; dy: number } | null>(null);
   const flagged = itemsWithMisfits(data.items, world, tree); // in one of this tree's links that doesn't fit
   // Every link in the world that doesn't fit (owner, 30 Nov: kept from Items): a ⚠ button, a pop-up list.
-  const misfits = misfitLinks(data.items, world);
+  const misfits = flagsIn(data.items, world);
   const [misfitsShown, setMisfitsShown] = useState(false);
   // Scope (owner, 28 Nov): a network's workspace holds items brought in to be connected (for now,
   // not stored); the Out of scope panel shows what the view would take but isn't in it.
@@ -139,7 +168,12 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const [includeEmpty, setIncludeEmpty] = useKept(`diagram-include-empty|${world}`, true);
   const framed = includeEmpty ? dview.groups : dview.groups.filter((g) => membersOf(data.items, world, g).length > 0);
   const groupDrawing = groupView ? groupLayout(data.items, world, framed, direction, lookOf) : null;
-  const boxes = groupDrawing ? groupDrawing.boxes : arrangedLayout(data.items, world, tree, direction, folded, workspace);
+  const laidOut = groupDrawing ? groupDrawing.boxes : arrangedLayout(data.items, world, tree, direction, folded, workspace);
+  // Explode (owner, 1 Dec: "all text and boxes visible"): spread out for viewing only, so the dots and
+  // names on each line fit; drags and new items are put back to the unspread layout before they're kept.
+  const factor = explode && !groupView ? explodeFactor(data.items, world, laidOut, sittersShown) : 1;
+  const boxes = factor === 1 ? laidOut : laidOut.map((b) => ({ ...b, x: b.x * factor, y: b.y * factor }));
+  const unspread = (p: Point): Point => ({ x: p.x / factor, y: p.y / factor });
   const frames = groupDrawing?.frames ?? [];
   // A group's own handle on its frame (owner, 30 Nov: "a tap to be able to select a group"): its key
   // is the group's own, as an item; dragged into another frame, the group goes in that group too.
@@ -183,6 +217,9 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const linksOn = outlinesAll && linksShown;
   outlineSets.push(linkSet(data.items, world, linksShown, (kind) => !hiddenOutlines.includes(linkRowId(kind))));
   outlineSets.push(linkContainerSet(data.items, world, containersShown, (c) => !hiddenOutlines.includes(containerRowId(c))));
+  const anySitters = data.items.some((i) => i.kind === "link" && i.world === world && i.measuredFrom !== undefined);
+  if (anySitters) outlineSets.push({ id: SITTERS_SET, title: "Places along roads", on: sittersShown, rows: [] });
+  if (anySitters) outlineSets.push({ id: THUMBS_SET, title: "Along roads as thumbnails", on: !!thumbsByView[tree ?? ""], rows: [] });
   const containersOn = outlinesAll && containersShown;
   const toggleContainer = (id: string) => {
     if (containersOn && !hiddenOutlines.includes(id)) return setHiddenOutlines([...hiddenOutlines, id]);
@@ -198,7 +235,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (!outlinesAll) setOutlinesAll(true);
     if (!linksShown) setLinksShown(true);
   };
-  const pickSet = (id: string) => (id === LINKS_SET ? setLinksShown(!linksShown) : id === LINK_CONTAINERS_SET ? setContainersShown(!containersShown) : toggleOutline(id));
+  const pickSet = (id: string) => (id === LINKS_SET ? setLinksShown(!linksShown) : id === LINK_CONTAINERS_SET ? setContainersShown(!containersShown) : id === SITTERS_SET ? setSittersShown(!sittersShown) : id === THUMBS_SET ? (setThumbsByView({ ...thumbsByView, [tree ?? ""]: !thumbsByView[tree ?? ""] }), setFlippedByView({ ...flippedByView, [tree ?? ""]: [] })) : toggleOutline(id));
   const pickRow = (row: OverlayRow) => {
     if (row.opens === "link-kind") return toggleLinkKind(row.id);
     if (row.id.startsWith("link-container|")) return toggleContainer(row.id);
@@ -302,6 +339,14 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       gesture.current = { kind: "fold", key: fold, start: local(e), from: view, moved: false };
       return;
     }
+    // A place drawn on a stretch: tap selects, double-tap opens, a drag pans (its position is set on its card).
+    const sitter = (e.target as Element).closest("[data-sitter]")?.getAttribute("data-sitter");
+    if (sitter) {
+      // A thumbnail is dragged to where it's drawn; a dot isn't (its place is set on its card): a drag pans.
+      const thumb = (e.target as Element).closest("[data-thumb]") !== null;
+      gesture.current = { kind: thumb ? "thumb" : "sitter", key: sitter, start: local(e), from: view, moved: false };
+      return;
+    }
     const node = (e.target as Element).closest("[data-node]")?.getAttribute("data-node");
     const link = (e.target as Element).closest("[data-link]")?.getAttribute("data-link");
     if (link && !node) {
@@ -325,10 +370,14 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       const anchor = toDiagram(g.startCentre, g.from);
       const centre = middle(a, b);
       setView({ k, tx: centre.x - anchor.x * k, ty: centre.y - anchor.y * k });
-    } else if (g?.kind === "pan" || g?.kind === "fold" || g?.kind === "link") {
+    } else if (g?.kind === "pan" || g?.kind === "fold" || g?.kind === "link" || g?.kind === "sitter") {
       if (!g.moved && distance(at, g.start) < tapSlop(e.pointerType)) return;
       g.moved = true;
       setView({ k: g.from.k, tx: g.from.tx + at.x - g.start.x, ty: g.from.ty + at.y - g.start.y });
+    } else if (g?.kind === "thumb") {
+      if (!g.moved && distance(at, g.start) < tapSlop(e.pointerType)) return;
+      g.moved = true;
+      setThumbDrag({ key: g.key, dx: (at.x - g.start.x) / view.k, dy: (at.y - g.start.y) / view.k });
     } else if (g?.kind === "box") {
       if (!g.moved && distance(at, g.start) < tapSlop(e.pointerType)) return;
       g.moved = true;
@@ -361,6 +410,12 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (g?.kind === "pan" && !g.moved && view) return tapSpace(toDiagram(local(e), view));
     if (g?.kind === "fold" && !g.moved) return toggleFold(g.key);
     if (g?.kind === "link" && !g.moved) return tapLink(g.link);
+    if ((g?.kind === "sitter" || g?.kind === "thumb") && !g.moved) return tapBox(g.key);
+    if (g?.kind === "thumb" && thumbDrag) {
+      const base = thumbBase.get(g.key) ?? { x: 0, y: 0 };
+      setThumbDrag(null);
+      return undo.apply(setThumbOffset(data.items, world, tree, direction, g.key, { x: base.x + thumbDrag.dx, y: base.y + thumbDrag.dy }));
+    }
     if (g?.kind !== "box") return;
     if (!g.moved) return tapBox(g.key);
     const done = drag;
@@ -380,7 +435,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       await undo.apply(items);
       return setSelected([]);
     }
-    await undo.apply(moveBoxes(data.items, world, tree, direction, done.moving, done.dx, done.dy));
+    await undo.apply(moveBoxes(data.items, world, tree, direction, done.moving, done.dx / factor, done.dy / factor));
     setSelected([]); // a move is done: start afresh (owner, 26 Nov)
   };
 
@@ -478,7 +533,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // A new item made by double-tapping here: made through its card (owner, 28 Nov), then placed where
   // tapped and in the view's scope: inside the one selected box (a tree), at the top, in a network's
   // workspace, or in the group whose frame it was made in.
-  const madeAt = (at: Point, beside?: string) => {
+  const madeAt = (drawn: Point, beside?: string) => {
+    const at = unspread(drawn);
     const one = beside ?? (selected.length === 1 ? selected[0] : null);
     const inside = one && one !== ROOT ? itemOf(one) : null;
     const [viewKey, kind, groupsShown, dir, inGroup] = [tree, network, dview.groups, direction, groupView ? groupAt(beside ?? null) || frameAt(at) || dview.groups[0] : null];
@@ -504,8 +560,14 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // --- Scope: bringing items in and taking them out (owner, 28 Nov) ---------------------------------
   // Into a tree: inside a box (if dropped on one), else at the top. Into a network: connected to a box
   // (with the network type shown), else into the workspace. Placed where dropped.
-  const bringIn = async (keys: string[], at: Point | null, onto: string | null) => {
+  const bringIn = async (all: string[], drawn: Point | null, onto: string | null) => {
     if (!tree) return;
+    // A dot hidden from view, brought back (owner, 1 Dec): it snaps back to its place on the line.
+    const unhide = all.filter((k) => hiddenHere.includes(k));
+    if (unhide.length) setHiddenByView({ ...hiddenByView, [tree]: hidden.filter((k) => !unhide.includes(k)) });
+    const keys = all.filter((k) => !unhide.includes(k));
+    if (keys.length === 0) return setScopePicked([]);
+    const at = drawn && unspread(drawn);
     if (groupView) {
       // Into the group whose frame (or member box) it was dropped on; Bring in: the group chosen beside it.
       const into = groupAt(onto) ?? frameAt(at) ?? target;
@@ -781,6 +843,60 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   };
   // The network's own links are always drawn (they are its lines); others as Layers says.
   const lines = groupView ? [] : linkLines(data.items, world, plainLinks(data.items, world).filter((l) => (network && kindsOfView(tree ?? "").includes(l.linkKind)) || (linksOn && !hiddenOutlines.includes(linkRowId(l.linkKind)))), endAt);
+  // Places sitting on a drawn stretch, on its line (owner, 1 Dec); on a road with no stretch derived,
+  // hollow, spread evenly over the road. Hidden ones go to Out of scope; a world item can be a thumbnail.
+  const viewKey = tree ?? "";
+  const hidden = hiddenByView[viewKey] ?? [];
+  const thumbsHere = thumbsByView[viewKey] ?? false;
+  const flipped = flippedByView[viewKey] ?? [];
+  const isThumb = (key: string) => thumbsHere !== flipped.includes(key);
+  const hiddenHere: string[] = [];
+  const marks = new Map<string, Mark[]>();
+  const markLabel = (key: string, thumb: boolean) => {
+    const t = data.items.find((i): i is Thing => i.kind === "thing" && i.key === key);
+    return thumb && t ? clip(`${iconOf(data.items, t)} ${t.name}`, 15) : clip(nameOfKey(key), 14);
+  };
+  const addMark = (link: string, key: string, share: number | undefined, hollow: boolean) => {
+    if (hidden.includes(key)) return void (hiddenHere.includes(key) || hiddenHere.push(key));
+    const m: Mark = { key, label: markLabel(key, isThumb(key)), share, hollow, selected: selected.includes(key) };
+    marks.set(link, [...(marks.get(link) ?? []), m]);
+  };
+  if (sittersShown && anySitters) {
+    const drawn = new Set(lines.map((l) => l.link.key));
+    for (const l of lines) {
+      if (!l.link.partOf?.length && !l.link.asThing) continue;
+      for (const x of sittersOnStretch(data.items, world, l.link)) addMark(l.link.key, x.place, x.share, x.share === undefined);
+    }
+    for (const road of new Set(lines.flatMap((l) => l.link.partOf ?? []))) {
+      const off = sittersOffStretch(data.items, world, road);
+      const run = alongLinks(data.items, world, road).pieces[0]?.runs[0];
+      if (!off.length || !run) continue;
+      off.forEach((x, i) => {
+        // Evenly over the road, each in the middle of its share of it, never on a town's box.
+        const u = ((i + 0.5) / off.length) * run.links.length;
+        const n = Math.min(Math.floor(u), run.links.length - 1);
+        const link = run.links[n];
+        const along = Math.min(0.8, Math.max(0.2, u - n));
+        if (drawn.has(link.key)) addMark(link.key, x.place, run.points[n] === link.from ? along : 1 - along, true);
+      });
+    }
+  }
+  // Thumbnails: where they were dragged, else beside their dot, alternate sides; the drag under way on top.
+  const thumbBase = new Map<string, Point>();
+  {
+    const stored = thumbOffsets(data.items, world, tree, direction);
+    markPoints(lines, marks, 1, 14).forEach(({ mark, normal }, n) => {
+      if (!isThumb(mark.key)) return;
+      const side = n % 2 ? -1 : 1;
+      const base = stored.get(mark.key) ?? { x: normal.x * 60 * side, y: normal.y * 60 * side };
+      thumbBase.set(mark.key, base);
+      mark.thumb = thumbDrag?.key === mark.key ? { x: base.x + thumbDrag.dx, y: base.y + thumbDrag.dy } : base;
+    });
+  }
+  const sitterKeys = new Set([...marks.values()].flat().map((m) => m.key));
+  const onlySitters = selected.length > 0 && selected.every((k) => sitterKeys.has(k) && !byKey.has(k));
+  const hiddenThings = hiddenHere.map((k) => data.items.find((i): i is Thing => i.kind === "thing" && i.key === k)).filter((t): t is Thing => !!t && !outside.some((o) => o.key === t.key));
+  const outsideShown = [...outside, ...hiddenThings];
   const bulge = undefined; // lines run side to side, straight (spread apart when several share ends)
   const bands = containersOn && !groupView ? containerBands(data.items, world, linkContainersIn(data.items, world).filter((c) => !hiddenOutlines.includes(containerRowId(c.key))), endAt) : [];
   const worldName = worldOf(data.items, world)?.name ?? "World";
@@ -800,7 +916,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           <button className={tab === "list" ? "on" : ""} onClick={() => setTab("list")}>List</button>
         </nav>
         <ViewPicker data={data} world={world} view={dview} onChange={setDview} onOpen={(key) => nav.open({ name: groupView ? "place" : "link-kind", key })} />
-        {misfits.length > 0 && <span className="tool-row"><button className="tool warn-tool" onClick={() => setMisfitsShown(true)}>⚠ {misfits.length} {misfits.length === 1 ? "doesn't" : "don't"} fit</button></span>}
+        {misfits.length > 0 && <span className="tool-row"><FlagButtons flags={misfits} onOpen={() => setMisfitsShown(true)} /></span>}
         <span className="tool-row">
           <button className="tool" onClick={() => newView("one parent")}>+ New tree</button>
           <button className="tool" onClick={() => newView("none")}>+ New network type</button>
@@ -833,7 +949,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           <button className={mode === "join" ? "on" : ""} onClick={() => setMode("join")}>Connect</button>
         </nav>}
         {!network && <label className="choice"><input type="checkbox" checked={withBranch} onChange={() => setWithBranch(!withBranch)} /> Branch follows</label>}
-        <label className="choice"><input type="checkbox" checked={scopeShown} onChange={() => setScopeShown(!scopeShown)} /> Out of scope ({outside.length})</label>
+        <label className="choice"><input type="checkbox" checked={scopeShown} onChange={() => setScopeShown(!scopeShown)} /> Out of scope ({outsideShown.length})</label>
+        {!groupView && <label className="choice"><input type="checkbox" checked={explode} onChange={() => setExplode(!explode)} /> Explode</label>}
         <span className="tool-row outlines-menu">
           <button className={outlined.length || linksOn ? "tool on" : "tool"} onClick={() => setOutlineMenu(!outlineMenu)}>Layers ▾</button>
           {outlineMenu && (
@@ -879,6 +996,16 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           <LinkBar data={data} world={world} linkKeys={pickedLinks} onOpen={(key) => nav.open({ name: "link", key })} onContainer={() => setLinkContainer(true)} apply={(items) => undo.apply(items)} onClose={() => setPickedLinks([])} />
         ) : selected.length === 1 && isFrame(selected[0]) ? (
           <FrameInfo data={data} group={frames.find((f) => f.group.key === selected[0])!.group} look={lookOf(frames.find((f) => f.group.key === selected[0])!.group)} onChange={(patch) => setFrame(selected[0], patch)} onOpen={() => nav.open({ name: "place", key: selected[0] })} onClose={() => setSelected([])} />
+        ) : onlySitters ? (
+          <>
+            <div className="title">{selected.length === 1 ? nameOfKey(selected[0]) : `${selected.length} selected`} <span className="sub">· on a road</span></div>
+            <div className="selection-buttons">
+              {selected.length === 1 && <button className="primary" onClick={() => nav.open({ name: "place", key: selected[0] })}>Open</button>}
+              <button onClick={() => (setHiddenByView({ ...hiddenByView, [viewKey]: [...new Set([...hidden, ...selected])] }), setSelected([]))}>Hide from view</button>
+              <button onClick={() => setFlippedByView({ ...flippedByView, [viewKey]: [...flipped.filter((k) => !selected.includes(k)), ...selected.filter((k) => !flipped.includes(k))] })}>{isThumb(selected[0]) ? "As a dot" : "As a thumbnail"}</button>
+              <button onClick={() => setSelected([])}>Clear</button>
+            </div>
+          </>
         ) : selected.length > 0 ? (
           <>
             <div className="title">{selected.length} selected <span className="sub">· drag one to move them all</span></div>
@@ -974,13 +1101,14 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
                   </g>
                 );
               })}
+              <SitterMarks lines={lines} marks={marks} k={1} gap={14} bulge={bulge} />
             </g>
           </svg>
         )}
       </div>
       <div className="side-column">
         {scopeShown && tree && (
-          <ScopePanel data={data} world={world} things={outside} network={network} into={groupView ? intoChoice : undefined} selected={scopePicked} onSelect={setScopePicked} onOpen={(key) => nav.open({ name: "place", key })} onBringIn={(keys) => bringIn(keys, null, null)} onCarry={startCarry} />
+          <ScopePanel data={data} world={world} things={outsideShown} network={network} into={groupView ? intoChoice : undefined} selected={scopePicked} onSelect={setScopePicked} onOpen={(key) => nav.open({ name: "place", key })} onBringIn={(keys) => bringIn(keys, null, null)} onCarry={startCarry} />
         )}
         <OverlayList heading="Key" sets={outlineSets} picked={outlineHover} onRow={pickRow} onHover={setOutlineHover} onOpen={(row) => nav.open({ name: row.opens, key: row.key })} />
       </div>
@@ -991,7 +1119,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         <div className="popup-back" onClick={() => setMisfitsShown(false)}>
           <div className="popup" onClick={(e) => e.stopPropagation()}>
             <button className="link popup-close" aria-label="Close" onClick={() => setMisfitsShown(false)}>✕</button>
-            <h2>Links that don't fit</h2>
+            <h2>Flagged</h2>
             <MisfitList data={data} nav={nav} misfits={misfits} save={(items) => undo.apply(items)} />
           </div>
         </div>

@@ -52,6 +52,35 @@ export function linkLines(items: Item[], world: string, links: Link[], at: (thin
 // The lines as SVG. `k` is the zoom (lines keep their width on screen); `gap` is the spread between
 // links that share their ends; `bulge` bows every line out that way (the Diagram: boxes in one column
 // would hide a straight line, so it bows out to the side).
+// A place sitting on a stretch, drawn on its line (owner, 1 Dec): at its share of the way from the
+// link's from end, or (no share derived) hollow, spread evenly. Tap and double-tap as a box.
+// Or, for a world item shown as a thumbnail (owner, 1 Dec), the dot stays and a thin line runs from it
+// to a small box at `thumb` (an offset from the dot; tap, double-tap, and drag in Arrange).
+export type Mark = { key: string; label: string; share?: number; hollow?: boolean; selected: boolean; thumb?: { x: number; y: number } };
+export const THUMB_W = 120;
+export const THUMB_H = 30;
+
+// Where each mark on a line is drawn (the same curves as LinkLines), with the line's direction there.
+export function markPoints(lines: LinkLine[], marks: Map<string, Mark[]>, k: number, gap = 10, bulge?: Point): { line: LinkLine; mark: Mark; p: Point; normal: Point }[] {
+  const pairs = new Map<string, LinkLine[]>();
+  for (const l of lines) {
+    const id = [l.link.from, l.link.to].sort().join("|");
+    pairs.set(id, [...(pairs.get(id) ?? []), l]);
+  }
+  return lines.flatMap((l) => {
+    const all = marks.get(l.link.key) ?? [];
+    if (!all.length) return [];
+    const group = pairs.get([l.link.from, l.link.to].sort().join("|"))!;
+    const flip = l.link.from > l.link.to ? -1 : 1;
+    const offset = ((group.indexOf(l) - (group.length - 1) / 2) * gap * flip) / k;
+    const mid = bend(l.a, l.b, offset, bulge ?? l.bow);
+    const loose = all.filter((x) => x.share === undefined);
+    const length = Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y) || 1;
+    const normal = { x: -(l.b.y - l.a.y) / length, y: (l.b.x - l.a.x) / length };
+    return all.map((m) => ({ line: l, mark: m, normal, p: onCurve(l.a, mid.control, l.b, m.share ?? (loose.indexOf(m) + 1) / (loose.length + 1)) }));
+  });
+}
+
 export function LinkLines({ lines, k, picked, gap = 10, bulge }: { lines: LinkLine[]; k: number; picked: string[]; gap?: number; bulge?: Point }) {
   const pairs = new Map<string, LinkLine[]>();
   for (const l of lines) {
@@ -82,6 +111,38 @@ export function LinkLines({ lines, k, picked, gap = 10, bulge }: { lines: LinkLi
   );
 }
 
+// The places on the lines, drawn above the boxes so a box never hides one: the same curves as LinkLines.
+export function SitterMarks({ lines, marks, k, gap = 10, bulge }: { lines: LinkLine[]; marks: Map<string, Mark[]>; k: number; gap?: number; bulge?: Point }) {
+  const all = markPoints(lines, marks, k, gap, bulge);
+  // Names alternate below and above the line, in order along it, so near ones don't overlap.
+  const below = (x: (typeof all)[number]) => all.filter((y) => y.line === x.line).sort((a, b) => a.p.x - b.p.x || a.p.y - b.p.y).indexOf(x) % 2 === 0;
+  return (
+    <g className="sitter-marks">
+      {all.map((x) => {
+        const { line, mark: m, p } = x;
+        const cls = "sitter-mark" + (m.hollow || m.share === undefined ? " hollow" : "") + (m.selected ? " selected" : "");
+        return (
+          <g key={`${line.link.key}|${m.key}`} style={{ color: line.style.colour }}>
+            {m.thumb && <line className="sitter-leader" x1={p.x} y1={p.y} x2={p.x + m.thumb.x} y2={p.y + m.thumb.y} style={{ strokeWidth: 1 / k }} />}
+            <g data-sitter={m.key} className={cls} transform={`translate(${p.x} ${p.y})`}>
+              <circle className="sitter-hit" r={14 / k} />
+              <circle className="sitter-dot" r={6 / k} />
+              {!m.thumb && <text y={(below(x) ? 20 : -11) / k} style={{ fontSize: 11 / k }}>{m.label}</text>}
+            </g>
+          </g>
+        );
+      })}
+      {/* Thumbnails last, so no dot sits over one. */}
+      {all.filter((x) => x.mark.thumb).map(({ line, mark: m, p }) => (
+        <g key={`thumb|${line.link.key}|${m.key}`} data-sitter={m.key} data-thumb={m.key} className={"diagram-node sitter-thumb" + (m.selected ? " selected" : "")} style={{ color: line.style.colour }} transform={`translate(${p.x + m.thumb!.x - THUMB_W / 2} ${p.y + m.thumb!.y - THUMB_H / 2})`}>
+          <rect width={THUMB_W} height={THUMB_H} rx={7} />
+          <text x={8} y={THUMB_H / 2 + 4} style={{ fontSize: 12 }}>{m.label}</text>
+        </g>
+      ))}
+    </g>
+  );
+}
+
 // A quadratic curve bowed sideways by `offset`: its control point, the point halfway along, and the
 // direction there (for the arrow).
 function bend(a: Point, b: Point, offset: number, bulge?: Point) {
@@ -94,6 +155,12 @@ function bend(a: Point, b: Point, offset: number, bulge?: Point) {
   const control = { x: (a.x + b.x) / 2 + side.x, y: (a.y + b.y) / 2 + side.y };
   const point = { x: 0.25 * a.x + 0.5 * control.x + 0.25 * b.x, y: 0.25 * a.y + 0.5 * control.y + 0.25 * b.y };
   return { control, point, tangent: { x: dx / length, y: dy / length } };
+}
+
+// A point on the quadratic curve a → b (control c), t from 0 at a to 1 at b.
+function onCurve(a: Point, c: Point, b: Point, t: number): Point {
+  const u = 1 - t;
+  return { x: u * u * a.x + 2 * u * t * c.x + t * t * b.x, y: u * u * a.y + 2 * u * t * c.y + t * t * b.y };
 }
 
 function Arrow({ at, towards, k }: { at: Point; towards: Point; k: number }) {

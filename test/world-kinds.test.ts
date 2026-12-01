@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { Item, LinkKind, ThingKind } from "../src/items/items";
 import { newWorld, thingKindsIn, worldOf } from "../src/world/world";
-import { cloneLinkKind, fieldsOffered, fitsTree, flavoursOf, hasKind, inOrder, kindLine, kindTree, misfit, misfitLinks, moveInOrder, removeLinkKind, setFlavourOf } from "../src/world/kinds";
+import { cloneLinkKind, fieldsOffered, fitsTree, flavoursOf, hasKind, inOrder, kindLine, kindTree, misfit, flagsIn, moveInOrder, removeLinkKind, setFlavourOf } from "../src/world/kinds";
 import { setParent, topPlaces } from "../src/world/places";
 import { outOfScope } from "../src/world/views";
 import { addToGroup } from "../src/world/groups";
@@ -130,7 +130,7 @@ describe("what a link kind takes: scope, exclude, warn (owner, 26 Nov)", () => {
     const { items, road } = setUp({ scope: [place], strictness: "warn" });
     const moved = setParent(items, W, `${W}.thing.bob`, `${W}.thing.hills`, road);
     expect(moved.problem).toBeUndefined();
-    expect(misfitLinks(moved.items, W).map((m) => m.why)).toEqual([`"road" takes Place inside; bob doesn't fit`]);
+    expect(flagsIn(moved.items, W).map((m) => m.why)).toEqual([`"road" takes Place inside; bob doesn't fit`]);
     expect(fitsTree(items, W, road, `${W}.thing.bob`)).toBe(true); // a warn-only tree shows everything
   });
 
@@ -190,15 +190,15 @@ describe("one list for both ends, or a list per end (owner, 26 Nov)", () => {
 
 describe("links that stop fitting after a rule changes (owner, 26 Nov)", () => {
   it("are flagged, strict or warn, and never removed", async () => {
-    const { misfitLinks, itemsWithMisfits } = await import("../src/world/kinds");
+    const { flagsIn, itemsWithMisfits } = await import("../src/world/kinds");
     const made = withFlavours();
     const tree = made.items.find((i) => i.kind === "link-kind" && i.name === "in")!.key;
     const a: Item = { key: `${W}.thing.a`, kind: "thing", world: W, name: "A", kinds: [made.place], fields: [] };
     const b: Item = { key: `${W}.thing.b`, kind: "thing", world: W, name: "B", kinds: [made.place], fields: [] };
     const linked = setParent([...made.items, a, b], W, a.key, b.key).items;
-    expect(misfitLinks(linked, W)).toEqual([]);
+    expect(flagsIn(linked, W)).toEqual([]);
     const tightened = linked.map((i) => (i.key === tree ? { ...(i as LinkKind), scope: [made.city] } : i));
-    expect(misfitLinks(tightened, W).map((m) => m.why)).toEqual([`"in" takes City inside; A doesn't fit`]);
+    expect(flagsIn(tightened, W).map((m) => m.why)).toEqual([`"in" takes City inside; A doesn't fit`]);
     expect([...itemsWithMisfits(tightened, W)].sort()).toEqual([a.key, b.key]);
     expect(tightened.filter((i) => i.kind === "link")).toHaveLength(1); // kept
   });

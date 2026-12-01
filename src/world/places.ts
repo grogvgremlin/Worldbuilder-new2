@@ -28,7 +28,7 @@ function treeLinks(items: Item[], world: string, tree?: string): Link[] {
 }
 
 // An item's parent, or null at the top. With more than one (from an upload), the first; the second
-// is flagged by `misfitLinks`.
+// is flagged by `flagsIn`.
 export function parentOf(items: Item[], world: string, thing: string, tree?: string): string | null {
   return treeLinks(items, world, tree).find((l) => l.from === thing)?.to ?? null;
 }

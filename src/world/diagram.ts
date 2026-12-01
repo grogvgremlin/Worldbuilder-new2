@@ -99,6 +99,24 @@ export function moveBoxes(items: Item[], world: string, tree: string | undefined
   });
 }
 
+// A place drawn as a thumbnail beside its spot on a road (owner, 1 Dec): where it was dragged, kept as
+// an offset from that spot, with the view's boxes ("<place>@thumb"). Tidy forgets these too.
+const THUMB = "@thumb";
+
+export function thumbOffsets(items: Item[], world: string, tree: string | undefined, direction: Direction): Map<string, { x: number; y: number }> {
+  const saved = savedFor(items, world, tree, direction)?.positions ?? [];
+  return new Map(saved.filter((p) => p.thing.endsWith(THUMB)).map((p) => [p.thing.slice(0, -THUMB.length), { x: p.x, y: p.y }]));
+}
+
+export function setThumbOffset(items: Item[], world: string, tree: string | undefined, direction: Direction, place: string, offset: { x: number; y: number }): Item[] {
+  if (!tree) return items;
+  return updateWorld(items, world, (w) => {
+    const others = (w.diagrams ?? []).filter((d) => !(d.tree === tree && d.direction === direction));
+    const kept = (savedFor(items, world, tree, direction)?.positions ?? []).filter((p) => p.thing !== place + THUMB);
+    return { ...w, diagrams: [...others, { tree, direction, positions: [...kept, { thing: place + THUMB, x: Math.round(offset.x), y: Math.round(offset.y) }] }] };
+  });
+}
+
 // Forgets the hand placing for this tree and direction: back to the automatic layout.
 export function tidyLayout(items: Item[], world: string, tree: string | undefined, direction: Direction): Item[] {
   return updateWorld(items, world, (w) => {

@@ -488,3 +488,35 @@ main:has(.diagram-wrap) { max-width: none; }
 .frame-switches .segments { margin: 0; }
 .all-frames { display: inline-flex; align-items: center; gap: 6px; }
 .all-frames .segments { margin: 0; }
+
+/* Flags at three levels (owner, 1 Dec): red, yellow, outlined. */
+.flag-icon { vertical-align: -0.12em; overflow: visible; }
+.flag-icon path { stroke-width: 1.6; }
+.flag-icon.flag-break path:first-child { fill: #c62828; stroke: #c62828; }
+.flag-icon.flag-warn path:first-child { fill: #f2c200; stroke: #b08a00; }
+.flag-icon.flag-info path:first-child { fill: none; stroke: var(--warn); }
+.flag-icon .mark { fill: none; stroke-width: 2.2; }
+.flag-icon.flag-break .mark { stroke: #fff; }
+.flag-icon.flag-warn .mark { stroke: #3a2c00; }
+.flag-icon.flag-info .mark { stroke: var(--warn); }
+.flag-why-break { color: #c62828; }
+.flag-why-warn, .flag-why-info { color: var(--warn); }
+.tool-row button.tool.flag-tool { padding-left: 8px; padding-right: 8px; }
+
+/* Along it, measured (owner, 1 Dec): points with their values, and what sits between them. */
+.along-list { list-style: none; margin: 4px 0 8px; padding: 0; }
+.along-list li { margin: 0; }
+.along-point, .along-sitter { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; padding: 3px 0; }
+.along-sitter { padding-left: 16px; }
+.along-list button.link { display: inline; width: auto; padding: 0; border: 0; background: none; margin: 0; }
+
+/* Places along roads on the Diagram (owner, 1 Dec). */
+.sitter-mark .sitter-hit { fill: transparent; stroke: none; }
+.sitter-mark .sitter-dot { fill: currentColor; stroke: var(--panel, #fff); stroke-width: 2; }
+.sitter-mark.hollow .sitter-dot { fill: var(--panel, #fff); stroke: currentColor; stroke-width: 2; }
+.sitter-mark.selected .sitter-dot { stroke: var(--accent, #2f6f8f); stroke-width: 3.5; }
+.sitter-mark text { fill: var(--ink); text-anchor: middle; paint-order: stroke; stroke: var(--ground); stroke-width: 3px; }
+.position-line { display: block; }
+.sitter-leader { stroke: currentColor; opacity: 0.7; }
+.sitter-thumb rect { fill: var(--panel); stroke: currentColor; stroke-width: 1.2; }
+.sitter-thumb text { fill: var(--ink); }

@@ -176,9 +176,9 @@ function containerMisfit(items: Item[], world: string, link: Link): string | nul
   const type = containerTypeOf(linkKindsIn(items, world).find((k) => k.key === link.linkKind));
   if (type === "none") return null;
   const holds = containerOf(items, world, link.to);
-  if (holds.type === type && holds.kinds.includes(link.linkKind)) return null;
+  if (holds.type === type) return null; // the right sort: which kind brought it in doesn't matter (owner, 1 Dec)
   const name = items.find((i) => i.key === link.to)?.name ?? link.to;
-  return holds.type === type ? `${name} holds by another kind` : `${name} is a ${CONTAINER_WORDS[holds.type].toLowerCase()} container, not a ${CONTAINER_WORDS[type].toLowerCase()} one`;
+  return `${name} is a ${CONTAINER_WORDS[holds.type].toLowerCase()} container, not a ${CONTAINER_WORDS[type].toLowerCase()} one`;
 }
 
 // In a tree: this link is an item's second parent, or it closes a loop.

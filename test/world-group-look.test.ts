@@ -85,3 +85,18 @@ describe("a group's look kept before 30 Nov moves to its group kind (one templat
     expect("groupLook" in (up.find((i) => i.key === w.valley) as Thing)).toBe(false);
   });
 });
+
+describe("a group in the group, ringed (owner, 1 Dec: lines from the parent, not a chain)", () => {
+  it("lists the group's own box first", async () => {
+    const { addToGroup: add, membersOf: members } = await import("../src/world/groups");
+    const items = newWorld([], "Averland borders", "sample");
+    const W2 = "averland-borders";
+    const key = (n: string) => (items.find((i) => i.kind === "thing" && i.name === n) as Thing).key;
+    const valley = key("Aver valley"), town = key("Zweibrücken");
+    const kind = members(items, W2, valley)[0].linkKind.key;
+    const without = items.filter((i) => !(i.kind === "link" && i.from === town && i.to === valley));
+    const withMembers = add(without, W2, town, kind, valley, { brings: "members" }).items;
+    const ring = groupLayout(withMembers, W2, [valley], "across").rings.find((r) => r.why === "nested")!;
+    expect([ring.boxes[0], ring.hub]).toEqual([`${valley}::${town}`, `${valley}::${town}`]);
+  });
+});

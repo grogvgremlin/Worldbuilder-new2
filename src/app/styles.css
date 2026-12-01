@@ -488,6 +488,3 @@ main:has(.diagram-wrap) { max-width: none; }
 .frame-switches .segments { margin: 0; }
 .all-frames { display: inline-flex; align-items: center; gap: 6px; }
 .all-frames .segments { margin: 0; }
-.formatting-head { font-weight: 700; font-size: .85rem; text-transform: uppercase; letter-spacing: .04em; color: var(--ink); margin: 10px 0 4px; padding-top: 6px; border-top: 1px solid var(--line); }
-.formatting-head:first-child { border-top: 0; padding-top: 0; }
-.swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: middle; border: 1px solid var(--line); }

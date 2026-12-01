@@ -1,6 +1,7 @@
 // What an item is as a container (owner, 30 Nov): one of none, a tree container, a group or a link
 // container, never two. A tree container can hold in several trees (towns and areas: different views
-// of the same thing); a group or a link container holds by one kind.
+// of the same thing). A group's kind is its template; members may come in by any group kind that takes
+// them (owner, 1 Dec: "Place is allowed in Aver valley … the container information is irrelevant").
 //   - containerOf: what it is, as stored, else worked out from its links (the first sort found);
 //   - holdsAs: before anything is put in it by a link kind: a plain item becomes that sort of
 //     container; a tree container takes another tree; the wrong sort is refused;
@@ -61,8 +62,7 @@ export function holdsAs(items: Item[], world: string, thing: string, linkKind: s
   const now = containerOf(items, world, thing);
   const name = items.find((i) => i.key === thing)?.name ?? thing;
   if (now.type !== "none" && now.type !== type) return { items, problem: `${name} is a ${CONTAINER_WORDS[now.type].toLowerCase()} container, not a ${CONTAINER_WORDS[type].toLowerCase()} one (change it on its card)` };
-  if (now.kinds.includes(linkKind)) return { items: store(items, thing, now) };
-  if (now.type !== "none" && type !== "tree") return { items, problem: `${name} holds by "${linkKindsIn(items, world).find((k) => k.key === now.kinds[0])?.name ?? now.kinds[0]}", not "${kind!.name}" (change it on its card)` };
+  if (now.kinds.includes(linkKind) || (now.type !== "none" && type !== "tree" && now.kinds.length > 0)) return { items: store(items, thing, now) };
   return { items: store(items, thing, { type, kinds: [...now.kinds, linkKind] }) };
 }
 

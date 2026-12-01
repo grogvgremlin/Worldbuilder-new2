@@ -275,13 +275,15 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     return !descendantsOf(data.items, world, dragged, tree).some((d) => d.key === target);
   };
 
-  // Move inside on a group view (owner, 30 Nov): onto a group's tab, into that group; onto a box in a
-  // tree drawn in a frame, inside it in that tree; elsewhere, nowhere to go inside.
+  // Move inside on a group view (owner, 30 Nov): onto a group's tab, or a group's own box in another
+  // frame (1 Dec), into that group; onto a box in a tree drawn in a frame, inside it in that tree.
   const canDropIn = (dragged: string, target: string): boolean => {
     if (!groupView) return canDrop(dragged, target);
     if (isFrame(target)) return itemOf(dragged) !== target;
     const t = groupDrawing?.treeOf.get(target);
-    if (!t || itemOf(dragged) === itemOf(target) || refusal(data.items, world, t, "to", itemOf(target))) return false;
+    // A group's own box (not in a drawn tree): into that group (owner, 1 Dec), if it would take it.
+    if (!t) return itemOf(dragged) !== itemOf(target) && containerOf(data.items, world, itemOf(target)).type === "group" && groupKindsFor(data.items, world, [itemOf(dragged)], itemOf(target)).length > 0;
+    if (itemOf(dragged) === itemOf(target) || refusal(data.items, world, t, "to", itemOf(target))) return false;
     return !descendantsOf(data.items, world, itemOf(dragged), t).some((d) => d.key === itemOf(target));
   };
 
@@ -400,9 +402,22 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (done.over && mode === "inside") {
       if (isFrame(done.over)) return (addMembers(done.dragged.filter((k) => k !== done.over), done.over), setSelected([]));
       const tree = groupDrawing?.treeOf.get(done.over);
+      // Onto a group's own box inside another frame (owner, 1 Dec: Zweibrücken inside Aver valley): into
+      // that group, out of the frame's group it came from.
+      if (!tree && containerOf(data.items, world, itemOf(done.over)).type === "group") {
+        const items = movedBetweenGroups(data.items, done.dragged.filter((k) => !isFrame(k) && k !== done.over), itemOf(done.over));
+        if (items !== data.items) await undo.apply(items);
+        return setSelected([]);
+      }
       let items = data.items;
-      for (const k of done.dragged) items = setParent(items, world, itemOf(k), itemOf(done.over), tree).items;
-      await undo.apply(items);
+      const problems: string[] = [];
+      for (const k of done.dragged) {
+        const result = setParent(items, world, itemOf(k), itemOf(done.over), tree);
+        if (result.problem) problems.push(`${nameOfKey(k)}: ${result.problem}`);
+        else items = result.items;
+      }
+      if (items !== data.items) await undo.apply(items);
+      if (problems.length) alert(`Not moved:\n${problems.join("\n")}`);
       return setSelected([]);
     }
     // Dropped outside every frame: arranged in its own frame, which grows round it.
@@ -666,18 +681,23 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (keys.length) setFocus(`${group}::${keys[0]}`);
     if (problems.length) alert(`Not added:\n${problems.join("\n")}`);
   };
-  // Dragged from one group's frame to another's: in the new group, out of the old.
+  // Dragged from one group's frame to another group: in the new group (by its own kind), out of the old
+  // one if it was in it directly. What can't go says why.
   const movedBetweenGroups = (start: Item[], boxKeys: string[], to: string): Item[] => {
     let items = start;
+    const problems: string[] = [];
     for (const k of boxKeys) {
       const from = groupOfBox(k);
-      if (!from || from === to) continue;
-      const link = groupsOf(items, world, itemOf(k)).find((m) => m.thing.key === from);
-      if (!link) continue;
-      const added = addToGroup(items, world, itemOf(k), link.linkKind.key, to);
-      if (added.problem && !/already/.test(added.problem)) { alert(`${nameOfKey(k)}: ${added.problem}`); continue; }
-      items = removeFromGroup(added.items, world, itemOf(k), link.linkKind.key, from);
+      if (from === to) continue;
+      const kind = groupKindsFor(items, world, [itemOf(k)], to)[0];
+      if (!kind) { problems.push(`${nameOfKey(k)}: ${nameOfKey(to)} doesn't take it`); continue; }
+      const added = addToGroup(items, world, itemOf(k), kind.key, to);
+      if (added.problem && !/already/.test(added.problem)) { problems.push(`${nameOfKey(k)}: ${added.problem}`); continue; }
+      items = added.items;
+      const link = from ? groupsOf(items, world, itemOf(k)).find((m) => m.thing.key === from) : undefined;
+      if (link) items = removeFromGroup(items, world, itemOf(k), link.linkKind.key, from!);
     }
+    if (problems.length) alert(`Not moved:\n${problems.join("\n")}`);
     return items;
   };
   // A carry from the panel: follows the pointer anywhere on the page; let go over the diagram, it lands.
@@ -925,7 +945,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
                 const gap = r.why === "nested" ? 6 : 4;
                 return (
                   <g key={`ring-${i}`} className={`group-line ${r.why}`}>
-                    {at.length > 1 && <path d={at.map((p, j) => `${j ? "L" : "M"}${p.x + NODE_W / 2} ${p.y + NODE_H / 2}`).join(" ")} />}
+                    {/* A group in the group drawn here: a line from it to each member it brings; otherwise one after another. */}
+                    {at.length > 1 && <path d={r.hub ? at.slice(1).map((p) => `M${at[0].x + NODE_W / 2} ${at[0].y + NODE_H / 2}L${p.x + NODE_W / 2} ${p.y + NODE_H / 2}`).join(" ") : at.map((p, j) => `${j ? "L" : "M"}${p.x + NODE_W / 2} ${p.y + NODE_H / 2}`).join(" ")} />}
                     {at.map((p, j) => <rect key={j} x={p.x - gap} y={p.y - gap} width={NODE_W + gap * 2} height={NODE_H + gap * 2} rx={10} />)}
                   </g>
                 );

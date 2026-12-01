@@ -254,9 +254,13 @@ export function ContainerSection({ data, nav, thing, editing, save }: Part) {
               </select>
             </div>
           )}
-          {!editing && now.kinds[0] && <p className="sub">By "{kindName(now.kinds[0])}".</p>}
-          {/* What it takes, from its kind: read here, changed on the kind's card (owner, 1 Dec). */}
-          {now.type === "group" && now.kinds[0] && <p className="sub">Takes {takesText(data.items, world, now.kinds[0], "from")} · <button className="link" onClick={() => nav.open({ name: "link-kind", key: now.kinds[0] })}>its kind's card</button></p>}
+          {/* Its kind, which opens the kind's card, and what it takes (owner, 1 Dec: one line, no repeats). */}
+          {now.kinds[0] && (
+            <p className="sub">
+              {!editing && <>By <button className="link" onClick={() => nav.open({ name: "link-kind", key: now.kinds[0] })}>{kindName(now.kinds[0])}</button> · </>}
+              {now.type === "group" ? `Takes ${takesText(data.items, world, now.kinds[0], "from")}` : ""}
+            </p>
+          )}
           {count > 0 && displaySwitch}
           {now.type === "group" && now.kinds[0] && <GroupHolds data={data} nav={nav} thing={thing} editing={editing} save={save} display={display} kind={now.kinds[0]} />}
           {now.type === "links" && <LinksHolds data={data} nav={nav} thing={thing} editing={editing} save={save} />}
@@ -318,7 +322,7 @@ function GroupHolds({ data, nav, thing, editing, save, display, kind }: Part & {
   const treesOf = linkKindsOf(data.items, world, "one parent").map((k) => ({ key: k.key, name: k.name }));
   const bringers = direct.filter((d) => d.link.brings);
   const alone = members.filter((m) => !m.via && !bringers.some((b) => b.thing.key === m.thing.key));
-  const broughtBy = (key: string) => members.filter((m) => m.via?.key === key).map((m) => m.thing);
+  const broughtBy = (key: string) => effectiveMembers(data.items, world, thing.key, key).map((m) => m.thing);
   const choices = thingsIn(data.items, world)
     .filter((t) => t.key !== thing.key && !direct.some((d) => d.thing.key === t.key) && !refusal(data.items, world, kind, "from", t.key))
     .map((t) => ({ key: t.key, name: t.name }))
@@ -690,7 +694,7 @@ export function dates(link: Link): string {
 // kind with them and moves this group onto it, after asking (owner: "I don't want the grouping to
 // change unless you explicitly agree").
 
-export function FormattingSection({ data, thing, editing, save, change }: Part & { change: (patch: Partial<Thing>) => void }) {
+export function FormattingSection({ data, nav, thing, editing, save, change }: Part & { change: (patch: Partial<Thing>) => void }) {
   const [trying, setTrying] = useState<StoredLook | undefined | null>(null); // null: not editing the frame
   const world = thing.world;
   const holds = containerOf(data.items, world, thing.key);
@@ -708,7 +712,7 @@ export function FormattingSection({ data, thing, editing, save, change }: Part &
   };
   return (
     <CardFold card="item" id="formatting" title="Formatting">
-      <div className="formatting-head">Item</div>
+      <div className="sub field-group">Item</div>
       {editing ? (
         <label className="colour-row">
           <span className="sub">Outline colour</span>
@@ -716,19 +720,20 @@ export function FormattingSection({ data, thing, editing, save, change }: Part &
           {thing.colour && <button className="link" onClick={() => change({ colour: undefined })}>Use the default</button>}
         </label>
       ) : (
-        <p className="sub">Outline colour: {thing.colour ? <span className="swatch" style={{ background: thing.colour }} /> : "the default"}</p>
+        <div className="field"><span className="label">Outline colour</span><span>{thing.colour ?? "the default"}</span></div>
       )}
       {kind && (
         <>
-          <div className="formatting-head">Diagram (its frame)</div>
+          {/* Its frame: its group kind's settings, shown; Edit tries changes, kept only by Save as new template. */}
+          <div className="sub field-group">
+            Diagram, from <button className="link" onClick={() => nav.open({ name: "link-kind", key: kind.key })}>{kind.name}</button>
+            {trying === null && <> · <button className="link" onClick={() => setTrying(kind.groupLook)}>Edit</button></>}
+          </div>
           {trying === null ? (
-            <>
-              <p className="sub">{lookWords(kind.groupLook)} · from "{kind.name}", its template.</p>
-              <div className="buttons"><button onClick={() => setTrying(kind.groupLook)}>Edit</button></div>
-            </>
+            <LookValues look={kind.groupLook} />
           ) : (
             <>
-              <p className="sub">Trying changes: nothing is kept unless you save them as a new template.</p>
+              <p className="sub">Not kept unless you save them as a new template.</p>
               <GroupLookFields value={trying} onChange={setTrying} />
               <div className="buttons">
                 <button className="primary" onClick={saveAsTemplate}>Save as new template</button>
@@ -742,12 +747,13 @@ export function FormattingSection({ data, thing, editing, save, change }: Part &
   );
 }
 
-// A group kind's frame settings in a few words.
-function lookWords(look: StoredLook | undefined): string {
-  return [
-    look?.broughtTrees === "as items" ? "as items" : "as trees",
-    look?.repeatLines === false ? "copies not ringed" : "copies ringed",
-    look?.nestedLines === false ? "groups not highlighted" : "groups highlighted",
-    `${look?.borderLine ?? "dashed"} border`,
-  ].join(" · ");
+// A group kind's frame settings, as label and value.
+function LookValues({ look }: { look: StoredLook | undefined }) {
+  const rows: [string, string][] = [
+    ["Members from a tree", look?.broughtTrees === "as items" ? "As items" : "As trees"],
+    ["Ring an item's copies", look?.repeatLines === false ? "No" : "Yes"],
+    ["Highlight groups", look?.nestedLines === false ? "No" : "Yes"],
+    ["Border", `${look?.borderLine ?? "dashed"}, ${look?.borderColour ?? "the default colour"}`],
+  ];
+  return <>{rows.map(([label, value]) => <div key={label} className="field"><span className="label">{label}</span><span>{value}</span></div>)}</>;
 }

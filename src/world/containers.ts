@@ -8,6 +8,7 @@
 //   - setContainer: change what it is, after taking out whatever no longer fits (the card asks first);
 //   - heldUnder: what it holds by each of its kinds, to say what a change would take out.
 // Design: design/world-structure.md §3–4 (containment, groups); the owner's rules, build log 30 Nov.
+import { linkKindIs } from "./kinds";
 import type { Item, Link, LinkKind, Thing } from "../items/items";
 import { linkKindsIn, linksIn } from "./world";
 
@@ -45,7 +46,7 @@ export function heldUnder(items: Item[], world: string, thing: string): { kind: 
   for (const l of linksIn(items, world)) {
     if (l.to === thing && containerTypeOf(kinds.find((k) => k.key === l.linkKind)) !== "none") add(l.linkKind, l);
     if (l.partOf?.includes(thing)) {
-      const holder = kinds.find((k) => k.hierarchy === "links" && (k.expectsFrom ?? []).includes(l.linkKind)) ?? kinds.find((k) => k.hierarchy === "links");
+      const holder = kinds.find((k) => k.hierarchy === "links" && (k.expectsFrom ?? []).some((h) => linkKindIs(items, l.linkKind, h))) ?? kinds.find((k) => k.hierarchy === "links");
       if (holder) add(holder.key, l);
     }
   }

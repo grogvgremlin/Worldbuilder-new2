@@ -232,3 +232,44 @@ describe("a matching kind of item (owner, 1 Dec)", () => {
     expect((made.items.find((i) => i.key === trade.key) as { expectsTo?: string[] }).expectsTo).toEqual([existing.key]);
   });
 });
+
+describe("flavours of network types (owner, 1 Dec)", () => {
+  async function setUp() {
+    const { newWorld, newLinkKind, newThingKind, thingKindsIn } = await import("../src/world/world");
+    let items = newWorld([], "Mine", "starter");
+    const place = thingKindsIn(items, "mine")[0].key;
+    const town = newThingKind(items, "mine", "Town", { flavourOf: place });
+    items = [...items, town];
+    const road = newLinkKind(items, "mine", "road", "none", { fields: [{ name: "distance" }], colour: "#112233", scope: [place] });
+    items = [...items, road];
+    const paved = newLinkKind(items, "mine", "paved road", "none", { flavourOf: road.key, fields: [{ name: "surface" }] });
+    items = [...items, paved];
+    const highway = newLinkKind(items, "mine", "imperial highway", "none", { flavourOf: paved.key, fields: [{ name: "toll" }], scope: [town.key] });
+    items = [...items, highway];
+    return { items, road: road.key, paved: paved.key, highway: highway.key, place, town: town.key };
+  }
+
+  it("a flavour has its parents' fields, then its own, at any depth", async () => {
+    const { linkKindAsRead } = await import("../src/world/kinds");
+    const w = await setUp();
+    expect(linkKindAsRead(w.items, w.highway)!.fields!.map((f) => f.name)).toEqual(["distance", "surface", "toll"]);
+  });
+
+  it("draws and takes as its parent unless set", async () => {
+    const { linkKindAsRead } = await import("../src/world/kinds");
+    const { linkKindStyle } = await import("../src/world/links");
+    const w = await setUp();
+    const paved = linkKindAsRead(w.items, w.paved)!;
+    expect(paved.scope).toEqual([w.place]);
+    expect(linkKindStyle(w.items, "mine", paved).colour).toBe("#112233");
+    expect(linkKindAsRead(w.items, w.highway)!.scope).toEqual([w.town]); // its own
+  });
+
+  it("a network view or a link container of the parent takes its flavours", async () => {
+    const { withLinkFlavours, linkKindIs, setLinkFlavourOf } = await import("../src/world/kinds");
+    const w = await setUp();
+    expect(withLinkFlavours(w.items, "mine", [w.road]).sort()).toEqual([w.road, w.paved, w.highway].sort());
+    expect(linkKindIs(w.items, w.highway, w.road)).toBe(true);
+    expect(setLinkFlavourOf(w.items, w.road, w.highway).problem).toMatch(/already a flavour/);
+  });
+});

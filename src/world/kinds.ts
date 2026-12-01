@@ -73,8 +73,84 @@ export function kindTree(items: Item[], world: string): { kind: ThingKind; depth
 // "exclude Place" also excludes City, unless City is listed to take; and "take Place, exclude
 // Fortress" takes every place but fortresses. Nothing listed to take: everything not excluded fits.
 
+// A link kind as its rules are read: its own settings, with its parents' where it has none (a flavour
+// of a network type, owner, 1 Dec).
 function linkKindOf(items: Item[], key: string): LinkKind | undefined {
+  return linkKindAsRead(items, key);
+}
+
+function storedLinkKind(items: Item[], key: string): LinkKind | undefined {
   return items.find((i): i is LinkKind => i.kind === "link-kind" && i.key === key);
+}
+
+// --- Flavours of network types (owner, 1 Dec) ---------------------------------------------------------
+
+// A network type and the types it's a flavour of, from itself up: imperial highway, paved road, road.
+export function linkKindLine(items: Item[], key: string): LinkKind[] {
+  const line: LinkKind[] = [];
+  const seen = new Set<string>();
+  for (let at: string | undefined = key; at && !seen.has(at); ) {
+    const k = storedLinkKind(items, at);
+    if (!k) break;
+    seen.add(at);
+    line.push(k);
+    at = k.flavourOf;
+  }
+  return line;
+}
+
+// Whether a link kind counts as `wanted`: it is it, or a flavour of it at any depth.
+export function linkKindIs(items: Item[], key: string, wanted: string): boolean {
+  return linkKindLine(items, key).some((k) => k.key === wanted);
+}
+
+// These link kinds and all their flavours (a network view of road shows paved roads too).
+export function withLinkFlavours(items: Item[], world: string, keys: string[]): string[] {
+  return linkKindsIn(items, world).filter((k) => keys.some((w) => linkKindIs(items, k.key, w))).map((k) => k.key);
+}
+
+const TAKES = ["scope", "endsDiffer", "expectsFrom", "expectsTo", "exclude"] as const;
+const OWN_OR_PARENT = ["strictness", "newItems", "colour", "line", "arrows", "ends", "curve"] as const;
+
+// A link kind read with its parents' settings where it has none: what it takes (as a whole, from the
+// nearest that sets any of it), strictness, look; fields: its parents' first, then its own.
+export function linkKindAsRead(items: Item[], key: string): LinkKind | undefined {
+  const line = linkKindLine(items, key);
+  if (line.length <= 1) return line[0];
+  const out = { ...line[0] } as Record<string, unknown>;
+  const takesFrom = line.find((k) => TAKES.some((f) => (k as Record<string, unknown>)[f] !== undefined));
+  if (takesFrom && takesFrom !== line[0]) for (const f of TAKES) out[f] = (takesFrom as Record<string, unknown>)[f];
+  for (const f of OWN_OR_PARENT) out[f] = line.map((k) => (k as Record<string, unknown>)[f]).find((v) => v !== undefined);
+  const fields = [...line].reverse().flatMap((k) => k.fields ?? []);
+  out.fields = fields.filter((f, i) => fields.findIndex((g) => g.name === f.name) === i);
+  return out as LinkKind;
+}
+
+// Link kinds of one sort in the world's order, each followed by its flavours, with their depth: for
+// Kinds, the Diagram's Show list and Layers.
+export function linkKindTree(items: Item[], world: string, sort: LinkKind["hierarchy"]): { kind: LinkKind; depth: number }[] {
+  const all = linkKindsOf(items, world, sort);
+  const keys = new Set(all.map((k) => k.key));
+  const out: { kind: LinkKind; depth: number }[] = [];
+  const walk = (parent: string | undefined, depth: number) => {
+    for (const k of all.filter((x) => (parent ? x.flavourOf === parent : !x.flavourOf || !keys.has(x.flavourOf)))) {
+      if (out.some((o) => o.kind.key === k.key)) continue;
+      out.push({ kind: k, depth });
+      walk(k.key, depth + 1);
+    }
+  };
+  walk(undefined, 0);
+  return out;
+}
+
+// Makes a network type a flavour of another (or of nothing). Refused for a loop or another sort of kind.
+export function setLinkFlavourOf(items: Item[], key: string, parent: string | null): { items: Item[]; problem?: string } {
+  if (parent === key) return { items, problem: "a type can't be a flavour of itself" };
+  if (parent && linkKindIs(items, parent, key)) return { items, problem: "that type is already a flavour of this one" };
+  const kind = storedLinkKind(items, key);
+  const parentKind = parent ? storedLinkKind(items, parent) : undefined;
+  if (parent && (!parentKind || parentKind.hierarchy !== kind?.hierarchy)) return { items, problem: "only a network type can be a flavour of a network type" };
+  return { items: items.map((i) => (i.kind === "link-kind" && i.key === key ? { ...i, flavourOf: parent ?? undefined } : i)) };
 }
 
 // What an end takes and leaves out: the same list for both ends, or each end's own (never both).
@@ -261,7 +337,7 @@ export function moveInOrder(items: Item[], world: string, list: { key: string; n
 
 // A copy of a link kind under a new name (owner, 26 Nov: "clone link type"): its settings, not its links.
 export function cloneLinkKind(items: Item[], world: string, key: string, name: string): { items: Item[]; key?: string; problem?: string } {
-  const source = linkKindOf(items, key);
+  const source = storedLinkKind(items, key);
   if (!source) return { items, problem: "that link kind isn't there" };
   if (!name.trim()) return { items, problem: "a copy needs a name" };
   if (linkKindsIn(items, world).some((k) => k.name.toLowerCase() === name.trim().toLowerCase())) return { items, problem: `there's a link kind called ${name.trim()} already` };

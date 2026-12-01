@@ -10,6 +10,7 @@
 // groupings of link kinds), §5 (abstract views); spec/session-20-notes-3.md §0.1 (a canvas as another
 // view on the same structure).
 
+import { withLinkFlavours } from "./kinds";
 import type { Item, Thing } from "../items/items";
 import { fitsTree, linkKindsOf, misfit, refusal } from "./kinds";
 import { linkKindsIn, linksIn, thingsIn } from "./world";
@@ -47,7 +48,7 @@ export function isNetwork(items: Item[], world: string, key: string | undefined)
 
 // Items joined to one another by this link kind, each with who it's joined to.
 export function neighbours(items: Item[], world: string, kind: string | string[]): Map<string, Set<string>> {
-  const kinds = kindsOfView(kind);
+  const kinds = withLinkFlavours(items, world, kindsOfView(kind)); // a network type shows its flavours too (owner, 1 Dec)
   const out = new Map<string, Set<string>>();
   for (const l of linksIn(items, world).filter((l) => kinds.includes(l.linkKind))) {
     if (!out.has(l.from)) out.set(l.from, new Set());

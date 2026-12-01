@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Item, LinkKind, ThingKind } from "../../../items/items";
 import { linkKindsIn, linksIn, newKey, newThingKind, removeThingKind, thingKindsIn, thingsIn } from "../../../world/world";
-import { cloneLinkKind, fieldsOffered, flavoursOf, hasKind, kindTree, flagsIn, makeMatchingKind, removeLinkKind, setEndsDiffer, setFlavourOf } from "../../../world/kinds";
+import { cloneLinkKind, fieldsOffered, flavoursOf, hasKind, kindTree, flagsIn, linkKindAsRead, linkKindIs, linkKindTree, makeMatchingKind, removeLinkKind, setEndsDiffer, setFlavourOf, setLinkFlavourOf } from "../../../world/kinds";
 import { MisfitList } from "./misfit-list";
 import type { AppData } from "../../app-data";
 import { firstTree } from "../../../world/places";
@@ -207,6 +207,29 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
         <span className="label">Read backwards</span>
         <TextBox className="field-box" value={kind.reverseName ?? ""} placeholder={`e.g. "holds" for "in"`} onSave={(v) => change({ reverseName: v || undefined })} />
       </div>
+      {/* A network type can be a flavour of another (owner, 1 Dec): its parent's fields, look and rules
+          unless set here; whatever holds or shows its parent holds or shows it. */}
+      {isConnection && (
+        <div className="field">
+          <span className="label">Flavour of</span>
+          <select value={kind.flavourOf ?? ""} onChange={async (e) => {
+            const parent = data.items.find((i): i is LinkKind => i.kind === "link-kind" && i.key === e.target.value);
+            if (isDraft) return change({ flavourOf: e.target.value || undefined, ...(parent ? { direction: parent.direction } : {}) });
+            const result = setLinkFlavourOf(data.items, kind.key, e.target.value || null);
+            if (result.problem) return alert(result.problem);
+            await save(result.items);
+          }}>
+            <option value="">(none: a type of its own)</option>
+            {linkKindTree(data.items, kind.world, "none").filter((t) => t.kind.key !== kind.key && !linkKindIs(data.items, t.kind.key, kind.key)).map((t) => (
+              <option key={t.kind.key} value={t.kind.key}>{"\u00a0\u00a0".repeat(t.depth)}{t.kind.name}</option>
+            ))}
+          </select>
+        </div>
+      )}
+      {kind.flavourOf && isConnection && (() => {
+        const inherited = (linkKindAsRead(data.items, kind.flavourOf)?.fields ?? []).map((f) => f.name);
+        return <p className="sub">It has {data.items.find((i) => i.key === kind.flavourOf)?.name ?? "its parent"}'s fields{inherited.length ? ` (${inherited.join(", ")})` : ""} as well as its own, and draws and takes as it does unless set here.</p>;
+      })()}
       {/* Only a connection runs one way or both; containers are always one way (owner, 27 Nov). */}
       {isConnection && (
         <div className="field">

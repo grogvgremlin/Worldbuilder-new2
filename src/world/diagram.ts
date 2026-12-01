@@ -245,7 +245,8 @@ export function groupLayout(items: Item[], world: string, groups: string[], dire
     if (look.nestedLines) {
       for (const m of direct.filter((d) => d.link.brings === "members")) {
         const theirs = new Set([m.thing.key, ...effectiveMembers(items, world, m.thing.key).map((x) => x.thing.key)]);
-        const ringed = local.filter((b) => b.thing && theirs.has(b.thing.key));
+        // The group's own box first: its members' rings are joined to it, not to each other (owner, 1 Dec).
+        const ringed = local.filter((b) => b.thing && theirs.has(b.thing.key)).sort((a, b) => Number(b.thing!.key === m.thing.key) - Number(a.thing!.key === m.thing.key));
         if (ringed.length) rings.push({ boxes: ringed.map((b) => b.key), why: "nested", name: m.thing.name });
       }
     }

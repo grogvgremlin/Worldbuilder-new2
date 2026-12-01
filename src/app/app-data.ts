@@ -22,6 +22,16 @@ export class AppData {
   items: Item[] = [];
   history = new WorldHistory(); // every change to a world, for Undo (owner, 28 Nov)
   openWorld: string | null = null; // the world open in World (and later Campaign): the header's switcher
+  // Told after a change, so a screen not the one that made it redraws (owner, 1 Dec: a matching kind
+  // made on leaving a card didn't show on Kinds until it was opened again).
+  private watchers = new Set<() => void>();
+  watch(then: () => void): () => void {
+    this.watchers.add(then);
+    return () => this.watchers.delete(then);
+  }
+  private changed(): void {
+    for (const then of this.watchers) then();
+  }
 
 
   constructor(private store: Store) {}
@@ -79,6 +89,7 @@ export class AppData {
     this.history.record(this.items, items);
     this.items = items;
     await this.store.replaceItems(this.items);
+    this.changed();
   }
 
   // Steps a world back (or forward again) through its history; not itself a change to record.

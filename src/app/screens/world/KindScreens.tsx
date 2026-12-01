@@ -102,7 +102,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
         </div>
         <p className="sub">Every item of this kind shows it, unless the item has its own.</p>
       </CardFold>
-      <CardFold card="thing-kind" id="fields" title="Fields offered">
+      <CardFold card="thing-kind" id="fields" title="Fields offered" startOpen={isDraft}>
       {inherited.map((f) => (
         <div className="field kind-field inherited" key={`${f.of}|${f.field.name}`}>
           <span className="label">{f.field.name}</span>
@@ -244,7 +244,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
       <p className="sub">{isConnection ? "A network type: its connectors join two items." : kind.hierarchy === "one parent" ? "A tree: one container at a time." : kind.hierarchy === "several parents" ? "A group: many at once, no loops." : "A link container: an item that holds connectors (a road made of its stretches, a border, a trade route)."}</p>
       {cardFolds.controls}
       {/* What its links carry, and how they're drawn (owner, 27 Nov): connections only. */}
-      {isConnection && <LinkFields kind={kind} change={change} />}
+      {isConnection && <LinkFields kind={kind} change={change} isDraft={isDraft || matchOnLeaving.has(kind.key)} />}
       {isConnection && !isDraft && <MatchingItemKind data={data} nav={nav} kind={kind} change={change} save={save} />}
       {isConnection ? (
         <DrawnAs data={data} kind={kind} change={change} />
@@ -395,7 +395,7 @@ function SelectedLook({ kind, change, own }: { kind: LinkKind; change: (patch: P
 // The fields its links carry (owner, 27 Nov: "links may carry multiple values … asymmetrical"): each
 // the same both ways (distance) or kept each way (speed: uphill and down). Swipe one left to remove
 // it from the kind; values already on links stay, as fields of their own.
-function LinkFields({ kind, change }: { kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void> }) {
+function LinkFields({ kind, change, isDraft }: { kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void>; isDraft?: boolean }) {
   const [name, setName] = useState("");
   const fields = kind.fields ?? [];
   const set = (next: LinkKind["fields"]) => change({ fields: next && next.length ? next : undefined });
@@ -405,25 +405,33 @@ function LinkFields({ kind, change }: { kind: LinkKind; change: (patch: Partial<
     set([...fields, { name: n }]);
     setName("");
   };
+  const move = (n: number, by: number) => {
+    const next = [...fields];
+    const [f] = next.splice(n, 1);
+    next.splice(n + by, 0, f);
+    set(next);
+  };
+  // Laid out as a kind of item's fields (owner, 1 Dec: "up front … so those values can also transfer"):
+  // name, hint and allowed values on each row, open on a new card.
   return (
-    <CardFold card="link-kind" id="carries" title="What its connectors carry">
-      {fields.length === 0 && <p className="sub">Nothing yet. Add a field (distance, loyalty, toll); tick "each way" for one that differs by direction (speed uphill and down).</p>}
-      <ul className="list">
-        {fields.map((f, n) => (
-          <li key={f.name}>
-            <SwipeRow action="Remove" onAction={() => set(fields.filter((_, i) => i !== n))}>
-              <div className="link-field-row">
-                <span className="title">{f.name}</span>
-                <ChoicesBox choices={f.choices} onSave={(choices) => set(fields.map((g, i) => (i === n ? { ...g, choices } : g)))} />
-                <label className="choice"><input type="checkbox" checked={!!f.byDirection} onChange={() => set(fields.map((g, i) => (i === n ? { ...g, byDirection: g.byDirection ? undefined : true } : g)))} /> each way</label>
-              </div>
-            </SwipeRow>
-          </li>
-        ))}
-      </ul>
+    <CardFold card="link-kind" id="carries" title="What its connectors carry" startOpen={isDraft}>
+      {fields.length === 0 && <p className="sub">Nothing yet. Add a field (distance, loyalty, toll); tick "each way" for one that differs by direction (speed uphill and down). A matching kind of item gets these, with their hints and allowed values.</p>}
+      {fields.map((f, n) => (
+        <div className="field kind-field" key={`${f.name}-${n}`}>
+          <TextBox className="field-box" value={f.name} onSave={(v) => v && set(fields.map((g, i) => (i === n ? { ...g, name: v } : g)))} />
+          <TextBox className="field-box" value={f.about ?? ""} placeholder="hint" onSave={(v) => set(fields.map((g, i) => (i === n ? { ...g, about: v || undefined } : g)))} />
+          <ChoicesBox choices={f.choices} onSave={(choices) => set(fields.map((g, i) => (i === n ? { ...g, choices } : g)))} />
+          <label className="choice"><input type="checkbox" checked={!!f.byDirection} onChange={() => set(fields.map((g, i) => (i === n ? { ...g, byDirection: g.byDirection ? undefined : true } : g)))} /> each way</label>
+          <span className="row-buttons">
+            <button className="link" disabled={n === 0} onClick={() => move(n, -1)} aria-label="Up">↑</button>
+            <button className="link" disabled={n === fields.length - 1} onClick={() => move(n, 1)} aria-label="Down">↓</button>
+            <button className="link remove-x" onClick={() => set(fields.filter((_, i) => i !== n))} aria-label="Remove">✕</button>
+          </span>
+        </div>
+      ))}
       <div className="inline-add">
-        <input className="filter" placeholder="A field (e.g. distance)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
-        <button onClick={add}>Add</button>
+        <input className="filter" placeholder="New field (e.g. distance)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
+        <button disabled={!name.trim()} onClick={add}>Add</button>
       </div>
     </CardFold>
   );

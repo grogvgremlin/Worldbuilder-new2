@@ -22,12 +22,15 @@ export function useCardFolds(card: Card) {
 }
 
 // A section that folds. `big`: one of the item card's two outer groups. `show` false: not drawn at all.
-export function CardFold({ card, id, title, big, show = true, children }: { card: Card; id: string; title: ReactNode; big?: boolean; show?: boolean; children: ReactNode }) {
+// `startOpen`: open while it's being set up (a new kind's fields, owner 1 Dec), whatever was remembered.
+export function CardFold({ card, id, title, big, show = true, startOpen, children }: { card: Card; id: string; title: ReactNode; big?: boolean; show?: boolean; startOpen?: boolean; children: ReactNode }) {
   const key = `card-fold|${card}|${id}`;
-  const [open, setOpen] = useRemembered(key, recalled(key, `card-fold|${card}|`, false));
+  const [kept, setOpen] = useRemembered(key, recalled(key, `card-fold|${card}|`, false));
+  const [forced, setForced] = useState(!!startOpen);
+  const open = forced || kept;
   if (!show) return null;
   return (
-    <details className={big ? "item-fold big" : "item-fold"} open={open} onToggle={(e) => e.target === e.currentTarget && setOpen((e.target as HTMLDetailsElement).open)}>
+    <details className={big ? "item-fold big" : "item-fold"} open={open} onToggle={(e) => { if (e.target !== e.currentTarget) return; const now = (e.target as HTMLDetailsElement).open; if (!now) setForced(false); setOpen(now); }}>
       <summary>{title}</summary>
       <div className="item-fold-body">{children}</div>
     </details>

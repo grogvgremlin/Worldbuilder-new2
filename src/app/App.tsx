@@ -109,6 +109,7 @@ export function App({ data }: { data: AppData }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [, setVersion] = useState(0);
   const refresh = () => setVersion((v) => v + 1);
+  useEffect(() => data.watch(refresh), [data]); // any change to the data redraws the screen shown
 
   const stack = stacks[tool];
   const setStack = (next: (st: Screen[]) => Screen[]) => setStacks((all) => ({ ...all, [tool]: next(all[tool]) }));

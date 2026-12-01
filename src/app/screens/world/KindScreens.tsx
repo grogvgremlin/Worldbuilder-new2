@@ -24,7 +24,8 @@ import { GroupLookFields } from "./group-look";
 // A kind being made is its own card from the start, held here and saved only once it has a name
 // (owner, 28 Nov: "just have the button go straight to the card … don't create/save unless the name
 // box is filled"). Saved, the card carries on as the kind's own.
-function useKindCard<T extends ThingKind | LinkKind>(data: AppData, nav: Nav, kindKey: string | undefined, draft: T | undefined, token?: string) {
+// `onNamed`: what else happens as a new kind is first saved (a matching kind of item made with it).
+function useKindCard<T extends ThingKind | LinkKind>(data: AppData, nav: Nav, kindKey: string | undefined, draft: T | undefined, token?: string, onNamed?: (items: Item[], made: T) => Item[]) {
   const [, setChanged] = useState(0);
   const [local, setLocal] = useState<T | undefined>(draft);
   const saved = kindKey ? (data.items.find((i) => i.key === kindKey) as T | undefined) : undefined;
@@ -38,7 +39,7 @@ function useKindCard<T extends ThingKind | LinkKind>(data: AppData, nav: Nav, ki
     // What was waiting on it (connect two items with this new network type …) runs as it's saved.
     const made = { ...next, key, name: next.name.trim() } as T;
     const withIt = made.kind === "link-kind" ? withColoursKept(data.items, made.world, made as LinkKind) : [...data.items, made];
-    await data.setItems(settle(token, withIt, key));
+    await data.setItems(settle(token, onNamed ? onNamed(withIt, made) : withIt, key));
     nav.back();
     nav.open({ name: next.kind === "thing-kind" ? "thing-kind" : "link-kind", key });
   };
@@ -154,7 +155,21 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
 }
 
 export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: AppData; nav: Nav; kindKey?: string; draft?: LinkKind; token?: string }) {
-  const { kind, isDraft, save, change, replace } = useKindCard(data, nav, kindKey, draft, token);
+  // A new network type or link container kind makes a matching kind of item as it's named (owner, 1 Dec:
+  // ticked to start with): a network type's matching kind; what holds a link container kind.
+  const [matching, setMatching] = useState(true);
+  const withMatching = (items: Item[], made: LinkKind): Item[] => {
+    if (!matching || (made.hierarchy !== "none" && made.hierarchy !== "links")) return items;
+    const name = made.name.charAt(0).toUpperCase() + made.name.slice(1);
+    const existing = thingKindsIn(items, made.world).find((k) => k.name.toLowerCase() === name.toLowerCase());
+    const itemKind = existing ?? newThingKind(items, made.world, name);
+    const out = existing ? items : [...items, itemKind];
+    return out.map((i) => {
+      if (i.key !== made.key || i.kind !== "link-kind") return i;
+      return made.hierarchy === "none" ? { ...i, itemKind: itemKind.key } : { ...i, endsDiffer: true, expectsTo: [...new Set([...(i.expectsTo ?? []), itemKind.key])] };
+    });
+  };
+  const { kind, isDraft, save, change, replace } = useKindCard(data, nav, kindKey, draft, token, withMatching);
   const cardFolds = useCardFolds("link-kind"); // Fold all / Open all: every section, folded to start
   if (!kind) return <p className="hint">This kind isn't in the world any more.</p>;
   const thingKinds = kindTree(data.items, kind.world); // flavours after their kind
@@ -181,6 +196,10 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
 
   return (
     <article className="card" key={cardFolds.epoch}>
+      {/* Before the name: naming saves it. */}
+      {isDraft && (kind.hierarchy === "none" || kind.hierarchy === "links") && (
+        <label className="choice"><input type="checkbox" checked={matching} onChange={() => setMatching(!matching)} /> Also make a matching kind of item{kind.hierarchy === "links" ? ", to hold it" : ""} (named the same; an existing kind of that name is used instead)</label>
+      )}
       <TextBox className="name-box" value={kind.name} placeholder={`Its name (${kindExample(kind)})`} onSave={(v) => v && change({ name: v })} />
       {isDraft && <p className="sub">Nothing is saved until it has a name.</p>}
       <TextBox className="filter" value={kind.about ?? ""} placeholder="What it means (one line)" onSave={(v) => change({ about: v || undefined })} />

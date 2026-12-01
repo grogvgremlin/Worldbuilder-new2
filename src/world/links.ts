@@ -106,7 +106,7 @@ export function linkKindOf(items: Item[], key: string): LinkKind | undefined {
 }
 
 // Changes one link: anything but its ends and kind (dates, note, colour, line). Fields: setLinkValue.
-export function changeLink(items: Item[], key: string, change: Partial<Pick<Link, "start" | "end" | "note" | "colour" | "line">>): Item[] {
+export function changeLink(items: Item[], key: string, change: Partial<Pick<Link, "start" | "end" | "note" | "colour" | "line" | "measuredFrom">>): Item[] {
   return items.map((i) => (i.kind === "link" && i.key === key ? clean({ ...i, ...change }) : i));
 }
 
@@ -294,7 +294,7 @@ function nameOf(items: Item[], key: string): string {
 // Blank optional fields dropped, so the stored link reads cleanly.
 function clean(link: Link): Link {
   const out = { ...link } as Record<string, unknown>;
-  for (const f of ["start", "end", "note", "colour", "line"]) if (out[f] === "" || out[f] === undefined) delete out[f];
+  for (const f of ["start", "end", "note", "colour", "line", "measuredFrom"]) if (out[f] === "" || out[f] === undefined) delete out[f];
   return out as Link;
 }
 

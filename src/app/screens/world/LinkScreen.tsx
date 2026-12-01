@@ -15,6 +15,7 @@ import { TextBox, ValueBox } from "./text-box";
 import { SwipeRow } from "../../swipe";
 import { whenMade } from "./pending";
 import { CardFold, useCardFolds } from "./card-fold";
+import { PositionFold } from "./position-parts";
 
 export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; linkKey: string }) {
   const [, setChanged] = useState(0);
@@ -73,6 +74,7 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
 
       </CardFold>
       <Carries data={data} link={link} name={name} save={save} />
+      <PositionFold data={data} link={link} save={save} />
 
       <AsAThing data={data} nav={nav} link={link} things={things} save={save} />
 

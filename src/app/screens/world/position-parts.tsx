@@ -1,0 +1,238 @@
+// Positions along a road or a stretch on the cards (owner, 1 Dec):
+//   - a sitting link's position in words: as stored ("distance 11 from Kleindorf") and derived ("on
+//     Kleindorf – Heideck: 1 in, 11 to Heideck (derived)");
+//   - Sit on a road or stretch… on an item's card: the road or stretch, the link kind, the item it's
+//     measured from, and the fields its stretches carry, suggested by name so names stay the same;
+//   - Position on a link's card: measured from, the suggested fields, and where it is (derived);
+//   - Along it with values: each point's place along the road per field, with what sits between.
+// Design: design/world-structure.md §4 (measured positions). Core: src/world/positions.ts.
+import { useState } from "react";
+import type { Item, Link, Thing } from "../../../items/items";
+import { changeLink, joinPairs, linkValue, offersFor, setLinkValue } from "../../../world/links";
+import { canSitOn, fieldsAlong, measuresAlong, measuringPoints, placedLink, readsFrom, type Measure, type Sitting } from "../../../world/positions";
+import { thingsIn } from "../../../world/world";
+import type { AppData } from "../../app-data";
+import type { Nav } from "../../App";
+import { CardFold } from "./card-fold";
+import { ValueBox } from "./text-box";
+import { FlagIcon } from "./misfit-list";
+
+type Save = (items: Item[]) => Promise<void>;
+
+const num = (n: number) => String(Math.round(n * 1000) / 1000);
+
+function nameIn(items: Item[], key: string | undefined): string {
+  if (!key) return "?";
+  return items.find((i) => i.key === key)?.name ?? "(not there)";
+}
+
+// "distance 11 from Kleindorf", or "no distance from Kleindorf".
+export function storedWords(items: Item[], link: Link, field?: string): string {
+  const from = nameIn(items, link.measuredFrom);
+  const values = (field ? [field] : fieldsAlong(items, link.world, link.to)).map((f) => (linkValue(link, f) ? `${f} ${linkValue(link, f)}` : "")).filter(Boolean);
+  return values.length ? `${values.join(" · ")} from ${from}` : `from ${from}, no distance`;
+}
+
+// "on Kleindorf – Heideck: distance 1 in, 11 to Heideck (derived)", or the flag's reason.
+export function derivedWords(items: Item[], s: Sitting): string {
+  if (!s.stretch) return "";
+  const stretch = `${nameIn(items, s.start)} – ${nameIn(items, s.finish)}`;
+  if (s.left !== undefined && s.left < 1e-9) return `on ${stretch}: at its end, ${s.field} ${num(s.into ?? 0)} from ${nameIn(items, s.start)} (derived)`;
+  const left = s.left !== undefined ? `, ${num(s.left)} to ${nameIn(items, s.finish)}` : "";
+  return `on ${stretch}: ${s.field} ${num(s.into ?? 0)} in${left} (derived)`;
+}
+
+// A sitting link's position: as stored, then derived (or flagged), one line per field that places it.
+export function PositionLines({ data, link }: { data: AppData; link: Link }) {
+  const placed = placedLink(data.items, link.world, link);
+  return (
+    <>
+      <span className="sub position-line">{storedWords(data.items, link)}</span>
+      {placed.map((s) => (s.stretch || s.flag) && (
+        <span key={s.field} className="sub position-line">
+          {s.flag && <><FlagIcon level={s.flag.level} /> {s.flag.why}</>}
+          {!s.flag && derivedWords(data.items, s)}
+        </span>
+      ))}
+    </>
+  );
+}
+
+// Sit on a road or stretch… (an item's card, editing): the road or stretch, then the link kind, the item
+// it's measured from (its Reads from end to start with) and the suggested fields; then Sit on it.
+export function SitOnForm({ data, thing, save }: { data: AppData; thing: Thing; save: Save }) {
+  const world = thing.world;
+  const [whole, setWhole] = useState("");
+  const [kind, setKind] = useState("");
+  const [from, setFrom] = useState("");
+  const [values, setValues] = useState<Record<string, string>>({});
+  const wholes = thingsIn(data.items, world).filter((t) => t.key !== thing.key && canSitOn(data.items, world, t.key)).sort((a, b) => a.name.localeCompare(b.name));
+  if (wholes.length === 0) return null;
+  const close = () => (setWhole(""), setKind(""), setFrom(""), setValues({}));
+  if (!whole) {
+    return (
+      <select className="tree-select" value="" onChange={(e) => {
+        const w = e.target.value;
+        if (!w) return;
+        setWhole(w);
+        setFrom(readsFrom(data.items, world, w) ?? "");
+        const first = offersFor(data.items, world, [[thing.key, w]], true).find((o) => o.fits === "yes" && o.canPick);
+        setKind(first?.kind.key ?? "");
+      }}>
+        <option value="">Sit on a road or stretch…</option>
+        {wholes.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
+      </select>
+    );
+  }
+  const offers = offersFor(data.items, world, [[thing.key, whole]], true).filter((o) => o.fits === "yes" && o.canPick);
+  const points = measuringPoints(data.items, world, whole);
+  const fields = fieldsAlong(data.items, world, whole);
+  const sit = async () => {
+    if (!kind) return alert("Pick a link kind (or make one under Kinds → Network types).");
+    const result = joinPairs(data.items, world, [[thing.key, whole]], kind);
+    if (!result.links.length) return alert(result.problems.join("\n") || "Not connected.");
+    let items = changeLink(result.items, result.links[0], { measuredFrom: from || points[0] });
+    for (const [f, v] of Object.entries(values)) if (v.trim()) items = setLinkValue(items, result.links[0], f, v);
+    await save(items);
+    close();
+  };
+  return (
+    <div className="holds-block">
+      <div className="sub field-group">Sit on {nameIn(data.items, whole)}</div>
+      <div className="field">
+        <span className="label">By</span>
+        <select value={kind} onChange={(e) => setKind(e.target.value)}>
+          <option value="">(a link kind)</option>
+          {offers.map((o) => <option key={o.kind.key} value={o.kind.key}>{o.kind.name}</option>)}
+        </select>
+      </div>
+      <div className="field">
+        <span className="label">Measured from</span>
+        <select value={from} onChange={(e) => setFrom(e.target.value)}>
+          {points.map((k) => <option key={k} value={k}>{nameIn(data.items, k)}</option>)}
+        </select>
+      </div>
+      {fields.map((f) => (
+        <div key={f} className="field">
+          <span className="label">{f}</span>
+          <ValueBox value={values[f] ?? ""} placeholder="blank: no distance" onSave={(v) => setValues({ ...values, [f]: v })} />
+        </div>
+      ))}
+      {fields.length === 0 && <p className="sub">Its stretches carry no fields yet: give it a position later, on the link's card.</p>}
+      <div className="buttons">
+        <button onClick={sit}>Sit on it</button>
+        <button onClick={close}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+// Position (a link's card), for a link to a road or a stretch's item: what it's measured from (or not a
+// position), the fields its stretches carry not yet on this link, and where it is.
+export function PositionFold({ data, link, save }: { data: AppData; link: Link; save: Save }) {
+  const world = link.world;
+  if (!canSitOn(data.items, world, link.to) && link.measuredFrom === undefined) return null;
+  const points = measuringPoints(data.items, world, link.to).filter((k) => k !== link.from);
+  const missing = fieldsAlong(data.items, world, link.to).filter((f) => !linkValue(link, f));
+  return (
+    <CardFold card="link" id="position" title="Position">
+      <p className="sub">Where {nameIn(data.items, link.from)} sits along {nameIn(data.items, link.to)}: measured from an item on it, by the fields its stretches carry.</p>
+      <div className="field">
+        <span className="label">Measured from</span>
+        <select value={link.measuredFrom ?? ""} onChange={(e) => save(changeLink(data.items, link.key, { measuredFrom: e.target.value || undefined }))}>
+          <option value="">(not a position)</option>
+          {link.measuredFrom && !points.includes(link.measuredFrom) && <option value={link.measuredFrom}>{nameIn(data.items, link.measuredFrom)} (not on it)</option>}
+          {points.map((k) => <option key={k} value={k}>{nameIn(data.items, k)}</option>)}
+        </select>
+      </div>
+      {link.measuredFrom !== undefined && missing.map((f) => (
+        <div key={f} className="field">
+          <span className="label">{f} <span className="sub">(suggested)</span></span>
+          <ValueBox value="" placeholder="blank: no distance" onSave={(v) => save(setLinkValue(data.items, link.key, f, v))} />
+        </div>
+      ))}
+      {link.measuredFrom !== undefined && <p className="link-list"><PositionLines data={data} link={link} /></p>}
+    </CardFold>
+  );
+}
+
+// Along it, with values (a road's card, or a stretch's item's): each point and what sits after it, in
+// order, with each field's place along it; the whole's length per field; what sits on it unplaced.
+export function MeasuredAlong({ data, nav, whole }: { data: AppData; nav: Nav; whole: string }) {
+  const world = data.items.find((i): i is Thing => i.kind === "thing" && i.key === whole)?.world ?? "";
+  const measures = measuresAlong(data.items, world, whole);
+  const name = (k: string | undefined) => nameIn(data.items, k);
+  if (measures.length === 0) {
+    const sitters = data.items.filter((i): i is Link => i.kind === "link" && i.world === world && i.to === whole && i.measuredFrom !== undefined);
+    if (!sitters.length) return null;
+    return (
+      <div className="holds-block measured-along">
+        <div className="sub field-group">On it, not placed (its stretches carry no fields yet)</div>
+        <ul className="along-list">
+          {sitters.map((l) => (
+            <li key={l.key} className="along-sitter">
+              <span>· <button className="link" onClick={() => nav.open({ name: "place", key: l.from })}>{name(l.from)}</button></span>
+              <button className="link sub" onClick={() => nav.open({ name: "link", key: l.key })}>{storedWords(data.items, l)}</button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+  const points = [...measures[0].points.keys()];
+  const placedBy = new Map<string, Sitting>(); // each sitting link, by the first field that places it
+  for (const m of measures) for (const s of m.sitting) if (s.stretch && !placedBy.has(s.link.key)) placedBy.set(s.link.key, s);
+  const after = (point: string) => [...placedBy.values()].filter((s) => s.start === point).sort((a, b) => (a.into ?? 0) - (b.into ?? 0));
+  const unplaced = measures[0].sitting.filter((s) => !placedBy.has(s.link.key));
+  const allSitting = new Map(measures.flatMap((m) => m.sitting).map((s) => [s.link.key, s]));
+  const unplacedAll = [...allSitting.values()].filter((s) => !placedBy.has(s.link.key) && !unplaced.includes(s));
+  const lengthWords = (m: Measure) => {
+    const derived = m.length !== undefined && (m.stated === undefined || [...m.lengths.values()].some((l) => l.derived));
+    return `${m.field} ${m.length !== undefined ? num(m.length) : "?"}${m.length !== undefined && derived && m.stated === undefined ? " (derived)" : m.stated !== undefined ? " (stated)" : ""}`;
+  };
+  return (
+    <div className="holds-block measured-along">
+      <div className="sub field-group">Along it, measured · {measures.map(lengthWords).join(" · ")}</div>
+      <ul className="along-list">
+        {points.map((p) => (
+          <li key={p}>
+            <div className="along-point">
+              <button className="link" onClick={() => nav.open({ name: "place", key: p })}>{name(p)}</button>
+              <span className="sub">{measures.map((m) => `${m.field} ${m.points.get(p) !== undefined ? num(m.points.get(p)!) : "?"}`).join(" · ")}</span>
+            </div>
+            {after(p).map((s) => (
+              <div key={s.link.key} className="along-sitter">
+                <span>· <button className="link" onClick={() => nav.open({ name: "place", key: s.place })}>{name(s.place)}</button></span>
+                <span className="sub">
+                  <button className="link sub" onClick={() => nav.open({ name: "link", key: s.link.key })}>{storedWords(data.items, s.link, s.link.to === whole ? undefined : s.field)}</button>
+                  {s.left !== undefined && s.left < 1e-9 ? " (at its end)" : ""}
+                </span>
+              </div>
+            ))}
+          </li>
+        ))}
+      </ul>
+      {[...unplaced, ...unplacedAll].length > 0 && (
+        <>
+          <div className="sub field-group">On it, not placed</div>
+          <ul className="along-list">
+            {[...unplaced, ...unplacedAll].map((s) => (
+              <li key={s.link.key} className="along-sitter">
+                <span>· <button className="link" onClick={() => nav.open({ name: "place", key: s.place })}>{name(s.place)}</button></span>
+                <span className="sub">
+                  <button className="link sub" onClick={() => nav.open({ name: "link", key: s.link.key })}>{storedWords(data.items, s.link)}</button>
+                  {s.flag && <> · <FlagIcon level={s.flag.level} /> {s.flag.why}</>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+// For the road's card: what sits on it, even with no fields measured yet.
+export function hasSitters(items: Item[], world: string, whole: string): boolean {
+  return items.some((i) => i.kind === "link" && i.world === world && i.to === whole && i.measuredFrom !== undefined);
+}

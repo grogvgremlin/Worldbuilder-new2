@@ -27,6 +27,8 @@ import { SplitPopup } from "./split-popup";
 import { GroupLookFields, type StoredLook } from "./group-look";
 import { whenMade } from "./pending";
 import { useRemembered } from "./remembered";
+import { hasSitters, MeasuredAlong, PositionLines, SitOnForm } from "./position-parts";
+import { fieldsAlong } from "../../../world/positions";
 
 type Save = (items: Item[]) => Promise<void>;
 type Part = { data: AppData; nav: Nav; thing: Thing; editing: boolean; save: Save };
@@ -415,6 +417,8 @@ function LinksHolds({ data, nav, thing, editing, save }: Part) {
   const name = (key: string) => data.items.find((i) => i.key === key)?.name ?? key;
   const ends = along.pieces.flatMap((p) => p.runs.flatMap((r) => [r.points[0], r.points[r.points.length - 1]]));
   const points = [...new Set(along.pieces.flatMap((p) => p.runs.flatMap((r) => r.points)))];
+  // With fields measured along it, or items sitting on it: Along it with values (one piece only).
+  const measured = along.pieces.length === 1 && (fieldsAlong(data.items, world, thing.key).length > 0 || hasSitters(data.items, world, thing.key));
   const choices = plainLinks(data.items, world)
     .filter((l) => !l.partOf?.includes(thing.key) && l.asThing !== thing.key && canBePartOf(data.items, world, l.key, thing.key) !== "no")
     .map((l) => ({ key: l.key, name: linkTitle(data.items, l), note: partOfMisfit(data.items, world, l.key, thing.key) ? "⚠ doesn't fit" : undefined }))
@@ -428,8 +432,9 @@ function LinksHolds({ data, nav, thing, editing, save }: Part) {
   return (
     <div className="holds-block">
       {along.pieces.length > 1 && <p className="sub warn">⚠ In {along.pieces.length} pieces: nothing joins them. Add the missing link, or leave it if there really is a break.</p>}
-      {parts.length > 0 && <div className="sub field-group">Along it</div>}
-      {along.pieces.map((piece, n) => (
+      {measured && <MeasuredAlong data={data} nav={nav} whole={thing.key} />}
+      {parts.length > 0 && !measured && <div className="sub field-group">Along it</div>}
+      {!measured && along.pieces.map((piece, n) => (
         <div key={n} className="along-piece">
           {along.pieces.length > 1 && <div className="sub field-group">Piece {n + 1}</div>}
           {piece.runs.map((run, r) => (
@@ -488,6 +493,7 @@ export function WhereItSits({ data, nav, thing, editing, save }: Part) {
     <CardFold card="item" id="where" title="Where it sits">
       {displaySwitch}
       {stood && <p className="sub">Stands for the link <button className="link" onClick={() => nav.open({ name: "link", key: stood.key })}>{linkTitle(data.items, stood)}</button>.</p>}
+      {stood && <MeasuredAlong data={data} nav={nav} whole={thing.key} />}
       {inTrees.map((k) => <InTree key={k.key} data={data} nav={nav} thing={thing} editing={editing} save={save} display={display} tree={k.key} />)}
       {inTrees.length === 0 && <p className="sub">In no tree.</p>}
       {editing && more.length > 0 && !tree && <PickOne choices={more.map((k) => ({ key: k.key, name: k.name }))} onPick={setTree} empty="Add to a tree…" />}
@@ -659,7 +665,7 @@ export function NetworksSection({ data, nav, thing, editing, save }: Part) {
                 <SwipeRow action="Remove" onAction={() => save(removeLink(data.items, r.link.key))}>
                   <button onClick={() => nav.open({ name: "link", key: r.link.key })}>
                     <span className="title"><span className="link-word">{r.word}</span> {name(r.other)}</span>
-                    {(r.link.fields?.length || r.link.start || r.link.end) && <span className="sub">{[fieldSummary(data.items, r.link, thing.key), dates(r.link)].filter(Boolean).join(" · ")}</span>}
+                    {r.link.measuredFrom !== undefined && r.outward ? <PositionLines data={data} link={r.link} /> : (r.link.fields?.length || r.link.start || r.link.end) && <span className="sub">{[fieldSummary(data.items, r.link, thing.key), dates(r.link)].filter(Boolean).join(" · ")}</span>}
                   </button>
                 </SwipeRow>
               </li>
@@ -668,6 +674,7 @@ export function NetworksSection({ data, nav, thing, editing, save }: Part) {
         </div>
       ))}
       {rows.length === 0 && <p className="sub">On no network yet.</p>}
+      {editing && !type && <SitOnForm data={data} thing={thing} save={save} />}
       {editing && !type && usable.length > 0 && <PickOne choices={usable.map((k) => ({ key: k.key, name: k.name }))} onPick={setType} empty="Add to network…" />}
       {editing && chosen && (
         <>

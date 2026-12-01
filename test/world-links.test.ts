@@ -9,7 +9,7 @@ import { fieldSummary, fieldsOfLink, linkValue, removeLinkField, setLinkValue } 
 import { upgradeItems } from "../src/items/race-dimensions";
 import { changeLink, changeLinkKind, join, linkOf, linksFrom, linkStyle, linkTitle, offersFor, removeLink, swapEnds } from "../src/world/links";
 import { isInScope, parentOf, setParent } from "../src/world/places";
-import { misfitLinks } from "../src/world/kinds";
+import { flagsIn } from "../src/world/kinds";
 
 const W = "mine";
 const key = (name: string) => `${W}.thing.${name}`;
@@ -54,7 +54,7 @@ describe("offering link kinds for two items", () => {
     expect(offer.canPick).toBe(true);
     const made = join(loose, W, key("averland"), kinds.get("rules")!, key("nuln"));
     expect(made.problem).toBeUndefined();
-    expect(misfitLinks(made.items, W)).toHaveLength(1);
+    expect(flagsIn(made.items, W)).toHaveLength(1);
   });
 
   it("a tree says it will move the item; a loop is refused", () => {

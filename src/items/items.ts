@@ -741,6 +741,12 @@ export const Link = z.strictObject({
   // this link itself, once it needs links of its own ("a link that needs links becomes a thing").
   partOf: z.array(z.string()).optional(), // thing keys: the link containers it's in (several allowed, as groups)
   asThing: z.string().optional(), // thing key
+  // A position along a road or a stretch (owner, 1 Dec; design §4 "sits on a segment at a measured
+  // position"): the link runs from a place to the road (a link container) or to a stretch's world item,
+  // and is measured from this item (an end, a place on it, or another item sitting on it). How far is
+  // in the link's own fields, matched by name to the stretches' fields ("distance 11"). Nothing
+  // derived is stored.
+  measuredFrom: z.string().optional(), // thing key
   colour: z.string().optional(), // drawn in this colour, not its link kind's
   line: z.enum(["solid", "dashed", "dotted"]).optional(), // drawn with this line, not its link kind's
 });

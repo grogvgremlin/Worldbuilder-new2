@@ -5,7 +5,7 @@
 import { useState } from "react";
 import type { Item, LinkKind, ThingKind } from "../../../items/items";
 import { linkKindsIn, linksIn, newKey, removeThingKind, thingKindsIn, thingsIn } from "../../../world/world";
-import { cloneLinkKind, fieldsOffered, flavoursOf, hasKind, kindTree, misfitLinks, removeLinkKind, setEndsDiffer, setFlavourOf } from "../../../world/kinds";
+import { cloneLinkKind, fieldsOffered, flavoursOf, hasKind, kindTree, flagsIn, removeLinkKind, setEndsDiffer, setFlavourOf } from "../../../world/kinds";
 import { MisfitList } from "./misfit-list";
 import type { AppData } from "../../app-data";
 import { firstTree } from "../../../world/places";
@@ -283,7 +283,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
         </ul>
       )}
       {/* Links that no longer fit, after a change to what it takes: flagged, strict or warn. */}
-      <MisfitList data={data} nav={nav} misfits={misfitLinks(data.items, kind.world).filter((m) => m.link.linkKind === kind.key)} save={save} />
+      <MisfitList data={data} nav={nav} misfits={flagsIn(data.items, kind.world).filter((m) => m.link?.linkKind === kind.key)} save={save} />
       </CardFold>
       <div className="buttons">
         <button onClick={async () => {

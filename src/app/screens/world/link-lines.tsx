@@ -52,6 +52,10 @@ export function linkLines(items: Item[], world: string, links: Link[], at: (thin
 // The lines as SVG. `k` is the zoom (lines keep their width on screen); `gap` is the spread between
 // links that share their ends; `bulge` bows every line out that way (the Diagram: boxes in one column
 // would hide a straight line, so it bows out to the side).
+// A place sitting on a stretch, drawn on its line (owner, 1 Dec): at its share of the way from the
+// link's from end, or (no share derived) hollow, spread evenly. Tap and double-tap as a box.
+export type Mark = { key: string; label: string; share?: number; selected: boolean };
+
 export function LinkLines({ lines, k, picked, gap = 10, bulge }: { lines: LinkLine[]; k: number; picked: string[]; gap?: number; bulge?: Point }) {
   const pairs = new Map<string, LinkLine[]>();
   for (const l of lines) {
@@ -82,6 +86,39 @@ export function LinkLines({ lines, k, picked, gap = 10, bulge }: { lines: LinkLi
   );
 }
 
+// The places on the lines, drawn above the boxes so a box never hides one: the same curves as LinkLines.
+export function SitterMarks({ lines, marks, k, gap = 10, bulge }: { lines: LinkLine[]; marks: Map<string, Mark[]>; k: number; gap?: number; bulge?: Point }) {
+  const pairs = new Map<string, LinkLine[]>();
+  for (const l of lines) {
+    const id = [l.link.from, l.link.to].sort().join("|");
+    pairs.set(id, [...(pairs.get(id) ?? []), l]);
+  }
+  return (
+    <g className="sitter-marks">
+      {lines.flatMap((l) => {
+        const all = marks.get(l.link.key) ?? [];
+        if (!all.length) return [];
+        const group = pairs.get([l.link.from, l.link.to].sort().join("|"))!;
+        const flip = l.link.from > l.link.to ? -1 : 1;
+        const offset = ((group.indexOf(l) - (group.length - 1) / 2) * gap * flip) / k;
+        const mid = bend(l.a, l.b, offset, bulge ?? l.bow);
+        const hollow = all.filter((x) => x.share === undefined);
+        return all.map((m) => {
+          const t = m.share ?? (hollow.indexOf(m) + 1) / (hollow.length + 1);
+          const p = onCurve(l.a, mid.control, l.b, t);
+          return (
+            <g key={`${l.link.key}|${m.key}`} data-sitter={m.key} className={"sitter-mark" + (m.share === undefined ? " hollow" : "") + (m.selected ? " selected" : "")} transform={`translate(${p.x} ${p.y})`} style={{ color: l.style.colour }}>
+              <circle className="sitter-hit" r={14 / k} />
+              <circle className="sitter-dot" r={6 / k} />
+              <text y={20 / k} style={{ fontSize: 11 / k }}>{m.label}</text>
+            </g>
+          );
+        });
+      })}
+    </g>
+  );
+}
+
 // A quadratic curve bowed sideways by `offset`: its control point, the point halfway along, and the
 // direction there (for the arrow).
 function bend(a: Point, b: Point, offset: number, bulge?: Point) {
@@ -94,6 +131,12 @@ function bend(a: Point, b: Point, offset: number, bulge?: Point) {
   const control = { x: (a.x + b.x) / 2 + side.x, y: (a.y + b.y) / 2 + side.y };
   const point = { x: 0.25 * a.x + 0.5 * control.x + 0.25 * b.x, y: 0.25 * a.y + 0.5 * control.y + 0.25 * b.y };
   return { control, point, tangent: { x: dx / length, y: dy / length } };
+}
+
+// A point on the quadratic curve a → b (control c), t from 0 at a to 1 at b.
+function onCurve(a: Point, c: Point, b: Point, t: number): Point {
+  const u = 1 - t;
+  return { x: u * u * a.x + 2 * u * t * c.x + t * t * b.x, y: u * u * a.y + 2 * u * t * c.y + t * t * b.y };
 }
 
 function Arrow({ at, towards, k }: { at: Point; towards: Point; k: number }) {

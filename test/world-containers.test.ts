@@ -6,7 +6,7 @@ import { newWorld, thingKindsIn, linkKindsIn } from "../src/world/world";
 import { containerOf, heldUnder, holdsAs, setContainer } from "../src/world/containers";
 import { addToGroup } from "../src/world/groups";
 import { firstTree, isInScope, parentOf, setParent } from "../src/world/places";
-import { misfitLinks } from "../src/world/kinds";
+import { flagsIn } from "../src/world/kinds";
 
 const W = "mine";
 function world() {
@@ -42,7 +42,7 @@ describe("an item's container", () => {
     const w = world();
     const items = setParent(w.items, W, w.key("nuln"), w.key("averland"), w.tree).items;
     const sneaked: Item = { key: `${W}.link.x`, kind: "link", world: W, name: "", from: w.key("valley"), linkKind: w.group, to: w.key("averland") };
-    expect(misfitLinks([...items, sneaked], W).map((m) => m.why)).toEqual(["averland is a tree container, not a group one"]);
+    expect(flagsIn([...items, sneaked], W).map((m) => m.why)).toEqual(["averland is a tree container, not a group one"]);
   });
 
   it("changed on its card: what no longer fits comes out (children to the top of their tree)", () => {

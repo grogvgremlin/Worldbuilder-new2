@@ -27,11 +27,11 @@ import { ScopePanel } from "./scope-panel";
 import { groupOutlines, treeOutlines, type Outline } from "../../../world/outlines";
 import { colourOf } from "./area-colours";
 import { OverlayList, OverlayMenu, type OverlayRow, type OverlaySet } from "./overlays";
-import { itemsWithMisfits, misfitLinks, refusal, takesText } from "../../../world/kinds";
+import { itemsWithMisfits, flagsIn, refusal, takesText } from "../../../world/kinds";
 import { containerOf } from "../../../world/containers";
 import { thingKindsIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
-import { MisfitList } from "./misfit-list";
+import { FlagButtons, MisfitList } from "./misfit-list";
 import { iconOf } from "../../../world/kinds";
 import { linkKindsIn, worldOf } from "../../../world/world";
 import { arrangedLayout, boxesThatMove, hasHandPlacing, moveBoxes, NODE_H, NODE_W, ROOT, tidyLayout, type Box, type Direction } from "../../../world/diagram";
@@ -42,9 +42,12 @@ import type { Part } from "./WorldScreen";
 import { useUndo } from "./undo";
 import { GroupPopup } from "./GroupPopup";
 import { JoinPopup } from "./JoinPopup";
-import { ContainerBands, containerBands, containerRowId, LINK_CONTAINERS_SET, linkContainerSet, linkContainersIn, LinkBar, LinkContainerPopup, LinkLines, linkLines, linkRowId, LINKS_SET, linkSet } from "./link-lines";
+import { ContainerBands, containerBands, containerRowId, LINK_CONTAINERS_SET, linkContainerSet, linkContainersIn, LinkBar, LinkContainerPopup, LinkLines, linkLines, linkRowId, LINKS_SET, linkSet, SitterMarks, type Mark } from "./link-lines";
 import { plainLinks } from "../../../world/links";
 import { isNetwork } from "../../../world/views";
+import { sittersOnStretch } from "../../../world/positions";
+
+const SITTERS_SET = "sitters";
 import { selectedLook } from "./selected-look";
 import { DOUBLE_TAP_MS, swallowNextClick, tapSlop } from "./gestures";
 import { DiagramList } from "./diagram-list";
@@ -61,6 +64,7 @@ type Gesture =
   | { kind: "fold"; key: string; start: Point; from: View; moved: boolean }
   | { kind: "pinch"; startDistance: number; startCentre: Point; from: View }
   | { kind: "link"; link: string; start: Point; from: View; moved: boolean }
+  | { kind: "sitter"; key: string; start: Point; from: View; moved: boolean }
   | null;
 // A drag under way: the boxes dragged, those drawn moving (with their branches, if they follow), by
 // how much, and (Move inside) the box it would drop into, or one it's over that can't take it.
@@ -93,9 +97,10 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const [linkContainer, setLinkContainer] = useState(false); // a link tapped on the Diagram
   const [linksShown, setLinksShown] = useKept(`diagram-links|${world}`, true); // the Links set
   const [containersShown, setContainersShown] = useKept(`diagram-link-containers|${world}`, true); // the Made of links set
+  const [sittersShown, setSittersShown] = useKept(`diagram-sitters|${world}`, true); // Places along roads (owner, 1 Dec)
   const flagged = itemsWithMisfits(data.items, world, tree); // in one of this tree's links that doesn't fit
   // Every link in the world that doesn't fit (owner, 30 Nov: kept from Items): a ⚠ button, a pop-up list.
-  const misfits = misfitLinks(data.items, world);
+  const misfits = flagsIn(data.items, world);
   const [misfitsShown, setMisfitsShown] = useState(false);
   // Scope (owner, 28 Nov): a network's workspace holds items brought in to be connected (for now,
   // not stored); the Out of scope panel shows what the view would take but isn't in it.
@@ -183,6 +188,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const linksOn = outlinesAll && linksShown;
   outlineSets.push(linkSet(data.items, world, linksShown, (kind) => !hiddenOutlines.includes(linkRowId(kind))));
   outlineSets.push(linkContainerSet(data.items, world, containersShown, (c) => !hiddenOutlines.includes(containerRowId(c))));
+  const anySitters = data.items.some((i) => i.kind === "link" && i.world === world && i.measuredFrom !== undefined);
+  if (anySitters) outlineSets.push({ id: SITTERS_SET, title: "Places along roads", on: sittersShown, rows: [] });
   const containersOn = outlinesAll && containersShown;
   const toggleContainer = (id: string) => {
     if (containersOn && !hiddenOutlines.includes(id)) return setHiddenOutlines([...hiddenOutlines, id]);
@@ -198,7 +205,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (!outlinesAll) setOutlinesAll(true);
     if (!linksShown) setLinksShown(true);
   };
-  const pickSet = (id: string) => (id === LINKS_SET ? setLinksShown(!linksShown) : id === LINK_CONTAINERS_SET ? setContainersShown(!containersShown) : toggleOutline(id));
+  const pickSet = (id: string) => (id === LINKS_SET ? setLinksShown(!linksShown) : id === LINK_CONTAINERS_SET ? setContainersShown(!containersShown) : id === SITTERS_SET ? setSittersShown(!sittersShown) : toggleOutline(id));
   const pickRow = (row: OverlayRow) => {
     if (row.opens === "link-kind") return toggleLinkKind(row.id);
     if (row.id.startsWith("link-container|")) return toggleContainer(row.id);
@@ -302,6 +309,12 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       gesture.current = { kind: "fold", key: fold, start: local(e), from: view, moved: false };
       return;
     }
+    // A place drawn on a stretch: tap selects, double-tap opens, a drag pans (its position is set on its card).
+    const sitter = (e.target as Element).closest("[data-sitter]")?.getAttribute("data-sitter");
+    if (sitter) {
+      gesture.current = { kind: "sitter", key: sitter, start: local(e), from: view, moved: false };
+      return;
+    }
     const node = (e.target as Element).closest("[data-node]")?.getAttribute("data-node");
     const link = (e.target as Element).closest("[data-link]")?.getAttribute("data-link");
     if (link && !node) {
@@ -325,7 +338,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       const anchor = toDiagram(g.startCentre, g.from);
       const centre = middle(a, b);
       setView({ k, tx: centre.x - anchor.x * k, ty: centre.y - anchor.y * k });
-    } else if (g?.kind === "pan" || g?.kind === "fold" || g?.kind === "link") {
+    } else if (g?.kind === "pan" || g?.kind === "fold" || g?.kind === "link" || g?.kind === "sitter") {
       if (!g.moved && distance(at, g.start) < tapSlop(e.pointerType)) return;
       g.moved = true;
       setView({ k: g.from.k, tx: g.from.tx + at.x - g.start.x, ty: g.from.ty + at.y - g.start.y });
@@ -361,6 +374,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (g?.kind === "pan" && !g.moved && view) return tapSpace(toDiagram(local(e), view));
     if (g?.kind === "fold" && !g.moved) return toggleFold(g.key);
     if (g?.kind === "link" && !g.moved) return tapLink(g.link);
+    if (g?.kind === "sitter" && !g.moved) return tapBox(g.key);
     if (g?.kind !== "box") return;
     if (!g.moved) return tapBox(g.key);
     const done = drag;
@@ -781,6 +795,15 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   };
   // The network's own links are always drawn (they are its lines); others as Layers says.
   const lines = groupView ? [] : linkLines(data.items, world, plainLinks(data.items, world).filter((l) => (network && kindsOfView(tree ?? "").includes(l.linkKind)) || (linksOn && !hiddenOutlines.includes(linkRowId(l.linkKind)))), endAt);
+  // Places sitting on a drawn stretch, on its line (owner, 1 Dec).
+  const marks = new Map<string, Mark[]>();
+  if (sittersShown && anySitters) {
+    for (const l of lines) {
+      if (!l.link.partOf?.length && !l.link.asThing) continue;
+      const on = sittersOnStretch(data.items, world, l.link).map((x) => ({ key: x.place, label: clip(nameOfKey(x.place), 14), share: x.share, selected: selected.includes(x.place) }));
+      if (on.length) marks.set(l.link.key, on);
+    }
+  }
   const bulge = undefined; // lines run side to side, straight (spread apart when several share ends)
   const bands = containersOn && !groupView ? containerBands(data.items, world, linkContainersIn(data.items, world).filter((c) => !hiddenOutlines.includes(containerRowId(c.key))), endAt) : [];
   const worldName = worldOf(data.items, world)?.name ?? "World";
@@ -800,7 +823,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           <button className={tab === "list" ? "on" : ""} onClick={() => setTab("list")}>List</button>
         </nav>
         <ViewPicker data={data} world={world} view={dview} onChange={setDview} onOpen={(key) => nav.open({ name: groupView ? "place" : "link-kind", key })} />
-        {misfits.length > 0 && <span className="tool-row"><button className="tool warn-tool" onClick={() => setMisfitsShown(true)}>⚠ {misfits.length} {misfits.length === 1 ? "doesn't" : "don't"} fit</button></span>}
+        {misfits.length > 0 && <span className="tool-row"><FlagButtons flags={misfits} onOpen={() => setMisfitsShown(true)} /></span>}
         <span className="tool-row">
           <button className="tool" onClick={() => newView("one parent")}>+ New tree</button>
           <button className="tool" onClick={() => newView("none")}>+ New network type</button>
@@ -974,6 +997,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
                   </g>
                 );
               })}
+              <SitterMarks lines={lines} marks={marks} k={1} gap={14} bulge={bulge} />
             </g>
           </svg>
         )}
@@ -991,7 +1015,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         <div className="popup-back" onClick={() => setMisfitsShown(false)}>
           <div className="popup" onClick={(e) => e.stopPropagation()}>
             <button className="link popup-close" aria-label="Close" onClick={() => setMisfitsShown(false)}>✕</button>
-            <h2>Links that don't fit</h2>
+            <h2>Flagged</h2>
             <MisfitList data={data} nav={nav} misfits={misfits} save={(items) => undo.apply(items)} />
           </div>
         </div>

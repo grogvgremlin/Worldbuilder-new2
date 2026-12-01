@@ -8,6 +8,7 @@
 import type { Item, KindField, Link, LinkKind, Thing, ThingKind } from "../items/items";
 import { linkKindsIn, newKey, thingKindsIn, worldOf } from "./world";
 import { containerOf, containerTypeOf, CONTAINER_WORDS } from "./containers";
+import { positionFlags, type Flag, type Level } from "./positions";
 
 // A kind and the kinds it's a flavour of, from itself up: Free city, City, Place.
 export function kindLine(items: Item[], world: string, kind: string): ThingKind[] {
@@ -153,21 +154,39 @@ export function fitsTree(items: Item[], world: string, tree: string | undefined,
   return misfit(items, world, tree, "from", thing) === null || misfit(items, world, tree, "to", thing) === null;
 }
 
-// Links that don't fit their link kind: kept under a warn-only link kind, or made before a rule changed
-// (owner, 26 Nov: "both cases should at least warn"). Flagged, never removed: the owner decides.
-export type Misfit = { link: Link; why: string };
+// What's flagged in a world, at three levels (owner, 1 Dec): "break" (red: the structure can't be
+// walked: a tree's second parent or loop, a link to an item that isn't there), "warn" (yellow: out of
+// place: a link whose ends its kind doesn't take, the wrong sort of container, positions or lengths
+// that disagree), "info" (outlined: a gap in a road, a position that can't be placed yet). Flagged,
+// never removed: the owner decides (owner, 26 Nov: "both cases should at least warn").
+export type Misfit = Flag;
+const LEVEL_ORDER: Level[] = ["break", "warn", "info"];
 
-// One check for the whole world (owner, 30 Nov: one mechanism): a link whose ends its kind doesn't take,
-// and, in a tree, a second parent for the same item or a link that closes a loop (from an upload; the
-// tree's own moves refuse both). Design: world-structure §11.
-export function misfitLinks(items: Item[], world: string): Misfit[] {
+// One check for the whole world (owner, 30 Nov: one mechanism), red first, then yellow, then
+// information; or one level. Design: world-structure §11 (errors only where the structure can't be
+// walked; everything else warnings or notices).
+export function flagsIn(items: Item[], world: string, level?: Level): Flag[] {
   const links = items.filter((i): i is Link => i.kind === "link" && i.world === world);
-  const out: Misfit[] = [];
+  const out: Flag[] = [];
   for (const l of links) {
-    const why = misfit(items, world, l.linkKind, "from", l.from) ?? misfit(items, world, l.linkKind, "to", l.to) ?? treeMisfit(items, world, links, l) ?? containerMisfit(items, world, l);
-    if (why) out.push({ link: l, why });
+    const gone = goneEnd(items, l);
+    if (gone) out.push({ level: "break", link: l, why: gone });
+    const tree = treeMisfit(items, world, links, l);
+    if (tree) out.push({ level: "break", link: l, why: tree });
+    const why = misfit(items, world, l.linkKind, "from", l.from) ?? misfit(items, world, l.linkKind, "to", l.to) ?? containerMisfit(items, world, l);
+    if (why) out.push({ level: "warn", link: l, why });
   }
-  return out;
+  out.push(...positionFlags(items, world));
+  const sorted = out.sort((a, b) => LEVEL_ORDER.indexOf(a.level) - LEVEL_ORDER.indexOf(b.level));
+  return level ? sorted.filter((f) => f.level === level) : sorted;
+}
+
+// A link whose end isn't there any more (from an upload, or an older copy).
+function goneEnd(items: Item[], link: Link): string | null {
+  const there = (k: string) => items.some((i) => i.kind === "thing" && i.key === k);
+  if (!there(link.from)) return `a link from an item that isn't there (${link.from})`;
+  if (!there(link.to)) return `a link to an item that isn't there (${link.to})`;
+  return null;
 }
 
 // What it's in isn't that sort of container, or holds by another kind (owner, 30 Nov: one sort of
@@ -202,7 +221,8 @@ function treeMisfit(items: Item[], world: string, links: Link[], link: Link): st
 // tree's view, only that tree's own links count (owner, 26 Nov: a link that fits here was marked
 // because another tree's didn't).
 export function itemsWithMisfits(items: Item[], world: string, linkKind?: string): Set<string> {
-  return new Set(misfitLinks(items, world).filter((m) => !linkKind || m.link.linkKind === linkKind).flatMap((m) => [m.link.from, m.link.to]));
+  const flagged = flagsIn(items, world).filter((f) => f.level !== "info" && (!linkKind || !f.link || f.link.linkKind === linkKind));
+  return new Set(flagged.flatMap((f) => (f.link ? [f.link.from, f.link.to] : f.item ? [f.item] : [])));
 }
 
 // --- Order -----------------------------------------------------------------------------------------

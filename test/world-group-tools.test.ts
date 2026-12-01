@@ -46,14 +46,14 @@ describe("group kinds", () => {
   });
 
   it("a member may come in by any group kind that takes it; not flagged (owner, 1 Dec)", async () => {
-    const { misfitLinks } = await import("../src/world/kinds");
+    const { flagsIn } = await import("../src/world/kinds");
     const w = world();
     const alliance: LinkKind = { key: `${W}.link-kind.alliance`, kind: "link-kind", world: W, name: "in alliance", direction: "one-way", hierarchy: "several parents" };
     const items = [...w.items, alliance];
     expect(groupKindsFor(items, W, [w.a], w.valley).map((k) => k.key).sort()).toEqual([w.group, alliance.key].sort());
     const added = addToGroup(items, W, w.a, alliance.key, w.valley);
     expect(added.problem).toBeUndefined();
-    expect(misfitLinks(added.items, W)).toEqual([]);
+    expect(flagsIn(added.items, W)).toEqual([]);
   });
 });
 

@@ -482,3 +482,9 @@ main:has(.diagram-wrap) { max-width: none; }
 .pick-many ul.plain { list-style: none; padding: 0; margin: 6px 0; max-height: 50vh; overflow: auto; }
 .pick-many li .choice { display: block; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .holds-block { margin: 6px 0 12px; }
+.frame-info { height: 100%; overflow-y: auto; }
+.frame-info .title { white-space: normal; }
+.frame-switches { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 2px; }
+.frame-switches .segments { margin: 0; }
+.all-frames { display: inline-flex; align-items: center; gap: 6px; }
+.all-frames .segments { margin: 0; }

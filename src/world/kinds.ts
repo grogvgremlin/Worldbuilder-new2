@@ -116,6 +116,18 @@ export function misfit(items: Item[], world: string, linkKind: string, end: "fro
   return `"${kind.name}" ${takes} ${endWord(kind, end)}; ${item.name} doesn't fit`;
 }
 
+
+// What a link kind takes at one end, in words: "Place or Town", "any kind but Person", "any kind"; with
+// "(warn only)" when it doesn't refuse. Shown on a group's card and on the Diagram (owner, 1 Dec).
+export function takesText(items: Item[], world: string, linkKind: string, end: "from" | "to"): string {
+  const kind = linkKindsIn(items, world).find((k) => k.key === linkKind);
+  if (!kind) return "";
+  const rule = endRule(kind, end);
+  const name = (k: string) => thingKindsIn(items, world).find((t) => t.key === k)?.name ?? k;
+  const words = rule.take.length ? rule.take.map(name).join(" or ") : rule.leave.length ? `any kind but ${rule.leave.map(name).join(" and ")}` : "any kind";
+  return `${words}${isStrict(items, linkKind) ? "" : " (warn only)"}`;
+}
+
 // How an end is named: a tree's or group's ends are inside / the container; a plain connection's
 // are its from and to ends, or either end when it runs both ways.
 export function endWord(kind: LinkKind, end: "from" | "to"): string {

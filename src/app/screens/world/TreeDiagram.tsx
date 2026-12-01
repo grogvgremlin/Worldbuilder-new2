@@ -15,7 +15,7 @@
 // is refused), §5 (abstract views laid out by containment); spec/session-20-notes-3.md §0.1 (a
 // canvas as another view on the same structure). Layout: src/world/diagram.ts.
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from "react";
-import type { Item } from "../../../items/items";
+import type { Item, Thing } from "../../../items/items";
 import { bringIntoScope, descendantsOf, looseItems, pathOf, removeFromScope, setParent } from "../../../world/places";
 import { groupOfBox, kindsOfView, memberOfBox, networkOfThing, outOfScope } from "../../../world/views";
 import { addToGroup, membersOf, broughtByGroupIn, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupsOf, removeFromGroup, type Brings, type Membership } from "../../../world/groups";
@@ -27,7 +27,10 @@ import { ScopePanel } from "./scope-panel";
 import { groupOutlines, treeOutlines, type Outline } from "../../../world/outlines";
 import { colourOf } from "./area-colours";
 import { OverlayList, OverlayMenu, type OverlayRow, type OverlaySet } from "./overlays";
-import { itemsWithMisfits, misfitLinks, refusal } from "../../../world/kinds";
+import { itemsWithMisfits, misfitLinks, refusal, takesText } from "../../../world/kinds";
+import { containerOf } from "../../../world/containers";
+import { thingKindsIn } from "../../../world/world";
+import type { AppData } from "../../app-data";
 import { MisfitList } from "./misfit-list";
 import { iconOf } from "../../../world/kinds";
 import { linkKindsIn, worldOf } from "../../../world/world";
@@ -124,10 +127,18 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // card says (as trees or as items, dotted lines) unless changed here for the view (owner, 30 Nov).
   const [lookHere, setLookHere] = useKept<Partial<GroupLook>>(`diagram-group-look|${world}`, {});
   const [lookMenu, setLookMenu] = useState(false);
+  // Each frame's own changes for this view (owner, 1 Dec: switch all frames at once, then any one back).
+  const [frameLook, setFrameLook] = useKept<Record<string, Partial<GroupLook>>>(`diagram-frame-look|${world}`, {});
+  const lookOf = (g: Thing): GroupLook => ({ ...groupLookOf(data.items, world, g), ...lookHere, ...(frameLook[g.key] ?? {}) });
+  const setAllTrees = (trees: boolean) => {
+    setLookHere({ ...lookHere, trees });
+    setFrameLook(Object.fromEntries(Object.entries(frameLook).map(([k, v]) => { const { trees: _t, ...rest } = v; return [k, rest]; })));
+  };
+  const setFrame = (g: string, patch: Partial<GroupLook>) => setFrameLook({ ...frameLook, [g]: { ...(frameLook[g] ?? {}), ...patch } });
   // Empty groups (just made, or emptied) are drawn as empty frames unless switched off (owner, 30 Nov).
   const [includeEmpty, setIncludeEmpty] = useKept(`diagram-include-empty|${world}`, true);
   const framed = includeEmpty ? dview.groups : dview.groups.filter((g) => membersOf(data.items, world, g).length > 0);
-  const groupDrawing = groupView ? groupLayout(data.items, world, framed, direction, (g) => ({ ...groupLookOf(data.items, world, g), ...lookHere })) : null;
+  const groupDrawing = groupView ? groupLayout(data.items, world, framed, direction, lookOf) : null;
   const boxes = groupDrawing ? groupDrawing.boxes : arrangedLayout(data.items, world, tree, direction, folded, workspace);
   const frames = groupDrawing?.frames ?? [];
   // A group's own handle on its frame (owner, 30 Nov: "a tap to be able to select a group"): its key
@@ -196,6 +207,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   };
   const outlineByRow = (row: OverlayRow) => everyOutline.find((o) => outlineId(o) === row.id);
   const byKey = new Map(boxes.map((b) => [b.key, b]));
+  // A box and, with Branch follows, every box below it in its frame's drawn tree.
+  const branchIn = (key: string): string[] => (withBranch ? [key, ...boxes.filter((b) => b.parent === key).flatMap((b) => branchIn(b.key))] : [key]);
 
   useEffect(() => {
     const el = wrap.current;
@@ -320,7 +333,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       const dx = (at.x - g.start.x) / view.k;
       const dy = (at.y - g.start.y) / view.k;
       const dragged = selected.includes(g.key) ? selected : [g.key]; // a selected box brings the rest of the selection
-      const moving = [...new Set(dragged.flatMap((k) => boxesThatMove(data.items, world, tree, k, withBranch)))];
+      // In a group's frame, a box in a tree drawn there brings its branch too (owner, 1 Dec).
+      const moving = [...new Set(dragged.flatMap((k) => (groupView ? branchIn(k) : boxesThatMove(data.items, world, tree, k, withBranch))))];
       // A network (owner, 29 Nov: "drag and drop to connect"): dropped on another box, they connect,
       // whichever mode; on empty space, it's arranged.
       if (mode === "arrange" && !network) return setDrag({ key: g.key, dragged, moving, dx, dy, over: null, refused: null });
@@ -394,7 +408,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     // Dropped outside every frame: arranged in its own frame, which grows round it.
     const frame = frameAt(at);
     if (frame && groupsDragged.length) addMembers(groupsDragged.filter((g) => g !== frame), frame);
-    const staying = members.filter((k) => !frame || groupOfBox(k) === frame);
+    const staying = [...new Set([...members, ...done.moving.filter((k) => !isFrame(k))])].filter((k) => !frame || groupOfBox(k) === frame);
     const leaving = frame ? members.filter((k) => groupOfBox(k) !== frame) : [];
     let items = groupDrawing && staying.length ? moveGroupBoxes(data.items, world, groupDrawing, staying, done.dx, done.dy, direction) : data.items;
     if (leaving.length && frame) items = movedBetweenGroups(items, leaving, frame);
@@ -780,16 +794,25 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         {groupView && (
           <span className="tool-row areas-menu">
             <button className={Object.keys(lookHere).length ? "tool on" : "tool"} onClick={() => setLookMenu(!lookMenu)}>Look ▾</button>
-            {lookMenu && frames[0] && <GroupLookMenu look={{ ...groupLookOf(data.items, world, frames[0].group), ...lookHere }} changed={Object.keys(lookHere).length > 0} onChange={(patch) => setLookHere({ ...lookHere, ...patch })} onReset={() => setLookHere({})} onClose={() => setLookMenu(false)} />}
+            {lookMenu && frames[0] && <GroupLookMenu look={lookOf(frames[0].group)} changed={Object.keys(lookHere).length + Object.keys(frameLook).length > 0} onChange={(patch) => setLookHere({ ...lookHere, ...patch })} onReset={() => (setLookHere({}), setFrameLook({}))} onClose={() => setLookMenu(false)} />}
           </span>
         )}
         {groupView && <label className="choice"><input type="checkbox" checked={includeEmpty} onChange={() => setIncludeEmpty(!includeEmpty)} /> Include empty</label>}
+        {groupView && (
+          <span className="all-frames">
+            <span className="sub">All frames</span>
+            <nav className="segments small">
+              <button className={frames.length > 0 && frames.every((f) => lookOf(f.group).trees) ? "on" : ""} onClick={() => setAllTrees(true)}>As trees</button>
+              <button className={frames.length > 0 && frames.every((f) => !lookOf(f.group).trees) ? "on" : ""} onClick={() => setAllTrees(false)}>As items</button>
+            </nav>
+          </span>
+        )}
         {<nav className="segments small">
           <button className={mode === "arrange" ? "on" : ""} onClick={() => setMode("arrange")}>Arrange</button>
           {!network && <button className={mode === "inside" ? "on" : ""} onClick={() => setMode("inside")}>Move inside</button>}
           <button className={mode === "join" ? "on" : ""} onClick={() => setMode("join")}>Connect</button>
         </nav>}
-        {!network && !groupView && <label className="choice"><input type="checkbox" checked={withBranch} onChange={() => setWithBranch(!withBranch)} /> Branch follows</label>}
+        {!network && <label className="choice"><input type="checkbox" checked={withBranch} onChange={() => setWithBranch(!withBranch)} /> Branch follows</label>}
         <label className="choice"><input type="checkbox" checked={scopeShown} onChange={() => setScopeShown(!scopeShown)} /> Out of scope ({outside.length})</label>
         <span className="tool-row outlines-menu">
           <button className={outlined.length || linksOn ? "tool on" : "tool"} onClick={() => setOutlineMenu(!outlineMenu)}>Layers ▾</button>
@@ -834,6 +857,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       <div className="selection-bar diagram-selection">
         {pickedLinks.length > 0 && selected.length === 0 ? (
           <LinkBar data={data} world={world} linkKeys={pickedLinks} onOpen={(key) => nav.open({ name: "link", key })} onContainer={() => setLinkContainer(true)} apply={(items) => undo.apply(items)} onClose={() => setPickedLinks([])} />
+        ) : selected.length === 1 && isFrame(selected[0]) ? (
+          <FrameInfo data={data} group={frames.find((f) => f.group.key === selected[0])!.group} look={lookOf(frames.find((f) => f.group.key === selected[0])!.group)} onChange={(patch) => setFrame(selected[0], patch)} onOpen={() => nav.open({ name: "place", key: selected[0] })} onClose={() => setSelected([])} />
         ) : selected.length > 0 ? (
           <>
             <div className="title">{selected.length} selected <span className="sub">· drag one to move them all</span></div>
@@ -1000,19 +1025,38 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
 
 // How groups are drawn here (owner, 30 Nov: "just a diagram view option"): starts from each group's
 // own setting (its card, Diagram settings); changed here, for this view only, until put back.
+// A group's name tab tapped (owner, 1 Dec): what it is and how it's drawn, from its card, with this
+// frame's own switches for the view.
+function FrameInfo({ data, group, look, onChange, onOpen, onClose }: { data: AppData; group: Thing; look: GroupLook; onChange: (patch: Partial<GroupLook>) => void; onOpen: () => void; onClose: () => void }) {
+  const world = group.world;
+  const kind = containerOf(data.items, world, group.key).kinds[0];
+  const kindName = linkKindsOf(data.items, world).find((k) => k.key === kind)?.name;
+  const itemKinds = group.kinds.map((k) => thingKindsIn(data.items, world).find((t) => t.key === k)?.name ?? k).join(", ");
+  return (
+    <div className="frame-info">
+      <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
+      <div className="title">{group.name} <span className="sub">· {itemKinds}{kindName ? ` · group by "${kindName}"` : ""}</span> <button className="link" onClick={onOpen}>Open card</button></div>
+      {kind && <div className="sub">Takes {takesText(data.items, world, kind, "from")}</div>}
+      <div className="frame-switches">
+        <nav className="segments small">
+          <button className={look.trees ? "on" : ""} onClick={() => onChange({ trees: true })}>As trees</button>
+          <button className={!look.trees ? "on" : ""} onClick={() => onChange({ trees: false })}>As items</button>
+        </nav>
+        <label className="choice"><input type="checkbox" checked={look.repeatLines} onChange={() => onChange({ repeatLines: !look.repeatLines })} /> Ring copies</label>
+        <label className="choice"><input type="checkbox" checked={look.nestedLines} onChange={() => onChange({ nestedLines: !look.nestedLines })} /> Highlight groups</label>
+      </div>
+    </div>
+  );
+}
+
 function GroupLookMenu({ look, changed, onChange, onReset, onClose }: { look: GroupLook; changed: boolean; onChange: (patch: Partial<GroupLook>) => void; onReset: () => void; onClose: () => void }) {
   return (
     <>
       <div className="menu-catcher" onClick={onClose} />
       <div className="filter-panel view-choices">
-        <div className="sub">What members bring from a tree</div>
-        <nav className="segments small">
-          <button className={look.trees ? "on" : ""} onClick={() => onChange({ trees: true })}>As trees</button>
-          <button className={!look.trees ? "on" : ""} onClick={() => onChange({ trees: false })}>As items</button>
-        </nav>
         <label className="choice"><input type="checkbox" checked={look.repeatLines} onChange={() => onChange({ repeatLines: !look.repeatLines })} /> Ring an item's copies</label>
         <label className="choice"><input type="checkbox" checked={look.nestedLines} onChange={() => onChange({ nestedLines: !look.nestedLines })} /> Highlight groups</label>
-        <p className="sub">{changed ? "Changed for this view." : "Each group's own setting (its card → Diagram settings)."}</p>
+        <p className="sub">{changed ? "Changed for this view." : "Each group's own setting (its group kind's Formatting)."}</p>
         {changed && <button className="link" onClick={onReset}>Back to each group's own setting</button>}
       </div>
     </>

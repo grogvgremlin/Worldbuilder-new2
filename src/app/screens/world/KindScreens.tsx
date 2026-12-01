@@ -19,6 +19,7 @@ import { SELECTED_COLOUR } from "./selected-look";
 import { settle } from "./pending";
 import { useFoldAll } from "./fold-all";
 import { CardFold, useCardFolds } from "./card-fold";
+import { GroupLookFields } from "./group-look";
 
 // A kind being made is its own card from the start, held here and saved only once it has a name
 // (owner, 28 Nov: "just have the button go straight to the card … don't create/save unless the name
@@ -92,6 +93,14 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
         <p className="sub">Its flavours: {flavours.map((f, n) => <span key={f.key}>{n > 0 && ", "}<button className="link" onClick={() => nav.open({ name: "thing-kind", key: f.key })}>{f.name}</button></span>)}</p>
       )}
       {cardFolds.controls}
+      <CardFold card="thing-kind" id="formatting" title="Formatting">
+        <div className="formatting-head">Item</div>
+        <div className="field">
+          <span className="label">Icon</span>
+          <TextBox className="field-box" value={kind.icon ?? ""} placeholder="a symbol or emoji, e.g. 🏰" onSave={(v) => change({ icon: v || undefined })} />
+        </div>
+        <p className="sub">Every item of this kind shows it, unless the item has its own.</p>
+      </CardFold>
       <CardFold card="thing-kind" id="fields" title="Fields offered">
       {inherited.map((f) => (
         <div className="field kind-field inherited" key={`${f.of}|${f.field.name}`}>
@@ -188,7 +197,8 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
       {isConnection ? (
         <DrawnAs data={data} kind={kind} change={change} />
       ) : (
-        <CardFold card="link-kind" id="diagram" title="Diagram settings">
+        <CardFold card="link-kind" id="diagram" title="Formatting">
+          <div className="formatting-head">Diagram</div>
           <p className="sub">
             {kind.hierarchy === "one parent" ? "Drawn as a tree: branches on the Diagram." : kind.hierarchy === "several parents" ? "Drawn as groups: a frame round each group's members on the Diagram (Show: Group), outlines elsewhere. These are the defaults for every group of this kind; the Diagram's Look ▾ changes them for its view." : "Drawn as a band under its connectors, with its name, on the Diagram (Layers ▾ → Made of links)."}
           </p>
@@ -297,24 +307,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
 // How this kind's groups' frames are drawn on the Diagram (owner, 30 Nov: one template per kind; was
 // on each group's card). The Diagram's Look menu can change it for its view.
 function GroupLookSettings({ kind, change }: { kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void> }) {
-  const look = kind.groupLook ?? {};
-  const set = (patch: Partial<NonNullable<LinkKind["groupLook"]>>) => {
-    const kept = Object.fromEntries(Object.entries({ ...look, ...patch }).filter(([, v]) => v !== undefined));
-    return change({ groupLook: Object.keys(kept).length ? kept : undefined });
-  };
-  const trees = look.broughtTrees !== "as items";
-  return (
-    <>
-      <div className="sub field-group">What members bring from a tree</div>
-      <nav className="segments small">
-        <button className={trees ? "on" : ""} onClick={() => set({ broughtTrees: undefined })}>As trees</button>
-        <button className={!trees ? "on" : ""} onClick={() => set({ broughtTrees: "as items" })}>As items</button>
-      </nav>
-      <p className="sub">{trees ? "As trees: drawn as the tree it comes from, labelled with the tree; brought from two trees, it's two roots." : "As items: every member once, in a grid."}</p>
-      <label className="choice"><input type="checkbox" checked={look.repeatLines !== false} onChange={() => set({ repeatLines: look.repeatLines === false ? undefined : false })} /> Ring an item's copies</label>
-      <label className="choice"><input type="checkbox" checked={look.nestedLines !== false} onChange={() => set({ nestedLines: look.nestedLines === false ? undefined : false })} /> Highlight groups</label>
-    </>
-  );
+  return <GroupLookFields value={kind.groupLook} onChange={(groupLook) => change({ groupLook })} />;
 }
 
 // How a selected box is marked on the Diagram when this tree or network is shown (owner, 28 Nov):
@@ -386,8 +379,9 @@ function LinkFields({ kind, change }: { kind: LinkKind; change: (patch: Partial<
 function DrawnAs({ data, kind, change }: { data: AppData; kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void> }) {
   const style = linkKindStyle(data.items, kind.world, kind);
   return (
-    <CardFold card="link-kind" id="diagram" title="Diagram settings">
-      <div className="sub field-group">Its connectors</div>
+    <CardFold card="link-kind" id="diagram" title="Formatting">
+      {/* All formatting together (owner, 1 Dec): the connectors themselves, then on the Diagram. */}
+      <div className="formatting-head">Connectors</div>
       <label className="colour-row">
         <span className="sub">Colour</span>
         <input type="color" value={style.colour} onChange={(e) => change({ colour: e.target.value })} />
@@ -404,6 +398,7 @@ function DrawnAs({ data, kind, change }: { data: AppData; kind: LinkKind; change
       {kind.direction === "one-way" && (
         <label className="choice"><input type="checkbox" checked={kind.arrows !== false} onChange={() => change({ arrows: kind.arrows === false ? undefined : false })} /> An arrow on each connector, pointing from → to</label>
       )}
+      <div className="formatting-head">Diagram</div>
       <SelectedLook kind={kind} change={change} own={style.colour} />
     </CardFold>
   );

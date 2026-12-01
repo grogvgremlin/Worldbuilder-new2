@@ -647,6 +647,8 @@ export const LinkKind = z.strictObject({
     broughtTrees: z.enum(["as trees", "as items"]).optional(),
     repeatLines: z.boolean().optional(),
     nestedLines: z.boolean().optional(),
+    borderColour: z.string().optional(), // its frames' border (owner, 1 Dec); blank: the app's grey
+    borderLine: z.enum(["solid", "dashed", "dotted"]).optional(), // blank: dashed
   }).optional(),
   // What its links carry: named fields, offered on each link (owner, 27 Nov: "links may carry multiple
   // values … and those values may be asymmetrical"). §3's "carries a value"; speed by direction (§4),

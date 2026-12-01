@@ -901,7 +901,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
               })}
               {frames.map((f) => (
                 <g key={f.group.key} data-frame={f.group.key} className={"group-frame" + (drag && groupView && frameAt(dragCentre(drag)) === f.group.key && groupAt(drag.key) !== f.group.key ? " target" : "")}>
-                  <rect x={f.x} y={f.y} width={f.w} height={f.h} rx={12} />
+                  <rect x={f.x} y={f.y} width={f.w} height={f.h} rx={12} style={drag && groupView && frameAt(dragCentre(drag)) === f.group.key && groupAt(drag.key) !== f.group.key ? undefined : frameBorder(lookOf(f.group))} />
                 </g>
               ))}
               {frames.map((f) => {
@@ -1025,6 +1025,11 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
 
 // How groups are drawn here (owner, 30 Nov: "just a diagram view option"): starts from each group's
 // own setting (its card, Diagram settings); changed here, for this view only, until put back.
+// A frame's border from its group kind (owner, 1 Dec: border options in the template).
+function frameBorder(look: GroupLook): { stroke?: string; strokeDasharray: string } {
+  return { stroke: look.borderColour, strokeDasharray: look.borderLine === "solid" ? "none" : look.borderLine === "dotted" ? "2 4" : "6 4" };
+}
+
 // A group's name tab tapped (owner, 1 Dec): what it is and how it's drawn, from its card, with this
 // frame's own switches for the view.
 function FrameInfo({ data, group, look, onChange, onOpen, onClose }: { data: AppData; group: Thing; look: GroupLook; onChange: (patch: Partial<GroupLook>) => void; onOpen: () => void; onClose: () => void }) {

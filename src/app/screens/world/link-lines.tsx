@@ -15,7 +15,7 @@ import { thingKindsIn } from "../../../world/world";
 import { useState } from "react";
 import type { OverlayRow, OverlaySet } from "./overlays";
 import type { AppData } from "../../app-data";
-import { hasKind, linkKindsOf } from "../../../world/kinds";
+import { hasKind, linkKindsOf, linkKindTree } from "../../../world/kinds";
 
 type Point = { x: number; y: number };
 export type LinkLine = { link: Link; a: Point; b: Point; style: LinkStyle; via?: boolean; bow?: Point; curve: number };
@@ -40,11 +40,11 @@ export const linkRowId = (linkKind: string) => `link|${linkKind}`;
 // The Links set for the filter menu and side list: each plain link kind that has links.
 export function linkSet(items: Item[], world: string, on: boolean, isOn: (linkKind: string) => boolean): OverlaySet {
   const used = new Set(items.filter((i): i is Link => i.kind === "link" && i.world === world).map((l) => l.linkKind));
-  const rows: OverlayRow[] = linkKindsOf(items, world)
-    .filter((k) => k.hierarchy === "none" && used.has(k.key))
-    .map((k) => {
+  const rows: OverlayRow[] = linkKindTree(items, world, "none")
+    .filter((t) => used.has(t.kind.key))
+    .map(({ kind: k, depth }) => {
       const style = linkKindStyle(items, world, k);
-      return { id: linkRowId(k.key), name: k.name, key: k.key, opens: "link-kind", depth: 0, on: on && isOn(k.key), colour: style.colour, line: style.line };
+      return { id: linkRowId(k.key), name: k.name, key: k.key, opens: "link-kind", depth, on: on && isOn(k.key), colour: style.colour, line: style.line };
     });
   return { id: LINKS_SET, title: "Connectors", on, rows };
 }

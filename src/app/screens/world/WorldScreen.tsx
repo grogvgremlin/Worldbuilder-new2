@@ -16,7 +16,7 @@ import { useFoldAll } from "./fold-all";
 import { TreeDiagram } from "./TreeDiagram";
 import { linkKindStyle } from "../../../world/links";
 import { worldTab } from "./Trail";
-import { inOrder, moveInOrder, removeLinkKind } from "../../../world/kinds";
+import { inOrder, linkKindTree, moveInOrder, removeLinkKind } from "../../../world/kinds";
 
 export function WorldScreen({ data, nav, worldKey }: { data: AppData; nav: Nav; worldKey: string }) {
   // Which section is open: chosen in the World bar (src/app/screens/world/Trail.tsx), read here.
@@ -164,19 +164,23 @@ export function NewKindScreen({ data, nav, world, what, token, draft: given }: {
 function LinkKindList({ data, nav, world, save, kinds, onRemove }: Part & { kinds: LinkKind[]; onRemove: (key: string, name: string) => void }) {
   if (kinds.length === 0) return <p className="sub">None yet.</p>;
   // The same row as a kind of item's (owner, 29 Nov: "inconsistent and messy"): a mark (its line, in
-  // its colour), the name, then one line of detail.
+  // its colour), the name, then one line of detail. Flavours under their type (owner, 1 Dec).
+  const tree = kinds[0] ? linkKindTree(data.items, world, kinds[0].hierarchy).filter((t) => kinds.some((k) => k.key === t.kind.key)) : [];
+  const depthOf = new Map(tree.map((t) => [t.kind.key, t.depth]));
+  const ordered = tree.map((t) => t.kind);
+  const siblingsOf = (k: LinkKind) => ordered.filter((x) => (x.flavourOf ?? "") === (k.flavourOf ?? ""));
   return (
     <ul className="list kind-rows">
-      {kinds.map((k) => (
-        <li key={k.key} className="ordered-row">
+      {ordered.map((k) => (
+        <li key={k.key} className="ordered-row" style={{ paddingLeft: (depthOf.get(k.key) ?? 0) * 18 }}>
           <span className="twisty-space" />
           <SwipeRow action="Remove" onAction={() => onRemove(k.key, k.name)}>
             <button onClick={() => nav.open({ name: "link-kind", key: k.key })}>
-              <span className="title"><span className="kind-lead"><span className={`kind-line ${linkKindStyle(data.items, world, k).line}`} style={{ color: k.hierarchy === "none" ? linkKindStyle(data.items, world, k).colour : k.colour ?? "var(--muted)" }} /></span>{k.name}{k.reverseName ? ` / ${k.reverseName}` : ""}</span>
-              <span className="sub">{[k.hierarchy === "none" ? k.direction : "", k.strictness === "warn" ? "warn only" : "", k.about].filter(Boolean).join(" · ") || "no description yet"}</span>
+              <span className="title"><span className="kind-lead"><span className={`kind-line ${linkKindStyle(data.items, world, k).line}`} style={{ color: k.hierarchy === "none" ? linkKindStyle(data.items, world, k).colour : k.colour ?? "var(--muted)" }} /></span>{(depthOf.get(k.key) ?? 0) > 0 ? "↳ " : ""}{k.name}{k.reverseName ? ` / ${k.reverseName}` : ""}</span>
+              <span className="sub">{[k.flavourOf ? `flavour of ${data.items.find((i) => i.key === k.flavourOf)?.name ?? "?"}` : "", k.hierarchy === "none" ? k.direction : "", k.strictness === "warn" ? "warn only" : "", k.about].filter(Boolean).join(" · ") || "no description yet"}</span>
             </button>
           </SwipeRow>
-          <OrderArrows onMove={(by) => save(moveInOrder(data.items, world, kinds, k.key, by))} />
+          <OrderArrows onMove={(by) => save(moveInOrder(data.items, world, siblingsOf(k), k.key, by))} />
         </li>
       ))}
     </ul>

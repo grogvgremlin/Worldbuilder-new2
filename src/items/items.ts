@@ -615,6 +615,10 @@ export const LinkKind = z.strictObject({
   kind: z.literal("link-kind"),
   world: z.string(),
   reverseName: z.string().optional(), // read from the other end: "in" → "holds"
+  // A flavour of another network type (owner, 1 Dec: paved road of road; any depth, as kinds of item):
+  // it has its parent's fields as well as its own, draws and takes as its parent unless set, whatever
+  // holds or shows its parent holds or shows it. Link-kind key.
+  flavourOf: z.string().optional(),
   direction: z.enum(["one-way", "both ways"]),
   // What it makes: none = connections (links between two items); one parent = a tree (one at a time);
   // several parents = groups (many at once); links = a link container (owner, 27 Nov): an item that

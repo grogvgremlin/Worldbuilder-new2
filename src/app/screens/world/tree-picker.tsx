@@ -6,7 +6,7 @@ import { groupsViewKey, LOOSE, networksViewKey } from "../../../world/views";
 import { groupsIn } from "../../../world/groups";
 import { useState } from "react";
 import { useRemembered } from "./remembered";
-import { linkKindsOf } from "../../../world/kinds";
+import { linkKindsOf, linkKindTree } from "../../../world/kinds";
 
 // The tree a world's screens follow: the one chosen last (remembered), else the main tree. The
 // Diagram can also show a network (a connection link kind: owner, 27 Nov); elsewhere a network
@@ -63,7 +63,8 @@ export function ViewPicker({ data, world, view, onChange, onOpen }: { data: AppD
   const trees = linkKindsOf(data.items, world, "one parent");
   const networks = linkKindsOf(data.items, world, "none");
   const groups = groupsIn(data.items, world);
-  const list = view.type === "network" ? networks.map((k) => ({ key: k.key, name: k.name })) : groups.map((g) => ({ key: g.key, name: g.name }));
+  // Network types with their flavours under them (owner, 1 Dec).
+  const list = view.type === "network" ? linkKindTree(data.items, world, "none").map((t) => ({ key: t.kind.key, name: `${t.depth ? `${"\u00a0\u00a0".repeat(t.depth)}↳ ` : ""}${t.kind.name}` })) : groups.map((g) => ({ key: g.key, name: g.name }));
   const chosen = view.type === "network" ? view.networks : view.groups;
   const toggle = (key: string) => {
     const next = chosen.includes(key) ? chosen.filter((k) => k !== key) : [...chosen, key];

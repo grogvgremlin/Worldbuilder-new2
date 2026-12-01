@@ -27,7 +27,7 @@ import { ScopePanel } from "./scope-panel";
 import { groupOutlines, treeOutlines, type Outline } from "../../../world/outlines";
 import { colourOf } from "./area-colours";
 import { OverlayList, OverlayMenu, type OverlayRow, type OverlaySet } from "./overlays";
-import { itemsWithMisfits, flagsIn, refusal, takesText } from "../../../world/kinds";
+import { itemsWithMisfits, flagsIn, refusal, takesText, withLinkFlavours } from "../../../world/kinds";
 import { containerOf } from "../../../world/containers";
 import { thingKindsIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
@@ -97,6 +97,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // A network (a connection link kind) instead of a tree (owner, 27 Nov): no world box, no branches,
   // nothing to move inside; its own links drawn between the boxes.
   const network = isNetwork(data.items, world, tree);
+  // The network types drawn: those chosen and their flavours (owner, 1 Dec).
+  const shownKinds = network && tree ? withLinkFlavours(data.items, world, kindsOfView(tree)) : [];
   const [direction, setDirection] = useKept<Direction>("diagram-direction", "across");
   const [keptMode, setMode] = useKept<DragMode>("diagram-drag", "arrange");
   const mode: DragMode = (network || dview.type === "loose") && keptMode === "inside" ? "arrange" : keptMode; // groups have all three (owner, 30 Nov)
@@ -684,7 +686,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       return setSelected([]);
     }
     if (network) {
-      const gone = connectorsOf(data.items, world).filter((l) => kindsOfView(tree).includes(l.linkKind) && (keys.includes(l.from) || keys.includes(l.to)));
+      const gone = connectorsOf(data.items, world).filter((l) => shownKinds.includes(l.linkKind) && (keys.includes(l.from) || keys.includes(l.to)));
       if (gone.length && !confirm(`Take ${keys.length === 1 ? nameOfKey(keys[0]) : `${keys.length} items`} out of this network? ${gone.length} connector${gone.length === 1 ? "" : "s"} go too.`)) return;
       let items = data.items;
       for (const l of gone) items = removeLink(items, l.key);
@@ -892,7 +894,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     return { p, via: mine.via, rect };
   };
   // The network's own links are always drawn (they are its lines); others as Layers says.
-  const lines = groupView ? [] : linkLines(data.items, world, plainLinks(data.items, world).filter((l) => (network && kindsOfView(tree ?? "").includes(l.linkKind)) || (linksOn && !hiddenOutlines.includes(linkRowId(l.linkKind)))), endAt);
+  const lines = groupView ? [] : linkLines(data.items, world, plainLinks(data.items, world).filter((l) => (network && shownKinds.includes(l.linkKind)) || (linksOn && !hiddenOutlines.includes(linkRowId(l.linkKind)))), endAt);
   // Places sitting on a drawn stretch, on its line (owner, 1 Dec); on a road with no stretch derived,
   // hollow, spread evenly over the road. Hidden ones go to Out of scope; a world item can be a thumbnail.
   const viewKey = tree ?? "";
@@ -1092,7 +1094,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
             inScope={boxes.filter((b) => b.key !== ROOT && b.thing).map((b) => ({ key: b.key, thing: b.thing!, note: groupView ? nameOfKey(groupOfBox(b.key) ?? "") : undefined }))}
             outOfScope={outside}
             loose={looseItems(data.items, world)}
-            connectors={network ? connectorsOf(data.items, world).filter((l) => kindsOfView(tree).includes(l.linkKind)) : []}
+            connectors={network ? connectorsOf(data.items, world).filter((l) => shownKinds.includes(l.linkKind)) : []}
             onBringIn={(keys) => bringIn(keys, null, null)}
             onTakeOut={takeOutOfScope}
             into={groupView ? intoChoice : undefined}

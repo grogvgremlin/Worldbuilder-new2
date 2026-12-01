@@ -9,7 +9,7 @@
 // is the owner's (build log, 26 Nov, "Questions for design").
 
 import type { Item, Link, LinkKind, Thing } from "../items/items";
-import { isStrict, itemFits, misfit, linkKindsOf } from "./kinds";
+import { isStrict, itemFits, linkKindAsRead, linkKindIs, linkKindLine, misfit, linkKindsOf } from "./kinds";
 import { addToGroup } from "./groups";
 import { descendantsOf, parentOf, setParent } from "./places";
 import { linkKindsIn, linksIn, newKey, newLink, newLinkKind, newThing } from "./world";
@@ -101,8 +101,9 @@ export function linkOf(items: Item[], key: string): Link | undefined {
   return items.find((i): i is Link => i.kind === "link" && i.key === key);
 }
 
+// A link kind as its links read it: with its parents' fields, look and rules where it's a flavour.
 export function linkKindOf(items: Item[], key: string): LinkKind | undefined {
-  return items.find((i): i is LinkKind => i.kind === "link-kind" && i.key === key);
+  return linkKindAsRead(items, key);
 }
 
 // Changes one link: anything but its ends and kind (dates, note, colour, line). Fields: setLinkValue.
@@ -200,8 +201,12 @@ export const LINK_COLOURS = ["#b4541f", "#2f6f8f", "#6b8f2f", "#8f2f6b", "#5b4fb
 
 export type LinkStyle = { colour: string; line: "solid" | "dashed" | "dotted"; arrow: boolean; ends: "edge" | "side"; curve: "curved" | "straight" };
 
-export function linkKindStyle(items: Item[], world: string, kind: LinkKind): Omit<LinkStyle, "arrow"> & { arrow: boolean } {
-  const n = linkKindsOf(items, world).filter((k) => k.hierarchy === "none").findIndex((k) => k.key === kind.key);
+export function linkKindStyle(items: Item[], world: string, given: LinkKind): Omit<LinkStyle, "arrow"> & { arrow: boolean } {
+  // A flavour draws as its parent unless set (owner, 1 Dec): its look read with its parents', and with no
+  // colour anywhere in its line, the colour of the top of its line.
+  const kind = linkKindAsRead(items, given.key) ?? given;
+  const top = given.flavourOf ? linkKindLineTop(items, given.key) : given;
+  const n = linkKindsOf(items, world).filter((k) => k.hierarchy === "none").findIndex((k) => k.key === top.key);
   return {
     colour: kind.colour ?? LINK_COLOURS[Math.max(0, n) % LINK_COLOURS.length],
     line: kind.line ?? "solid",
@@ -209,6 +214,11 @@ export function linkKindStyle(items: Item[], world: string, kind: LinkKind): Omi
     ends: kind.ends ?? "edge",
     curve: kind.curve ?? "curved",
   };
+}
+
+function linkKindLineTop(items: Item[], key: string): LinkKind {
+  const line = linkKindLine(items, key);
+  return line[line.length - 1];
 }
 
 // Adding a link kind (owner, 29 Nov: a new network type's colour changed the one shown): a network
@@ -318,7 +328,7 @@ export function containerKindsFor(items: Item[], world: string, linkKind: string
   if (!item) return [];
   return linkKindsOf(items, world, "links").filter((k) => {
     const holds = k.expectsFrom ?? [];
-    return (holds.length === 0 || holds.includes(linkKind)) && itemFits(items, world, item.kinds, { take: k.expectsTo ?? [], leave: k.exclude ?? [] });
+    return (holds.length === 0 || holds.some((h) => linkKindIs(items, linkKind, h))) && itemFits(items, world, item.kinds, { take: k.expectsTo ?? [], leave: k.exclude ?? [] });
   });
 }
 
@@ -335,7 +345,7 @@ export function partOfMisfit(items: Item[], world: string, key: string, whole: s
 
 // Whether a misfit stops it: unless some link container kind holding this kind of link is Warn only.
 function partOfRefused(items: Item[], world: string, linkKind: string): boolean {
-  const holding = linkKindsOf(items, world, "links").filter((k) => !(k.expectsFrom ?? []).length || (k.expectsFrom ?? []).includes(linkKind));
+  const holding = linkKindsOf(items, world, "links").filter((k) => !(k.expectsFrom ?? []).length || (k.expectsFrom ?? []).some((h) => linkKindIs(items, linkKind, h)));
   return !holding.some((k) => k.strictness === "warn");
 }
 
@@ -350,7 +360,7 @@ export function canBePartOf(items: Item[], world: string, key: string, whole: st
 // The item kinds a new link container for this link could be: the holder kinds of the link container
 // kinds that hold its kind (for the kind picker when making one).
 export function holderKindsFor(items: Item[], world: string, linkKind: string): string[] {
-  return [...new Set(linkKindsOf(items, world, "links").filter((k) => !(k.expectsFrom ?? []).length || (k.expectsFrom ?? []).includes(linkKind)).flatMap((k) => k.expectsTo ?? []))];
+  return [...new Set(linkKindsOf(items, world, "links").filter((k) => !(k.expectsFrom ?? []).length || (k.expectsFrom ?? []).some((h) => linkKindIs(items, linkKind, h))).flatMap((k) => k.expectsTo ?? []))];
 }
 
 // Puts a link in a link container (an item), or takes it out. Refused where no link container kind
@@ -545,7 +555,7 @@ export function containersFitting(items: Item[], world: string, keys: string[]):
 // Whether some link container kind holds all these links' kinds in an item of this kind.
 export function holdsAll(items: Item[], world: string, keys: string[], itemKind: string): boolean {
   const linkKinds = new Set(keys.map((k) => linkOf(items, k)?.linkKind).filter((k): k is string => !!k));
-  return linkKindsOf(items, world, "links").some((k) => [...linkKinds].every((lk) => !(k.expectsFrom ?? []).length || (k.expectsFrom ?? []).includes(lk)) && itemFits(items, world, [itemKind], { take: k.expectsTo ?? [], leave: k.exclude ?? [] }));
+  return linkKindsOf(items, world, "links").some((k) => [...linkKinds].every((lk) => !(k.expectsFrom ?? []).length || (k.expectsFrom ?? []).some((h) => linkKindIs(items, lk, h))) && itemFits(items, world, [itemKind], { take: k.expectsTo ?? [], leave: k.exclude ?? [] }));
 }
 
 // A link container kind made to fit (pre-filled): it holds these links' kinds, in items of this kind.

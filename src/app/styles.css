@@ -520,3 +520,8 @@ main:has(.diagram-wrap) { max-width: none; }
 .sitter-leader { stroke: currentColor; opacity: 0.7; }
 .sitter-thumb rect { fill: var(--panel); stroke: currentColor; stroke-width: 1.2; }
 .sitter-thumb text { fill: var(--ink); }
+.nothing-in-view { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); margin: 0; padding: 4px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); z-index: 2; font-size: 0.9em; }
+.nothing-in-view button.link { display: inline; width: auto; padding: 0; border: 0; background: none; margin: 0; }
+.container-name-hit { fill: var(--panel); fill-opacity: 0.85; stroke: currentColor; stroke-width: 0.8; cursor: pointer; }
+.container-bands g.picked .container-name-hit { stroke-width: 2.2; }
+.kinds-subhead { margin-top: 18px; font-weight: 700; }

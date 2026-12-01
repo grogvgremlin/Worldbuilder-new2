@@ -109,6 +109,22 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
           <option value="dotted">Dotted</option>
         </select>
       </div>
+      <div className="field">
+        <span className="label">Ends</span>
+        <select value={link.ends ?? ""} onChange={(e) => save(changeLink(data.items, link.key, { ends: (e.target.value || undefined) as Link["ends"] }))}>
+          <option value="">The link kind's ({kindStyle.ends === "edge" ? "anywhere on the edge" : "middle of a side"})</option>
+          <option value="edge">Anywhere on a box's edge</option>
+          <option value="side">The middle of a side</option>
+        </select>
+      </div>
+      <div className="field">
+        <span className="label">Shape</span>
+        <select value={link.curve ?? ""} onChange={(e) => save(changeLink(data.items, link.key, { curve: (e.target.value || undefined) as Link["curve"] }))}>
+          <option value="">The link kind's ({kindStyle.curve})</option>
+          <option value="curved">Curved</option>
+          <option value="straight">Straight</option>
+        </select>
+      </div>
 
       </CardFold>
       <div className="buttons">

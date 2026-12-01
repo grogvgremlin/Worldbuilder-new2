@@ -50,11 +50,12 @@ function OrderArrows({ onMove }: { onMove: (by: number) => void }) {
 
 // --- Kinds: kinds of item, kinds of link, and the main tree --------------------------------------
 
-// World → Kinds: the world's settings (owner, 27–28 Nov). Three folding sections, each kind opening its
-// card; Add goes straight to a new card, saved once it has a name:
-//   - Items: kinds of item, with flavours (each kind's flavours fold under it) and fields;
-//   - Network types: what a connector is (joins two items); one way or both;
-//   - Containers: trees, groups and link containers, each with its own Add; always one way.
+// World → Kinds: the world's settings (owner, 27–28 Nov; 1 Dec). Two folding sections, each kind opening
+// its card; Add goes straight to a new card, saved once it has a name:
+//   - Items: kinds of item, with flavours (each kind's flavours fold under it) and fields; then their
+//     containers: trees and group kinds;
+//   - Network types: what a connector is (joins two items); one way or both; then their containers:
+//     link container kinds.
 function Kinds({ data, nav, world, save }: Part) {
   const folds = useFoldAll();
   const linkKinds = inOrder(data.items, world, linkKindsIn(data.items, world)); // the owner's display order
@@ -82,11 +83,21 @@ function Kinds({ data, nav, world, save }: Part) {
   return (
     <>
       <p className="sub">The world's settings: its kinds are its own, change them freely. Swipe one left to remove it; ↑ ↓ set the order. {folds.controls}</p>
+      {/* Containers sit with what they hold (owner, 1 Dec): trees and groups hold items, link
+          containers hold connectors. */}
       {section("items", "Items", (
         <>
           <p className="sub">Kinds of item, each with its fields; a kind can be a flavour of another (set on its card), folding under it here.</p>
           <ItemKindRows data={data} nav={nav} world={world} save={save} parent={undefined} depth={0} onRemove={removeKind} />
           <div className="buttons"><button onClick={() => add("item")}>+ New kind of item</button></div>
+          <div className="sub field-group kinds-subhead">Containers of items</div>
+          <p className="sub">Hold items, always one way: a tree (in one container at a time) or a group (in many at once).</p>
+          <div className="sub field-group">Trees · shown in this order: the first is used wherever no tree is chosen</div>
+          <LinkKindList data={data} nav={nav} world={world} save={save} kinds={of("one parent")} onRemove={removeLink} />
+          <div className="buttons"><button onClick={() => add("one parent")}>+ New tree</button></div>
+          <div className="sub field-group">Group kinds · a kind of membership ("in area", "in alliance"); a group itself is an item (the Diagram's + New group)</div>
+          <LinkKindList data={data} nav={nav} world={world} save={save} kinds={of("several parents")} onRemove={removeLink} />
+          <div className="buttons"><button onClick={() => add("several parents")}>+ New group kind</button></div>
         </>
       ))}
       {section("networks", "Network types", (
@@ -94,18 +105,8 @@ function Kinds({ data, nav, world, save }: Part) {
           <p className="sub">What a connector is: it joins two items (a road, an alliance, a feud), one way or both. Drawn as lines on the Diagram, with fields; each type can be shown as a network on the Diagram.</p>
           <LinkKindList data={data} nav={nav} world={world} save={save} kinds={of("none")} onRemove={removeLink} />
           <div className="buttons"><button onClick={() => add("none")}>+ New network type</button></div>
-        </>
-      ))}
-      {section("containers", "Containers", (
-        <>
-          <p className="sub">Hold things, always one way: a tree (one container at a time), a group (many at once), or a link container (an item that holds connectors: a road of its stretches, a border).</p>
-          <div className="sub field-group">Trees · shown in this order: the first is used wherever no tree is chosen</div>
-          <LinkKindList data={data} nav={nav} world={world} save={save} kinds={of("one parent")} onRemove={removeLink} />
-          <div className="buttons"><button onClick={() => add("one parent")}>+ New tree</button></div>
-          <div className="sub field-group">Group kinds · a kind of membership ("in area", "in alliance"); a group itself is an item (the Diagram's + New group)</div>
-          <LinkKindList data={data} nav={nav} world={world} save={save} kinds={of("several parents")} onRemove={removeLink} />
-          <div className="buttons"><button onClick={() => add("several parents")}>+ New group kind</button></div>
-          <div className="sub field-group">Link containers</div>
+          <div className="sub field-group kinds-subhead">Containers of connectors</div>
+          <p className="sub">Link containers: an item that holds connectors (a road of its stretches, a border).</p>
           <LinkKindList data={data} nav={nav} world={world} save={save} kinds={of("links")} onRemove={removeLink} />
           <div className="buttons"><button onClick={() => add("links")}>+ New link container</button></div>
         </>

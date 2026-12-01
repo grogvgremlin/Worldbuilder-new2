@@ -227,7 +227,9 @@ export function groupLayout(items: Item[], world: string, groups: string[], dire
       copies.set(thing, n);
       return n === 1 ? `${key}::${thing}` : `${key}::${thing}@${n}`;
     };
-    const [fx, fy] = direction === "across" ? [at, 0] : [0, at];
+    // Where the frame goes: where the owner dragged it (owner, 1 Dec), else after the last one.
+    const framePlaced = savedFor(items, world, `${GROUP_FRAME}${key}`, direction)?.positions.find((p) => p.thing === FRAME_SPOT);
+    const [fx, fy] = framePlaced ? [framePlaced.x, framePlaced.y] : direction === "across" ? [at, 0] : [0, at];
     const local: Box[] = [];
     // The members not in a tree: a grid at the top.
     const cols = Math.max(1, Math.min(4, Math.ceil(Math.sqrt(flat.length))));
@@ -277,9 +279,27 @@ export function groupLayout(items: Item[], world: string, groups: string[], dire
     const fw = Math.max(right + FRAME_PAD, 180);
     frames.push({ group, x: fx, y: fy, w: fw, h });
     for (const b of local) boxes.push({ ...b, x: b.x + fx, y: b.y + fy });
-    at += (direction === "across" ? fw : h) + 36;
+    if (!framePlaced) at += (direction === "across" ? fw : h) + 36;
   }
   return { frames, boxes, rings, notes, treeOf };
+}
+
+// A frame dragged by its name tab (owner, 1 Dec: "I just want to drag a group around"): kept with the
+// frame's own diagram as "@frame"; its boxes are kept relative to it, so they come along. Tidy forgets it.
+const FRAME_SPOT = "@frame";
+
+export function moveFrames(items: Item[], world: string, drawing: GroupDrawing, groups: string[], dx: number, dy: number, direction: Direction): Item[] {
+  let out = items;
+  for (const frame of drawing.frames.filter((f) => groups.includes(f.group.key))) {
+    const view = `${GROUP_FRAME}${frame.group.key}`;
+    const spot = { thing: FRAME_SPOT, x: Math.round(frame.x + dx), y: Math.round(frame.y + dy) };
+    out = updateWorld(out, world, (w) => {
+      const others = (w.diagrams ?? []).filter((d) => !(d.tree === view && d.direction === direction));
+      const kept = (savedFor(out, world, view, direction)?.positions ?? []).filter((p) => p.thing !== FRAME_SPOT);
+      return { ...w, diagrams: [...others, { tree: view, direction, positions: [...kept, spot] }] };
+    });
+  }
+  return out;
 }
 
 // Keeps where boxes in group frames now are, moved by (dx, dy), each in its own frame's diagram.

@@ -106,7 +106,7 @@ export function linkKindOf(items: Item[], key: string): LinkKind | undefined {
 }
 
 // Changes one link: anything but its ends and kind (dates, note, colour, line). Fields: setLinkValue.
-export function changeLink(items: Item[], key: string, change: Partial<Pick<Link, "start" | "end" | "note" | "colour" | "line" | "measuredFrom" | "towards" | "fraction">>): Item[] {
+export function changeLink(items: Item[], key: string, change: Partial<Pick<Link, "start" | "end" | "note" | "colour" | "line" | "measuredFrom" | "towards" | "fraction" | "ends" | "curve">>): Item[] {
   return items.map((i) => (i.kind === "link" && i.key === key ? clean({ ...i, ...change }) : i));
 }
 
@@ -198,7 +198,7 @@ export function linkTitle(items: Item[], link: Link): string {
 
 export const LINK_COLOURS = ["#b4541f", "#2f6f8f", "#6b8f2f", "#8f2f6b", "#5b4fb0", "#8f7a2f"];
 
-export type LinkStyle = { colour: string; line: "solid" | "dashed" | "dotted"; arrow: boolean };
+export type LinkStyle = { colour: string; line: "solid" | "dashed" | "dotted"; arrow: boolean; ends: "edge" | "side"; curve: "curved" | "straight" };
 
 export function linkKindStyle(items: Item[], world: string, kind: LinkKind): Omit<LinkStyle, "arrow"> & { arrow: boolean } {
   const n = linkKindsOf(items, world).filter((k) => k.hierarchy === "none").findIndex((k) => k.key === kind.key);
@@ -206,6 +206,8 @@ export function linkKindStyle(items: Item[], world: string, kind: LinkKind): Omi
     colour: kind.colour ?? LINK_COLOURS[Math.max(0, n) % LINK_COLOURS.length],
     line: kind.line ?? "solid",
     arrow: kind.direction === "one-way" && kind.arrows !== false,
+    ends: kind.ends ?? "edge",
+    curve: kind.curve ?? "curved",
   };
 }
 
@@ -223,8 +225,8 @@ export function withColoursKept(items: Item[], world: string, added: LinkKind): 
 
 export function linkStyle(items: Item[], world: string, link: Link): LinkStyle {
   const kind = linkKindOf(items, link.linkKind);
-  const base = kind ? linkKindStyle(items, world, kind) : { colour: LINK_COLOURS[0], line: "solid" as const, arrow: false };
-  return { colour: link.colour ?? base.colour, line: link.line ?? base.line, arrow: base.arrow };
+  const base = kind ? linkKindStyle(items, world, kind) : { colour: LINK_COLOURS[0], line: "solid" as const, arrow: false, ends: "edge" as const, curve: "curved" as const };
+  return { colour: link.colour ?? base.colour, line: link.line ?? base.line, arrow: base.arrow, ends: link.ends ?? base.ends, curve: link.curve ?? base.curve };
 }
 
 // --- What a link carries: fields (owner, 27 Nov) ---------------------------------------------------
@@ -294,7 +296,7 @@ function nameOf(items: Item[], key: string): string {
 // Blank optional fields dropped, so the stored link reads cleanly.
 function clean(link: Link): Link {
   const out = { ...link } as Record<string, unknown>;
-  for (const f of ["start", "end", "note", "colour", "line", "measuredFrom", "towards", "fraction"]) if (out[f] === "" || out[f] === undefined) delete out[f];
+  for (const f of ["start", "end", "note", "colour", "line", "measuredFrom", "towards", "fraction", "ends", "curve"]) if (out[f] === "" || out[f] === undefined) delete out[f];
   return out as Link;
 }
 

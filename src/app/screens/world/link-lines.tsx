@@ -18,7 +18,21 @@ import type { AppData } from "../../app-data";
 import { linkKindsOf } from "../../../world/kinds";
 
 type Point = { x: number; y: number };
-export type LinkLine = { link: Link; a: Point; b: Point; style: LinkStyle; via?: boolean; bow?: Point };
+export type LinkLine = { link: Link; a: Point; b: Point; style: LinkStyle; via?: boolean; bow?: Point; curve: number };
+type Rect = { x: number; y: number; w: number; h: number };
+export type EndAt = (thing: string, other: string) => { p: Point; via?: boolean; bow?: Point; rect?: Rect } | null;
+
+// Where the line from a box's middle towards a point leaves the box (owner, 1 Dec: ends move freely
+// round the edge rather than snapping to the middle of a side).
+function edgePoint(r: Rect, towards: Point): Point {
+  const c = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
+  const dx = towards.x - c.x;
+  const dy = towards.y - c.y;
+  if (!dx && !dy) return c;
+  const scale = Math.min(dx ? r.w / 2 / Math.abs(dx) : Infinity, dy ? r.h / 2 / Math.abs(dy) : Infinity);
+  return { x: c.x + dx * scale, y: c.y + dy * scale };
+}
+const middle = (r: Rect): Point => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 });
 
 export const LINKS_SET = "links";
 export const linkRowId = (linkKind: string) => `link|${linkKind}`;
@@ -37,14 +51,40 @@ export function linkSet(items: Item[], world: string, on: boolean, isOn: (linkKi
 
 // Lines for links whose two ends have a position (`at` gives one, or null), in the link kinds shown.
 // `at` is given each end and the other end, so a box can offer the side facing it.
-export function linkLines(items: Item[], world: string, links: Link[], at: (thing: string, other: string) => { p: Point; via?: boolean; bow?: Point } | null): LinkLine[] {
+// Each line's ends and shape come from its link kind, or the link's own (owner, 1 Dec): ends anywhere
+// on the edge, or the middle of a side; curved (a gentle bow), or straight.
+export function linkLines(items: Item[], world: string, links: Link[], at: EndAt): LinkLine[] {
   const out: LinkLine[] = [];
   for (const link of links) {
     const a = at(link.from, link.to);
     const b = at(link.to, link.from);
     if (!a || !b) continue;
     if (a.p.x === b.p.x && a.p.y === b.p.y) continue; // both ends inside one folded box
-    out.push({ link, a: a.p, b: b.p, style: linkStyle(items, world, link), via: a.via || b.via, bow: a.bow ?? b.bow });
+    const style = linkStyle(items, world, link);
+    const edge = style.ends === "edge" && a.rect && b.rect;
+    const pa = edge ? edgePoint(a.rect!, middle(b.rect!)) : a.p;
+    const pb = edge ? edgePoint(b.rect!, middle(a.rect!)) : b.p;
+    const length = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+    const curve = style.curve === "curved" ? Math.min(40, length * 0.1) : 0;
+    out.push({ link, a: pa, b: pb, style, via: a.via || b.via, bow: edge ? undefined : a.bow ?? b.bow, curve });
+  }
+  return out;
+}
+
+// Each line's curve as drawn: spread from others between the same two items, plus its own bow.
+export function lineShapes(lines: LinkLine[], k: number, gap = 10, bulge?: Point): Map<LinkLine, { control: Point; point: Point; tangent: Point }> {
+  const pairs = new Map<string, LinkLine[]>();
+  for (const l of lines) {
+    const id = [l.link.from, l.link.to].sort().join("|");
+    pairs.set(id, [...(pairs.get(id) ?? []), l]);
+  }
+  const out = new Map<LinkLine, { control: Point; point: Point; tangent: Point }>();
+  for (const l of lines) {
+    const group = pairs.get([l.link.from, l.link.to].sort().join("|"))!;
+    // Spread across the pair, measured the same way round for every link in it.
+    const flip = l.link.from > l.link.to ? -1 : 1;
+    const offset = ((group.indexOf(l) - (group.length - 1) / 2) * gap * flip) / k + (l.curve * flip) / 2;
+    out.set(l, bend(l.a, l.b, offset, bulge ?? l.bow));
   }
   return out;
 }
@@ -62,18 +102,11 @@ export const THUMB_H = 30;
 
 // Where each mark on a line is drawn (the same curves as LinkLines), with the line's direction there.
 export function markPoints(lines: LinkLine[], marks: Map<string, Mark[]>, k: number, gap = 10, bulge?: Point): { line: LinkLine; mark: Mark; p: Point; normal: Point }[] {
-  const pairs = new Map<string, LinkLine[]>();
-  for (const l of lines) {
-    const id = [l.link.from, l.link.to].sort().join("|");
-    pairs.set(id, [...(pairs.get(id) ?? []), l]);
-  }
+  const shapes = lineShapes(lines, k, gap, bulge);
   return lines.flatMap((l) => {
     const all = marks.get(l.link.key) ?? [];
     if (!all.length) return [];
-    const group = pairs.get([l.link.from, l.link.to].sort().join("|"))!;
-    const flip = l.link.from > l.link.to ? -1 : 1;
-    const offset = ((group.indexOf(l) - (group.length - 1) / 2) * gap * flip) / k;
-    const mid = bend(l.a, l.b, offset, bulge ?? l.bow);
+    const mid = shapes.get(l)!;
     const loose = all.filter((x) => x.share === undefined);
     const length = Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y) || 1;
     const normal = { x: -(l.b.y - l.a.y) / length, y: (l.b.x - l.a.x) / length };
@@ -82,20 +115,11 @@ export function markPoints(lines: LinkLine[], marks: Map<string, Mark[]>, k: num
 }
 
 export function LinkLines({ lines, k, picked, gap = 10, bulge }: { lines: LinkLine[]; k: number; picked: string[]; gap?: number; bulge?: Point }) {
-  const pairs = new Map<string, LinkLine[]>();
-  for (const l of lines) {
-    const id = [l.link.from, l.link.to].sort().join("|");
-    pairs.set(id, [...(pairs.get(id) ?? []), l]);
-  }
+  const shapes = lineShapes(lines, k, gap, bulge);
   return (
     <g className="link-lines">
       {lines.map((l) => {
-        const group = pairs.get([l.link.from, l.link.to].sort().join("|"))!;
-        const n = group.indexOf(l);
-        // Spread across the pair, measured the same way round for every link in it.
-        const flip = l.link.from > l.link.to ? -1 : 1;
-        const offset = ((n - (group.length - 1) / 2) * gap * flip) / k;
-        const mid = bend(l.a, l.b, offset, bulge ?? l.bow);
+        const mid = shapes.get(l)!;
         const d = `M${l.a.x} ${l.a.y} Q${mid.control.x} ${mid.control.y} ${l.b.x} ${l.b.y}`;
         const dash = l.style.line === "dashed" ? `${8 / k} ${5 / k}` : l.style.line === "dotted" ? `${1.5 / k} ${4 / k}` : undefined;
         const isPicked = picked.includes(l.link.key);
@@ -255,7 +279,7 @@ export const LINK_CONTAINERS_SET = "link-containers";
 export const containerRowId = (container: string) => `link-container|${container}`;
 export const CONTAINER_COLOURS = ["#8a6d3b", "#3b6d8a", "#6d8a3b", "#8a3b6d"];
 
-export type ContainerBand = { container: Thing; colour: string; links: { a: Point; b: Point }[] };
+export type ContainerBand = { container: Thing; colour: string; links: { a: Point; b: Point; control?: Point }[] };
 
 // The world items that links are part of, in name order.
 export function linkContainersIn(items: Item[], world: string): Thing[] {
@@ -274,31 +298,46 @@ export function linkContainerSet(items: Item[], world: string, on: boolean, isOn
 
 // Bands for the containers shown, from where each link's ends are drawn (`at`); a link with an end
 // not drawn is left out.
-export function containerBands(items: Item[], world: string, containers: Thing[], at: (thing: string, other: string) => { p: Point } | null): ContainerBand[] {
+// A link container's band follows its connectors as they're drawn (owner, 1 Dec: "they map to bands
+// which deviate from the roads"): along each drawn line's own curve; a stretch not drawn as a line runs
+// straight between its ends.
+export function containerBands(items: Item[], world: string, containers: Thing[], at: EndAt, lines: LinkLine[], k = 1, gap = 10): ContainerBand[] {
+  const shapes = lineShapes(lines, k, gap);
   return containers.map((container) => ({
     container,
     colour: containerColour(items, world, container),
     links: items
       .filter((i): i is Link => i.kind === "link" && i.world === world && !!i.partOf?.includes(container.key))
-      .map((l) => ({ a: at(l.from, l.to)?.p, b: at(l.to, l.from)?.p }))
-      .filter((s): s is { a: Point; b: Point } => !!s.a && !!s.b),
+      .map((l) => {
+        const drawn = lines.find((x) => x.link.key === l.key);
+        if (drawn) return { a: drawn.a, b: drawn.b, control: shapes.get(drawn)!.control };
+        return { a: at(l.from, l.to)?.p, b: at(l.to, l.from)?.p };
+      })
+      .filter((s): s is { a: Point; b: Point; control?: Point } => !!s.a && !!s.b),
   })).filter((r) => r.links.length > 0);
 }
-
-// Drawn under the links: the same bow as the links (`bulge`), so a band follows its line.
-export function ContainerBands({ bands, k, bulge }: { bands: ContainerBand[]; k: number; bulge?: Point }) {
+export function ContainerBands({ bands, k, bulge, picked = [] }: { bands: ContainerBand[]; k: number; bulge?: Point; picked?: string[] }) {
   return (
     <g className="container-bands">
       {bands.map((band) => {
-        const middle = band.links[Math.floor(band.links.length / 2)];
-        const label = bend(middle.a, middle.b, 0, bulge).point;
+        const middleLink = band.links[Math.floor(band.links.length / 2)];
+        const shape = middleLink.control ? { control: middleLink.control } : bend(middleLink.a, middleLink.b, 0, bulge);
+        const at = { x: 0.25 * middleLink.a.x + 0.5 * shape.control.x + 0.25 * middleLink.b.x, y: 0.25 * middleLink.a.y + 0.5 * shape.control.y + 0.25 * middleLink.b.y };
+        // The name beside the band, not on it (owner, 1 Dec).
+        const length = Math.hypot(middleLink.b.x - middleLink.a.x, middleLink.b.y - middleLink.a.y) || 1;
+        const side = { x: -(middleLink.b.y - middleLink.a.y) / length, y: (middleLink.b.x - middleLink.a.x) / length };
+        const out = side.y > 0 ? -1 : 1; // above the band where it can be
+        const label = { x: at.x + side.x * out * (16 / k), y: at.y + side.y * out * (16 / k) };
+        const isPicked = picked.includes(band.container.key);
         return (
-          <g key={band.container.key} style={{ color: band.colour }}>
+          <g key={band.container.key} data-container={band.container.key} className={isPicked ? "picked" : ""} style={{ color: band.colour }}>
             {band.links.map((s, n) => {
-              const c = bend(s.a, s.b, 0, bulge).control;
-              return <path key={n} className="container-band" d={`M${s.a.x} ${s.a.y} Q${c.x} ${c.y} ${s.b.x} ${s.b.y}`} style={{ strokeWidth: 12 / k }} />;
+              const c = s.control ?? bend(s.a, s.b, 0, bulge).control;
+              return <path key={n} className="container-band" d={`M${s.a.x} ${s.a.y} Q${c.x} ${c.y} ${s.b.x} ${s.b.y}`} style={{ strokeWidth: (isPicked ? 16 : 12) / k }} />;
             })}
-            <text className="container-name" x={label.x} y={label.y - 9 / k} style={{ fontSize: 10.5 / k }}>{band.container.name}</text>
+            {/* Its name is the handle: tap selects it, double-tap opens it (its band sits under the connectors). */}
+            <rect className="container-name-hit" x={label.x - (band.container.name.length * 3.4 + 8) / k} y={label.y - 11 / k} width={(band.container.name.length * 6.8 + 16) / k} height={16 / k} rx={4 / k} />
+            <text className="container-name" x={label.x} y={label.y} style={{ fontSize: 10.5 / k }}>{band.container.name}</text>
           </g>
         );
       })}

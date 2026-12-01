@@ -2,10 +2,10 @@
 // configuration in the app"). Design: design/world-structure.md §2 (kinds are world content; their
 // fields are offered, not exclusive; several kinds per thing), §3 (each link kind declared once:
 // direction, hierarchy, what it expects at each end; the app warns, never blocks).
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Item, LinkKind, ThingKind } from "../../../items/items";
 import { linkKindsIn, linksIn, newKey, newThingKind, removeThingKind, thingKindsIn, thingsIn } from "../../../world/world";
-import { cloneLinkKind, fieldsOffered, flavoursOf, hasKind, kindTree, flagsIn, removeLinkKind, setEndsDiffer, setFlavourOf } from "../../../world/kinds";
+import { cloneLinkKind, fieldsOffered, flavoursOf, hasKind, kindTree, flagsIn, makeMatchingKind, removeLinkKind, setEndsDiffer, setFlavourOf } from "../../../world/kinds";
 import { MisfitList } from "./misfit-list";
 import type { AppData } from "../../app-data";
 import { firstTree } from "../../../world/places";
@@ -155,21 +155,17 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
 }
 
 export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: AppData; nav: Nav; kindKey?: string; draft?: LinkKind; token?: string }) {
-  // A new network type or link container kind makes a matching kind of item as it's named (owner, 1 Dec:
-  // ticked to start with): a network type's matching kind; what holds a link container kind.
+  // A new network type or link container kind makes a matching kind of item (ticked to start with), once
+  // its card is left (owner, 1 Dec: "wait until the card is left … the fields should be exported as
+  // well"), so the fields set on the card come across. Until then the tick can be taken off.
   const [matching, setMatching] = useState(true);
   const withMatching = (items: Item[], made: LinkKind): Item[] => {
-    if (!matching || (made.hierarchy !== "none" && made.hierarchy !== "links")) return items;
-    const name = made.name.charAt(0).toUpperCase() + made.name.slice(1);
-    const existing = thingKindsIn(items, made.world).find((k) => k.name.toLowerCase() === name.toLowerCase());
-    const itemKind = existing ?? newThingKind(items, made.world, name);
-    const out = existing ? items : [...items, itemKind];
-    return out.map((i) => {
-      if (i.key !== made.key || i.kind !== "link-kind") return i;
-      return made.hierarchy === "none" ? { ...i, itemKind: itemKind.key } : { ...i, endsDiffer: true, expectsTo: [...new Set([...(i.expectsTo ?? []), itemKind.key])] };
-    });
+    if (matching && (made.hierarchy === "none" || made.hierarchy === "links")) matchOnLeaving.add(made.key);
+    return items;
   };
   const { kind, isDraft, save, change, replace } = useKindCard(data, nav, kindKey, draft, token, withMatching);
+  useMatchOnLeaving(data, kindKey);
+  const [, setTicked] = useState(0);
   const cardFolds = useCardFolds("link-kind"); // Fold all / Open all: every section, folded to start
   if (!kind) return <p className="hint">This kind isn't in the world any more.</p>;
   const thingKinds = kindTree(data.items, kind.world); // flavours after their kind
@@ -197,8 +193,11 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
   return (
     <article className="card" key={cardFolds.epoch}>
       {/* Before the name: naming saves it. */}
-      {isDraft && (kind.hierarchy === "none" || kind.hierarchy === "links") && (
-        <label className="choice"><input type="checkbox" checked={matching} onChange={() => setMatching(!matching)} /> Also make a matching kind of item{kind.hierarchy === "links" ? ", to hold it" : ""} (named the same; an existing kind of that name is used instead)</label>
+      {(kind.hierarchy === "none" || kind.hierarchy === "links") && (isDraft || matchOnLeaving.has(kind.key)) && (
+        <label className="choice">
+          <input type="checkbox" checked={isDraft ? matching : matchOnLeaving.has(kind.key)} onChange={() => (isDraft ? setMatching(!matching) : (matchOnLeaving.delete(kind.key), setTicked((n) => n + 1)))} />{" "}
+          Also make a matching kind of item{kind.hierarchy === "links" ? ", to hold it" : ", with its fields"}, when you leave this card (named the same; an existing kind of that name is used instead)
+        </label>
       )}
       <TextBox className="name-box" value={kind.name} placeholder={`Its name (${kindExample(kind)})`} onSave={(v) => v && change({ name: v })} />
       {isDraft && <p className="sub">Nothing is saved until it has a name.</p>}
@@ -406,6 +405,30 @@ function LinkFields({ kind, change }: { kind: LinkKind; change: (patch: Partial<
   );
 }
 
+// New kinds waiting for their matching kind of item until their card is left (owner, 1 Dec).
+const matchOnLeaving = new Set<string>();
+const openCards = new Map<string, number>();
+
+// When this kind's card is left (not just redrawn), its matching kind of item is made, if still ticked.
+function useMatchOnLeaving(data: AppData, kindKey: string | undefined) {
+  const latest = useRef(data);
+  latest.current = data;
+  useEffect(() => {
+    if (!kindKey) return;
+    openCards.set(kindKey, (openCards.get(kindKey) ?? 0) + 1);
+    return () => {
+      openCards.set(kindKey, (openCards.get(kindKey) ?? 1) - 1);
+      setTimeout(() => {
+        if ((openCards.get(kindKey) ?? 0) > 0 || !matchOnLeaving.has(kindKey)) return;
+        matchOnLeaving.delete(kindKey);
+        const d = latest.current;
+        const world = d.items.find((i) => i.key === kindKey && i.kind === "link-kind") as LinkKind | undefined;
+        if (world) void d.setItems(makeMatchingKind(d.items, world.world, kindKey).items);
+      }, 0);
+    };
+  }, [kindKey]);
+}
+
 // A network type's matching kind of item (owner, 1 Dec): Road for road, made from here; link
 // containers holding this network type then default to being held by it.
 function MatchingItemKind({ data, nav, kind, change, save }: { data: AppData; nav: Nav; kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void>; save: (items: Item[]) => Promise<void> }) {
@@ -425,8 +448,7 @@ function MatchingItemKind({ data, nav, kind, change, save }: { data: AppData; na
         <button className="link" onClick={() => nav.open({ name: "thing-kind", key: match.key })}>Open {match.name}</button>
       ) : (
         <button className="link" onClick={async () => {
-          const made = newThingKind(data.items, kind.world, kind.name.charAt(0).toUpperCase() + kind.name.slice(1));
-          await save([...data.items.map((i) => (i.key === kind.key ? { ...kind, itemKind: made.key } : i)), made]);
+          await save(makeMatchingKind(data.items, kind.world, kind.key).items);
         }}>+ Make a matching kind of item ("{kind.name.charAt(0).toUpperCase() + kind.name.slice(1)}")</button>
       )}
     </CardFold>

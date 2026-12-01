@@ -203,3 +203,32 @@ describe("links that stop fitting after a rule changes (owner, 26 Nov)", () => {
     expect(tightened.filter((i) => i.kind === "link")).toHaveLength(1); // kept
   });
 });
+
+describe("a matching kind of item (owner, 1 Dec)", () => {
+  it("a network type's: named the same, with its fields, set as its matching kind", async () => {
+    const { newWorld, newLinkKind, thingKindsIn } = await import("../src/world/world");
+    const { makeMatchingKind } = await import("../src/world/kinds");
+    let items = newWorld([], "Mine", "starter");
+    const air = newLinkKind(items, "mine", "airway", "none", { fields: [{ name: "distance" }, { name: "speed", byDirection: true, choices: ["slow", "fast"] }] });
+    items = [...items, air];
+    const made = makeMatchingKind(items, "mine", air.key);
+    const kind = thingKindsIn(made.items, "mine").find((k) => k.key === made.kind)!;
+    expect(kind.name).toBe("Airway");
+    expect(kind.fields).toEqual([{ name: "distance" }, { name: "speed", choices: ["slow", "fast"] }]);
+    expect((made.items.find((i) => i.key === air.key) as { itemKind?: string }).itemKind).toBe(kind.key);
+  });
+
+  it("a link container kind's: what holds it; an existing kind of that name is used", async () => {
+    const { newWorld, newLinkKind, newThingKind, thingKindsIn } = await import("../src/world/world");
+    const { makeMatchingKind } = await import("../src/world/kinds");
+    let items = newWorld([], "Mine", "starter");
+    const existing = newThingKind(items, "mine", "Traderoute");
+    items = [...items, existing];
+    const trade = newLinkKind(items, "mine", "traderoute", "links");
+    items = [...items, trade];
+    const made = makeMatchingKind(items, "mine", trade.key);
+    expect(made.kind).toBe(existing.key);
+    expect(thingKindsIn(made.items, "mine").filter((k) => k.name === "Traderoute")).toHaveLength(1);
+    expect((made.items.find((i) => i.key === trade.key) as { expectsTo?: string[] }).expectsTo).toEqual([existing.key]);
+  });
+});

@@ -6,7 +6,7 @@
 // the build log, 26 Nov, "Questions for design".
 
 import type { Item, KindField, Link, LinkKind, Thing, ThingKind } from "../items/items";
-import { linkKindsIn, newKey, thingKindsIn, worldOf } from "./world";
+import { linkKindsIn, newKey, newThingKind, thingKindsIn, worldOf } from "./world";
 import { containerOf, containerTypeOf, CONTAINER_WORDS } from "./containers";
 import { positionFlags, type Flag, type Level } from "./positions";
 
@@ -296,4 +296,28 @@ export function iconOf(items: Item[], thing: Thing): string {
     if (icon) return icon;
   }
   return "•";
+}
+
+// A matching kind of item for a network type or a link container kind (owner, 1 Dec): named the same
+// (capitalised; an existing kind of that name is used instead of a second), with the network type's
+// fields (owner: "the fields should be exported as well so they are consistent"; a field kept each way
+// becomes one field). A network type takes it as its matching kind; a link container kind as what
+// holds it.
+export function makeMatchingKind(items: Item[], world: string, linkKind: string): { items: Item[]; kind?: string } {
+  const lk = linkKindsIn(items, world).find((k) => k.key === linkKind);
+  if (!lk || (lk.hierarchy !== "none" && lk.hierarchy !== "links")) return { items };
+  const name = lk.name.charAt(0).toUpperCase() + lk.name.slice(1);
+  const existing = thingKindsIn(items, world).find((k) => k.name.toLowerCase() === name.toLowerCase());
+  const fields: KindField[] = (lk.fields ?? []).map((f) => ({ name: f.name, ...(f.about ? { about: f.about } : {}), ...(f.choices ? { choices: f.choices } : {}) }));
+  const made = existing ?? newThingKind(items, world, name, { fields });
+  // An existing kind of that name gains the fields it hasn't got.
+  const kind = existing ? { ...existing, fields: [...existing.fields, ...fields.filter((f) => !existing.fields.some((e) => e.name === f.name))] } : made;
+  const withKind = existing ? items.map((i) => (i.key === existing.key ? kind : i)) : [...items, kind];
+  return {
+    kind: kind.key,
+    items: withKind.map((i) => {
+      if (i.key !== linkKind || i.kind !== "link-kind") return i;
+      return i.hierarchy === "none" ? { ...i, itemKind: kind.key } : { ...i, endsDiffer: true, expectsTo: [...new Set([...(i.expectsTo ?? []), kind.key])] };
+    }),
+  };
 }

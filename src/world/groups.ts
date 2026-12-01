@@ -77,8 +77,12 @@ export type Brings = { brings: "contents"; trees: string[] } | { brings: "member
 // in it, or would make a loop (§3: several parents, no loops).
 export function addToGroup(items: Item[], world: string, member: string, linkKind: string, group: string, scope?: Brings): { items: Item[]; problem?: string } {
   if (member === group) return { items, problem: "a group can't be in itself" };
+  // Left out of this group before (taken out of what a member brought): put back, not refused (owner,
+  // 1 Dec: "moved one … out of the group and it won't be moved back in").
+  const wasLeftOut = items.some((i) => i.kind === "thing" && i.key === group && (i.excludedMembers ?? []).includes(member));
+  if (wasLeftOut) items = excludeFromGroup(items, group, member, false);
   const already = linksIn(items, world).some((l) => l.linkKind === linkKind && l.from === member && l.to === group);
-  if (already) return { items, problem: "it's in that group already" };
+  if (already) return wasLeftOut ? { items } : { items, problem: "it's in that group already" };
   if (withinGroup(items, world, member, linkKind).has(group)) return { items, problem: "that group is inside this one already" };
   const wrong = refusal(items, world, linkKind, "from", member) ?? refusal(items, world, linkKind, "to", group);
   if (wrong) return { items, problem: wrong };

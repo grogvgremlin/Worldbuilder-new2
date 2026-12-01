@@ -87,3 +87,15 @@ describe("taking out what a group in a group brought", () => {
     expect(collapseNestedGroup(more, W, w.valley, broughtByGroupIn(more, W, w.valley, w.west)!, [w.west])).toBeNull();
   });
 });
+
+describe("putting back what was left out (owner, 1 Dec: \"won't be moved back in\")", () => {
+  it("adding an item a group had left out puts it back in", async () => {
+    const { effectiveMembers, excludeFromGroup } = await import("../src/world/groups");
+    const w = world();
+    const left = excludeFromGroup(w.items, w.valley, w.east, true); // brought in by Zweibrücken, then left out
+    expect(effectiveMembers(left, W, w.valley).map((m) => m.thing.key)).not.toContain(w.east);
+    const back = addToGroup(left, W, w.east, w.group, w.valley);
+    expect(back.problem).toBeUndefined();
+    expect(effectiveMembers(back.items, W, w.valley).map((m) => m.thing.key)).toContain(w.east);
+  });
+});

@@ -28,13 +28,18 @@ export function useDiagramView(data: AppData, world: string): [DiagramView, (v: 
   const [nets, setNets] = useRemembered<string[]>(`${world}|view-networks`, networks[0] ? [networks[0].key] : []);
   const [grps, setGrps] = useRemembered<string[]>(`${world}|view-groups`, groupsIn(data.items, world)[0] ? [groupsIn(data.items, world)[0].key] : []);
   const groups = groupsIn(data.items, world);
+  const shownNets = nets.filter((k) => networks.some((n) => n.key === k));
+  // A network view with no network type chosen is the tree view (owner, 1 Dec: not a blank).
   const view: DiagramView = {
-    type: type === "network" && networks.length === 0 ? "tree" : type === "group" && groups.length === 0 ? "tree" : type,
+    type: type === "network" && shownNets.length === 0 ? "tree" : type === "group" && groups.length === 0 ? "tree" : type,
     tree,
-    networks: nets.filter((k) => networks.some((n) => n.key === k)),
+    networks: shownNets,
     groups: grps.filter((k) => groups.some((g) => g.key === k)),
   };
   const set = (v: Partial<DiagramView>) => {
+    // Switching to Network with none chosen: the first network type, so there's something to show.
+    if (v.type === "network" && !v.networks && shownNets.length === 0 && networks[0]) setNets([networks[0].key]);
+    if (v.networks && v.networks.length === 0 && (v.type ?? type) === "network") setType("tree");
     if (v.type) setType(v.type);
     if (v.tree) setTree(v.tree);
     if (v.networks) setNets(v.networks);

@@ -6,7 +6,7 @@ import type { Item, LinkKind, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { addToGroup, membersOf } from "../src/world/groups";
 import { firstTree, setParent } from "../src/world/places";
-import { groupLayout, moveGroupBoxes } from "../src/world/diagram";
+import { groupLayout, moveFrames, moveGroupBoxes } from "../src/world/diagram";
 import { memberOfBox } from "../src/world/views";
 
 const W = "mine";
@@ -71,6 +71,17 @@ describe("a group's frame", () => {
     expect(after.boxes.find((b) => b.key === box.key)!.x).toBe(box.x + 400);
     expect(after.frames[0].w).toBeGreaterThan(before.frames[0].w + 300);
     expect(groupLayout(items, W, [w.valley], "down").boxes.find((b) => b.key === box.key)!.x).not.toBe(box.x + 400); // each way round its own
+  });
+});
+
+describe("a frame dragged by its name (owner, 1 Dec)", () => {
+  it("is kept where it was dropped, its boxes with it", () => {
+    const w = world();
+    const before = groupLayout(w.items, W, [w.valley], "across");
+    const items = moveFrames(w.items, W, before, [w.valley], 250, 120, "across");
+    const after = groupLayout(items, W, [w.valley], "across");
+    expect([after.frames[0].x, after.frames[0].y]).toEqual([before.frames[0].x + 250, before.frames[0].y + 120]);
+    expect(after.boxes[0].x - before.boxes[0].x).toBe(250);
   });
 });
 

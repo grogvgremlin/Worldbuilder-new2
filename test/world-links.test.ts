@@ -144,9 +144,9 @@ describe("one link", () => {
     const { items, kinds } = setUp();
     const made = join(items, W, key("countess"), kinds.get("rules")!, key("nuln"));
     const styled = made.items.map((i) => (i.key === kinds.get("rules") ? { ...(i as LinkKind), colour: "#123456", line: "dashed" as const } : i));
-    expect(linkStyle(styled, W, linkOf(styled, made.link!)!)).toEqual({ colour: "#123456", line: "dashed", arrow: true });
-    const own = changeLink(styled, made.link!, { colour: "#abcdef", line: "dotted" });
-    expect(linkStyle(own, W, linkOf(own, made.link!)!)).toEqual({ colour: "#abcdef", line: "dotted", arrow: true });
+    expect(linkStyle(styled, W, linkOf(styled, made.link!)!)).toEqual({ colour: "#123456", line: "dashed", arrow: true, ends: "edge", curve: "curved" });
+    const own = changeLink(styled, made.link!, { colour: "#abcdef", line: "dotted", ends: "side", curve: "straight" });
+    expect(linkStyle(own, W, linkOf(own, made.link!)!)).toEqual({ colour: "#abcdef", line: "dotted", arrow: true, ends: "side", curve: "straight" });
   });
 });
 

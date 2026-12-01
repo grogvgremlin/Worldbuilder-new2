@@ -654,6 +654,10 @@ export const LinkKind = z.strictObject({
   // values … and those values may be asymmetrical"). §3's "carries a value"; speed by direction (§4),
   // conductance by direction (§6). "A kind" (fear, kinship type) comes later.
   fields: z.array(LinkField).optional(),
+  // A network type's matching kind of item (owner, 1 Dec: "auto create an item template for a network
+  // connector"): Road for road. A link container kind that holds this network type is held by it unless
+  // changed. Thing-kind key.
+  itemKind: z.string().optional(),
   // Earlier (27 Nov): what its links could be part of. Upgraded on read into a link container kind.
   partOfTakes: z.array(z.string()).optional(),
   // Earlier (27 Nov, one day): a single value. Upgraded on read into `fields` (race-dimensions.ts).
@@ -664,6 +668,10 @@ export const LinkKind = z.strictObject({
   colour: z.string().optional(), // "#2f6f8f"
   line: z.enum(["solid", "dashed", "dotted"]).optional(),
   arrows: z.boolean().optional(), // one-way links drawn with an arrow; absent: yes
+  // Where a connector meets a box, and its shape (owner, 1 Dec: "move freely around the edge rather
+  // than snapping into the centre of a side … more fluid/bendy"). Absent: anywhere on the edge, curved.
+  ends: z.enum(["edge", "side"]).optional(), // edge: where the line to the other box crosses it; side: the middle of a side
+  curve: z.enum(["curved", "straight"]).optional(),
   // Diagram settings for its view (owner, 28 Nov): how a selected box is marked when this tree or network
   // is shown. Absent: the app's own.
   selectedColour: z.string().optional(), // border colour
@@ -754,6 +762,8 @@ export const Link = z.strictObject({
   fraction: z.boolean().optional(), // true: a plain number is a share of the way (0.5 = half), not a distance
   colour: z.string().optional(), // drawn in this colour, not its link kind's
   line: z.enum(["solid", "dashed", "dotted"]).optional(), // drawn with this line, not its link kind's
+  ends: z.enum(["edge", "side"]).optional(), // as its link kind's, or its own
+  curve: z.enum(["curved", "straight"]).optional(),
 });
 export type Link = z.infer<typeof Link>;
 

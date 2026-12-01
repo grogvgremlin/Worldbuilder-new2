@@ -4,7 +4,7 @@
 // direction, hierarchy, what it expects at each end; the app warns, never blocks).
 import { useState } from "react";
 import type { Item, LinkKind, ThingKind } from "../../../items/items";
-import { linkKindsIn, linksIn, newKey, removeThingKind, thingKindsIn, thingsIn } from "../../../world/world";
+import { linkKindsIn, linksIn, newKey, newThingKind, removeThingKind, thingKindsIn, thingsIn } from "../../../world/world";
 import { cloneLinkKind, fieldsOffered, flavoursOf, hasKind, kindTree, flagsIn, removeLinkKind, setEndsDiffer, setFlavourOf } from "../../../world/kinds";
 import { MisfitList } from "./misfit-list";
 import type { AppData } from "../../app-data";
@@ -16,7 +16,7 @@ import { SwipeRow } from "../../swipe";
 import type { Nav } from "../../App";
 import { ChoicesBox, TextBox } from "./text-box";
 import { SELECTED_COLOUR } from "./selected-look";
-import { settle } from "./pending";
+import { settle, whenMade } from "./pending";
 import { useFoldAll } from "./fold-all";
 import { CardFold, useCardFolds } from "./card-fold";
 import { GroupLookFields } from "./group-look";
@@ -164,6 +164,15 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
   const isConnection = kind.hierarchy === "none";
   const isLinkContainer = kind.hierarchy === "links";
   const connectionKinds = linkKindsIn(data.items, kind.world).filter((k) => k.hierarchy === "none");
+  // Ticking a network type to hold: its matching kind of item is ticked to hold it too (owner, 1 Dec:
+  // "should then default to the matching items"); untick either freely.
+  const holdsToggled = (container: LinkKind, network: LinkKind): Partial<LinkKind> => {
+    const on = !(container.expectsFrom ?? []).includes(network.key);
+    const expectsFrom = toggle(container.expectsFrom, network.key);
+    const match = network.itemKind && thingKinds.some((t) => t.kind.key === network.itemKind) ? network.itemKind : undefined;
+    const expectsTo = on && match && !(container.expectsTo ?? []).includes(match) ? [...(container.expectsTo ?? []), match] : container.expectsTo;
+    return { endsDiffer: true, expectsFrom, expectsTo };
+  };
   const toggle = (list: string[] | undefined, key: string) => {
     const now = list ?? [];
     const next = now.includes(key) ? now.filter((k) => k !== key) : [...now, key];
@@ -194,6 +203,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
       {cardFolds.controls}
       {/* What its links carry, and how they're drawn (owner, 27 Nov): connections only. */}
       {isConnection && <LinkFields kind={kind} change={change} />}
+      {isConnection && !isDraft && <MatchingItemKind data={data} nav={nav} kind={kind} change={change} save={save} />}
       {isConnection ? (
         <DrawnAs data={data} kind={kind} change={change} />
       ) : (
@@ -233,10 +243,13 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
           <div className="kind-chips">
             <div className="sub">Holds these network types · Nothing ticked: any.</div>
             <div className="chips">
-              {connectionKinds.map((k) => <button key={k.key} className={kind.expectsFrom?.includes(k.key) ? "on" : ""} onClick={() => change({ endsDiffer: true, expectsFrom: toggle(kind.expectsFrom, k.key) })}>{k.name}</button>)}
+              {connectionKinds.map((k) => <button key={k.key} className={kind.expectsFrom?.includes(k.key) ? "on" : ""} onClick={() => change(holdsToggled(kind, k))}>{k.name}</button>)}
             </div>
+            {/* New ones straight from here (owner, 1 Dec), ticked once named. */}
+            {!isDraft && <button className="link" onClick={() => nav.open({ name: "new-kind", world: kind.world, what: "none", token: whenMade((items, key) => items.map((i) => (i.key === kind.key && i.kind === "link-kind" ? { ...i, endsDiffer: true, expectsFrom: [...(i.expectsFrom ?? []), key] } : i))) })}>+ New network type</button>}
           </div>
-          <KindChips label="Held by these kinds of item" hint="Nothing ticked: any item not left out." kinds={thingKinds} on={kind.expectsTo} onToggle={(k) => change({ endsDiffer: true, expectsTo: toggle(kind.expectsTo, k) })} />
+          <KindChips label="Held by these kinds of item" hint="Nothing ticked: any item not left out. Ticking a network type that has a matching kind of item ticks that kind here too." kinds={thingKinds} on={kind.expectsTo} onToggle={(k) => change({ endsDiffer: true, expectsTo: toggle(kind.expectsTo, k) })} />
+          {!isDraft && <button className="link" onClick={() => nav.open({ name: "new-kind", world: kind.world, what: "item", token: whenMade((items, key) => items.map((i) => (i.key === kind.key && i.kind === "link-kind" ? { ...i, endsDiffer: true, expectsTo: [...(i.expectsTo ?? []), key] } : i))) })}>+ New item type</button>}
           <KindChips label="Leaves out" hint="Their flavours too, unless ticked to take." kinds={thingKinds} on={kind.exclude} onToggle={(k) => change({ exclude: toggle(kind.exclude, k) })} />
         </>
       ) : (
@@ -374,6 +387,33 @@ function LinkFields({ kind, change }: { kind: LinkKind; change: (patch: Partial<
   );
 }
 
+// A network type's matching kind of item (owner, 1 Dec): Road for road, made from here; link
+// containers holding this network type then default to being held by it.
+function MatchingItemKind({ data, nav, kind, change, save }: { data: AppData; nav: Nav; kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void>; save: (items: Item[]) => Promise<void> }) {
+  const kinds = thingKindsIn(data.items, kind.world);
+  const match = kinds.find((k) => k.key === kind.itemKind);
+  return (
+    <CardFold card="link-kind" id="item-kind" title="Matching kind of item">
+      <p className="sub">The kind of item that holds these connectors as a whole (a Road item made of road stretches). A link container kind that holds {kind.name} is held by it unless you change that.</p>
+      <div className="field">
+        <span className="label">Kind</span>
+        <select value={kind.itemKind ?? ""} onChange={(e) => change({ itemKind: e.target.value || undefined })}>
+          <option value="">(none)</option>
+          {kinds.map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
+        </select>
+      </div>
+      {match ? (
+        <button className="link" onClick={() => nav.open({ name: "thing-kind", key: match.key })}>Open {match.name}</button>
+      ) : (
+        <button className="link" onClick={async () => {
+          const made = newThingKind(data.items, kind.world, kind.name.charAt(0).toUpperCase() + kind.name.slice(1));
+          await save([...data.items.map((i) => (i.key === kind.key ? { ...kind, itemKind: made.key } : i)), made]);
+        }}>+ Make a matching kind of item ("{kind.name.charAt(0).toUpperCase() + kind.name.slice(1)}")</button>
+      )}
+    </CardFold>
+  );
+}
+
 // How links of this kind are drawn on the Diagram: colour, line, arrows (one way). A link can
 // override the colour and line on its own card.
 function DrawnAs({ data, kind, change }: { data: AppData; kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void> }) {
@@ -393,6 +433,20 @@ function DrawnAs({ data, kind, change }: { data: AppData; kind: LinkKind; change
           <option value="solid">Solid</option>
           <option value="dashed">Dashed</option>
           <option value="dotted">Dotted</option>
+        </select>
+      </div>
+      <div className="field">
+        <span className="label">Ends</span>
+        <select value={kind.ends ?? "edge"} onChange={(e) => change({ ends: e.target.value === "edge" ? undefined : "side" })}>
+          <option value="edge">Anywhere on a box's edge</option>
+          <option value="side">The middle of a side</option>
+        </select>
+      </div>
+      <div className="field">
+        <span className="label">Shape</span>
+        <select value={kind.curve ?? "curved"} onChange={(e) => change({ curve: e.target.value === "curved" ? undefined : "straight" })}>
+          <option value="curved">Curved</option>
+          <option value="straight">Straight</option>
         </select>
       </div>
       {kind.direction === "one-way" && (

@@ -83,7 +83,9 @@ export function lineShapes(lines: LinkLine[], k: number, gap = 10, bulge?: Point
     const group = pairs.get([l.link.from, l.link.to].sort().join("|"))!;
     // Spread across the pair, measured the same way round for every link in it.
     const flip = l.link.from > l.link.to ? -1 : 1;
-    const offset = ((group.indexOf(l) - (group.length - 1) / 2) * gap * flip) / k + (l.curve * flip) / 2;
+    // Pushed further apart where they carry link containers' bands, so the stacks have room (owner, 1 Dec).
+    const spread = group.length > 1 && group.some((x) => (x.link.partOf ?? []).length > 0) ? 2.2 : 1;
+    const offset = ((group.indexOf(l) - (group.length - 1) / 2) * gap * spread * flip) / k + (l.curve * flip) / 2;
     out.set(l, bend(l.a, l.b, offset, bulge ?? l.bow));
   }
   return out;
@@ -325,7 +327,11 @@ export const LINK_CONTAINERS_SET = "link-containers";
 export const containerRowId = (container: string) => `link-container|${container}`;
 export const CONTAINER_COLOURS = ["#8a6d3b", "#3b6d8a", "#6d8a3b", "#8a3b6d"];
 
-export type ContainerBand = { container: Thing; colour: string; links: { a: Point; b: Point; control?: Point }[] };
+// One container's band along one stretch: the stretch's curve (a → b, control), how far to the side of
+// the connector it runs (`offset`; 0 = under it), its half-width, and the middles of the two boxes it
+// runs on into (so it always meets each box's edge, even at a corner).
+export type BandPiece = { a: Point; b: Point; control: Point; offset: number; half: number; into: [Point | null, Point | null] };
+export type ContainerBand = { container: Thing; colour: string; links: BandPiece[] };
 
 // The world items that links are part of, in name order.
 export function linkContainersIn(items: Item[], world: string): Thing[] {
@@ -347,39 +353,113 @@ export function linkContainerSet(items: Item[], world: string, on: boolean, isOn
 // A link container's band follows its connectors as they're drawn (owner, 1 Dec: "they map to bands
 // which deviate from the roads"): along each drawn line's own curve; a stretch not drawn as a line runs
 // straight between its ends.
+// Several containers on one stretch (owner, 1 Dec, from a mock-up): the first band runs under the
+// connector, the others stack away from it, alternating sides; where connectors share their ends, the
+// extra bands go on each connector's outer side, so the gap between the lines stays clear.
+const FIRST_HALF = 6;
+const NEXT_HALF = 5;
+const STEP = 11;
+
+function bandOffset(slot: number, outward: number): number {
+  if (slot === 0) return 0;
+  if (outward) return outward * (FIRST_HALF + NEXT_HALF + 1 + (slot - 1) * STEP); // all on the outer side
+  const side = slot % 2 === 1 ? -1 : 1; // alone: alternate sides
+  return side * (FIRST_HALF + NEXT_HALF + 1 + Math.floor((slot - 1) / 2) * STEP);
+}
+
 export function containerBands(items: Item[], world: string, containers: Thing[], at: EndAt, lines: LinkLine[], k = 1, gap = 10): ContainerBand[] {
   const shapes = lineShapes(lines, k, gap);
+  const shown = new Set(containers.map((c) => c.key));
+  // Which way is "outer" for each drawn line: away from the others between the same two items.
+  const pairs = new Map<string, LinkLine[]>();
+  for (const l of lines) pairs.set([l.link.from, l.link.to].sort().join("|"), [...(pairs.get([l.link.from, l.link.to].sort().join("|")) ?? []), l]);
+  const outwardOf = (l: LinkLine): number => {
+    const group = pairs.get([l.link.from, l.link.to].sort().join("|"))!;
+    if (group.length < 2) return 0;
+    const flip = l.link.from > l.link.to ? -1 : 1;
+    const place = group.indexOf(l) - (group.length - 1) / 2;
+    return place === 0 ? 0 : Math.sign(place) * flip;
+  };
+  const middleOf = (r?: { x: number; y: number; w: number; h: number }) => (r ? { x: r.x + r.w / 2, y: r.y + r.h / 2 } : null);
   return containers.map((container) => ({
     container,
     colour: containerColour(items, world, container),
     links: items
       .filter((i): i is Link => i.kind === "link" && i.world === world && !!i.partOf?.includes(container.key))
-      .map((l) => {
+      .map((l): BandPiece | null => {
+        const slot = (l.partOf ?? []).filter((c) => shown.has(c)).indexOf(container.key);
+        const half = slot === 0 ? FIRST_HALF : NEXT_HALF;
+        const ea = at(l.from, l.to);
+        const eb = at(l.to, l.from);
+        const into: [Point | null, Point | null] = [middleOf(ea?.rect), middleOf(eb?.rect)];
         const drawn = lines.find((x) => x.link.key === l.key);
-        if (drawn) return { a: drawn.a, b: drawn.b, control: shapes.get(drawn)!.control };
-        return { a: at(l.from, l.to)?.p, b: at(l.to, l.from)?.p };
+        if (drawn) return { a: drawn.a, b: drawn.b, control: shapes.get(drawn)!.control, offset: bandOffset(slot, outwardOf(drawn)), half, into };
+        if (!ea || !eb) return null;
+        return { a: ea.p, b: eb.p, control: { x: (ea.p.x + eb.p.x) / 2, y: (ea.p.y + eb.p.y) / 2 }, offset: bandOffset(slot, 0), half, into };
       })
-      .filter((s): s is { a: Point; b: Point; control?: Point } => !!s.a && !!s.b),
+      .filter((s): s is BandPiece => !!s),
   })).filter((r) => r.links.length > 0);
 }
-export function ContainerBands({ bands, k, bulge, picked = [] }: { bands: ContainerBand[]; k: number; bulge?: Point; picked?: string[] }) {
+
+// The band's shape: along the curve, to the side by its offset, narrowing and drawing in towards the
+// ends (the last 45% each way), never quite to the connector's own end point.
+function taper(t: number): number {
+  const e = 0.45;
+  const s = Math.min(1, t / e, (1 - t) / e);
+  return 0.3 + 0.7 * s * s * (3 - 2 * s);
+}
+
+function bandOutline(p: BandPiece, k: number): { polygon: string; ends: [Point, Point]; endHalf: number } {
+  const left: Point[] = [];
+  const right: Point[] = [];
+  const ends: Point[] = [];
+  const steps = 40;
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const u = 1 - t;
+    const pt = { x: u * u * p.a.x + 2 * u * t * p.control.x + t * t * p.b.x, y: u * u * p.a.y + 2 * u * t * p.control.y + t * t * p.b.y };
+    const d = { x: 2 * u * (p.control.x - p.a.x) + 2 * t * (p.b.x - p.control.x), y: 2 * u * (p.control.y - p.a.y) + 2 * t * (p.b.y - p.control.y) };
+    const n = Math.hypot(d.x, d.y) || 1;
+    const normal = { x: -d.y / n, y: d.x / n };
+    const shape = taper(t);
+    const o = (p.offset * shape) / k;
+    const w = (p.half * (0.55 + 0.45 * shape)) / k;
+    left.push({ x: pt.x + normal.x * (o + w), y: pt.y + normal.y * (o + w) });
+    right.push({ x: pt.x + normal.x * (o - w), y: pt.y + normal.y * (o - w) });
+    if (i === 0 || i === steps) ends.push({ x: pt.x + normal.x * o, y: pt.y + normal.y * o });
+  }
+  const polygon = [...left, ...right.reverse()].map((q) => `${q.x},${q.y}`).join(" ");
+  return { polygon, ends: [ends[0], ends[1]], endHalf: (p.half * 0.55) / k };
+}
+export function ContainerBands({ bands, k, picked = [] }: { bands: ContainerBand[]; k: number; bulge?: Point; picked?: string[] }) {
   return (
     <g className="container-bands">
       {bands.map((band) => {
-        const middleLink = band.links[Math.floor(band.links.length / 2)];
-        const shape = middleLink.control ? { control: middleLink.control } : bend(middleLink.a, middleLink.b, 0, bulge);
-        const at = { x: 0.25 * middleLink.a.x + 0.5 * shape.control.x + 0.25 * middleLink.b.x, y: 0.25 * middleLink.a.y + 0.5 * shape.control.y + 0.25 * middleLink.b.y };
-        // The name beside the band, not on it (owner, 1 Dec).
-        const length = Math.hypot(middleLink.b.x - middleLink.a.x, middleLink.b.y - middleLink.a.y) || 1;
-        const side = { x: -(middleLink.b.y - middleLink.a.y) / length, y: (middleLink.b.x - middleLink.a.x) / length };
-        const out = side.y > 0 ? -1 : 1; // above the band where it can be
-        const label = { x: at.x + side.x * out * (16 / k), y: at.y + side.y * out * (16 / k) };
         const isPicked = picked.includes(band.container.key);
+        // Its name beside its own band, on its outer side, on its longest stretch; spread along the line by
+        // where the band stacks, so names on one stretch don't sit on each other.
+        const longest = [...band.links].sort((x, y) => Math.hypot(y.b.x - y.a.x, y.b.y - y.a.y) - Math.hypot(x.b.x - x.a.x, x.b.y - x.a.y))[0];
+        const slot = Math.round(Math.abs(longest.offset) / STEP) * 2 + (longest.offset < 0 ? 1 : 0);
+        const t = [0.5, 0.3, 0.7, 0.2, 0.8][slot % 5];
+        const v = 1 - t;
+        const mid = { x: v * v * longest.a.x + 2 * v * t * longest.control.x + t * t * longest.b.x, y: v * v * longest.a.y + 2 * v * t * longest.control.y + t * t * longest.b.y };
+        const d = { x: 2 * v * (longest.control.x - longest.a.x) + 2 * t * (longest.b.x - longest.control.x), y: 2 * v * (longest.control.y - longest.a.y) + 2 * t * (longest.b.y - longest.control.y) };
+        const dn = Math.hypot(d.x, d.y) || 1;
+        const normal = { x: -d.y / dn, y: d.x / dn };
+        const side = longest.offset !== 0 ? Math.sign(longest.offset) : normal.y > 0 ? -1 : 1;
+        const away = (Math.abs(longest.offset) * taper(t) + longest.half + 12) * side;
+        const label = { x: mid.x + (normal.x * away) / k, y: mid.y + (normal.y * away) / k + 4 / k };
         return (
           <g key={band.container.key} data-container={band.container.key} className={isPicked ? "picked" : ""} style={{ color: band.colour }}>
-            {band.links.map((s, n) => {
-              const c = s.control ?? bend(s.a, s.b, 0, bulge).control;
-              return <path key={n} className="container-band" d={`M${s.a.x} ${s.a.y} Q${c.x} ${c.y} ${s.b.x} ${s.b.y}`} style={{ strokeWidth: (isPicked ? 16 : 12) / k }} />;
+            {band.links.map((piece, n) => {
+              const shape = bandOutline(isPicked ? { ...piece, half: piece.half + 2 } : piece, k);
+              return (
+                <g key={n} className="container-band">
+                  {/* On into each box, under it, so the band always meets the box's edge (owner, 1 Dec). */}
+                  {piece.into.map((inside, e) => inside && <line key={e} x1={shape.ends[e].x} y1={shape.ends[e].y} x2={inside.x} y2={inside.y} style={{ strokeWidth: shape.endHalf * 2 }} />)}
+                  <polygon points={shape.polygon} />
+                </g>
+              );
             })}
             {/* Its name is the handle: tap selects it, double-tap opens it (its band sits under the connectors). */}
             <rect className="container-name-hit" x={label.x - (band.container.name.length * 3.4 + 8) / k} y={label.y - 11 / k} width={(band.container.name.length * 6.8 + 16) / k} height={16 / k} rx={4 / k} />

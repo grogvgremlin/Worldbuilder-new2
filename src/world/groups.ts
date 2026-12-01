@@ -11,7 +11,7 @@ import type { Item, Link, LinkKind, Thing } from "../items/items";
 import { linksIn, newLink, newThing, thingsIn } from "./world";
 import { refusal, linkKindsOf } from "./kinds";
 import { descendantsOf, firstTree } from "./places";
-import { containerOf, holdsAs } from "./containers";
+import { containerOf, holdsAs, setContainer } from "./containers";
 
 export type Membership = { link: Link; linkKind: LinkKind; thing: Thing };
 
@@ -77,8 +77,12 @@ export type Brings = { brings: "contents"; trees: string[] } | { brings: "member
 // in it, or would make a loop (§3: several parents, no loops).
 export function addToGroup(items: Item[], world: string, member: string, linkKind: string, group: string, scope?: Brings): { items: Item[]; problem?: string } {
   if (member === group) return { items, problem: "a group can't be in itself" };
+  // Left out of this group before (taken out of what a member brought): put back, not refused (owner,
+  // 1 Dec: "moved one … out of the group and it won't be moved back in").
+  const wasLeftOut = items.some((i) => i.kind === "thing" && i.key === group && (i.excludedMembers ?? []).includes(member));
+  if (wasLeftOut) items = excludeFromGroup(items, group, member, false);
   const already = linksIn(items, world).some((l) => l.linkKind === linkKind && l.from === member && l.to === group);
-  if (already) return { items, problem: "it's in that group already" };
+  if (already) return wasLeftOut ? { items } : { items, problem: "it's in that group already" };
   if (withinGroup(items, world, member, linkKind).has(group)) return { items, problem: "that group is inside this one already" };
   const wrong = refusal(items, world, linkKind, "from", member) ?? refusal(items, world, linkKind, "to", group);
   if (wrong) return { items, problem: wrong };
@@ -268,4 +272,12 @@ export function collapseNestedGroup(items: Item[], world: string, group: string,
   if (left.length === 0) return without;
   const added = addToGroup(without, world, left[0], nested.linkKind.key, group);
   return added.problem ? without : added.items;
+}
+
+// A group moved onto another group kind (owner, 1 Dec: a group's own settings saved as a new template):
+// its memberships of its old kind become memberships of the new one, and it holds by the new kind.
+export function regroup(items: Item[], world: string, group: string, kind: string): Item[] {
+  const old = containerOf(items, world, group).kinds[0];
+  const moved = items.map((i) => (i.kind === "link" && i.world === world && i.to === group && i.linkKind === old ? { ...i, linkKind: kind } : i));
+  return setContainer(moved, world, group, { type: "group", kinds: [kind] });
 }

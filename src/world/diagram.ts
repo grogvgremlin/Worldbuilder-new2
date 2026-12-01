@@ -3,7 +3,8 @@
 // Design: design/world-structure.md §5 (abstract views laid out by containment; "Background owns the
 // look"): positions are only how the tree is drawn, kept on the world per tree and direction.
 
-import type { Item, Sandbox, Thing } from "../items/items";
+import type { Item, LinkKind, Sandbox, Thing } from "../items/items";
+import { containerOf } from "./containers";
 import { childrenOf, descendantsOf, topPlaces } from "./places";
 import { isOnlyAGroup, membersOf } from "./groups";
 import { refusal } from "./kinds";
@@ -126,7 +127,7 @@ function updateWorld(items: Item[], world: string, change: (w: Sandbox) => Sandb
 // Rings stay inside their frame (owner, 30 Nov: "only within the group not across the whole screen";
 // "go round the thumbnails rather than just end at them").
 export type Frame = { group: Thing; x: number; y: number; w: number; h: number };
-export type GroupLook = { trees: boolean; repeatLines: boolean; nestedLines: boolean };
+export type GroupLook = { trees: boolean; repeatLines: boolean; nestedLines: boolean; borderColour?: string; borderLine: "solid" | "dashed" | "dotted" };
 export type FrameRing = { boxes: string[]; why: "repeat" | "nested"; name: string };
 export const GROUP_FRAME = "group:"; // a frame's hand placing, as a diagram on the world
 const FRAME_PAD = 14;
@@ -135,9 +136,15 @@ const TREE_NOTE = 18; // room for a tree's label above its root
 const GAP = 12;
 
 // A group's look: its group kind's (the kind of its first membership), else the defaults.
+// A group's look: its group kind's (the template), else the defaults.
 export function groupLookOf(items: Item[], world: string, group: Thing): GroupLook {
-  const look = membersOf(items, world, group.key)[0]?.linkKind.groupLook;
-  return { trees: look?.broughtTrees !== "as items", repeatLines: look?.repeatLines !== false, nestedLines: look?.nestedLines !== false };
+  const kind = containerOf(items, world, group.key).kinds[0] ?? membersOf(items, world, group.key)[0]?.linkKind.key;
+  return lookFromStored(items.find((i): i is LinkKind => i.kind === "link-kind" && i.key === kind)?.groupLook);
+}
+
+// The stored settings (only what differs from the defaults) as a full look.
+export function lookFromStored(look: LinkKind["groupLook"]): GroupLook {
+  return { trees: look?.broughtTrees !== "as items", repeatLines: look?.repeatLines !== false, nestedLines: look?.nestedLines !== false, borderColour: look?.borderColour, borderLine: look?.borderLine ?? "dashed" };
 }
 
 type TreeNode = { thing: Thing; parent: number | null; depth: number };

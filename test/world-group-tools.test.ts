@@ -99,3 +99,12 @@ describe("putting back what was left out (owner, 1 Dec: \"won't be moved back in
     expect(effectiveMembers(back.items, W, w.valley).map((m) => m.thing.key)).toContain(w.east);
   });
 });
+
+describe("what one member brings, even if another brings it too (owner, 1 Dec)", () => {
+  it("lists all of Zweibrücken's members though one also came in another way", async () => {
+    const { effectiveMembers } = await import("../src/world/groups");
+    const w = world();
+    const both = addToGroup(w.items, W, w.east, w.group, w.valley).items; // the east bank in directly too
+    expect(effectiveMembers(both, W, w.valley, w.town).map((m) => m.thing.key).sort()).toEqual([w.east, w.west].sort());
+  });
+});

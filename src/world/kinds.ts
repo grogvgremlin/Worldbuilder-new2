@@ -178,7 +178,8 @@ function containerMisfit(items: Item[], world: string, link: Link): string | nul
   const holds = containerOf(items, world, link.to);
   if (holds.type === type && holds.kinds.includes(link.linkKind)) return null;
   const name = items.find((i) => i.key === link.to)?.name ?? link.to;
-  return holds.type === type ? `${name} holds by another kind` : `${name} is a ${CONTAINER_WORDS[holds.type].toLowerCase()} container, not a ${CONTAINER_WORDS[type].toLowerCase()} one`;
+  const kindName = (key: string | undefined) => linkKindsIn(items, world).find((k) => k.key === key)?.name ?? key ?? "?";
+  return holds.type === type ? `${name} is a ${CONTAINER_WORDS[type].toLowerCase()} by "${kindName(holds.kinds[0])}", not "${kindName(link.linkKind)}": change this link's kind to "${kindName(holds.kinds[0])}", or take it out` : `${name} is a ${CONTAINER_WORDS[holds.type].toLowerCase()} container, not a ${CONTAINER_WORDS[type].toLowerCase()} one`;
 }
 
 // In a tree: this link is an item's second parent, or it closes a loop.

@@ -128,7 +128,9 @@ export type GroupMember = { thing: Thing; via: Thing | null; link: Link | null }
 
 // Everything in a group: each direct member, what it brings (contents in its tree, or a group's own
 // members, at any depth), less what the group excludes. First reason found is kept.
-export function effectiveMembers(items: Item[], world: string, group: string): GroupMember[] {
+// `from`: only what that one member brings, whether or not another member brings it too (owner, 1 Dec:
+// the card's "Zweibrücken [members] > …" line listed only what nothing else had brought first).
+export function effectiveMembers(items: Item[], world: string, group: string, from?: string): GroupMember[] {
   const things = new Map(thingsIn(items, world).map((t) => [t.key, t]));
   const excluded = new Set(things.get(group)?.excludedMembers ?? []);
   const out = new Map<string, GroupMember>();
@@ -139,7 +141,8 @@ export function effectiveMembers(items: Item[], world: string, group: string): G
   };
   const walk = (g: string, via: Thing | null) => {
     for (const m of membersOf(items, world, g)) {
-      add(m.thing.key, via, via ? null : m.link);
+      if (from && g === group && m.thing.key !== from) continue;
+      if (!(from && g === group)) add(m.thing.key, via, via ? null : m.link);
       const brought = via ?? m.thing;
       if (m.link.brings === "contents" && m.link.broughtFrom) {
         // What it brings, in each tree named; only what the group takes (owner, 28 Nov: "limited to

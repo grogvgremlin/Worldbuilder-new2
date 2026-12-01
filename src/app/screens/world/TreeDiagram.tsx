@@ -172,7 +172,9 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const [includeEmpty, setIncludeEmpty] = useKept(`diagram-include-empty|${world}`, true);
   const framed = includeEmpty ? dview.groups : dview.groups.filter((g) => membersOf(data.items, world, g).length > 0);
   const groupDrawing = groupView ? groupLayout(data.items, world, framed, direction, lookOf) : null;
-  const laidOut = groupDrawing ? groupDrawing.boxes : arrangedLayout(data.items, world, tree, direction, folded, workspace);
+  // A network or group view with nothing chosen is blank (owner, 1 Dec), not the tree underneath.
+  const emptyView = dview.type !== "tree" && !tree;
+  const laidOut = emptyView ? [] : groupDrawing ? groupDrawing.boxes : arrangedLayout(data.items, world, tree, direction, folded, workspace);
   // Explode (owner, 1 Dec: "all text and boxes visible"): spread out for viewing only, so the dots and
   // names on each line fit; drags and new items are put back to the unspread layout before they're kept.
   const factor = explode && !groupView ? explodeFactor(data.items, world, laidOut, sittersShown) : 1;
@@ -1077,6 +1079,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           />
         ) : <p className="hint">Choose what to show above.</p>
       ) : <>
+      {emptyView && <p className="hint">Nothing chosen: tick {dview.type === "network" ? "network types" : "groups"} to show in the list above.</p>}
       {network && boxes.length === 0 && <p className="hint">Nothing in this network yet: bring items in from Out of scope (drag one onto another to connect them), or connect two with Connect.</p>}
       {/* What's selected, in a bar of its own that keeps its height (owner, 26 Nov: the Group button
           was cut off in the hint line until something else changed). */}

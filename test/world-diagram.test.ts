@@ -76,3 +76,19 @@ describe("folding a container (owner, 26 Nov)", () => {
     expect(at(open, averland)).toMatchObject({ holds: 6, hidden: 0 });
   });
 });
+
+describe("the Loose view (owner, 1 Dec)", () => {
+  it("lays out the items given, in rows, with no world box", async () => {
+    const { newWorld, thingsIn } = await import("../src/world/world");
+    const { autoLayout } = await import("../src/world/diagram");
+    const { LOOSE } = await import("../src/world/views");
+    const { looseItems } = await import("../src/world/places");
+    const items = newWorld([], "Loose one", "sample");
+    const w = "loose-one";
+    const loose = looseItems(items, w).map((t) => t.key);
+    const boxes = autoLayout(items, w, LOOSE, "down", new Set(), loose);
+    expect(boxes.map((b) => b.key).sort()).toEqual([...loose].sort());
+    expect(boxes.every((b) => b.parent === null)).toBe(true);
+    expect(thingsIn(items, w).length).toBeGreaterThanOrEqual(loose.length);
+  });
+});

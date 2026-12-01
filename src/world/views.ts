@@ -16,6 +16,14 @@ import { linkKindsIn, linksIn, thingsIn } from "./world";
 import { effectiveMembers } from "./groups";
 import { isInScope } from "./places";
 
+// The Loose view (owner, 1 Dec: "a blank sandbox to build items in before I have any connectors or
+// groups"): every loose item (in no tree, group or network, holding no links), and new ones made there.
+export const LOOSE = "loose:";
+
+export function isLoose(key: string | undefined): boolean {
+  return key === LOOSE;
+}
+
 // Several network types shown at once (owner, 28 Nov) are one view, keyed "networks:a,b" (its hand
 // placing is kept under that key); one alone is keyed by its own key, as before.
 export const NETWORKS = "networks:";

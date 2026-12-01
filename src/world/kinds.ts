@@ -7,6 +7,7 @@
 
 import type { Item, KindField, Link, LinkKind, Thing, ThingKind } from "../items/items";
 import { linkKindsIn, newKey, thingKindsIn, worldOf } from "./world";
+import { containerOf, containerTypeOf, CONTAINER_WORDS } from "./containers";
 
 // A kind and the kinds it's a flavour of, from itself up: Free city, City, Place.
 export function kindLine(items: Item[], world: string, kind: string): ThingKind[] {
@@ -151,10 +152,21 @@ export function misfitLinks(items: Item[], world: string): Misfit[] {
   const links = items.filter((i): i is Link => i.kind === "link" && i.world === world);
   const out: Misfit[] = [];
   for (const l of links) {
-    const why = misfit(items, world, l.linkKind, "from", l.from) ?? misfit(items, world, l.linkKind, "to", l.to) ?? treeMisfit(items, world, links, l);
+    const why = misfit(items, world, l.linkKind, "from", l.from) ?? misfit(items, world, l.linkKind, "to", l.to) ?? treeMisfit(items, world, links, l) ?? containerMisfit(items, world, l);
     if (why) out.push({ link: l, why });
   }
   return out;
+}
+
+// What it's in isn't that sort of container, or holds by another kind (owner, 30 Nov: one sort of
+// container per item): from before the rule, or an upload.
+function containerMisfit(items: Item[], world: string, link: Link): string | null {
+  const type = containerTypeOf(linkKindsIn(items, world).find((k) => k.key === link.linkKind));
+  if (type === "none") return null;
+  const holds = containerOf(items, world, link.to);
+  if (holds.type === type && holds.kinds.includes(link.linkKind)) return null;
+  const name = items.find((i) => i.key === link.to)?.name ?? link.to;
+  return holds.type === type ? `${name} holds by another kind` : `${name} is a ${CONTAINER_WORDS[holds.type].toLowerCase()} container, not a ${CONTAINER_WORDS[type].toLowerCase()} one`;
 }
 
 // In a tree: this link is an item's second parent, or it closes a loop.

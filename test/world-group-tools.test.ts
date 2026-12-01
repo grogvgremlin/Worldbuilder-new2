@@ -40,9 +40,17 @@ describe("group kinds", () => {
     const alliance: LinkKind = { key: `${W}.link-kind.alliance`, kind: "link-kind", world: W, name: "in alliance", direction: "one-way", hierarchy: "several parents" };
     const picky: LinkKind = { ...alliance, key: `${W}.link-kind.picky`, name: "picky", scope: ["nothing-here"] };
     const items = [...w.items, alliance, picky];
-    expect(groupKindsFor(items, W, [w.a], w.valley).map((k) => k.name).sort()).toContain("in alliance");
-    expect(groupKindsFor(items, W, [w.a], w.valley).map((k) => k.key)).not.toContain(picky.key);
-    expect(addToGroup(items, W, w.a, alliance.key, w.valley).problem).toBeUndefined();
+    expect(groupKindsFor(items, W, [w.a]).map((k) => k.name).sort()).toContain("in alliance");
+    expect(groupKindsFor(items, W, [w.a]).map((k) => k.key)).not.toContain(picky.key);
+    expect(addToGroup(items, W, w.a, alliance.key, w.b).problem).toBeUndefined();
+  });
+
+  it("a group holds by its one kind: only that kind is offered for it, another is refused (owner, 30 Nov)", () => {
+    const w = world();
+    const alliance: LinkKind = { key: `${W}.link-kind.alliance`, kind: "link-kind", world: W, name: "in alliance", direction: "one-way", hierarchy: "several parents" };
+    const items = [...w.items, alliance];
+    expect(groupKindsFor(items, W, [w.a], w.valley).map((k) => k.key)).toEqual([w.group]);
+    expect(addToGroup(items, W, w.a, alliance.key, w.valley).problem).toMatch(/holds by "in area", not "in alliance"/);
   });
 });
 

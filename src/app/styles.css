@@ -478,3 +478,7 @@ main:has(.diagram-wrap) { max-width: none; }
 .canvas-wrap, .canvas-wrap * { -webkit-touch-callout: none; }
 
 .tool-row button.tool.warn-tool { color: var(--warn); border-color: var(--warn); }
+.pick { margin: 6px 0; }
+.pick-many ul.plain { list-style: none; padding: 0; margin: 6px 0; max-height: 50vh; overflow: auto; }
+.pick-many li .choice { display: block; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.holds-block { margin: 6px 0 12px; }

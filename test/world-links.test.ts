@@ -91,13 +91,14 @@ describe("joining", () => {
     expect(join(items, W, key("averland"), kinds.get("rules")!, key("nuln")).problem).toMatch(/takes Person at the from end/);
   });
 
-  it("a tree moves it inside; a group puts it in", () => {
+  it("a tree moves it inside; a group puts it in; one container is never both (owner, 30 Nov)", () => {
     const { items, kinds } = setUp();
     const moved = join(items, W, key("nuln"), kinds.get("in")!, key("averland"));
     expect(parentOf(moved.items, W, key("nuln"), kinds.get("in"))).toBe(key("averland"));
-    const grouped = join(moved.items, W, key("nuln"), kinds.get("in area")!, key("averland"));
+    expect(join(moved.items, W, key("nuln"), kinds.get("in area")!, key("averland")).problem).toMatch(/averland is a tree container, not a group one/);
+    const grouped = join(items, W, key("averland"), kinds.get("in area")!, key("nuln"));
     expect(grouped.problem).toBeUndefined();
-    expect(join(grouped.items, W, key("nuln"), kinds.get("in area")!, key("averland")).problem).toMatch(/in that group already/);
+    expect(join(grouped.items, W, key("averland"), kinds.get("in area")!, key("nuln")).problem).toMatch(/in that group already/);
   });
 
   it("links of a kind can repeat (dates tell them apart)", () => {

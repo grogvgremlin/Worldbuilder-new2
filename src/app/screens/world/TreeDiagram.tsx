@@ -18,7 +18,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, ty
 import type { Item } from "../../../items/items";
 import { bringIntoScope, descendantsOf, looseItems, pathOf, removeFromScope, setParent } from "../../../world/places";
 import { groupOfBox, kindsOfView, memberOfBox, networkOfThing, outOfScope } from "../../../world/views";
-import { addToGroup, broughtByGroupIn, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupsOf, removeFromGroup, type Brings, type Membership } from "../../../world/groups";
+import { addToGroup, membersOf, broughtByGroupIn, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupsOf, removeFromGroup, type Brings, type Membership } from "../../../world/groups";
 import { kindsForNewItems, linkKindsOf } from "../../../world/kinds";
 import { groupKindFor } from "../../../world/bulk";
 import { GROUP_FRAME, groupLayout, groupLookOf, moveGroupBoxes, type GroupLook } from "../../../world/diagram";
@@ -124,7 +124,10 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // card says (as trees or as items, dotted lines) unless changed here for the view (owner, 30 Nov).
   const [lookHere, setLookHere] = useKept<Partial<GroupLook>>(`diagram-group-look|${world}`, {});
   const [lookMenu, setLookMenu] = useState(false);
-  const groupDrawing = groupView ? groupLayout(data.items, world, dview.groups, direction, (g) => ({ ...groupLookOf(data.items, world, g), ...lookHere })) : null;
+  // Empty groups (just made, or emptied) are drawn as empty frames unless switched off (owner, 30 Nov).
+  const [includeEmpty, setIncludeEmpty] = useKept(`diagram-include-empty|${world}`, true);
+  const framed = includeEmpty ? dview.groups : dview.groups.filter((g) => membersOf(data.items, world, g).length > 0);
+  const groupDrawing = groupView ? groupLayout(data.items, world, framed, direction, (g) => ({ ...groupLookOf(data.items, world, g), ...lookHere })) : null;
   const boxes = groupDrawing ? groupDrawing.boxes : arrangedLayout(data.items, world, tree, direction, folded, workspace);
   const frames = groupDrawing?.frames ?? [];
   // A group's own handle on its frame (owner, 30 Nov: "a tap to be able to select a group"): its key
@@ -582,11 +585,12 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const newView = (what: "one parent" | "none") => nav.open({ name: "new-kind", world, what, token: showOnceMade(what === "one parent" ? "tree" : "network") });
   // A new group (owner, 30 Nov: "also need new group"): an item, made through its card, of a kind a group
   // kind takes as the group; shown as its own frame. It becomes a group as its first member comes in.
+  // Its card opens with Container set to Group (owner, 30 Nov): pick a group kind there, or make one.
   const newGroup = () => {
     const kinds = linkKindsOf(data.items, world, "several parents");
-    if (kinds.length === 0) return alert("This world has no group kind yet: add one under Kinds → Containers → + New group kind.");
     const token = showOnceMade("group");
-    nav.open({ name: "new-item", world, kind: groupKindFor(data.items, world), title: "A new group: bring its members in from Out of scope", token, only: kindsForNewItems(data.items, world, kinds.map((k) => k.key), ["to"]) });
+    remember("card-fold|item|container", true);
+    nav.open({ name: "new-item", world, kind: groupKindFor(data.items, world), title: "A new group", token, container: "group", only: kinds.length ? kindsForNewItems(data.items, world, kinds.map((k) => k.key), ["to"]) : undefined });
   };
   // "+ Create new" with one box selected (owner, 28 Nov): inside it (a tree), connected to it (a
   // network showing one type; with several, into the workspace), or in its group; placed beside it.
@@ -779,6 +783,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
             {lookMenu && frames[0] && <GroupLookMenu look={{ ...groupLookOf(data.items, world, frames[0].group), ...lookHere }} changed={Object.keys(lookHere).length > 0} onChange={(patch) => setLookHere({ ...lookHere, ...patch })} onReset={() => setLookHere({})} onClose={() => setLookMenu(false)} />}
           </span>
         )}
+        {groupView && <label className="choice"><input type="checkbox" checked={includeEmpty} onChange={() => setIncludeEmpty(!includeEmpty)} /> Include empty</label>}
         {<nav className="segments small">
           <button className={mode === "arrange" ? "on" : ""} onClick={() => setMode("arrange")}>Arrange</button>
           {!network && <button className={mode === "inside" ? "on" : ""} onClick={() => setMode("inside")}>Move inside</button>}

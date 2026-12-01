@@ -945,8 +945,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
                 const gap = r.why === "nested" ? 6 : 4;
                 return (
                   <g key={`ring-${i}`} className={`group-line ${r.why}`}>
-                    {/* A group in the group: a line from it to each member it brings; an item's copies: one after another. */}
-                    {at.length > 1 && <path d={r.why === "nested" ? at.slice(1).map((p) => `M${at[0].x + NODE_W / 2} ${at[0].y + NODE_H / 2}L${p.x + NODE_W / 2} ${p.y + NODE_H / 2}`).join(" ") : at.map((p, j) => `${j ? "L" : "M"}${p.x + NODE_W / 2} ${p.y + NODE_H / 2}`).join(" ")} />}
+                    {/* A group in the group drawn here: a line from it to each member it brings; otherwise one after another. */}
+                    {at.length > 1 && <path d={r.hub ? at.slice(1).map((p) => `M${at[0].x + NODE_W / 2} ${at[0].y + NODE_H / 2}L${p.x + NODE_W / 2} ${p.y + NODE_H / 2}`).join(" ") : at.map((p, j) => `${j ? "L" : "M"}${p.x + NODE_W / 2} ${p.y + NODE_H / 2}`).join(" ")} />}
                     {at.map((p, j) => <rect key={j} x={p.x - gap} y={p.y - gap} width={NODE_W + gap * 2} height={NODE_H + gap * 2} rx={10} />)}
                   </g>
                 );

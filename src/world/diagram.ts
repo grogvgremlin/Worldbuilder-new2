@@ -128,7 +128,9 @@ function updateWorld(items: Item[], world: string, change: (w: Sandbox) => Sandb
 // "go round the thumbnails rather than just end at them").
 export type Frame = { group: Thing; x: number; y: number; w: number; h: number };
 export type GroupLook = { trees: boolean; repeatLines: boolean; nestedLines: boolean; borderColour?: string; borderLine: "solid" | "dashed" | "dotted" };
-export type FrameRing = { boxes: string[]; why: "repeat" | "nested"; name: string };
+// `hub`: a group in the group drawn in the frame itself; its rings are joined to it (owner, 1 Dec).
+// Without one, the rings are joined one after another.
+export type FrameRing = { boxes: string[]; why: "repeat" | "nested"; name: string; hub?: string };
 export const GROUP_FRAME = "group:"; // a frame's hand placing, as a diagram on the world
 const FRAME_PAD = 14;
 const FRAME_TITLE = 40; // room for the group's name tab above its boxes
@@ -247,7 +249,8 @@ export function groupLayout(items: Item[], world: string, groups: string[], dire
         const theirs = new Set([m.thing.key, ...effectiveMembers(items, world, m.thing.key).map((x) => x.thing.key)]);
         // The group's own box first: its members' rings are joined to it, not to each other (owner, 1 Dec).
         const ringed = local.filter((b) => b.thing && theirs.has(b.thing.key)).sort((a, b) => Number(b.thing!.key === m.thing.key) - Number(a.thing!.key === m.thing.key));
-        if (ringed.length) rings.push({ boxes: ringed.map((b) => b.key), why: "nested", name: m.thing.name });
+        const hub = ringed.find((b) => b.thing!.key === m.thing.key)?.key;
+        if (ringed.length) rings.push({ boxes: ringed.map((b) => b.key), why: "nested", name: m.thing.name, ...(hub ? { hub } : {}) });
       }
     }
     const right = Math.max(NODE_W + FRAME_PAD, ...local.map((b) => b.x + NODE_W));

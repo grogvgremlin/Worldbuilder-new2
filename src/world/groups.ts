@@ -207,13 +207,12 @@ export function broughtRefused(items: Item[], world: string, keys: string[], tre
 // A group kind is a kind of membership ("in area", "in alliance"), with its own rules for what may be a
 // member and what may be a group. Those that fit: every member taken at its "from" end, the group at its
 // "to" end. More than one: the owner picks.
-// With a group: only the kind it holds by, if it's a group already; none, if it's another sort of
-// container (owner, 30 Nov: one sort of container, a group by one kind).
+// With a group: none, if it's another sort of container (owner, 30 Nov: one sort of container per
+// item); any group kind that takes them both, if it's a group (1 Dec: the kind doesn't matter).
 export function groupKindsFor(items: Item[], world: string, members: string[], group?: string): LinkKind[] {
   const holds = group ? containerOf(items, world, group) : null;
   if (holds && holds.type !== "none" && holds.type !== "group") return [];
   return linkKindsOf(items, world, "several parents")
-    .filter((k) => !holds || holds.type === "none" || holds.kinds.includes(k.key))
     .filter((k) => members.every((m) => !refusal(items, world, k.key, "from", m)) && (!group || !refusal(items, world, k.key, "to", group)));
 }
 

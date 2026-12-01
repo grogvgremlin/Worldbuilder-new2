@@ -45,12 +45,15 @@ describe("group kinds", () => {
     expect(addToGroup(items, W, w.a, alliance.key, w.b).problem).toBeUndefined();
   });
 
-  it("a group holds by its one kind: only that kind is offered for it, another is refused (owner, 30 Nov)", () => {
+  it("a member may come in by any group kind that takes it; not flagged (owner, 1 Dec)", async () => {
+    const { misfitLinks } = await import("../src/world/kinds");
     const w = world();
     const alliance: LinkKind = { key: `${W}.link-kind.alliance`, kind: "link-kind", world: W, name: "in alliance", direction: "one-way", hierarchy: "several parents" };
     const items = [...w.items, alliance];
-    expect(groupKindsFor(items, W, [w.a], w.valley).map((k) => k.key)).toEqual([w.group]);
-    expect(addToGroup(items, W, w.a, alliance.key, w.valley).problem).toMatch(/holds by "in area", not "in alliance"/);
+    expect(groupKindsFor(items, W, [w.a], w.valley).map((k) => k.key).sort()).toEqual([w.group, alliance.key].sort());
+    const added = addToGroup(items, W, w.a, alliance.key, w.valley);
+    expect(added.problem).toBeUndefined();
+    expect(misfitLinks(added.items, W)).toEqual([]);
   });
 });
 

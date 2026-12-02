@@ -644,6 +644,13 @@ export const LinkKind = z.strictObject({
   // A tree's scope (owner, 28 Nov): items brought in at the top though they hold nothing yet. Items in
   // the tree by a link are in scope anyway; everything else it would take is out of scope.
   inScope: z.array(z.string()).optional(),
+  // A derived tree (owner, 2 Dec: "derive copy … a mask"): it follows another tree, storing only where
+  // it differs. Its own links are moves; in `inScope` with a parent in the base, moved to the top here;
+  // `takenOut`, not in this tree (what they held moves up). `basedOnBranch`: only that item and what's
+  // under it in the base, the item at the top.
+  basedOn: z.string().optional(), // tree link kind key
+  basedOnBranch: z.string().optional(), // thing key
+  takenOut: z.array(z.string()).optional(),
   // A group kind: how its groups' frames are drawn on the Diagram (owner, 30 Nov; on the kind, one
   // template for all its groups); absent: what a member brings from a tree drawn as that tree, an
   // item's copies and groups in a group ringed.

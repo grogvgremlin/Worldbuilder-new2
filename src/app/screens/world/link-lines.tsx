@@ -367,7 +367,8 @@ function bandOffset(slot: number, outward: number): number {
   return side * (FIRST_HALF + NEXT_HALF + 1 + Math.floor((slot - 1) / 2) * STEP);
 }
 
-export function containerBands(items: Item[], world: string, containers: Thing[], at: EndAt, lines: LinkLine[], k = 1, gap = 10): ContainerBand[] {
+// `spread`: with several trees, a link as drawn in each (its ends named by box: owner, 2 Dec).
+export function containerBands(items: Item[], world: string, containers: Thing[], at: EndAt, lines: LinkLine[], k = 1, gap = 10, spread: (links: Link[]) => Link[] = (l) => l): ContainerBand[] {
   const shapes = lineShapes(lines, k, gap);
   const shown = new Set(containers.map((c) => c.key));
   // Which way is "outer" for each drawn line: away from the others between the same two items.
@@ -384,15 +385,14 @@ export function containerBands(items: Item[], world: string, containers: Thing[]
   return containers.map((container) => ({
     container,
     colour: containerColour(items, world, container),
-    links: items
-      .filter((i): i is Link => i.kind === "link" && i.world === world && !!i.partOf?.includes(container.key))
+    links: spread(items.filter((i): i is Link => i.kind === "link" && i.world === world && !!i.partOf?.includes(container.key)))
       .map((l): BandPiece | null => {
         const slot = (l.partOf ?? []).filter((c) => shown.has(c)).indexOf(container.key);
         const half = slot === 0 ? FIRST_HALF : NEXT_HALF;
         const ea = at(l.from, l.to);
         const eb = at(l.to, l.from);
         const into: [Point | null, Point | null] = [middleOf(ea?.rect), middleOf(eb?.rect)];
-        const drawn = lines.find((x) => x.link.key === l.key);
+        const drawn = lines.find((x) => x.link.key === l.key && x.link.from === l.from && x.link.to === l.to);
         if (drawn) return { a: drawn.a, b: drawn.b, control: shapes.get(drawn)!.control, offset: bandOffset(slot, outwardOf(drawn)), half, into };
         if (!ea || !eb) return null;
         return { a: ea.p, b: eb.p, control: { x: (ea.p.x + eb.p.x) / 2, y: (ea.p.y + eb.p.y) / 2 }, offset: bandOffset(slot, 0), half, into };

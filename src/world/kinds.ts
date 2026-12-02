@@ -335,14 +335,42 @@ export function moveInOrder(items: Item[], world: string, list: { key: string; n
 
 // --- Link kinds: copy and remove --------------------------------------------------------------------
 
-// A copy of a link kind under a new name (owner, 26 Nov: "clone link type"): its settings, not its links.
-export function cloneLinkKind(items: Item[], world: string, key: string, name: string): { items: Item[]; key?: string; problem?: string } {
+// A copy of a link kind under a new name (owner, 26 Nov: "clone link type"): its settings, and, if
+// asked, its links between the same items (owner, 2 Dec: copy a tree, or "half way down a branch into a
+// new tree"; items are never duplicated). `links`: "none" (the default), "all", or { branch: an item }:
+// that item and everything under it in this tree, the item at the new tree's top.
+export type CopyLinks = "none" | "all" | { branch: string };
+
+export function cloneLinkKind(items: Item[], world: string, key: string, name: string, links: CopyLinks = "none"): { items: Item[]; key?: string; problem?: string } {
   const source = storedLinkKind(items, key);
   if (!source) return { items, problem: "that link kind isn't there" };
   if (!name.trim()) return { items, problem: "a copy needs a name" };
   if (linkKindsIn(items, world).some((k) => k.name.toLowerCase() === name.trim().toLowerCase())) return { items, problem: `there's a link kind called ${name.trim()} already` };
   const copy: LinkKind = { ...source, key: newKey(items, world, "link-kind", name), name: name.trim() };
-  return { items: [...items, copy], key: copy.key };
+  if (links === "none") return { items: [...items, copy], key: copy.key };
+  const own = items.filter((i): i is Link => i.kind === "link" && i.world === world && i.linkKind === key);
+  const taken = links === "all" ? own : branchLinks(own, links.branch);
+  if (links !== "all") copy.inScope = [links.branch];
+  let out: Item[] = [...items, copy];
+  for (const link of taken) {
+    const made = { ...link, key: newKey(out, world, "link", `${link.from.split(".").pop()}-${copy.key.split(".").pop()}-${link.to.split(".").pop()}`), linkKind: copy.key };
+    out = [...out, made];
+  }
+  return { items: out, key: copy.key };
+}
+
+// The links under an item in one tree: from its contents to their containers, at every depth.
+function branchLinks(links: Link[], top: string): Link[] {
+  const out: Link[] = [];
+  const inside = new Set([top]);
+  let found = true;
+  while (found) {
+    found = false;
+    for (const l of links) {
+      if (inside.has(l.to) && !inside.has(l.from)) (inside.add(l.from), out.push(l), (found = true));
+    }
+  }
+  return out;
 }
 
 // A link kind goes with all its links; a world grouped by it no longer has a main tree.

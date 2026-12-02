@@ -19,7 +19,7 @@ import type { Item, Thing } from "../../../items/items";
 import { bringIntoScope, descendantsOf, looseItems, pathOf, removeFromScope, setParent } from "../../../world/places";
 import { groupOfBox, kindsOfView, memberOfBox, networkOfThing, outOfScope } from "../../../world/views";
 import { addToGroup, membersOf, broughtByGroupIn, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupsOf, removeFromGroup, type Brings, type Membership } from "../../../world/groups";
-import { kindsForNewItems, linkKindsOf } from "../../../world/kinds";
+import { cloneLinkKind, kindsForNewItems, linkKindsOf } from "../../../world/kinds";
 import { groupKindFor } from "../../../world/bulk";
 import { GROUP_FRAME, groupLayout, groupLookOf, moveFrames, moveGroupBoxes, type GroupLook } from "../../../world/diagram";
 import { join, joinPairs, linkKindStyle, plainLinks as connectorsOf, removeLink } from "../../../world/links";
@@ -661,6 +661,19 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   };
   // Out of scope: off a tree (what they held moves up); out of a network's workspace, and its connectors
   // of this type gone (asked first).
+  // A branch copied into a new tree (owner, 2 Dec: "copy half way down a branch into a new tree"): the
+  // same items, the box at its top; the new tree's card opens to settle its name and settings.
+  const copyBranch = async (top: string) => {
+    if (!tree) return;
+    const name = prompt(`Name for the new tree, starting at ${nameOfKey(top)}:`, `${linkKindsOf(data.items, world, "one parent").find((k) => k.key === tree)?.name ?? "tree"} (${nameOfKey(top)})`);
+    if (!name) return;
+    const copy = cloneLinkKind(data.items, world, tree, name, { branch: top });
+    if (copy.problem) return alert(copy.problem);
+    await undo.apply(copy.items);
+    setSelected([]);
+    nav.open({ name: "link-kind", key: copy.key! });
+  };
+
   const takeOutOfScope = async (keys: string[]) => {
     if (!tree) return;
     if (groupView) {
@@ -1136,6 +1149,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
               {selected.length > 2 && <button onClick={() => setJoining([selected.slice(0, -1).map(itemOf), itemOf(selected[selected.length - 1])])}>Connect to the last…</button>}
               {selected.length > 1 && <button className={selected.length === 2 ? "" : "primary"} onClick={() => setGrouping(true)}>Create Container…</button>}
               {selected.length === 1 && <button onClick={() => createBeside(selected[0])}>+ Create new</button>}
+              {selected.length === 1 && tree && !network && !groupView && !looseView && selected[0] !== ROOT && !isFrame(selected[0]) && <button onClick={() => copyBranch(itemOf(selected[0]))}>Copy branch…</button>}
               {tree && !looseView && selected.some((k) => k !== ROOT && !isFrame(k)) && <button onClick={() => takeOutOfScope(selected.filter((k) => k !== ROOT && !isFrame(k)))}>Remove {selected.length > 1 ? `${selected.length} ` : ""}from scope</button>}
               <button onClick={() => setSelected([])}>Clear</button>
             </div>

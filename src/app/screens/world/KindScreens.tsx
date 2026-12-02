@@ -342,13 +342,15 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
       </CardFold>
       <div className="buttons">
         <button onClick={async () => {
-          const name = prompt("Name for the copy (its settings, not its links):", `${kind.name} (copy)`);
+          const name = prompt("Name for the copy:", `${kind.name} (copy)`);
           if (!name) return;
-          const result = cloneLinkKind(data.items, kind.world, kind.key, name);
+          // Its links too, between the same items, if wanted (owner, 2 Dec: copy a tree into a new one).
+          const withLinks = count > 0 && confirm(`Copy its ${count} link${count === 1 ? "" : "s"} too, between the same items? (Cancel: its settings only.)`);
+          const result = cloneLinkKind(data.items, kind.world, kind.key, name, withLinks ? "all" : "none");
           if (result.problem) return alert(result.problem);
           await data.setItems(result.items);
           nav.open({ name: "link-kind", key: result.key! });
-        }}>Copy as a new link kind</button>
+        }}>Copy this link kind…</button>
         <button className="danger" onClick={async () => {
           if (!confirm(`Remove the link kind ${kind.name}?${count ? ` Its ${count} link${count === 1 ? "" : "s"} go too.` : ""}${isTree ? " It's the first tree in the order: the next one takes its place." : ""}`)) return;
           await data.setItems(removeLinkKind(data.items, kind.world, kind.key));

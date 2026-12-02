@@ -152,6 +152,16 @@ function relink(items: Item[], world: string, link: Link, from: string, linkKind
   return { items: [...kept.slice(0, at), { ...link, from, linkKind, to }, ...kept.slice(at)] };
 }
 
+// A copy of a connector (owner, 2 Dec): the same kind, ends, fields, dates and look, as a new link, to
+// change an end on its card. Only a connector: a second tree link would give an item two parents.
+export function copyLink(items: Item[], key: string): { items: Item[]; key?: string; problem?: string } {
+  const link = items.find((i): i is Link => i.kind === "link" && i.key === key);
+  if (!link) return { items, problem: "that link isn't there" };
+  if (linkKindAsRead(items, link.linkKind)?.hierarchy !== "none") return { items, problem: "only a connector can be copied (a tree or group link would repeat a membership)" };
+  const made: Link = { ...structuredClone(link), key: newKey(items, link.world, "link", `${link.from.split(".").pop()}-${link.linkKind.split(".").pop()}-${link.to.split(".").pop()}`) };
+  return { items: [...items, made], key: made.key };
+}
+
 export function removeLink(items: Item[], key: string): Item[] {
   return items.filter((i) => !(i.kind === "link" && i.key === key));
 }

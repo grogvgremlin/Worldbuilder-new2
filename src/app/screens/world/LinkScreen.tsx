@@ -5,7 +5,7 @@
 // dated link). Core: src/world/links.ts.
 import { useState } from "react";
 import type { Item, Link, Thing } from "../../../items/items";
-import { changeEnd, fieldsOfLink, linkValue, removeLinkField, setLinkValue, type LinkDirection, changeLink, changeLinkKind, linkKindOf, linkKindStyle, linkStyle, removeLink, swapEnds } from "../../../world/links";
+import { changeEnd, fieldsOfLink, linkValue, removeLinkField, setLinkValue, type LinkDirection, changeLink, changeLinkKind, copyLink, linkKindOf, linkKindStyle, linkStyle, removeLink, swapEnds } from "../../../world/links";
 import { isStrict, misfit, linkKindsOf } from "../../../world/kinds";
 import { thingKindsIn, thingsIn } from "../../../world/world";
 import { addPartOf, canBePartOf, holderKindsFor, linkTitle, makeLinkAThing, partOfMisfit, removePartOf, splitLink, unlinkThing } from "../../../world/links";
@@ -128,6 +128,13 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
 
       </CardFold>
       <div className="buttons">
+        {kind?.hierarchy === "none" && <button onClick={async () => {
+          const copy = copyLink(data.items, link.key);
+          if (copy.problem) return alert(copy.problem);
+          await data.setItems(copy.items);
+          nav.back();
+          nav.open({ name: "link", key: copy.key! });
+        }}>Copy this connector</button>}
         <button className="danger" onClick={async () => {
           if (!confirm(`Remove this link: ${name(link.from)} ${kind?.name ?? ""} ${name(link.to)}?`)) return;
           await data.setItems(removeLink(data.items, link.key));

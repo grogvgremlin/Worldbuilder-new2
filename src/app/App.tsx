@@ -53,7 +53,7 @@ export type Screen =
   | { name: "world-root" } // the open world's page, or your worlds when none is open
   | { name: "worlds" }
   | { name: "place"; key: string; edit?: boolean }
-  | { name: "new-item"; world: string; kind?: string; token?: string; title?: string; only?: string[]; container?: "group" }
+  | { name: "new-item"; world: string; kind?: string; token?: string; title?: string; only?: string[]; container?: "group"; copyOf?: string }
   | { name: "thing-kind"; key: string }
   | { name: "link-kind"; key: string }
   | { name: "link"; key: string }
@@ -200,7 +200,7 @@ function render(screen: Screen, data: AppData, nav: Nav, draft: Draft | null, se
     case "place":
       return <PlaceScreen key={screen.key} data={data} nav={nav} thingKey={screen.key} startEditing={screen.edit} />;
     case "new-item":
-      return <PlaceScreen key={screen.token ?? "new"} data={data} nav={nav} made={{ world: screen.world, kind: screen.kind, only: screen.only, title: screen.title, token: screen.token, container: screen.container }} />;
+      return <PlaceScreen key={screen.token ?? screen.copyOf ?? "new"} data={data} nav={nav} made={{ world: screen.world, kind: screen.kind, only: screen.only, title: screen.title, token: screen.token, container: screen.container, copyOf: screen.copyOf }} />;
     case "thing-kind":
       return <ThingKindScreen key={screen.key} data={data} nav={nav} kindKey={screen.key} />;
     case "new-kind":

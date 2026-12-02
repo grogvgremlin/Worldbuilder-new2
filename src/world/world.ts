@@ -159,6 +159,16 @@ export function newLinkKind(items: Item[], world: string, name: string, hierarch
   return { key, kind: "link-kind", world, name: name.trim(), direction: "one-way", hierarchy, ...bySort, ...extra };
 }
 
+// A copy of an item (owner, 2 Dec): its kinds, look, entry, fields, other names and tags, as a draft
+// with no name, so its card opens to name it. Its links (where it sits, its connectors, a group's
+// members) aren't copied: copy a tree or branch for those.
+export function copyOfThing(items: Item[], key: string): Thing | undefined {
+  const source = items.find((i): i is Thing => i.kind === "thing" && i.key === key);
+  if (!source) return undefined;
+  const { key: _key, name: _name, excludedMembers: _ex, startsAt: _at, ...content } = source;
+  return { ...structuredClone(content), key: "", name: "" };
+}
+
 // --- Links ---------------------------------------------------------------------------------------
 
 export function newLink(items: Item[], world: string, from: string, linkKind: string, to: string): Link {

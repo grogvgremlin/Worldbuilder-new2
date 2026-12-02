@@ -7,7 +7,7 @@
 // authoring-v2 §5.2); it will join the shared form when Lists' editor brings one.
 import { useState } from "react";
 import type { Item, Thing, ThingField, ThingName } from "../../../items/items";
-import { linkKindsIn, newThing, removeThing, thingKindsIn } from "../../../world/world";
+import { copyOfThing, linkKindsIn, newThing, removeThing, thingKindsIn } from "../../../world/world";
 import { childrenOf, firstTree, pathOf } from "../../../world/places";
 import { iconOf, kindLine, kindTree } from "../../../world/kinds";
 import type { AppData } from "../../app-data";
@@ -21,14 +21,15 @@ import { CardFold, useCardFolds } from "./card-fold";
 // A new item (owner, 30 Nov: "one step, not two"): this same card, open for editing, held here and saved
 // only once it has a name. What was waiting on it (put inside a box, connected, added to a group) runs
 // as it's saved. `only`: the kinds the place it's made from takes; `kind`: the one it starts as.
-export type NewItem = { world: string; kind?: string; only?: string[]; title?: string; token?: string; container?: "group" };
+// `copyOf`: a copy of that item (owner, 2 Dec), its content carried over, named here.
+export type NewItem = { world: string; kind?: string; only?: string[]; title?: string; token?: string; container?: "group"; copyOf?: string };
 
 export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data: AppData; nav: Nav; thingKey?: string; startEditing?: boolean; made?: NewItem }) {
   const [editing, setEditing] = useState(!!startEditing || !!made); // just made: open for editing
   const folds = useCardFolds("item"); // Fold all / Open all: every section, folded to start
   const [, setChanged] = useState(0);
   const allowed = made ? thingKindsIn(data.items, made.world).filter((k) => !made.only || made.only.includes(k.key)).map((k) => k.key) : [];
-  const [draft, setDraft] = useState<Thing | undefined>(() => (made ? newThing(data.items, made.world, "", [made.kind && allowed.includes(made.kind) ? made.kind : allowed[0]].filter(Boolean), made.container ? { container: { type: made.container, kinds: firstGroupKind(data.items, made.world) } } : {}) : undefined));
+  const [draft, setDraft] = useState<Thing | undefined>(() => (made?.copyOf ? copyOfThing(data.items, made.copyOf) : made ? newThing(data.items, made.world, "", [made.kind && allowed.includes(made.kind) ? made.kind : allowed[0]].filter(Boolean), made.container ? { container: { type: made.container, kinds: firstGroupKind(data.items, made.world) } } : {}) : undefined));
   const saved = thingKey ? data.items.find((i): i is Thing => i.kind === "thing" && i.key === thingKey) : undefined;
   const thing = saved ?? draft;
   const [viewed] = useChosenTree(data, thing?.world ?? "");
@@ -135,6 +136,7 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
 
       {editing && !isDraft && (
         <div className="buttons">
+          <button onClick={() => nav.open({ name: "new-item", world, copyOf: thing.key, title: `A copy of ${thing.name}` })}>Copy this item</button>
           <button className="danger" onClick={async () => {
             const held = childrenOf(data.items, world, thing.key).length;
             if (!confirm(`Remove ${thing.name}?${held ? ` The ${held} item${held > 1 ? "s" : ""} inside it move up to sit straight in the world.` : ""}`)) return;

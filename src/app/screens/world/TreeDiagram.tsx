@@ -15,7 +15,7 @@
 // is refused), §5 (abstract views laid out by containment); spec/session-20-notes-3.md §0.1 (a
 // canvas as another view on the same structure). Layout: src/world/diagram.ts.
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from "react";
-import type { Item, LinkKind, Thing } from "../../../items/items";
+import type { Item, Link, LinkKind, Thing } from "../../../items/items";
 import { bringIntoScope, descendantsOf, differencesOf, looseItems, pathOf, removeFromScope, setParent } from "../../../world/places";
 import { groupOfBox, kindsOfView, memberOfBox, networkOfThing, outOfScope, treesOfView } from "../../../world/views";
 import { addToGroup, membersOf, broughtByGroupIn, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupsOf, removeFromGroup, type Brings, type Membership } from "../../../world/groups";
@@ -107,6 +107,21 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   }
   // The world's box, or with several trees each tree's own box ("tree::(world)": owner, 2 Dec).
   const isRoot = (boxKey: string | null | undefined) => boxKey === ROOT || (multi && !!boxKey && memberOfBox(boxKey) === ROOT);
+  // Several trees (owner, 2 Dec: "layers only resolve on one tree"): a link is drawn in every tree that
+  // has both its ends, between their boxes there; with its ends only in different trees, between the
+  // nearest two. Its ends then name boxes ("tree::item"), which the line's end finds as they are.
+  const inBlocks = (links: Link[]): Link[] => {
+    if (!multi) return links;
+    const boxesOf = (thing: string) => boxes.filter((b) => itemOf(b.key) === thing && !isRoot(b.key));
+    return links.flatMap((l) => {
+      const [froms, tos] = [boxesOf(l.from), boxesOf(l.to)];
+      const same = froms.flatMap((a) => tos.filter((b) => treeOfBox(b.key) === treeOfBox(a.key)).map((b) => ({ ...l, from: a.key, to: b.key })));
+      if (same.length || !froms.length || !tos.length) return same;
+      const pairs = froms.flatMap((a) => tos.map((b) => ({ a, b, d: Math.hypot(a.x - b.x, a.y - b.y) })));
+      const near = pairs.sort((x, y) => x.d - y.d)[0];
+      return [{ ...l, from: near.a.key, to: near.b.key }];
+    });
+  };
   const treeOfBox = (boxKey: string) => (multi ? groupOfBox(boxKey) ?? multiTrees[0] : tree);
   // The network types drawn: those chosen and their flavours (owner, 1 Dec).
   const shownKinds = network && tree ? withLinkFlavours(data.items, world, kindsOfView(tree)) : [];
@@ -614,8 +629,9 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         ws = [...ws, key];
         remember(`${world}|workspaces`, { ...recall<Record<string, string[]>>(`${world}|workspaces`, {}), [viewKey]: ws });
       } else if (multi) {
-        // Several trees: inside the selected box, in its tree, else at the top of the first; placed by the layout.
-        return inside ? setParent(out, world, key, inside, treeOfBox(one!)).items : bringIntoScope(out, one ? treeOfBox(one)! : multiTrees[0], key);
+        // Several trees: inside the selected box, in its tree; with nothing selected, loose, in no tree
+        // (owner, 2 Dec: it "automatically joins all trees"); Move inside onto a tree's box puts it at its top.
+        return inside ? setParent(out, world, key, inside, treeOfBox(one!)).items : out;
       } else if (inside) out = setParent(out, world, key, inside, viewKey).items;
       else if (viewKey) out = bringIntoScope(out, viewKey, key);
       const box = arrangedLayout(out, world, viewKey, dir, new Set(), ws).find((b) => b.key === key);
@@ -925,7 +941,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     return { p, via: mine.via, rect };
   };
   // The network's own links are always drawn (they are its lines); others as Layers says.
-  const lines = groupView ? [] : linkLines(data.items, world, plainLinks(data.items, world).filter((l) => (network && shownKinds.includes(l.linkKind)) || (linksOn && !hiddenOutlines.includes(linkRowId(l.linkKind)))), endAt);
+  const lines = groupView ? [] : linkLines(data.items, world, inBlocks(plainLinks(data.items, world).filter((l) => (network && shownKinds.includes(l.linkKind)) || (linksOn && !hiddenOutlines.includes(linkRowId(l.linkKind))))), endAt);
   // Places sitting on a drawn stretch, on its line (owner, 1 Dec); on a road with no stretch derived,
   // hollow, spread evenly over the road. Hidden ones go to Out of scope; a world item can be a thumbnail.
   const viewKey = tree ?? "";
@@ -1192,20 +1208,22 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
             <g transform={`translate(${view.tx} ${view.ty}) scale(${view.k})`}>
               {/* Each outlined member's box gets a border (offset per outline, so several nest), joined by a
                   line to the next member, the name on the first: no shape round boxes that aren't in it. */}
-              {outlines.map((o, i) => {
-                const members = boxes.filter((b) => o.members.includes(b.key) || b.key === o.thing.key).map(drawnAt);
+              {outlines.flatMap((o, i) => (multi ? multiTrees : [null]).map((block) => {
+                // Several trees: by item, one outline per tree drawn (owner, 2 Dec: groups didn't show).
+                const inBlock = (b: Box) => !block || treeOfBox(b.key) === block;
+                const members = boxes.filter((b) => inBlock(b) && !isRoot(b.key) && (o.members.includes(itemOf(b.key)) || itemOf(b.key) === o.thing.key)).map(drawnAt);
                 if (members.length === 0) return null;
                 const gap = 4 + (i % 4) * 4;
                 const centres = members.map((p) => ({ x: p.x + NODE_W / 2, y: p.y + NODE_H / 2 }));
                 const n = otherTrees.findIndex((k) => k.key === o.tree);
                 return (
-                  <g key={outlineId(o)} className={(o.by === "group" ? "outline group" : `outline tree-${n % 3}`) + (outlineHover === outlineId(o) ? " lit" : "")} style={{ color: outlineColour(o) }}>
+                  <g key={`${outlineId(o)}|${block ?? ""}`} className={(o.by === "group" ? "outline group" : `outline tree-${n % 3}`) + (outlineHover === outlineId(o) ? " lit" : "")} style={{ color: outlineColour(o) }}>
                     {centres.length > 1 && <path className="outline-join" d={centres.map((p, j) => `${j ? "L" : "M"}${p.x} ${p.y}`).join(" ")} />}
                     {members.map((p, j) => <rect key={j} x={p.x - gap} y={p.y - gap} width={NODE_W + gap * 2} height={NODE_H + gap * 2} rx={10} />)}
                     <text x={members[0].x - gap + 2} y={members[0].y - gap - 3}>{o.thing.name}</text>
                   </g>
                 );
-              })}
+              }))}
               {frames.map((f) => (
                 <g key={f.group.key} data-frame={f.group.key} className={"group-frame" + (drag && groupView && frameAt(dragCentre(drag)) === f.group.key && groupAt(drag.key) !== f.group.key ? " target" : "")}>
                   <rect x={f.x + (drag?.dragged.includes(f.group.key) ? drag.dx : 0)} y={f.y + (drag?.dragged.includes(f.group.key) ? drag.dy : 0)} width={f.w} height={f.h} rx={12} style={drag && groupView && frameAt(dragCentre(drag)) === f.group.key && groupAt(drag.key) !== f.group.key ? undefined : frameBorder(lookOf(f.group))} />

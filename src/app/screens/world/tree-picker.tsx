@@ -2,7 +2,7 @@
 // terrain …): the one chosen last, remembered while the app is open, else the main tree.
 // Design: design/world-structure.md §3 ("different views are different link kinds").
 import type { AppData } from "../../app-data";
-import { groupsViewKey, LOOSE, networksViewKey } from "../../../world/views";
+import { groupsViewKey, LOOSE, networksViewKey, treesViewKey } from "../../../world/views";
 import { groupsIn } from "../../../world/groups";
 import { useState } from "react";
 import { useRemembered } from "./remembered";
@@ -19,7 +19,8 @@ export function useChosenTree(data: AppData, world: string, withNetworks = false
 
 // --- The Diagram's view (owner, 28 Nov): a tree (one), or networks or groups, several at once ---------
 export type ViewType = "tree" | "network" | "group" | "loose";
-export type DiagramView = { type: ViewType; tree: string | undefined; networks: string[]; groups: string[] };
+// `trees`: the trees ticked (owner, 2 Dec: several at once); `tree` is the first of them.
+export type DiagramView = { type: ViewType; tree: string | undefined; trees: string[]; networks: string[]; groups: string[] };
 
 export function useDiagramView(data: AppData, world: string): [DiagramView, (v: Partial<DiagramView>) => void] {
   const [tree, setTree] = useChosenTree(data, world);
@@ -28,12 +29,17 @@ export function useDiagramView(data: AppData, world: string): [DiagramView, (v: 
   const [nets, setNets] = useRemembered<string[]>(`${world}|view-networks`, networks[0] ? [networks[0].key] : []);
   const [grps, setGrps] = useRemembered<string[]>(`${world}|view-groups`, groupsIn(data.items, world)[0] ? [groupsIn(data.items, world)[0].key] : []);
   const groups = groupsIn(data.items, world);
+  const allTrees = linkKindsOf(data.items, world, "one parent");
+  const [trs, setTrs] = useRemembered<string[]>(`${world}|view-trees`, []);
+  const shownTrees = trs.filter((k) => allTrees.some((t) => t.key === k));
+  const trees = shownTrees.length ? shownTrees : tree ? [tree] : [];
   // A network or group view with nothing chosen stays as it is, empty (owner, 1 Dec: "both empty group
   // and network views should be blank, not switch to tree view"); switching to one with nothing chosen
   // picks the first (owner, 1 Dec).
   const view: DiagramView = {
     type: type === "network" && networks.length === 0 ? "tree" : type === "group" && groups.length === 0 ? "tree" : type,
-    tree,
+    tree: trees[0] ?? tree,
+    trees,
     networks: nets.filter((k) => networks.some((n) => n.key === k)),
     groups: grps.filter((k) => groups.some((g) => g.key === k)),
   };
@@ -43,7 +49,8 @@ export function useDiagramView(data: AppData, world: string): [DiagramView, (v: 
     if (v.type === "network" && v.type !== type && !v.networks && shownNets.length === 0 && networks[0]) setNets([networks[0].key]);
     if (v.type === "group" && v.type !== type && !v.groups && shownGroups.length === 0 && groups[0]) setGrps([groups[0].key]);
     if (v.type) setType(v.type);
-    if (v.tree) setTree(v.tree);
+    if (v.tree) (setTree(v.tree), setTrs([v.tree]));
+    if (v.trees) (setTrs(v.trees), v.trees[0] && setTree(v.trees[0]));
     if (v.networks) setNets(v.networks);
     if (v.groups) setGrps(v.groups);
   };
@@ -55,7 +62,7 @@ export function viewKeyOf(view: DiagramView): string | undefined {
   if (view.type === "network") return view.networks.length ? networksViewKey(view.networks) : undefined;
   if (view.type === "group") return view.groups.length ? groupsViewKey(view.groups) : undefined;
   if (view.type === "loose") return LOOSE;
-  return view.tree;
+  return view.trees.length > 1 ? treesViewKey(view.trees) : view.tree;
 }
 
 export function ViewPicker({ data, world, view, onChange, onOpen }: { data: AppData; world: string; view: DiagramView; onChange: (v: Partial<DiagramView>) => void; onOpen: (key: string) => void }) {
@@ -64,10 +71,11 @@ export function ViewPicker({ data, world, view, onChange, onOpen }: { data: AppD
   const networks = linkKindsOf(data.items, world, "none");
   const groups = groupsIn(data.items, world);
   // Network types with their flavours under them (owner, 1 Dec).
-  const list = view.type === "network" ? linkKindTree(data.items, world, "none").map((t) => ({ key: t.kind.key, name: `${t.depth ? `${"\u00a0\u00a0".repeat(t.depth)}↳ ` : ""}${t.kind.name}` })) : groups.map((g) => ({ key: g.key, name: g.name }));
-  const chosen = view.type === "network" ? view.networks : view.groups;
+  const list = view.type === "tree" ? trees.map((t) => ({ key: t.key, name: t.name })) : view.type === "network" ? linkKindTree(data.items, world, "none").map((t) => ({ key: t.kind.key, name: `${t.depth ? `${"\u00a0\u00a0".repeat(t.depth)}↳ ` : ""}${t.kind.name}` })) : groups.map((g) => ({ key: g.key, name: g.name }));
+  const chosen = view.type === "tree" ? view.trees : view.type === "network" ? view.networks : view.groups;
   const toggle = (key: string) => {
     const next = chosen.includes(key) ? chosen.filter((k) => k !== key) : [...chosen, key];
+    if (view.type === "tree") return next.length && onChange({ trees: trees.map((t) => t.key).filter((k) => next.includes(k)) }); // one tree always shown, in the world's order
     onChange(view.type === "network" ? { networks: next } : { groups: next });
   };
   const summary = chosen.length === 0 ? "choose…" : chosen.length === 1 ? list.find((c) => c.key === chosen[0])?.name ?? "1" : `${chosen.length} shown`;
@@ -79,14 +87,7 @@ export function ViewPicker({ data, world, view, onChange, onOpen }: { data: AppD
         {groups.length > 0 && <option value="group">Group</option>}
         <option value="loose">Loose</option>
       </select>
-      {view.type === "loose" ? null : view.type === "tree" ? (
-        <>
-          <select value={view.tree ?? ""} onChange={(e) => onChange({ tree: e.target.value })}>
-            {trees.map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
-          </select>
-          {view.tree && <button className="tool" aria-label="Its settings" title="Its settings" onClick={() => onOpen(view.tree!)}>⚙</button>}
-        </>
-      ) : (
+      {view.type === "loose" ? null : (
         <span className="areas-menu">
           <button className="tool" onClick={() => setOpen(!open)}>{summary} ▾</button>
           {/* Its settings card, as for a tree (owner, 29 Nov); several shown: each has its ⚙ in the list. */}
@@ -95,7 +96,7 @@ export function ViewPicker({ data, world, view, onChange, onOpen }: { data: AppD
             <>
               <div className="menu-catcher" onClick={() => setOpen(false)} />
               <div className="filter-panel view-choices">
-                <div className="sub">{view.type === "network" ? "Network types shown together" : "Groups shown together"}</div>
+                <div className="sub">{view.type === "tree" ? "Trees shown together" : view.type === "network" ? "Network types shown together" : "Groups shown together"}</div>
                 {list.map((c) => (
                   <div key={c.key} className="view-choice">
                     <label className="choice"><input type="checkbox" checked={chosen.includes(c.key)} onChange={() => toggle(c.key)} /> {c.name}</label>

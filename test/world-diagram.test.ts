@@ -92,3 +92,25 @@ describe("the Loose view (owner, 1 Dec)", () => {
     expect(thingsIn(items, w).length).toBeGreaterThanOrEqual(loose.length);
   });
 });
+
+// Several trees on one Diagram (owner, 2 Dec; build log "2 Dec 2026: World — design session", step 1).
+import { autoLayout as layoutOf } from "../src/world/diagram";
+import { treesViewKey } from "../src/world/views";
+import { cloneLinkKind as copyKind } from "../src/world/kinds";
+import { firstTree as treeOf } from "../src/world/places";
+import { newWorld as makeWorld } from "../src/world/world";
+describe("several trees on one Diagram", () => {
+  it("each tree is its own block, an item in both drawn in each, no world box", () => {
+    const items0 = makeWorld([], "Averland borders", "sample");
+    const tree = treeOf(items0, "averland-borders")!;
+    const copy = copyKind(items0, "averland-borders", tree, "holding", "all");
+    const one = layoutOf(copy.items, "averland-borders", tree, "across").filter((b) => b.key !== "(world)");
+    const both = layoutOf(copy.items, "averland-borders", treesViewKey([tree, copy.key!]), "across");
+    expect(both).toHaveLength(one.length * 2);
+    expect(both.every((b) => b.key.includes("::"))).toBe(true);
+    const first = both.filter((b) => b.key.startsWith(`${tree}::`));
+    const second = both.filter((b) => b.key.startsWith(`${copy.key}::`));
+    expect(Math.min(...second.map((b) => b.y))).toBeGreaterThan(Math.max(...first.map((b) => b.y))); // one under the other
+    for (const b of both) if (b.parent) expect(b.parent.split("::")[0]).toBe(b.key.split("::")[0]); // branches stay in their tree
+  });
+});

@@ -529,3 +529,6 @@ main:has(.diagram-wrap) { max-width: none; }
 .kinds-subhead { margin-top: 18px; font-weight: 700; }
 .row-links { display: flex; gap: 14px; padding: 2px 12px 8px; }
 .row-links button.link { display: inline; width: auto; padding: 0; border: 0; background: none; margin: 0; }
+
+/* Several trees on one Diagram: each block's name above it (owner, 2 Dec). */
+.tree-block-name { font-size: 13px; font-weight: 600; fill: var(--muted, #6b6459); }

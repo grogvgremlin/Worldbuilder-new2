@@ -126,7 +126,7 @@ export function LinkLines({ lines, k, picked, gap = 10, bulge }: { lines: LinkLi
         const dash = l.style.line === "dashed" ? `${8 / k} ${5 / k}` : l.style.line === "dotted" ? `${1.5 / k} ${4 / k}` : undefined;
         const isPicked = picked.includes(l.link.key);
         return (
-          <g key={l.link.key} data-link={l.link.key} className={"link-line" + (isPicked ? " picked" : "") + (l.via ? " via" : "")} style={{ color: l.style.colour }}>
+          <g key={`${l.link.key}|${l.link.from}|${l.link.to}`} data-link={l.link.key} className={"link-line" + (isPicked ? " picked" : "") + (l.via ? " via" : "")} style={{ color: l.style.colour }}>
             <path className="link-hit" d={d} style={{ strokeWidth: 16 / k }} />
             <path className="link-stroke" d={d} style={{ strokeWidth: (isPicked ? 4 : 2.2) / k, strokeDasharray: dash }} />
             {l.style.arrow && <Arrow at={mid.point} towards={mid.tangent} k={k} />}

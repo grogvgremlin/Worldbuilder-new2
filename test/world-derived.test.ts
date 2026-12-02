@@ -79,3 +79,27 @@ describe("a derived tree", () => {
     expect(parentOf(made.items, W, key(made.items, "Kleindorf"), made.key)).toBe(averland);
   });
 });
+
+// Functional other names (owner, 2 Dec; step 3b): a name, and a kind, shown in one tree only.
+import { shownAs } from "../src/world/world";
+import { misfit, fitsTree } from "../src/world/kinds";
+import { newThingKind } from "../src/world/world";
+describe("a functional other name", () => {
+  it("is the item's name in that tree only, and its kind there for what the tree takes", () => {
+    let { items, tree, holding } = setUp();
+    const polity = newThingKind(items, W, "Polity");
+    items = [...items, polity];
+    // holding takes only Polity at the top end (container); Averland is a Place.
+    items = items.map((i) => (i.kind === "link-kind" && i.key === holding ? { ...i, endsDiffer: true, expectsFrom: [], expectsTo: [polity.key], scope: undefined } : i));
+    const averland = items.find((i) => i.kind === "thing" && i.name === "Averland") as Thing;
+    expect(misfit(items, W, holding, "to", averland.key)).not.toBeNull();
+    const named = { ...averland, otherNames: [{ name: "County of Averland", shownIn: holding, asKind: polity.key }] };
+    items = items.map((i) => (i.key === averland.key ? named : i));
+    expect(shownAs(named, holding)?.name).toBe("County of Averland");
+    expect(shownAs(named, tree)).toBeUndefined();
+    expect(misfit(items, W, holding, "to", averland.key)).toBeNull();
+    expect(misfit(items, W, tree, "to", averland.key)).toBeNull();
+    expect(fitsTree(items, W, holding, averland.key)).toBe(true);
+    for (const item of items) expect(ItemSchema.safeParse(item).success).toBe(true);
+  });
+});

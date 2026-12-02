@@ -5,7 +5,7 @@
 // content, never code).
 
 import { slug } from "../items/keys";
-import type { Item, Link, LinkKind, Sandbox, Thing, ThingKind } from "../items/items";
+import type { Item, Link, LinkKind, Sandbox, Thing, ThingKind, ThingName } from "../items/items";
 import starter from "./starter-world.json";
 import sample from "./sample-world.json";
 
@@ -167,6 +167,12 @@ export function copyOfThing(items: Item[], key: string): Thing | undefined {
   if (!source) return undefined;
   const { key: _key, name: _name, excludedMembers: _ex, startsAt: _at, ...content } = source;
   return { ...structuredClone(content), key: "", name: "" };
+}
+
+// The other name an item goes by in one tree, if it has one there (owner, 2 Dec: "functional other
+// names"): its name and the kind it counts as in that tree.
+export function shownAs(thing: Thing, tree: string | undefined): ThingName | undefined {
+  return tree ? (thing.otherNames ?? []).find((n) => n.shownIn === tree) : undefined;
 }
 
 // --- Links ---------------------------------------------------------------------------------------

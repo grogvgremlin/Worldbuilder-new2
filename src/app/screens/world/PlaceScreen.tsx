@@ -91,7 +91,7 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
         </CardFold>
         {!editing && !thing.summary && !thing.description && <p className="sub">No entry yet: Edit to write one.</p>}
         <Fields data={data} thing={thing} editing={editing} change={change} />
-        <OtherNames thing={thing} editing={editing} change={change} />
+        <OtherNames data={data} thing={thing} editing={editing} change={change} />
       </CardFold>
 
       {(editing || (thing.tags ?? []).length > 0) && (
@@ -225,15 +225,21 @@ function Fields({ data, thing, editing, change }: { data: AppData; thing: Thing;
 }
 
 // Its other names (§10): language, era, kind of name. Search finds a place by any of them.
-function OtherNames({ thing, editing, change }: { thing: Thing; editing: boolean; change: (p: Partial<Thing>) => void }) {
+// A functional other name (owner, 2 Dec): shown in one tree instead of its name, optionally counting
+// there as another kind (County of Averland, a Polity, in "holding").
+function OtherNames({ data, thing, editing, change }: { data: AppData; thing: Thing; editing: boolean; change: (p: Partial<Thing>) => void }) {
   const names = thing.otherNames ?? [];
   const [draft, setDraft] = useState<ThingName>({ name: "" });
   if (!editing && names.length === 0) return null;
-  const describe = (n: ThingName) => [n.nameKind, n.language, n.era, n.source].filter(Boolean).join(", ");
+  const trees = linkKindsIn(data.items, thing.world).filter((k) => k.hierarchy === "one parent");
+  const kinds = thingKindsIn(data.items, thing.world);
+  const nameOf = (key: string | undefined, list: { key: string; name: string }[]) => list.find((x) => x.key === key)?.name ?? key;
+  const describe = (n: ThingName) => [n.shownIn && `shown in ${nameOf(n.shownIn, trees)}${n.asKind ? ` as ${nameOf(n.asKind, kinds)}` : ""}`, n.nameKind, n.language, n.era, n.source].filter(Boolean).join(", ");
   const add = () => {
     if (!draft.name.trim()) return;
     const clean: ThingName = { name: draft.name.trim() };
     for (const k of ["language", "era", "nameKind", "source"] as const) if (draft[k]?.trim()) clean[k] = draft[k]!.trim();
+    if (draft.shownIn) (clean.shownIn = draft.shownIn, draft.asKind && (clean.asKind = draft.asKind));
     change({ otherNames: [...names, clean] });
     setDraft({ name: "" });
   };
@@ -257,6 +263,18 @@ function OtherNames({ thing, editing, change }: { thing: Thing; editing: boolean
             <input className="filter" placeholder="Kind (common, old…)" value={draft.nameKind ?? ""} onChange={(e) => setDraft({ ...draft, nameKind: e.target.value })} />
             <input className="filter" placeholder="Language" value={draft.language ?? ""} onChange={(e) => setDraft({ ...draft, language: e.target.value })} />
             <input className="filter" placeholder="Era" value={draft.era ?? ""} onChange={(e) => setDraft({ ...draft, era: e.target.value })} />
+          </div>
+          <div className="row-fields">
+            <select value={draft.shownIn ?? ""} onChange={(e) => setDraft({ ...draft, shownIn: e.target.value || undefined })}>
+              <option value="">Shown in: nowhere (found by Find)</option>
+              {trees.filter((t) => !names.some((n) => n.shownIn === t.key)).map((t) => <option key={t.key} value={t.key}>Shown in: {t.name}</option>)}
+            </select>
+            {draft.shownIn && (
+              <select value={draft.asKind ?? ""} onChange={(e) => setDraft({ ...draft, asKind: e.target.value || undefined })}>
+                <option value="">Counts as: its own kinds</option>
+                {kinds.map((k) => <option key={k.key} value={k.key}>Counts as: {k.name}</option>)}
+              </select>
+            )}
           </div>
         </div>
       )}

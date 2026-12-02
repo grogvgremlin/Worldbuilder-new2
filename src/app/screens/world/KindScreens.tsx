@@ -8,7 +8,7 @@ import { linkKindsIn, linksIn, newKey, newThingKind, removeThingKind, thingKinds
 import { cloneLinkKind, fieldsOffered, flavoursOf, hasKind, kindTree, flagsIn, linkKindAsRead, linkKindIs, linkKindTree, makeMatchingKind, removeLinkKind, setEndsDiffer, setFlavourOf, setLinkFlavourOf } from "../../../world/kinds";
 import { MisfitList } from "./misfit-list";
 import type { AppData } from "../../app-data";
-import { firstTree } from "../../../world/places";
+import { differencesOf, firstTree, revertDifference } from "../../../world/places";
 import { outOfScope } from "../../../world/views";
 import { containerKindsFor, fieldSummary, linkKindStyle, linkTitle, withColoursKept } from "../../../world/links";
 import { linkContainersIn } from "./link-lines";
@@ -324,6 +324,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
           </p>
         </CardFold>
       )}
+      {kind.basedOn && !isDraft && <FollowsSection data={data} nav={nav} kind={kind} save={save} />}
       <CardFold card="link-kind" id="links" title={`Its links (${count})`} show={!isLinkContainer || count > 0}>
       {count > 0 && (
         <ul className="list">
@@ -345,8 +346,10 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
           const name = prompt("Name for the copy:", `${kind.name} (copy)`);
           if (!name) return;
           // Its links too, between the same items, if wanted (owner, 2 Dec: copy a tree into a new one).
-          const withLinks = count > 0 && confirm(`Copy its ${count} link${count === 1 ? "" : "s"} too, between the same items? (Cancel: its settings only.)`);
-          const result = cloneLinkKind(data.items, kind.world, kind.key, name, withLinks ? "all" : "none");
+          // A tree can be derived instead: it follows this one, storing only where it differs (owner, 2 Dec).
+          const derive = kind.hierarchy === "one parent" && confirm(`Derive it: it follows ${kind.name}, and changes made in it stay in it? (Cancel: an independent copy.)`);
+          const withLinks = !derive && count > 0 && confirm(`Copy its ${count} link${count === 1 ? "" : "s"} too, between the same items? (Cancel: its settings only.)`);
+          const result = cloneLinkKind(data.items, kind.world, kind.key, name, withLinks ? "all" : "none", derive);
           if (result.problem) return alert(result.problem);
           await data.setItems(result.items);
           nav.open({ name: "link-kind", key: result.key! });
@@ -597,4 +600,29 @@ function whatItDoes(kind: LinkKind, isMain: boolean): string[] {
 
 function kindExample(kind: LinkKind): string {
   return kind.hierarchy === "none" ? "e.g. road, feud with" : kind.hierarchy === "one parent" ? "e.g. in, part of" : kind.hierarchy === "several parents" ? "e.g. in area, member of" : "e.g. route, border";
+}
+
+// A derived tree (owner, 2 Dec): what it follows, and where it differs, each with Revert (back to
+// following the base for that item).
+function FollowsSection({ data, nav, kind, save }: { data: AppData; nav: Nav; kind: LinkKind; save: (items: Item[]) => Promise<void> }) {
+  const name = (key: string | null | undefined) => (key ? data.items.find((i) => i.key === key)?.name ?? key : "the top");
+  const base = data.items.find((i) => i.key === kind.basedOn) as LinkKind | undefined;
+  const differs = differencesOf(data.items, kind.world, kind.key);
+  const said = (d: (typeof differs)[number]) => (d.what === "moved" ? `moved: under ${name(d.to)}` : d.what === "top" ? "moved to the top" : "taken out of this tree");
+  return (
+    <CardFold card="link-kind" id="follows" title={`Follows ${base?.name ?? "(gone)"} · differs: ${differs.length}`}>
+      <p className="sub">
+        Follows <button className="link" onClick={() => base && nav.open({ name: "link-kind", key: base.key })}>{base?.name ?? "a tree that's gone"}</button>
+        {kind.basedOnBranch ? `, from ${name(kind.basedOnBranch)} down` : ""}: anything added there shows here. Moves and take-outs made here stay here.
+      </p>
+      {differs.length === 0 && <p className="sub">No differences yet.</p>}
+      {differs.map((d) => (
+        <div key={d.thing} className="row-fields">
+          <button className="link" onClick={() => nav.open({ name: "place", key: d.thing })}>{name(d.thing)}</button>
+          <span className="sub">{said(d)} ({base?.name ?? "base"}: {name(d.base)})</span>
+          <button onClick={() => save(revertDifference(data.items, kind.world, kind.key, d.thing))}>Revert</button>
+        </div>
+      ))}
+    </CardFold>
+  );
 }

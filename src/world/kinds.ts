@@ -341,12 +341,19 @@ export function moveInOrder(items: Item[], world: string, list: { key: string; n
 // that item and everything under it in this tree, the item at the new tree's top.
 export type CopyLinks = "none" | "all" | { branch: string };
 
-export function cloneLinkKind(items: Item[], world: string, key: string, name: string, links: CopyLinks = "none"): { items: Item[]; key?: string; problem?: string } {
+// `derive` (a tree; owner, 2 Dec): the copy follows this tree (the branch, if one is given), storing
+// only where it differs; no links are copied.
+export function cloneLinkKind(items: Item[], world: string, key: string, name: string, links: CopyLinks = "none", derive = false): { items: Item[]; key?: string; problem?: string } {
   const source = storedLinkKind(items, key);
   if (!source) return { items, problem: "that link kind isn't there" };
   if (!name.trim()) return { items, problem: "a copy needs a name" };
   if (linkKindsIn(items, world).some((k) => k.name.toLowerCase() === name.trim().toLowerCase())) return { items, problem: `there's a link kind called ${name.trim()} already` };
   const copy: LinkKind = { ...source, key: newKey(items, world, "link-kind", name), name: name.trim() };
+  if (derive) {
+    const { takenOut: _t, basedOnBranch: _b, ...settings } = copy;
+    const branch = typeof links === "object" ? links.branch : undefined;
+    return { items: [...items, { ...settings, inScope: [], basedOn: key, ...(branch ? { basedOnBranch: branch } : {}) }], key: copy.key };
+  }
   if (links === "none") return { items: [...items, copy], key: copy.key };
   const own = items.filter((i): i is Link => i.kind === "link" && i.world === world && i.linkKind === key);
   const taken = links === "all" ? own : branchLinks(own, links.branch);

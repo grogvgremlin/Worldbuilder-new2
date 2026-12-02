@@ -15,8 +15,8 @@
 // is refused), §5 (abstract views laid out by containment); spec/session-20-notes-3.md §0.1 (a
 // canvas as another view on the same structure). Layout: src/world/diagram.ts.
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from "react";
-import type { Item, Thing } from "../../../items/items";
-import { bringIntoScope, descendantsOf, looseItems, pathOf, removeFromScope, setParent } from "../../../world/places";
+import type { Item, LinkKind, Thing } from "../../../items/items";
+import { bringIntoScope, descendantsOf, differencesOf, looseItems, pathOf, removeFromScope, setParent } from "../../../world/places";
 import { groupOfBox, kindsOfView, memberOfBox, networkOfThing, outOfScope, treesOfView } from "../../../world/views";
 import { addToGroup, membersOf, broughtByGroupIn, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupsOf, removeFromGroup, type Brings, type Membership } from "../../../world/groups";
 import { cloneLinkKind, kindsForNewItems, linkKindsOf } from "../../../world/kinds";
@@ -100,6 +100,11 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // Several trees at once (owner, 2 Dec): boxes keyed "tree::item"; a box's own tree is its prefix.
   const multiTrees = treesOfView(tree);
   const multi = multiTrees.length > 0;
+  // Boxes where a derived tree differs from its base (owner, 2 Dec): marked ◆, the tooltip says how.
+  const differs = new Map<string, string>();
+  for (const t of multi ? multiTrees : tree && !network && !groupView ? [tree] : []) {
+    for (const d of differencesOf(data.items, world, t)) if (d.what !== "out") differs.set(multi ? `${t}::${d.thing}` : d.thing, `moved here (${data.items.find((i) => i.key === (data.items.find((k) => k.key === t) as LinkKind | undefined)?.basedOn)?.name ?? "base"}: ${d.base ? data.items.find((i) => i.key === d.base)?.name ?? d.base : "the top"})`);
+  }
   const treeOfBox = (boxKey: string) => (multi ? groupOfBox(boxKey) ?? multiTrees[0] : tree);
   // The network types drawn: those chosen and their flavours (owner, 1 Dec).
   const shownKinds = network && tree ? withLinkFlavours(data.items, world, kindsOfView(tree)) : [];
@@ -677,7 +682,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (!tree) return;
     const name = prompt(`Name for the new tree, starting at ${nameOfKey(top)}:`, `${linkKindsOf(data.items, world, "one parent").find((k) => k.key === tree)?.name ?? "tree"} (${nameOfKey(top)})`);
     if (!name) return;
-    const copy = cloneLinkKind(data.items, world, tree, name, { branch: top });
+    const derive = confirm(`Derive it: it follows this tree from ${nameOfKey(top)} down, and changes made in it stay in it? (Cancel: an independent copy.)`);
+    const copy = cloneLinkKind(data.items, world, tree, name, { branch: top }, derive);
     if (copy.problem) return alert(copy.problem);
     await undo.apply(copy.items);
     setSelected([]);
@@ -1238,7 +1244,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
                 const own = boxes.filter((b) => b.key.startsWith(`${t}::`));
                 if (own.length === 0) return null;
                 const at = own.map(drawnAt);
-                return <text key={`tree-name-${t}`} className="tree-block-name" x={Math.min(...at.map((q) => q.x))} y={Math.min(...at.map((q) => q.y)) - 12}>{linkKindsOf(data.items, world, "one parent").find((k) => k.key === t)?.name}</text>;
+                return <text key={`tree-name-${t}`} className="tree-block-name" x={Math.min(...at.map((q) => q.x))} y={Math.min(...at.map((q) => q.y)) - 12}>{(() => { const k = linkKindsOf(data.items, world, "one parent").find((x) => x.key === t); const base = k?.basedOn ? data.items.find((i) => i.key === k.basedOn)?.name : undefined; return `${k?.name ?? ""}${base ? ` (follows ${base})` : ""}`; })()}</text>;
               })}
               {boxes.map((b) => {
                 const p = drawnAt(b);
@@ -1247,6 +1253,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
                   <g key={b.key} data-node={b.key} transform={`translate(${p.x} ${p.y})`} className={classes.join(" ")} style={network ? lookIn(b.key) : undefined}>
                     <rect width={NODE_W} height={NODE_H} rx={8} />
                     <text x={10} y={NODE_H / 2 + 5}>{clip(label(b), 17)}</text>
+                    {differs.has(b.key) && <text className="differs-mark" x={NODE_W - 16} y={NODE_H / 2 + 5}><title>{differs.get(b.key)}</title>◆</text>}
                     {b.holds > 0 && b.key !== ROOT && (
                       // Fold or unfold what it holds; folded, how many are hidden.
                       <g data-fold={b.key} className={b.hidden ? "fold-toggle folded" : "fold-toggle"} transform={direction === "across" ? `translate(${NODE_W} ${NODE_H / 2})` : `translate(${NODE_W / 2} ${NODE_H})`}>

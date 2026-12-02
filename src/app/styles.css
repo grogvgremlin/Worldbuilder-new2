@@ -532,3 +532,4 @@ main:has(.diagram-wrap) { max-width: none; }
 
 /* Several trees on one Diagram: each block's name above it (owner, 2 Dec). */
 .tree-block-name { font-size: 13px; font-weight: 600; fill: var(--muted, #6b6459); }
+.differs-mark { font-size: 12px; fill: var(--accent, #9a5b13); pointer-events: auto; }

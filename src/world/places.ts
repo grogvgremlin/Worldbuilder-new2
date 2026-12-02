@@ -20,11 +20,54 @@ function treeOrMain(items: Item[], world: string, tree?: string): string | undef
   return tree ?? firstTree(items, world);
 }
 
-// The links of one tree.
-function treeLinks(items: Item[], world: string, tree?: string): Link[] {
+// The links of one tree. A derived tree's are worked out (owner, 2 Dec): its own links (moves), then
+// its base's for every item it doesn't move, take out or put at its top; a link to an item taken out
+// climbs to that item's own container.
+function treeLinks(items: Item[], world: string, tree?: string, seen: Set<string> = new Set()): Link[] {
   const kind = treeOrMain(items, world, tree);
   if (!kind) return [];
-  return linksIn(items, world).filter((l) => l.linkKind === kind);
+  const own = linksIn(items, world).filter((l) => l.linkKind === kind);
+  const stored = storedTree(items, kind);
+  if (!stored?.basedOn || seen.has(kind) || !storedTree(items, stored.basedOn)) return own;
+  seen.add(kind);
+  const base = treeLinks(items, world, stored.basedOn, seen);
+  const baseParent = new Map(base.map((l) => [l.from, l.to]));
+  const inBranch = stored.basedOnBranch ? branchOf(base, stored.basedOnBranch) : null;
+  const out = new Set(stored.takenOut ?? []);
+  const moved = new Set([...own.map((l) => l.from), ...(stored.inScope ?? [])]);
+  const climb = (to: string | undefined): string | undefined => {
+    const passed = new Set<string>();
+    while (to && out.has(to) && !passed.has(to)) (passed.add(to), (to = ownParent.get(to) ?? baseParent.get(to)));
+    return to;
+  };
+  const ownParent = new Map(own.map((l) => [l.from, l.to]));
+  const followed = base
+    .filter((l) => !moved.has(l.from) && !out.has(l.from) && (!inBranch || (inBranch.has(l.from) && l.from !== stored.basedOnBranch)))
+    .map((l) => ({ ...l, linkKind: kind, to: climb(l.to)! }))
+    .filter((l) => l.to);
+  const kept = own.filter((l) => !out.has(l.from)).map((l) => ({ ...l, to: climb(l.to)! })).filter((l) => l.to);
+  return [...kept, ...followed];
+}
+
+function storedTree(items: Item[], key: string | undefined): LinkKind | undefined {
+  return items.find((i): i is LinkKind => i.kind === "link-kind" && i.key === key);
+}
+
+// An item and everything under it, by these links.
+function branchOf(links: Link[], top: string): Set<string> {
+  const inside = new Set([top]);
+  let found = true;
+  while (found) {
+    found = false;
+    for (const l of links) if (inside.has(l.to) && !inside.has(l.from)) (inside.add(l.from), (found = true));
+  }
+  return inside;
+}
+
+// What a derived tree's base says an item's parent is (null at the top or with no base).
+export function baseParentOf(items: Item[], world: string, thing: string, tree: string): string | null {
+  const base = storedTree(items, tree)?.basedOn;
+  return base ? parentOf(items, world, thing, base) : null;
 }
 
 // An item's parent, or null at the top. With more than one (from an upload), the first; the second
@@ -73,8 +116,16 @@ export function pathOf(items: Item[], world: string, thing: string, tree?: strin
 // brought in at the top though it holds nothing yet (kept on the tree: `inScope`). Everything else
 // the tree would take is out of scope: offered at the side of the Diagram, to be brought in.
 
-function scopeList(items: Item[], tree: string | undefined): string[] {
-  return (items.find((i): i is LinkKind => i.kind === "link-kind" && i.key === tree)?.inScope ?? []);
+// A derived tree's scope also takes its base's top (or its branch's top item), less what it takes out.
+function scopeList(items: Item[], tree: string | undefined, seen: Set<string> = new Set()): string[] {
+  const kind = storedTree(items, tree);
+  if (!kind) return [];
+  const own = kind.inScope ?? [];
+  if (!kind.basedOn || seen.has(kind.key) || !storedTree(items, kind.basedOn)) return own;
+  seen.add(kind.key);
+  const from = kind.basedOnBranch ? [kind.basedOnBranch] : scopeList(items, kind.basedOn, seen);
+  const out = new Set(kind.takenOut ?? []);
+  return [...new Set([...own, ...from])].filter((k) => !out.has(k));
 }
 
 export function isInScope(items: Item[], world: string, thing: string, tree?: string): boolean {
@@ -94,7 +145,17 @@ export function topPlaces(items: Item[], world: string, tree?: string): Thing[] 
 
 // Brings an item into a tree's scope at the top (or keeps it there).
 export function bringIntoScope(items: Item[], tree: string, thing: string): Item[] {
-  return items.map((i) => (i.kind === "link-kind" && i.key === tree && !(i.inScope ?? []).includes(thing) ? { ...i, inScope: [...(i.inScope ?? []), thing] } : i));
+  return putBack(items, tree, thing).map((i) => (i.kind === "link-kind" && i.key === tree && !(i.inScope ?? []).includes(thing) ? { ...i, inScope: [...(i.inScope ?? []), thing] } : i));
+}
+
+// Off a derived tree's taken-out list (it's back in this tree).
+function putBack(items: Item[], tree: string, thing: string): Item[] {
+  return items.map((i) => (i.kind === "link-kind" && i.key === tree && (i.takenOut ?? []).includes(thing) ? withTakenOut(i, i.takenOut!.filter((k) => k !== thing)) : i));
+}
+
+function withTakenOut(kind: LinkKind, list: string[]): LinkKind {
+  const { takenOut: _t, ...rest } = kind;
+  return list.length ? { ...rest, takenOut: list } : rest;
 }
 
 function dropFromScopeList(items: Item[], tree: string, thing: string): Item[] {
@@ -106,6 +167,11 @@ function dropFromScopeList(items: Item[], tree: string, thing: string): Item[] {
 export function removeFromScope(items: Item[], world: string, thing: string, tree?: string): Item[] {
   const kind = treeOrMain(items, world, tree);
   if (!kind) return items;
+  // A derived tree: taken out here only; what it held moves up to its container here (worked out).
+  if (storedTree(items, kind)?.basedOn) {
+    const kept = dropFromScopeList(items.filter((i) => !(i.kind === "link" && i.world === world && i.linkKind === kind && i.from === thing)), kind, thing);
+    return kept.map((i) => (i.kind === "link-kind" && i.key === kind ? withTakenOut(i, [...new Set([...(i.takenOut ?? []), thing])]) : i));
+  }
   let out = items;
   for (const child of childrenOf(items, world, thing, kind)) out = setParent(out, world, child.key, null, kind).items;
   out = out.filter((i) => !(i.kind === "link" && i.world === world && i.linkKind === kind && i.from === thing));
@@ -139,7 +205,9 @@ export function setParent(items: Item[], world: string, thing: string, parent: s
   if (parent && descendantsOf(items, world, thing, kind).some((d) => d.key === parent)) return { items, problem: "that item is inside this one already" };
   const wrong = parent ? refusal(items, world, kind, "from", thing) ?? refusal(items, world, kind, "to", parent) : null;
   if (wrong) return { items, problem: wrong };
-  const kept = items.filter((i) => !(i.kind === "link" && i.world === world && i.linkKind === kind && i.from === thing));
+  const kept = putBack(items.filter((i) => !(i.kind === "link" && i.world === world && i.linkKind === kind && i.from === thing)), kind, thing);
+  // A derived tree, put back where its base has it: the difference goes (owner, 2 Dec).
+  if (storedTree(items, kind)?.basedOn && sameAsBase(kept, world, thing, parent, kind)) return { items: dropFromScopeList(kept, kind, thing) };
   // At the top, it stays in scope (owner, 28 Nov); inside something, it's in the tree by its link.
   if (!parent) return { items: bringIntoScope(kept, kind, thing) };
   // The parent becomes a tree container, or refuses if it's another sort (owner, 30 Nov).
@@ -161,4 +229,32 @@ export function looseItems(items: Item[], world: string): Thing[] {
   const attached = new Set(links.flatMap((l) => [l.from, l.to, ...(l.partOf ?? []), ...(l.asThing ? [l.asThing] : [])]));
   for (const k of linkKindsOf(items, world, "one parent")) for (const key of k.inScope ?? []) attached.add(key);
   return byName(thingsIn(items, world).filter((t) => !attached.has(t.key)));
+}
+
+// --- Derived trees: what differs from the base, and putting it back (owner, 2 Dec) -----------------
+
+// Where the base would put an item in this derived tree: its base parent, or the top for a branch's
+// top item.
+function sameAsBase(items: Item[], world: string, thing: string, parent: string | null, tree: string): boolean {
+  const kind = storedTree(items, tree)!;
+  const base = kind.basedOnBranch === thing ? null : baseParentOf(items, world, thing, tree);
+  return base === parent;
+}
+
+export type Difference = { thing: string; what: "moved" | "top" | "out"; to?: string; base: string | null };
+
+export function differencesOf(items: Item[], world: string, tree: string): Difference[] {
+  const kind = storedTree(items, tree);
+  if (!kind?.basedOn) return [];
+  const base = (t: string) => (kind.basedOnBranch === t ? null : baseParentOf(items, world, t, tree));
+  const moved = linksIn(items, world).filter((l) => l.linkKind === tree).map((l): Difference => ({ thing: l.from, what: "moved", to: l.to, base: base(l.from) }));
+  const top = (kind.inScope ?? []).filter((t) => base(t) !== null).map((t): Difference => ({ thing: t, what: "top", base: base(t) }));
+  const out = (kind.takenOut ?? []).map((t): Difference => ({ thing: t, what: "out", base: base(t) }));
+  return [...moved, ...top, ...out];
+}
+
+// Back to following the base for this item.
+export function revertDifference(items: Item[], world: string, tree: string, thing: string): Item[] {
+  const kept = putBack(items.filter((i) => !(i.kind === "link" && i.world === world && i.linkKind === tree && i.from === thing)), tree, thing);
+  return dropFromScopeList(kept, tree, thing);
 }

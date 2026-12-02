@@ -708,6 +708,10 @@ export const ThingName = z.strictObject({
   era: z.string().optional(),
   nameKind: z.string().optional(),
   source: z.string().optional(),
+  // A functional other name (owner, 2 Dec): shown instead of its name in one tree (County of Averland
+  // in "holding"), and there counting as this kind (Polity) for what the tree takes.
+  shownIn: z.string().optional(), // tree link kind key
+  asKind: z.string().optional(), // thing kind key
 });
 export type ThingName = z.infer<typeof ThingName>;
 

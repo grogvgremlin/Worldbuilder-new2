@@ -29,7 +29,7 @@ import { colourOf } from "./area-colours";
 import { OverlayList, OverlayMenu, type OverlayRow, type OverlaySet } from "./overlays";
 import { itemsWithMisfits, flagsIn, refusal, takesText, withLinkFlavours } from "../../../world/kinds";
 import { containerOf } from "../../../world/containers";
-import { thingKindsIn } from "../../../world/world";
+import { thingKindsIn, shownAs } from "../../../world/world";
 import type { AppData } from "../../app-data";
 import { FlagButtons, MisfitList } from "./misfit-list";
 import { iconOf } from "../../../world/kinds";
@@ -989,7 +989,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   }));
   const bulge = undefined; // lines run side to side, straight (spread apart when several share ends)
   const worldName = worldOf(data.items, world)?.name ?? "World";
-  const label = (b: Box) => (b.thing ? `${iconOf(data.items, b.thing)} ${b.thing.name}` : worldName);
+  // An item's name in this tree, or its other name shown here (owner, 2 Dec).
+  const label = (b: Box) => (b.thing ? `${iconOf(data.items, b.thing)} ${shownAs(b.thing, groupView ? undefined : treeOfBox(b.key))?.name ?? b.thing.name}` : worldName);
   const frameViews = frames.map((f) => `${GROUP_FRAME}${f.group.key}`);
   const handPlaced = groupView ? frameViews.some((v) => hasHandPlacing(data.items, world, v, direction)) : hasHandPlacing(data.items, world, tree, direction);
   const tidy = () => (groupView ? frameViews.reduce((items, v) => tidyLayout(items, world, v, direction), data.items) : tidyLayout(data.items, world, tree, direction));

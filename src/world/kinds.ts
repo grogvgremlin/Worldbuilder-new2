@@ -6,7 +6,7 @@
 // the build log, 26 Nov, "Questions for design".
 
 import type { Item, KindField, Link, LinkKind, Thing, ThingKind } from "../items/items";
-import { linkKindsIn, newKey, newThingKind, thingKindsIn, worldOf } from "./world";
+import { linkKindsIn, newKey, newThingKind, shownAs, thingKindsIn, worldOf } from "./world";
 import { containerOf, containerTypeOf, CONTAINER_WORDS } from "./containers";
 import { positionFlags, type Flag, type Level } from "./positions";
 
@@ -187,7 +187,8 @@ export function misfit(items: Item[], world: string, linkKind: string, end: "fro
   const item = items.find((i): i is Thing => i.kind === "thing" && i.key === thing);
   if (!kind || !item) return null;
   const rule = endRule(kind, end);
-  if (itemFits(items, world, item.kinds, rule)) return null;
+  const asKind = shownAs(item, linkKind)?.asKind; // the kind it counts as in this tree, if set
+  if (itemFits(items, world, asKind ? [asKind] : item.kinds, rule)) return null;
   const name = (k: string) => thingKindsIn(items, world).find((t) => t.key === k)?.name ?? k;
   const takes = rule.take.length ? `takes ${rule.take.map(name).join(" or ")}` : `leaves out ${rule.leave.map(name).join(" and ")}`;
   return `"${kind.name}" ${takes} ${endWord(kind, end)}; ${item.name} doesn't fit`;

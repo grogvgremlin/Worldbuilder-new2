@@ -9,7 +9,7 @@ import { childrenOf, descendantsOf, topPlaces } from "./places";
 import { isOnlyAGroup, membersOf } from "./groups";
 import { refusal } from "./kinds";
 import { worldOf } from "./world";
-import { GROUPS, groupsOfView, isLoose, isNetwork, networkItems, networkLayers } from "./views";
+import { GROUPS, groupsOfView, isLoose, isNetwork, networkItems, networkLayers, TREES, treesOfView } from "./views";
 import { effectiveMembers } from "./groups";
 
 export type Direction = "across" | "down";
@@ -30,6 +30,7 @@ export function autoLayout(items: Item[], world: string, tree: string | undefine
   if (tree?.startsWith(GROUPS)) return groupLayout(items, world, groupsOfView(tree), direction).boxes;
   if (isNetwork(items, world, tree)) return networkLayout(items, world, tree!, direction, workspace);
   if (isLoose(tree)) return looseLayout(items, world, direction, workspace);
+  if (tree?.startsWith(TREES)) return treesLayout(items, world, treesOfView(tree), direction, folded);
   const step = direction === "across" ? ACROSS : DOWN;
   const boxes: Box[] = [];
   let leaf = 0;
@@ -46,6 +47,29 @@ export function autoLayout(items: Item[], world: string, tree: string | undefine
   const tops = topPlaces(items, world, tree).filter((t) => !isOnlyAGroup(items, world, t.key));
   place(null, ROOT, 0, null, tops);
   return boxes;
+}
+
+// Several trees: each laid out as on its own, without its world box, one block after another (across:
+// one under the other; down: side by side). Box keys "tree::item"; folded keys are read the same way.
+function treesLayout(items: Item[], world: string, trees: string[], direction: Direction, folded: Set<string>): Box[] {
+  const out: Box[] = [];
+  let offset = 0;
+  for (const tree of trees) {
+    const prefix = `${tree}::`;
+    const foldedHere = new Set([...folded].filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length)));
+    const boxes = autoLayout(items, world, tree, direction, foldedHere).filter((b) => b.key !== ROOT);
+    if (boxes.length === 0) continue;
+    const across = direction === "across";
+    const least = Math.min(...boxes.map((b) => (across ? b.y : b.x)));
+    const most = Math.max(...boxes.map((b) => (across ? b.y : b.x)));
+    for (const b of boxes) {
+      const parent = b.parent && b.parent !== ROOT ? prefix + b.parent : null;
+      const moved = across ? { x: b.x, y: b.y - least + offset } : { x: b.x - least + offset, y: b.y };
+      out.push({ ...b, ...moved, key: prefix + b.key, parent });
+    }
+    offset += most - least + (across ? NODE_H * 3 : NODE_W * 1.8);
+  }
+  return out;
 }
 
 function savedFor(items: Item[], world: string, tree: string | undefined, direction: Direction) {

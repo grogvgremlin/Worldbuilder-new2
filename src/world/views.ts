@@ -116,6 +116,19 @@ export function networkLayers(items: Item[], world: string, kind: string | strin
   return parts.sort((a, b) => b.flat().length - a.flat().length);
 }
 
+// --- Several trees on one Diagram (owner, 2 Dec: "view multiple trees in one go", to draw *rules* between
+// the titles' tree and the places'): each tree drawn as its own block, side by side, keyed "trees:a,b".
+// An item in two of them is in both: its box keys are "tree::item", read as for groups (memberOfBox).
+export const TREES = "trees:";
+
+export function treesViewKey(trees: string[]): string {
+  return `${TREES}${[...new Set(trees)].join(",")}`;
+}
+
+export function treesOfView(key: string | undefined): string[] {
+  return key?.startsWith(TREES) ? key.slice(TREES.length).split(",").filter(Boolean) : [];
+}
+
 // --- Groups as mini diagrams (owner, 28 Nov: "I kind of see them as mini diagrams"): each chosen group a
 // frame holding its members' boxes; no lines. Keyed "groups:a,b". A member of two chosen groups is in
 // both frames: its box keys are "group::member".

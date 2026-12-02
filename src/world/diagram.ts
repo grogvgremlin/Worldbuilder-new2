@@ -30,7 +30,7 @@ export function autoLayout(items: Item[], world: string, tree: string | undefine
   if (tree?.startsWith(GROUPS)) return groupLayout(items, world, groupsOfView(tree), direction).boxes;
   if (isNetwork(items, world, tree)) return networkLayout(items, world, tree!, direction, workspace);
   if (isLoose(tree)) return looseLayout(items, world, direction, workspace);
-  if (tree?.startsWith(TREES)) return treesLayout(items, world, treesOfView(tree), direction, folded);
+  if (tree?.startsWith(TREES)) return treesLayout(items, world, treesOfView(tree), direction, folded, workspace);
   const step = direction === "across" ? ACROSS : DOWN;
   const boxes: Box[] = [];
   let leaf = 0;
@@ -53,7 +53,11 @@ export function autoLayout(items: Item[], world: string, tree: string | undefine
 // one under the other; down: side by side). Box keys "tree::item"; folded keys are read the same way.
 // Each tree's root box is that tree ("tree::(world)", owner, 2 Dec: "the trees do need to be bracketed"),
 // its top items branching from it; no world box above them.
-function treesLayout(items: Item[], world: string, trees: string[], direction: Direction, folded: Set<string>): Box[] {
+// Items brought into the view but in none of its trees (owner, 2 Dec: "just go into empty space") come
+// last, one row (across: one column) of boxes keyed "(loose)::item".
+export const LOOSE_BLOCK = "(loose)";
+
+function treesLayout(items: Item[], world: string, trees: string[], direction: Direction, folded: Set<string>, workspace: string[] = []): Box[] {
   const out: Box[] = [];
   let offset = 0;
   for (const tree of trees) {
@@ -71,6 +75,11 @@ function treesLayout(items: Item[], world: string, trees: string[], direction: D
     }
     offset += most - least + (across ? NODE_H * 3 : NODE_W * 1.8);
   }
+  const loose = workspace.map((k) => items.find((t): t is Thing => t.kind === "thing" && t.key === k)).filter((t): t is Thing => !!t);
+  loose.forEach((t, n) => {
+    const spot = n * (direction === "across" ? NODE_H * 1.6 : NODE_W * 1.15);
+    out.push({ key: `${LOOSE_BLOCK}::${t.key}`, thing: t, parent: null, x: direction === "across" ? 0 : spot, y: direction === "across" ? offset + spot : offset, holds: 0, hidden: 0 });
+  });
   return out;
 }
 

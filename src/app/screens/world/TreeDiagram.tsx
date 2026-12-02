@@ -105,6 +105,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   for (const t of multi ? multiTrees : tree && !network && !groupView ? [tree] : []) {
     for (const d of differencesOf(data.items, world, t)) if (d.what !== "out") differs.set(multi ? `${t}::${d.thing}` : d.thing, `moved here (${data.items.find((i) => i.key === (data.items.find((k) => k.key === t) as LinkKind | undefined)?.basedOn)?.name ?? "base"}: ${d.base ? data.items.find((i) => i.key === d.base)?.name ?? d.base : "the top"})`);
   }
+  // The world's box, or with several trees each tree's own box ("tree::(world)": owner, 2 Dec).
+  const isRoot = (boxKey: string | null | undefined) => boxKey === ROOT || (multi && !!boxKey && memberOfBox(boxKey) === ROOT);
   const treeOfBox = (boxKey: string) => (multi ? groupOfBox(boxKey) ?? multiTrees[0] : tree);
   // The network types drawn: those chosen and their flavours (owner, 1 Dec).
   const shownKinds = network && tree ? withLinkFlavours(data.items, world, kindsOfView(tree)) : [];
@@ -318,7 +320,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     const fits = width * k <= size.w - 24 && height * k <= size.h - 24;
     if (fits) return { k, tx: (size.w - width * k) / 2 - left * k, ty: 12 - top * k };
     // Too big for the screen: start at the world's box (the top of the tree), to be panned from.
-    const root = boxes.find((b) => b.key === ROOT) ?? boxes[0]; // a network: its first box
+    const root = boxes.find((b) => isRoot(b.key)) ?? boxes[0]; // a network: its first box
     return direction === "down"
       ? { k, tx: size.w / 2 - (root.x + NODE_W / 2) * k, ty: 12 - root.y * k }
       : { k, tx: 12 - root.x * k, ty: size.h / 2 - (root.y + NODE_H / 2) * k };
@@ -354,7 +356,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // Where a box may be moved inside: not itself or anything it holds.
   const canDrop = (dragged: string, target: string | undefined): boolean => {
     if (!target || target === dragged) return false;
-    if (target === ROOT) return true;
+    if (isRoot(target)) return true;
     // Several trees: into a box in its own block's tree, by item (owner, 2 Dec).
     const [here, into, what] = [treeOfBox(target), itemOf(target), itemOf(dragged)];
     if (multi && into === what) return false;
@@ -412,7 +414,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     // A finger is wide (owner, 30 Nov: "the drag is quite finicky on a phone"): a touch just off a box
     // or a group's tab counts as on it.
     const hit = node ?? (e.pointerType === "mouse" ? null : nodeNear(toDiagram(local(e), view), FINGER / view.k));
-    gesture.current = hit && hit !== ROOT ? { kind: "box", key: hit, start: local(e), moved: false } : { kind: "pan", start: local(e), from: view, moved: false };
+    gesture.current = hit && !isRoot(hit) ? { kind: "box", key: hit, start: local(e), moved: false } : { kind: "pan", start: local(e), from: view, moved: false };
   };
 
   const move = (e: ReactPointerEvent) => {
@@ -450,7 +452,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       // "nothing came up connecting Kleindorf to Heideck"); Move inside: not what's moving.
       const target = dropAt(toDiagram(at, view), joins ? [g.key] : moving, e.pointerType === "mouse" ? 0 : FINGER / view.k);
       // Join: any other item's box (not the world's) takes the drop; the choices say what fits.
-      const fits = joins ? !!target && target !== ROOT : !!target && dragged.every((k) => canDropIn(k, target));
+      const fits = joins ? !!target && !isRoot(target) : !!target && dragged.every((k) => canDropIn(k, target));
       setDrag({ key: g.key, dragged, moving, dx, dy, over: fits ? target! : null, refused: target && !fits ? target : null });
     }
   };
@@ -487,7 +489,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (groupView) return dropInGroups(done, view ? toDiagram(local(e), view) : null);
     if (done.over) {
       let items = data.items;
-      for (const key of done.dragged) items = setParent(items, world, itemOf(key), done.over === ROOT ? null : itemOf(done.over), treeOfBox(done.over)).items;
+      for (const key of done.dragged) items = setParent(items, world, itemOf(key), isRoot(done.over) ? null : itemOf(done.over), treeOfBox(done.over)).items;
       await undo.apply(items);
       return setSelected([]);
     }
@@ -597,7 +599,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const madeAt = (drawn: Point, beside?: string) => {
     const at = unspread(drawn);
     const one = beside ?? (selected.length === 1 ? selected[0] : null);
-    const inside = one && one !== ROOT ? itemOf(one) : null;
+    const inside = one && !isRoot(one) ? itemOf(one) : null;
     const [viewKey, kind, groupsShown, dir, inGroup] = [tree, network, dview.groups, direction, groupView ? groupAt(beside ?? null) || frameAt(at) || dview.groups[0] : null];
     return whenMade((items, key) => {
       let out = items;
@@ -613,7 +615,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         remember(`${world}|workspaces`, { ...recall<Record<string, string[]>>(`${world}|workspaces`, {}), [viewKey]: ws });
       } else if (multi) {
         // Several trees: inside the selected box, in its tree, else at the top of the first; placed by the layout.
-        return inside ? setParent(out, world, key, inside, treeOfBox(one!)).items : bringIntoScope(out, multiTrees[0], key);
+        return inside ? setParent(out, world, key, inside, treeOfBox(one!)).items : bringIntoScope(out, one ? treeOfBox(one)! : multiTrees[0], key);
       } else if (inside) out = setParent(out, world, key, inside, viewKey).items;
       else if (viewKey) out = bringIntoScope(out, viewKey, key);
       const box = arrangedLayout(out, world, viewKey, dir, new Set(), ws).find((b) => b.key === key);
@@ -645,7 +647,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     const problems: string[] = [];
     for (const key of keys) {
       if (network) {
-        if (onto && onto !== ROOT) {
+        if (onto && !isRoot(onto)) {
           const kinds = kindsOfView(tree);
           if (kinds.length > 1) {
             setJoining([key, onto]); // several network types shown: choose which
@@ -655,7 +657,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           if (result.problem) problems.push(`${nameOfKey(key)}: ${result.problem}`);
           else items = result.items;
         } else ws = [...new Set([...ws, key])];
-      } else if (onto && onto !== ROOT) {
+      } else if (onto && !isRoot(onto)) {
         const result = setParent(items, world, key, onto, tree);
         if (result.problem) problems.push(`${nameOfKey(key)}: ${result.problem}`);
         else items = result.items;
@@ -772,7 +774,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       const kinds = kindsOfView(tree);
       const other = itemOf(boxKey);
       const token = whenMade((items, key) => {
-        if (kinds.length !== 1 || boxKey === ROOT) {
+        if (kinds.length !== 1 || isRoot(boxKey)) {
           remember(`${world}|workspaces`, { ...recall<Record<string, string[]>>(`${world}|workspaces`, {}), [tree]: [...(recall<Record<string, string[]>>(`${world}|workspaces`, {})[tree] ?? []), key] });
           return items;
         }
@@ -781,7 +783,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       });
       return nav.open({ name: "new-item", world, token, title: `A new item, connected to ${nameOfKey(boxKey)}`, only: kindsHere(boxKey) });
     }
-    const title = looseView ? "A new item, loose" : groupView ? `A new item, in ${groupAt(boxKey) ? nameOfKey(groupAt(boxKey)!) : "its group"}` : boxKey === ROOT ? "A new item, at the top" : `A new item, inside ${nameOfKey(boxKey)}`;
+    const title = looseView ? "A new item, loose" : groupView ? `A new item, in ${groupAt(boxKey) ? nameOfKey(groupAt(boxKey)!) : "its group"}` : isRoot(boxKey) ? "A new item, at the top" : `A new item, inside ${nameOfKey(boxKey)}`;
     nav.open({ name: "new-item", world, token: madeAt(at, boxKey), title, only: kindsHere(boxKey) });
   };
   // The kinds a new item made here may have (owner, 29 Nov: "default is to not allow" what the view
@@ -791,7 +793,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (!tree || looseView) return undefined;
     if (groupView) return kindsForNewItems(data.items, world, linkKindsOf(data.items, world, "several parents").map((k) => k.key).slice(0, 1), ["from"]);
     if (network) return kindsForNewItems(data.items, world, kindsOfView(tree), ["from", "to"]);
-    return kindsForNewItems(data.items, world, [tree], boxKey && boxKey !== ROOT ? ["from"] : ["from", "to"]);
+    return kindsForNewItems(data.items, world, [tree], boxKey && !isRoot(boxKey) ? ["from"] : ["from", "to"]);
   };
   const frameAt = (p: Point | null) => (p ? frames.find((f) => p.x >= f.x && p.x <= f.x + f.w && p.y >= f.y && p.y <= f.y + f.h)?.group.key ?? null : null);
   // Into a group: straight in when none of them holds anything or has members; otherwise what each
@@ -990,7 +992,9 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const bulge = undefined; // lines run side to side, straight (spread apart when several share ends)
   const worldName = worldOf(data.items, world)?.name ?? "World";
   // An item's name in this tree, or its other name shown here (owner, 2 Dec).
-  const label = (b: Box) => (b.thing ? `${iconOf(data.items, b.thing)} ${shownAs(b.thing, groupView ? undefined : treeOfBox(b.key))?.name ?? b.thing.name}` : worldName);
+  // With several trees, each tree's own box shows its name (and what a derived tree follows).
+  const treeName = (t: string | undefined) => { const k = linkKindsOf(data.items, world, "one parent").find((x) => x.key === t); const base = k?.basedOn ? data.items.find((i) => i.key === k.basedOn)?.name : undefined; return `${k?.name ?? ""}${base ? ` ← ${base}` : ""}`; };
+  const label = (b: Box) => (multi && isRoot(b.key) ? treeName(treeOfBox(b.key)) : b.thing ? `${iconOf(data.items, b.thing)} ${shownAs(b.thing, groupView ? undefined : treeOfBox(b.key))?.name ?? b.thing.name}` : worldName);
   const frameViews = frames.map((f) => `${GROUP_FRAME}${f.group.key}`);
   const handPlaced = groupView ? frameViews.some((v) => hasHandPlacing(data.items, world, v, direction)) : hasHandPlacing(data.items, world, tree, direction);
   const tidy = () => (groupView ? frameViews.reduce((items, v) => tidyLayout(items, world, v, direction), data.items) : tidyLayout(data.items, world, tree, direction));
@@ -1025,7 +1029,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const deleteCompletely = async (keys: string[], links: string[]) => {
     let items = data.items;
     for (const l of links) items = removeLink(items, l);
-    for (const k of new Set(keys.map(itemOf))) if (k !== ROOT) items = removeThing(items, k);
+    for (const k of new Set(keys.map(itemOf))) if (!isRoot(k)) items = removeThing(items, k);
     await undo.apply(items);
     setSelected([]);
     setPickedLinks([]);
@@ -1036,7 +1040,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (e.key !== "Delete" && e.key !== "Backspace") return;
     const t = e.target as HTMLElement | null;
     if (t && (t.closest("input, textarea, select, [contenteditable=true]") || t.isContentEditable)) return;
-    const keys = selected.filter((k) => k !== ROOT);
+    const keys = selected.filter((k) => !isRoot(k));
     if (keys.length === 0 && pickedLinks.length === 0) return;
     e.preventDefault();
     if (e.shiftKey) return void deleteCompletely(keys, pickedLinks);
@@ -1121,7 +1125,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
             nav={nav}
             world={world}
             network={network}
-            inScope={boxes.filter((b) => b.key !== ROOT && b.thing).map((b) => ({ key: b.key, thing: b.thing!, note: groupView ? nameOfKey(groupOfBox(b.key) ?? "") : undefined }))}
+            inScope={boxes.filter((b) => !isRoot(b.key) && b.thing).map((b) => ({ key: b.key, thing: b.thing!, note: groupView ? nameOfKey(groupOfBox(b.key) ?? "") : undefined }))}
             outOfScope={outside}
             loose={looseItems(data.items, world)}
             connectors={network ? connectorsOf(data.items, world).filter((l) => shownKinds.includes(l.linkKind)) : []}
@@ -1166,8 +1170,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
               {selected.length > 2 && <button onClick={() => setJoining([selected.slice(0, -1).map(itemOf), itemOf(selected[selected.length - 1])])}>Connect to the last…</button>}
               {selected.length > 1 && <button className={selected.length === 2 ? "" : "primary"} onClick={() => setGrouping(true)}>Create Container…</button>}
               {selected.length === 1 && <button onClick={() => createBeside(selected[0])}>+ Create new</button>}
-              {selected.length === 1 && tree && !network && !groupView && !looseView && selected[0] !== ROOT && !isFrame(selected[0]) && <button onClick={() => copyBranch(itemOf(selected[0]), treeOfBox(selected[0]))}>Copy branch…</button>}
-              {tree && !looseView && !multi && selected.some((k) => k !== ROOT && !isFrame(k)) && <button onClick={() => takeOutOfScope(selected.filter((k) => k !== ROOT && !isFrame(k)))}>Remove {selected.length > 1 ? `${selected.length} ` : ""}from scope</button>}
+              {selected.length === 1 && tree && !network && !groupView && !looseView && !isRoot(selected[0]) && !isFrame(selected[0]) && <button onClick={() => copyBranch(itemOf(selected[0]), treeOfBox(selected[0]))}>Copy branch…</button>}
+              {tree && !looseView && !multi && selected.some((k) => !isRoot(k) && !isFrame(k)) && <button onClick={() => takeOutOfScope(selected.filter((k) => !isRoot(k) && !isFrame(k)))}>Remove {selected.length > 1 ? `${selected.length} ` : ""}from scope</button>}
               <button onClick={() => setSelected([])}>Clear</button>
             </div>
           </>
@@ -1240,22 +1244,15 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
               })}
               <ContainerBands bands={bands} k={1} bulge={bulge} picked={selected} />
               <LinkLines lines={lines} k={1} picked={pickedLinks} gap={14} bulge={bulge} />
-              {/* Several trees: each block named at its top (owner, 2 Dec). */}
-              {multiTrees.map((t) => {
-                const own = boxes.filter((b) => b.key.startsWith(`${t}::`));
-                if (own.length === 0) return null;
-                const at = own.map(drawnAt);
-                return <text key={`tree-name-${t}`} className="tree-block-name" x={Math.min(...at.map((q) => q.x))} y={Math.min(...at.map((q) => q.y)) - 12}>{(() => { const k = linkKindsOf(data.items, world, "one parent").find((x) => x.key === t); const base = k?.basedOn ? data.items.find((i) => i.key === k.basedOn)?.name : undefined; return `${k?.name ?? ""}${base ? ` (follows ${base})` : ""}`; })()}</text>;
-              })}
               {boxes.map((b) => {
                 const p = drawnAt(b);
-                const classes = ["diagram-node", b.key === ROOT ? "root" : "", flagged.has(b.key) ? "misfit" : "", selected.includes(b.key) ? "selected" : "", drag?.moving.includes(b.key) ? "moving" : "", drag?.over === b.key ? "target" : "", drag?.refused === b.key ? "refused" : ""];
+                const classes = ["diagram-node", isRoot(b.key) ? "root" : "", flagged.has(b.key) ? "misfit" : "", selected.includes(b.key) ? "selected" : "", drag?.moving.includes(b.key) ? "moving" : "", drag?.over === b.key ? "target" : "", drag?.refused === b.key ? "refused" : ""];
                 return (
                   <g key={b.key} data-node={b.key} transform={`translate(${p.x} ${p.y})`} className={classes.join(" ")} style={network ? lookIn(b.key) : undefined}>
                     <rect width={NODE_W} height={NODE_H} rx={8} />
                     <text x={10} y={NODE_H / 2 + 5}>{clip(label(b), 17)}</text>
                     {differs.has(b.key) && <text className="differs-mark" x={NODE_W - 16} y={NODE_H / 2 + 5}><title>{differs.get(b.key)}</title>◆</text>}
-                    {b.holds > 0 && b.key !== ROOT && (
+                    {b.holds > 0 && !isRoot(b.key) && (
                       // Fold or unfold what it holds; folded, how many are hidden.
                       <g data-fold={b.key} className={b.hidden ? "fold-toggle folded" : "fold-toggle"} transform={direction === "across" ? `translate(${NODE_W} ${NODE_H / 2})` : `translate(${NODE_W / 2} ${NODE_H})`}>
                         <circle r={b.hidden ? 12 : 9} />

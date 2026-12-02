@@ -51,19 +51,21 @@ export function autoLayout(items: Item[], world: string, tree: string | undefine
 
 // Several trees: each laid out as on its own, without its world box, one block after another (across:
 // one under the other; down: side by side). Box keys "tree::item"; folded keys are read the same way.
+// Each tree's root box is that tree ("tree::(world)", owner, 2 Dec: "the trees do need to be bracketed"),
+// its top items branching from it; no world box above them.
 function treesLayout(items: Item[], world: string, trees: string[], direction: Direction, folded: Set<string>): Box[] {
   const out: Box[] = [];
   let offset = 0;
   for (const tree of trees) {
     const prefix = `${tree}::`;
     const foldedHere = new Set([...folded].filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length)));
-    const boxes = autoLayout(items, world, tree, direction, foldedHere).filter((b) => b.key !== ROOT);
+    const boxes = autoLayout(items, world, tree, direction, foldedHere);
     if (boxes.length === 0) continue;
     const across = direction === "across";
     const least = Math.min(...boxes.map((b) => (across ? b.y : b.x)));
     const most = Math.max(...boxes.map((b) => (across ? b.y : b.x)));
     for (const b of boxes) {
-      const parent = b.parent && b.parent !== ROOT ? prefix + b.parent : null;
+      const parent = b.parent ? prefix + b.parent : null;
       const moved = across ? { x: b.x, y: b.y - least + offset } : { x: b.x - least + offset, y: b.y };
       out.push({ ...b, ...moved, key: prefix + b.key, parent });
     }

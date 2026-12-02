@@ -106,7 +106,7 @@ describe("several trees on one Diagram", () => {
     const copy = copyKind(items0, "averland-borders", tree, "holding", "all");
     const one = layoutOf(copy.items, "averland-borders", tree, "across").filter((b) => b.key !== "(world)");
     const both = layoutOf(copy.items, "averland-borders", treesViewKey([tree, copy.key!]), "across");
-    expect(both).toHaveLength(one.length * 2);
+    expect(both).toHaveLength(one.length * 2 + 2); // and a box per tree
     expect(both.every((b) => b.key.includes("::"))).toBe(true);
     const first = both.filter((b) => b.key.startsWith(`${tree}::`));
     const second = both.filter((b) => b.key.startsWith(`${copy.key}::`));

@@ -40,6 +40,7 @@ import { recall, remember, useKept, useRemembered } from "./remembered";
 import { whenMade } from "./pending";
 import type { Part } from "./WorldScreen";
 import { useUndo } from "./undo";
+import { QuickAddPopup } from "./QuickAddPopup";
 import { GroupPopup } from "./GroupPopup";
 import { JoinPopup } from "./JoinPopup";
 import { ContainerBands, containerBands, containerRowId, LINK_CONTAINERS_SET, linkContainerSet, linkContainersIn, LinkBar, LinkContainerPopup, LinkLines, takeResume, linkLines, linkRowId, LINKS_SET, linkSet, markPoints, SitterMarks, type Mark } from "./link-lines";
@@ -137,6 +138,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [grouping, setGrouping] = useState(false);
+  const [quick, setQuick] = useState(false);
   const [joining, setJoining] = useState<[string | string[], string] | null>(null); // items to join to one, in order (owner, 27 & 30 Nov)
   // Taking out of a group what a group in it brought: a new group with the rest, or one that holds the
   // same already (owner, 30 Nov).
@@ -1115,6 +1117,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           <button className="tool" onClick={() => newView("one parent")}>+ New tree</button>
           <button className="tool" onClick={() => newView("none")}>+ New network type</button>
           <button className="tool" onClick={newGroup}>+ New group</button>
+          <button className="tool" onClick={() => setQuick(true)}>Quick add</button>
         </span>
         {tab === "diagram" && <>
         <nav className="segments small">
@@ -1378,6 +1381,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       {linkContainer && pickedLinks.length > 0 && (
         <LinkContainerPopup data={data} nav={nav} world={world} linkKeys={pickedLinks} startKind={containerKind} apply={async (items) => (await undo.apply(items), setPickedLinks([]))} onClose={() => (setLinkContainer(false), setContainerKind(undefined))} />
       )}
+      {quick && <QuickAddPopup data={data} world={world} apply={(items) => undo.apply(items)} onClose={() => setQuick(false)} />}
       {grouping && (
         <GroupPopup
           data={data}

@@ -533,3 +533,13 @@ main:has(.diagram-wrap) { max-width: none; }
 /* Several trees on one Diagram: each block's name above it (owner, 2 Dec). */
 .tree-block-name { font-size: 13px; font-weight: 600; fill: var(--muted, #6b6459); }
 .differs-mark { font-size: 12px; fill: var(--accent, #9a5b13); pointer-events: auto; }
+
+/* Quick add (owner, 3 Dec): text box, the suggestion strip above it, the read-back. */
+.popup.quick-add { max-width: 640px; }
+.popup.quick-add code { font-size: 0.85em; }
+.quick-text { width: 100%; box-sizing: border-box; font-family: ui-monospace, Menlo, monospace; font-size: 16px; tab-size: 2; }
+.quick-strip { display: flex; gap: 6px; overflow-x: auto; min-height: 34px; align-items: center; padding: 4px 0; }
+.quick-strip button { white-space: nowrap; flex: none; }
+.quick-readback, .quick-problems { margin: 8px 0; padding-left: 18px; font-size: 0.9em; }
+.quick-readback li.new { font-weight: 600; }
+.quick-problems li { color: var(--warn); list-style: none; margin-left: -18px; }

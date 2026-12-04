@@ -9,6 +9,7 @@
 //     ~river @abc :market<place: goods, vendors> {goods: bread, fish} #to check
 //     ~in @averheim                                   a tree, group or network type, by name
 //     ~road[tree] @kleindorf                          [tree] [group] [network]: when names clash
+//   @Minas Tirith :place :market :fortification       several kinds (features): an existing item gets any it lacks
 //
 // One meaning per symbol: @ an item, : a kind of item, ~ a link kind (or its other-way name),
 // { } fields, # tags, < > a new kind (a flavour of the kind before the colon, with these fields).
@@ -20,7 +21,8 @@ import { join } from "./links";
 
 export type QuickResult = { items: Item[]; readBack: string[]; problems: string[] };
 
-type ItemSpec = { name: string; kind?: string; newKind?: { parent?: string; fields: string[] }; fields: [string, string][]; tags: string[] };
+type KindSpec = { name: string; newKind?: { parent?: string; fields: string[] } };
+type ItemSpec = { name: string; kinds: KindSpec[]; fields: [string, string][]; tags: string[] };
 type Line = { n: number; indent: number; link?: { name: string; sort?: string; fields: [string, string][] }; item?: ItemSpec };
 
 const SORTS: Record<string, LinkKind["hierarchy"]> = { tree: "one parent", group: "several parents", network: "none" };
@@ -50,19 +52,21 @@ function readLines(text: string, problems: string[]): Line[] {
   return out;
 }
 
-// name, then :kind (with <parent: fields> for a new one), then {fields}, then #tags.
+// name, then any number of :kind (with <parent: fields> for a new one), then {fields}, then #tags.
 function readItem(text: string, n: number, problems: string[]): ItemSpec {
-  const m = text.match(/^([^:{#]+?)\s*(?::\s*([^<{#]+?)\s*(?:<([^>]*)>)?)?\s*(\{[^}]*\})?\s*((?:#[^#]*)*)$/);
+  const m = text.match(/^([^:{#]+?)\s*((?::\s*[^:<{#]+?\s*(?:<[^>]*>)?\s*)*)(\{[^}]*\})?\s*((?:#[^#]*)*)$/);
   if (!m) {
     problems.push(`line ${n}: can't read "@${text}" (write @name :kind {field: value} #tag)`);
-    return { name: text.trim(), fields: [], tags: [] };
+    return { name: text.trim(), kinds: [], fields: [], tags: [] };
   }
-  const spec: ItemSpec = { name: m[1].trim(), kind: m[2]?.trim(), fields: m[4] ? readFields(m[4], n, problems) : [], tags: (m[5] ?? "").split("#").map((t) => t.trim()).filter(Boolean) };
-  if (m[3] !== undefined) {
-    const [parent, fields] = m[3].includes(":") ? [m[3].slice(0, m[3].indexOf(":")), m[3].slice(m[3].indexOf(":") + 1)] : [m[3], ""];
-    spec.newKind = { parent: parent.trim() || undefined, fields: fields.split(",").map((f) => f.trim()).filter(Boolean) };
-  }
-  return spec;
+  const kinds = [...m[2].matchAll(/:\s*([^:<]+?)\s*(?:<([^>]*)>)?\s*(?=:|$)/g)].map((k) => readKind(k[1], k[2]));
+  return { name: m[1].trim(), kinds, fields: m[3] ? readFields(m[3], n, problems) : [], tags: (m[4] ?? "").split("#").map((t) => t.trim()).filter(Boolean) };
+}
+
+function readKind(name: string, made: string | undefined): KindSpec {
+  if (made === undefined) return { name: name.trim() };
+  const [parent, fields] = made.includes(":") ? [made.slice(0, made.indexOf(":")), made.slice(made.indexOf(":") + 1)] : [made, ""];
+  return { name: name.trim(), newKind: { parent: parent.trim() || undefined, fields: fields.split(",").map((f) => f.trim()).filter(Boolean) } };
 }
 
 // {a: x, y, b: z}: a new field starts at "word:"; values keep their commas.
@@ -95,7 +99,7 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
     return found[0]?.key;
   };
 
-  const makeKind = (name: string, spec: NonNullable<ItemSpec["newKind"]>, n: number): string | undefined => {
+  const makeKind = (name: string, spec: NonNullable<KindSpec["newKind"]>, n: number): string | undefined => {
     if (thingKindsIn(items, world).some((k) => same(k.name, name))) return void problems.push(`line ${n}: there's a kind called "${name}" already: drop the < >`);
     const parent = spec.parent ? kindByName(spec.parent, n) : undefined;
     if (spec.parent && !parent) return undefined;
@@ -108,24 +112,32 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
 
   const nameOf = (key: string) => (items.find((i) => i.key === key) as { name?: string } | undefined)?.name ?? key;
 
-  // An item by name (and kind, if given), or a new one; null when it can't be settled.
+  // An item by name, or a new one; its kinds narrow the search when several share the name, and an
+  // existing item gets the kinds it lacks (features attached). null when it can't be settled.
   const resolve = (spec: ItemSpec, n: number): string | null => {
-    let kind: string | undefined;
-    if (spec.kind) kind = spec.newKind ? makeKind(spec.kind, spec.newKind, n) : kindByName(spec.kind, n);
-    if (spec.kind && !kind) return null;
+    const kinds = spec.kinds.map((k) => (k.newKind ? makeKind(k.name, k.newKind, n) : kindByName(k.name, n)));
+    if (kinds.some((k) => !k)) return null;
+    const wanted = [...new Set(kinds as string[])];
     const known = made.get(spec.name.toLowerCase());
     const matches = known ? [items.find((i) => i.key === known) as Thing] : thingsIn(items, world).filter((t) => same(t.name, spec.name) || (t.otherNames ?? []).some((o) => same(o.name, spec.name)));
-    const fitting = kind && !spec.newKind ? matches.filter((t) => hasKind(items, world, t.kinds, kind!)) : matches;
+    const fitting = matches.length > 1 && wanted.length ? matches.filter((t) => wanted.every((k) => hasKind(items, world, t.kinds, k))) : matches;
     let key: string;
     if (fitting.length > 1) return (problems.push(`line ${n}: ${fitting.length} items called "${spec.name}": add :kind`), null);
-    if (fitting.length === 1 && !spec.newKind) key = fitting[0].key;
-    else {
-      if (!kind) return (problems.push(`line ${n}: nothing called "${spec.name}": a new item needs a :kind`), null);
-      const thing = newThing(items, world, spec.name, [kind]);
+    if (fitting.length === 1) {
+      const thing = fitting[0];
+      key = thing.key;
+      const lacking = wanted.filter((k) => !hasKind(items, world, thing.kinds, k));
+      if (lacking.length) {
+        items = items.map((i) => (i.key === key && i.kind === "thing" ? { ...i, kinds: [...i.kinds, ...lacking] } : i));
+        readBack.push(`${thing.name}: + ${lacking.map(nameOf).join(", ")}`);
+      }
+    } else {
+      if (!wanted.length) return (problems.push(`line ${n}: nothing called "${spec.name}": a new item needs a :kind`), null);
+      const thing = newThing(items, world, spec.name, wanted);
       items = [...items, thing];
       made.set(spec.name.toLowerCase(), thing.key);
       key = thing.key;
-      readBack.push(`NEW ${thing.name} (${nameOf(kind)})`);
+      readBack.push(`NEW ${thing.name} (${wanted.map(nameOf).join(", ")})`);
     }
     if (spec.fields.length || spec.tags.length) {
       items = items.map((i) => (i.key === key && i.kind === "thing" ? withFields(items, world, i, spec) : i));

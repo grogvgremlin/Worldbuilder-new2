@@ -119,3 +119,19 @@ describe("Quick add", () => {
     expect(r.readBack).toEqual(["Averheim: population 9000; #capital"]);
   });
 });
+
+describe("Quick add: several kinds (features)", () => {
+  it("a new item with several kinds; an existing item gets the kinds it lacks", () => {
+    const items = sample();
+    const text = "@Minas Tirith :place :market<: goods> :fort<: walls>\n@Averheim :fort {walls: stone}";
+    const r = quickAdd(items, W, text);
+    expect(r.problems).toEqual([]);
+    const kindKey = (name: string) => thingKindsIn(r.items, W).find((k) => k.name === name)!.key;
+    expect(thing(r.items, "Minas Tirith").kinds).toEqual([thingKindsIn(items, W)[0].key, kindKey("market"), kindKey("fort")]);
+    const averheim = thing(r.items, "Averheim");
+    expect(averheim.kinds).toContain(kindKey("fort"));
+    expect(averheim.fields).toContainEqual({ of: kindKey("fort"), field: "walls", value: "stone" });
+    expect(thingsIn(r.items, W).filter((t) => t.name === "Averheim")).toHaveLength(1); // not a second Averheim
+    expect(r.readBack).toContain("Averheim: + fort");
+  });
+});

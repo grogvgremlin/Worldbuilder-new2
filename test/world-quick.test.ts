@@ -3,7 +3,8 @@
 import { describe, expect, it } from "vitest";
 import type { Item, Link, Thing, ThingKind } from "../src/items/items";
 import { Item as ItemSchema } from "../src/items/items";
-import { linksIn, newLinkKind, newWorld, thingKindsIn, thingsIn } from "../src/world/world";
+import { linksIn, newFeature, newLinkKind, newWorld, thingKindsIn, thingsIn } from "../src/world/world";
+import { featuresOf } from "../src/world/features";
 import { parentOf } from "../src/world/places";
 import { quickAdd, quickSuggestions } from "../src/world/quick";
 import { isInScope, firstTree as firstTreeOf } from "../src/world/places";
@@ -234,5 +235,39 @@ describe("Quick add, the owner's 6 Dec notes", () => {
     expect(kinds.slice(0, 3)).toEqual(["Settlement", "City · Settlement", "Town · Settlement"]);
     expect(after(":Hamlet<Se")).toContain("Settlement");
     expect(after("@X\n  ~in @Averland b")).toContain("Averland borders (the world)");
+  });
+});
+
+// F1 (owner, 5 Dec: "Quick add gets +feature"): +name activates a feature, preset or package by name.
+describe("Quick add: +feature", () => {
+  function withFeatures(): Item[] {
+    let items = sample();
+    const walls = newFeature(items, W, "walls", "feature", { fields: [{ name: "material" }, { name: "height" }] }); items = [...items, walls];
+    const stone = newFeature(items, W, "stone walls", "preset", { of: walls.key, values: [{ field: "material", value: "stone" }] }); items = [...items, stone];
+    const market = newFeature(items, W, "market", "feature", { fields: [{ name: "goods" }] }); items = [...items, market];
+    items = [...items, newFeature(items, W, "market town", "package", { has: [market.key, stone.key] })];
+    items = [...items, newFeature(items, W, "wooden walls", "preset", { of: walls.key, values: [{ field: "material", value: "wood" }] })];
+    return items;
+  }
+  const on = (items: Item[], name: string) => featuresOf(items, thing(items, name).key).filter((f) => !f.off).map((f) => `${f.feature.name}: ${f.values.map((v) => `${v.field}=${v.value}${v.own ? "◆" : ""}`).join(", ")}`);
+
+  it("a package on a new item, and a value for one of its features goes to that feature", () => {
+    const r = quickAdd(withFeatures(), W, "@Grenzstadt2 :place +market town {height: 4, goods: fish}");
+    expect(r.problems).toEqual([]);
+    expect(on(r.items, "Grenzstadt2")).toEqual(["market: goods=fish◆", "walls: material=stone, height=4◆"]);
+    expect(r.readBack).toContain("Grenzstadt2: + 📦 market town");
+  });
+
+  it("a change line on an existing item; a name that isn't a feature, and a clash, are problems", () => {
+    const items = withFeatures();
+    expect(quickAdd(items, W, "@Averheim\n  +market +stone walls").problems).toEqual([]);
+    expect(quickAdd(items, W, "@Averheim +barbican").problems).toEqual(['line 1: no feature, preset or package called "barbican"']);
+    const once = quickAdd(items, W, "@Averheim +market town").items;
+    expect(quickAdd(once, W, "@Averheim +wooden walls").problems[0]).toMatch(/^line 1: wooden walls brings walls, already on from market town/);
+    expect(quickAdd(once, W, "@Averheim +market town").readBack).toContain("Averheim: + 📦 market town (already)");
+  });
+
+  it("the strip offers features after +", () => {
+    expect(quickSuggestions(withFeatures(), W, "@Averheim +mar", 14).map((s) => s.label)).toEqual(["market", "📦 market town"]);
   });
 });

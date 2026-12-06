@@ -22,7 +22,7 @@ import { addToGroup, membersOf, broughtByGroupIn, collapseNestedGroup, effective
 import { cloneLinkKind, kindsForNewItems, linkKindsOf } from "../../../world/kinds";
 import { groupKindFor } from "../../../world/bulk";
 import { GROUP_FRAME, groupLayout, groupLookOf, moveFrames, moveGroupBoxes, type GroupLook } from "../../../world/diagram";
-import { join, joinPairs, linkKindStyle, plainLinks as connectorsOf, removeLink } from "../../../world/links";
+import { containersGoingWith, join, joinPairs, linkKindStyle, plainLinks as connectorsOf, removeLink } from "../../../world/links";
 import { ScopePanel } from "./scope-panel";
 import { groupOutlines, treeOutlines, type Outline } from "../../../world/outlines";
 import { colourOf } from "./area-colours";
@@ -284,11 +284,14 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (!outlinesAll) setOutlinesAll(true);
     if (!containersShown) setContainersShown(true);
   };
+  // Network types shown now: as the view's networks, or as Layers rows switched on.
+  const kindsShownNow = () => [...(network ? shownKinds : []), ...(linksOn ? linkKindsIn(data.items, world).filter((k) => k.hierarchy === "none" && !hiddenOutlines.includes(linkRowId(k.key))).map((k) => k.key) : [])];
   const toggleLinkKind = (id: string) => {
-    // Its link containers follow it (owner, 1 Dec).
+    // Its link containers follow it (owner, 1 Dec), unless a type still shown is in them too (6 Dec).
     const kind = (outlineSets.find((x) => x.id === LINKS_SET)?.rows.find((r) => r.id === id))?.key;
-    const boxes = kind ? containersFor([kind]).map((c) => containerRowId(c.key)) : [];
-    if (linksOn && !hiddenOutlines.includes(id)) return setHiddenOutlines([...hiddenOutlines, id, ...boxes.filter((b) => !hiddenOutlines.includes(b))]);
+    const turningOff = linksOn && !hiddenOutlines.includes(id);
+    const boxes = !kind ? [] : turningOff ? containersGoingWith(data.items, world, [kind], kindsShownNow().filter((k) => k !== kind)).map(containerRowId) : containersFor([kind]).map((c) => containerRowId(c.key));
+    if (turningOff) return setHiddenOutlines([...hiddenOutlines, id, ...boxes.filter((b) => !hiddenOutlines.includes(b))]);
     if (boxes.length && !containersShown) setContainersShown(true);
     const quiet = linksOn ? [] : outlineSets.find((x) => x.id === LINKS_SET)!.rows.map((r) => r.id).filter((r) => r !== id);
     setHiddenOutlines([...hiddenOutlines.filter((h) => h !== id && !quiet.includes(h) && !boxes.includes(h)), ...quiet]);
@@ -1058,7 +1061,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       const added = v.networks.filter((k) => !dview.networks.includes(k));
       const removed = dview.networks.filter((k) => !v.networks!.includes(k));
       const on = layerRowsFor(added);
-      const off = layerRowsFor(removed).filter((r) => !layerRowsFor(v.networks!).includes(r));
+      const stillShown = [...v.networks, ...kindsShownNow().filter((k) => !removed.includes(k))];
+      const off = [...removed.map(linkRowId), ...containersGoingWith(data.items, world, removed, stillShown).map(containerRowId)].filter((r) => !layerRowsFor(v.networks!).includes(r));
       setHiddenOutlines([...hiddenOutlines.filter((h) => !on.includes(h)), ...off.filter((r) => !hiddenOutlines.includes(r))]);
       if (added.length && !containersShown) setContainersShown(true);
     }

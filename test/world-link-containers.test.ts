@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { Item, LinkKind, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
-import { addPartOf, alongLinks, join, linkOf, partOfMisfit, removePartOf, splitLink } from "../src/world/links";
+import { addPartOf, alongLinks, containersGoingWith, join, linkOf, partOfMisfit, removePartOf, splitLink } from "../src/world/links";
 import { upgradeItems } from "../src/items/race-dimensions";
 
 const W = "mine";
@@ -132,4 +132,16 @@ describe("several links into a link container (owner, 28 Nov)", () => {
     expect([put.done, linkOf(put.items, a.link!)!.partOf]).toEqual([1, [key("forest")]]);
   });
 
+});
+
+describe("a link container follows its network types on the Diagram (owner, 6 Dec)", () => {
+  it("goes when the last shown network type it holds goes, not before", () => {
+    const W = "w";
+    const link = (key: string, linkKind: string, partOf: string[]): Item => ({ key, kind: "link", world: W, name: "", from: "a", linkKind, to: "b", partOf });
+    const items: Item[] = [link("l1", "road", ["route"]), link("l2", "river", ["route"]), link("l3", "river", ["canal"])];
+    // Both shown; river unticked: the route still holds a road shown, the canal only rivers.
+    expect(containersGoingWith(items, W, ["river"], ["road"])).toEqual(["canal"]);
+    // Then road unticked too: the route goes.
+    expect(containersGoingWith(items, W, ["road"], [])).toEqual(["route"]);
+  });
 });

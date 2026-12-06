@@ -95,6 +95,20 @@ function addPlain(items: Item[], world: string, from: string, linkKind: string, 
   return { items: [...items, newLink(items, world, from, linkKind, to)] };
 }
 
+// The link containers holding a connector of one of these network types (by its key).
+export function containersHolding(items: Item[], world: string, kinds: string[]): string[] {
+  const holding = items.filter((i): i is Link => i.kind === "link" && i.world === world && kinds.includes(i.linkKind)).flatMap((l) => l.partOf ?? []);
+  return [...new Set(holding)];
+}
+
+// On the Diagram, a link container follows the network types it holds (owner, 1 Dec): turning some off
+// takes their containers with them, but not one that still holds a connector of a type still shown
+// (owner, 6 Dec: it went with the last type turned off, though another was on).
+export function containersGoingWith(items: Item[], world: string, turningOff: string[], stillShown: string[]): string[] {
+  const kept = new Set(containersHolding(items, world, stillShown));
+  return containersHolding(items, world, turningOff).filter((c) => !kept.has(c));
+}
+
 // --- One link --------------------------------------------------------------------------------------
 
 export function linkOf(items: Item[], key: string): Link | undefined {

@@ -36,7 +36,7 @@ describe("cards note their child cards", () => {
     const walls = newFeature(items, W, "Walls", "feature", { in: defences.key, fields: [{ name: "height" }] }); items = [...items, walls];
     const stone = newFeature(items, W, "Stone walls", "preset", { of: walls.key }); items = [...items, stone];
     const pack = newFeature(items, W, "Fort", "package", { has: [stone.key] }); items = [...items, pack];
-    expect(read(items, defences.key)).toEqual(["In this group: Walls"]);
+    expect(read(items, defences.key)).toEqual(["Of this type: Walls"]);
     expect(read(items, walls.key)).toEqual(["Presets: Stone walls"]);
     expect(read(items, pack.key)).toEqual(["In this package: Stone walls"]);
     expect(read(items, stone.key)).toEqual([]);

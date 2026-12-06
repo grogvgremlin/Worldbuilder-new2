@@ -18,42 +18,49 @@ import { SwipeRow } from "../../swipe";
 import { Locked, NavLink, rememberBeforeMade, useCardEdit } from "./card-edit";
 
 type For = "items" | "connectors";
-const FORM_WORDS: Record<Feature["form"], string> = { group: "group of features", feature: "feature", preset: "preset", package: "package" };
+const FORM_WORDS: Record<Feature["form"], string> = { group: "type of feature", feature: "feature", preset: "preset", package: "package" };
 const sameFor = (f: Feature, which: For) => (f.for ?? "items") === which;
 
 // --- The list (Kinds → Items → Features, Connectors → Connector features) ----------------------------
 
-export function FeatureList({ data, nav, world, which }: { data: AppData; nav: Nav; world: string; which: For }) {
+// Two tabs (owner, 6 Dec: "I didn't see packages anywhere"): features with their types, and packages.
+export function FeatureList({ data, nav, world, which, show = "features" }: { data: AppData; nav: Nav; world: string; which: For; show?: "features" | "packages" }) {
   const all = featuresIn(data.items, world).filter((f) => sameFor(f, which));
   const groups = all.filter((f) => f.form === "group");
   const add = (form: Feature["form"]) => nav.open({ name: "new-feature", world, form, for: which });
   const remove = useRemoveFeature(data);
   const top = (form: Feature["form"]) => all.filter((f) => f.form === form && (!f.in || !groups.some((g) => g.key === f.in)));
+  if (show === "packages")
+    return (
+      <>
+        <p className="sub">A package is what comes together (a fortified town: stone walls, a gatehouse): put it on a template or an item and its features arrive, linked. A feature can be in several packages.</p>
+        <ul className="list kind-rows">
+          {all.filter((f) => f.form === "package").map((p) => (
+            <li key={p.key}>
+              <SwipeRow action="Remove" onAction={() => remove(p)}>
+                <button onClick={() => nav.open({ name: "feature", key: p.key })}>
+                  <span className="title">{p.name}</span>
+                  <span className="sub">{(p.has ?? []).map((k) => all.find((f) => f.key === k)?.name ?? "?").join(", ") || "nothing in it yet"}</span>
+                </button>
+              </SwipeRow>
+            </li>
+          ))}
+        </ul>
+        <div className="buttons"><button onClick={() => add("package")}>+ New package</button></div>
+        {all.filter((f) => f.form === "package").length === 0 && <p className="sub">None yet.</p>}
+      </>
+    );
   return (
     <>
-      <p className="sub">What {which === "items" ? "an item" : "a connector"} has ({which === "items" ? "walls, barracks, a jetty" : "paved, a toll"}), with fields to fill in. A preset is a feature with values filled in; a package lists features and presets. They're activated on templates and items, not copied: a change here reaches everything they're on.</p>
+      <p className="sub">What {which === "items" ? "an item" : "a connector"} has ({which === "items" ? "walls, barracks, a jetty" : "paved, a toll"}), with fields to fill in, sorted by type (defences, faith). A preset is a feature with values filled in; packages (their own tab) put several on at once. They're activated on templates and items, not copied: a change here reaches everything they're on.</p>
       {groups.filter((g) => !g.in || !groups.some((x) => x.key === g.in)).map((g) => <GroupRows key={g.key} data={data} nav={nav} all={all} group={g} depth={0} />)}
-      {top("feature").length > 0 && groups.length > 0 && <div className="sub field-group">Not in a group</div>}
+      {top("feature").length > 0 && groups.length > 0 && <div className="sub field-group">No type</div>}
       <ul className="list kind-rows">{top("feature").map((f) => <FeatureRow key={f.key} data={data} nav={nav} all={all} feature={f} depth={0} />)}</ul>
       {all.length === 0 && <p className="sub">None yet.</p>}
       <div className="buttons">
         <button onClick={() => add("feature")}>+ New feature</button>
-        <button onClick={() => add("group")}>+ New group</button>
+        <button onClick={() => add("group")}>+ New type</button>
       </div>
-      <div className="sub field-group kinds-subhead">Packages</div>
-      <ul className="list kind-rows">
-        {all.filter((f) => f.form === "package").map((p) => (
-          <li key={p.key}>
-            <SwipeRow action="Remove" onAction={() => remove(p)}>
-              <button onClick={() => nav.open({ name: "feature", key: p.key })}>
-                <span className="title">{p.name}</span>
-                <span className="sub">{(p.has ?? []).map((k) => all.find((f) => f.key === k)?.name ?? "?").join(", ") || "nothing in it yet"}</span>
-              </button>
-            </SwipeRow>
-          </li>
-        ))}
-      </ul>
-      <div className="buttons"><button onClick={() => add("package")}>+ New package</button></div>
     </>
   );
 }
@@ -163,7 +170,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
 
       {(feature.form === "feature" || feature.form === "group") && (
         <div className="field">
-          <span className="label">{feature.form === "group" ? "Sits in" : "Group"}</span>
+          <span className="label">{feature.form === "group" ? "A sort of" : "Type"}</span>
           <select value={feature.in ?? ""} onChange={(e) => change({ in: e.target.value || undefined })}>
             <option value="">(none)</option>
             {groupChoices.map((g) => <option key={g.key} value={g.key}>{g.name}</option>)}
@@ -244,11 +251,20 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
       )}
 
       {feature.form === "group" && !isDraft && (
-        <CardFold card="feature" id="inside" title="In this group" startOpen>
+        <CardFold card="feature" id="inside" title="Of this type" startOpen>
           <ul className="list">
             {all.filter((f) => f.in === feature.key).map((f) => <li key={f.key}><button onClick={() => nav.open({ name: "feature", key: f.key })}><span className="title">{f.name}</span><span className="sub">{FORM_WORDS[f.form]}</span></button></li>)}
           </ul>
-          <div className="buttons"><button onClick={() => nav.open({ name: "new-feature", world: feature.world, form: "feature", for: feature.for, in: feature.key })}>+ New feature here</button></div>
+          {/* An existing one given this type from here (owner, 6 Dec: "added … from within"). */}
+          {editing && (
+            <div className="inline-add">
+              <select value="" onChange={(e) => e.target.value && save(data.items.map((i) => (i.key === e.target.value && i.kind === "feature" ? { ...i, in: feature.key } : i)))}>
+                <option value="">Give a feature this type…</option>
+                {all.filter((f) => f.form === "feature" && f.in !== feature.key).map((f) => <option key={f.key} value={f.key}>{f.name}{f.in ? ` (now ${nameOf(f.in)})` : ""}</option>)}
+              </select>
+            </div>
+          )}
+          <div className="buttons"><button onClick={() => nav.open({ name: "new-feature", world: feature.world, form: "feature", for: feature.for, in: feature.key })}>+ New feature of this type</button></div>
         </CardFold>
       )}
 
@@ -299,7 +315,7 @@ function RulesOut({ feature, all, change, editing }: { feature: Feature; all: Fe
   const nameOf = (key: string) => all.find((f) => f.key === key)?.name ?? "?";
   const choices = all.filter((f) => f.key !== feature.key && !rules.some((r) => r.feature === f.key));
   const set = (next: NonNullable<Feature["precludes"]>) => change({ precludes: next.length ? next : undefined });
-  const label = (f: Feature) => (f.form === "group" ? `${f.name} (any in the group)` : f.form === "feature" ? f.name : `${f.name} (${f.form})`);
+  const label = (f: Feature) => (f.form === "group" ? `${f.name} (any of this type)` : f.form === "feature" ? f.name : `${f.name} (${f.form})`);
   return (
     <CardFold card="feature" id="rules-out" title={`Rules out (${rules.length})`} locked={!editing}>
       <p className="sub">Can't be on the same item. Refused: it can't be added; flagged: it can, with a warning.</p>

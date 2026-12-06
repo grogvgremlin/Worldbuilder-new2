@@ -618,3 +618,5 @@ fieldset.locked:disabled button.on { opacity: 1; }
 /* Tapping a locked part: Edit pulses, to say where to press. */
 .edit-toggle.nudge { animation: nudge .6s ease-out 2; }
 @keyframes nudge { 0%, 100% { transform: none; } 30% { transform: scale(1.25); color: var(--accent); } }
+.segments.kinds-tabs { flex-wrap: wrap; max-width: 100%; }
+.segments.kinds-tabs button { white-space: nowrap; }

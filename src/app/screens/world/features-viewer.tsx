@@ -12,7 +12,7 @@
 import { useState, type ReactElement } from "react";
 import type { Feature, Item, Link, Thing, ThingKind } from "../../../items/items";
 import { linkTitle } from "../../../world/links";
-import { activateFeature, detachFeature, featureMisfits, featuresOf, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
+import { activateFeature, detachFeature, featureMisfits, featuresOf, joinsHere, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
 import { featuresIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
 import { CardFold, type Card } from "./card-fold";
@@ -22,10 +22,11 @@ import { ValueBox } from "./text-box";
 type Holder = Thing | ThingKind | Link; // a connector too (F4)
 // A holder's name as a heading: a connector has none of its own, so its ends.
 const holderName = (items: Item[], h: Holder) => (h.kind === "link" ? linkTitle(items, h) : h.name);
-type View = "package" | "type";
+type View = "package" | "type" | "connectors"; // Connectors (F5): an item's only
 
 export function FeaturesSection({ data, holder, editing, save, card }: { data: AppData; holder: Holder; editing: boolean; save: (items: Item[]) => void; card: Card }) {
-  const [view, setView] = useRemembered<View>("features-view", "package");
+  const [kept, setView] = useRemembered<View>("features-view", "package");
+  const view: View = kept === "connectors" && holder.kind !== "thing" ? "package" : kept;
   const [picking, setPicking] = useState(false);
   const reads = featuresOf(data.items, holder.key);
   if (!editing && reads.length === 0) return null;
@@ -33,13 +34,13 @@ export function FeaturesSection({ data, holder, editing, save, card }: { data: A
   return (
     <CardFold card={card} id="features" title={`Features${reads.length ? ` (${reads.filter((r) => !r.off).length})` : ""}`}>
       <div className="features-head">
-        <ViewSwitch view={view} setView={setView} />
+        <ViewSwitch view={view} setView={setView} connectors={holder.kind === "thing"} />
         {editing && <button onClick={() => setPicking(true)}>+ Add a feature…</button>}
       </div>
       {reads.length === 0 && <p className="sub">None yet: add a feature, preset or package.</p>}
       {/* What it may not take, on here all the same (F2): a warn rule, or a strict one set after. */}
       {featureMisfits(data.items, holder.key).map((m) => <p key={`${m.feature}|${m.why}`} className="sub feature-misfit">{m.strict ? "⛔" : "⚠"} {m.why}</p>)}
-      {view === "package" ? <ByPackage reads={reads} tools={tools} /> : <ByType reads={reads} depth={0} tools={tools} />}
+      {view === "package" ? <ByPackage reads={reads} tools={tools} /> : view === "type" ? <ByType reads={reads} depth={0} tools={tools} /> : <ByConnector reads={reads} tools={tools} />}
       {picking && <FeaturePicker data={data} holder={holder} view={view} setView={setView} save={save} onClose={() => setPicking(false)} />}
     </CardFold>
   );
@@ -47,11 +48,12 @@ export function FeaturesSection({ data, holder, editing, save, card }: { data: A
 
 type Tools = { data: AppData; holder: Holder; editing: boolean; save: (items: Item[]) => void; view: View };
 
-function ViewSwitch({ view, setView }: { view: View; setView: (v: View) => void }) {
+function ViewSwitch({ view, setView, connectors }: { view: View; setView: (v: View) => void; connectors?: boolean }) {
   return (
     <nav className="segments small">
       <button className={view === "package" ? "on" : ""} onClick={() => setView("package")}>By package</button>
       <button className={view === "type" ? "on" : ""} onClick={() => setView("type")}>By type</button>
+      {connectors && <button className={view === "connectors" ? "on" : ""} onClick={() => setView("connectors")}>Connectors</button>}
     </nav>
   );
 }
@@ -102,6 +104,33 @@ function Section({ top, reads, tools }: { top: string; reads: FeatureRead[]; too
       </summary>
       {reads.map((r) => <FeatureRow key={r.feature.key} r={r} tools={tools} />)}
     </details>
+  );
+}
+
+// --- Connectors (F5): each feature it's joined at, with the connectors joining there ----------------
+
+function ByConnector({ reads, tools }: { reads: FeatureRead[]; tools: Tools }) {
+  const joins = joinsHere(tools.data.items, tools.holder.key);
+  if (joins.length === 0) return <p className="sub">No connector joins it at a feature: a network type's card says where its connectors join items.</p>;
+  return (
+    <>
+      {joins.map((j) => {
+        const r = reads.find((x) => x.feature.key === j.feature);
+        const name = r?.feature.name ?? itemOf(tools.data.items, j.feature)?.name ?? "?";
+        return (
+          <details key={j.feature} className="fold feature-box" open>
+            <summary><span className="title">⚓ {name}</span><span className="sub"> · {j.links.length} connector{j.links.length === 1 ? "" : "s"}</span></summary>
+            {r && (tools.editing || r.values.some((v) => v.value)) && <FeatureRow r={r} tools={tools} />}
+            <ul className="plain joins-list">
+              {j.links.map((k) => {
+                const l = itemOf(tools.data.items, k);
+                return <li key={k} className="sub">{l?.kind === "link" ? linkTitle(tools.data.items, l) : k}</li>;
+              })}
+            </ul>
+          </details>
+        );
+      })}
+    </>
   );
 }
 
@@ -285,12 +314,12 @@ function FeaturePicker({ data, holder, view, setView, save, onClose }: { data: A
           </div>
         ) : (
           <>
-            <ViewSwitch view={view} setView={setView} />
+            <ViewSwitch view={view === "connectors" ? "type" : view} setView={setView} />
             <input className="filter" placeholder="Find a feature or package" value={find} onChange={(e) => setFind(e.target.value)} />
             {all.length === 0 && <p className="sub">No features in this world yet: make them in Kinds → Items → Features.</p>}
             {view === "package" && packageList}
             {groupBox(undefined, 0)}
-            {view === "type" && packageList}
+            {view !== "package" && packageList}
           </>
         )}
       </div>

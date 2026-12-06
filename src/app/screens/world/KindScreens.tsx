@@ -240,8 +240,9 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
         const inherited = (linkKindAsRead(data.items, kind.flavourOf)?.fields ?? []).map((f) => f.name);
         return <p className="sub">It has {data.items.find((i) => i.key === kind.flavourOf)?.name ?? "its parent"}'s fields{inherited.length ? ` (${inherited.join(", ")})` : ""} as well as its own, and draws and takes as it does unless set here.</p>;
       })()}
-      {/* Only a connection runs one way or both; containers are always one way (owner, 27 Nov). */}
-      {isConnection && (
+      {/* Only a connection runs one way or both; containers are always one way (owner, 27 Nov). A flavour
+          follows its parent's: it's under Derived settings instead (owner, 6 Dec). */}
+      {isConnection && !(kind.flavourOf && !isDraft) && (
         <div className="field">
           <span className="label">Direction</span>
           <select value={kind.direction} onChange={(e) => change({ direction: e.target.value as LinkKind["direction"] })}>
@@ -254,6 +255,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
       <p className="sub">{isConnection ? "A network type: its connectors join two items." : kind.hierarchy === "one parent" ? "A tree: one container at a time." : kind.hierarchy === "several parents" ? "A group: many at once, no loops." : "A link container: an item that holds connectors (a road made of its stretches, a border, a trade route)."}</p>
       {cardFolds.controls}
       {/* What its links carry, and how they're drawn (owner, 27 Nov): connections only. */}
+      {isConnection && kind.flavourOf && !isDraft && <DerivedSettings data={data} kind={kind} change={change} save={save} />}
       {isConnection && <LinkFields kind={kind} change={change} isDraft={isDraft || matchOnLeaving.has(kind.key)} />}
       {isConnection && !isDraft && <MatchingItemKind data={data} nav={nav} kind={kind} change={change} save={save} />}
       {isConnection ? (
@@ -645,6 +647,62 @@ function FollowsSection({ data, nav, kind, save }: { data: AppData; nav: Nav; ki
           <button onClick={() => save(revertDifference(data.items, kind.world, kind.key, d.thing))}>Revert</button>
         </div>
       ))}
+    </CardFold>
+  );
+}
+
+// A flavour of a network type (owner, 6 Dec: "derived connectors shouldn't need the direction set, or have
+// the direction drop-down so prominent … base settings that get changed move under a 'derived settings'
+// section"): what it follows from its parent, and what it sets itself (◆), each with Revert.
+const LOOK = ["colour", "line", "ends", "curve"] as const;
+function DerivedSettings({ data, kind, change, save }: { data: AppData; kind: LinkKind; change: (patch: Partial<LinkKind>) => void; save: (items: Item[]) => Promise<void> }) {
+  const [changing, setChanging] = useState(false);
+  const parent = data.items.find((i): i is LinkKind => i.kind === "link-kind" && i.key === kind.flavourOf);
+  if (!parent) return null;
+  const parentAsRead = linkKindAsRead(data.items, parent.key) ?? parent;
+  const ownLook = LOOK.filter((f) => kind[f] !== undefined);
+  const ownTakes = setsTakes(kind);
+  const changed = [kind.direction !== parentAsRead.direction, ownLook.length > 0, ownTakes].filter(Boolean).length;
+  return (
+    <CardFold card="link-kind" id="derived" title={`Derived settings · from ${parent.name}${changed ? ` · ◆ ${changed} its own` : ""}`}>
+      <div className="derived-row">
+        <span className="label">Direction</span>
+        {kind.direction !== parentAsRead.direction ? (
+          <>
+            <span>◆ {kind.direction} <span className="sub">({parent.name}: {parentAsRead.direction})</span></span>
+            <button onClick={() => change({ direction: parentAsRead.direction })}>Revert</button>
+          </>
+        ) : changing ? (
+          <select value={kind.direction} onChange={(e) => (change({ direction: e.target.value as LinkKind["direction"] }), setChanging(false))}>
+            <option value="one-way">one way</option>
+            <option value="both ways">both ways</option>
+          </select>
+        ) : (
+          <>
+            <span className="sub">as {parent.name}: {parentAsRead.direction}</span>
+            <button className="link" onClick={() => setChanging(true)}>Change</button>
+          </>
+        )}
+      </div>
+      <div className="derived-row">
+        <span className="label">Look</span>
+        {ownLook.length ? (
+          <>
+            <span>◆ its own {ownLook.join(", ")}</span>
+            <button onClick={() => change(Object.fromEntries(ownLook.map((f) => [f, undefined])) as Partial<LinkKind>)}>Revert</button>
+          </>
+        ) : <span className="sub">as {parent.name} (set under Formatting)</span>}
+      </div>
+      <div className="derived-row">
+        <span className="label">What it takes</span>
+        {ownTakes ? (
+          <>
+            <span>◆ its own</span>
+            <button onClick={() => save(withoutOwnTakes(data.items, kind.key))}>Revert</button>
+          </>
+        ) : <span className="sub">as {takesSetBy(data.items, kind.key)?.name ?? parent.name}</span>}
+      </div>
+      <p className="sub">Fields: {parent.name}'s{kind.fields?.length ? `, and its own (${kind.fields.map((f) => f.name).join(", ")})` : ""}.</p>
     </CardFold>
   );
 }

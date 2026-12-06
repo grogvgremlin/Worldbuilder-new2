@@ -15,11 +15,13 @@ import { TextBox, ValueBox } from "./text-box";
 import { SwipeRow } from "../../swipe";
 import { whenMade } from "./pending";
 import { CardFold, useCardFolds } from "./card-fold";
+import { Locked, NavLink, useCardEdit } from "./card-edit";
 import { PositionFold } from "./position-parts";
 
 export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; linkKey: string }) {
   const [, setChanged] = useState(0);
   const folds = useCardFolds("link"); // Fold all / Open all: every section, folded to start
+  const { editing, bar } = useCardEdit(data, false);
   const link = data.items.find((i): i is Link => i.kind === "link" && i.key === linkKey);
   if (!link) return <p className="hint">This link isn't in the world any more.</p>;
   const world = link.world;
@@ -34,6 +36,7 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
 
   return (
     <article className="card link-card" key={folds.epoch}>
+      {bar}
       <h1 className="link-heading">
         <button className="link" onClick={() => nav.open({ name: "place", key: link.from })}>{name(link.from)}</button>{" "}
         <span className="link-word">{kind?.name ?? link.linkKind}</span>{" "}
@@ -47,7 +50,7 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
         </p>
       )}
 
-      <CardFold card="link" id="ends" title="Ends">
+      <CardFold card="link" id="ends" title="Ends" locked={!editing}>
       <div className="field">
         <span className="label">{kind?.direction === "both ways" ? "One end" : "From"}</span>
         <select value={link.from} onChange={(e) => attempt(changeEnd(data.items, world, link.key, "from", e.target.value))}>
@@ -63,22 +66,24 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
       {kind?.direction === "one-way" && <button onClick={() => attempt(swapEnds(data.items, world, link.key))}>⇄ Swap ends</button>}
 
       </CardFold>
-      <CardFold card="link" id="kind" title="Link kind">
+      <CardFold card="link" id="kind" title="Link kind" locked={!editing}>
       <div className="field">
         <span className="label">Kind</span>
         <select value={link.linkKind} onChange={(e) => attempt(changeLinkKind(data.items, world, link.key, e.target.value))}>
           {linkKindsOf(data.items, world).map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
         </select>
       </div>
-      <p className="sub"><button className="link" onClick={() => nav.open({ name: "link-kind", key: link.linkKind })}>Open "{kind?.name ?? link.linkKind}"</button>: what it takes, what it carries, how its links are drawn.</p>
+      <p className="sub"><NavLink onClick={() => nav.open({ name: "link-kind", key: link.linkKind })}>Open "{kind?.name ?? link.linkKind}"</NavLink>: what it takes, what it carries, how its links are drawn.</p>
 
       </CardFold>
-      <Carries data={data} link={link} name={name} save={save} />
-      <PositionFold data={data} link={link} save={save} />
+      <Locked editing={editing}>
+        <Carries data={data} link={link} name={name} save={save} />
+        <PositionFold data={data} link={link} save={save} />
+      </Locked>
 
-      <AsAThing data={data} nav={nav} link={link} things={things} save={save} />
+      <AsAThing data={data} nav={nav} link={link} things={things} save={save} editing={editing} />
 
-      <CardFold card="link" id="when" title="When">
+      <CardFold card="link" id="when" title="When" locked={!editing}>
       <p className="sub">As written, until calendars come.</p>
       <div className="field">
         <span className="label">Start</span>
@@ -90,11 +95,11 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
       </div>
 
       </CardFold>
-      <CardFold card="link" id="note" title="Note">
+      <CardFold card="link" id="note" title="Note" locked={!editing}>
       <TextBox multiline className="description-box" value={link.note ?? ""} placeholder="Why, who says so, what came of it" onSave={(v) => save(changeLink(data.items, link.key, { note: v }))} />
 
       </CardFold>
-      <CardFold card="link" id="drawn" title="How it's drawn">
+      <CardFold card="link" id="drawn" title="How it's drawn" locked={!editing}>
       <label className="colour-row">
         <span className="sub">Colour</span>
         <input type="color" value={style.colour} onChange={(e) => save(changeLink(data.items, link.key, { colour: e.target.value }))} />
@@ -135,11 +140,11 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
           nav.back();
           nav.open({ name: "link", key: copy.key! });
         }}>Copy this connector</button>}
-        <button className="danger" onClick={async () => {
+        {editing && <button className="danger" onClick={async () => {
           if (!confirm(`Remove this link: ${name(link.from)} ${kind?.name ?? ""} ${name(link.to)}?`)) return;
           await data.setItems(removeLink(data.items, link.key));
           nav.back();
-        }}>Remove this connector</button>
+        }}>Remove this connector</button>}
       </div>
     </article>
   );
@@ -203,7 +208,7 @@ function Carries({ data, link, name, save }: { data: AppData; link: Link; name: 
 // Part of (owner, 27 Nov): the world item this link is part of (a link container: a road, a river, a
 // border, a trade route …), chosen or made here. And the link as a world item of its own, once it needs a name, an entry or
 // links of its own (design §3: "a link that needs links of its own becomes a thing").
-function AsAThing({ data, nav, link, things, save }: { data: AppData; nav: Nav; link: Link; things: Thing[]; save: (items: Item[]) => Promise<void> }) {
+function AsAThing({ data, nav, link, things, save, editing }: { data: AppData; nav: Nav; link: Link; things: Thing[]; save: (items: Item[]) => Promise<void>; editing: boolean }) {
   const world = link.world;
   const kinds = thingKindsIn(data.items, world);
   // A new one starts as the first kind a link container kind holding this link takes (its settings).
@@ -233,19 +238,17 @@ function AsAThing({ data, nav, link, things, save }: { data: AppData; nav: Nav; 
       <ul className="list">
         {inside.map((t) => {
           const wrong = partOfMisfit(data.items, world, link.key, t.key);
-          return (
-            <li key={t.key}>
-              <SwipeRow action="Take out" onAction={() => save(removePartOf(data.items, link.key, t.key))}>
-                <button onClick={() => nav.open({ name: "place", key: t.key })}>
-                  <span className="title">{t.name}{wrong ? " ⚠" : ""}</span>
-                  <span className="sub">{wrong ?? "its links, in order"}</span>
-                </button>
-              </SwipeRow>
-            </li>
+          const row = (
+            <button onClick={() => nav.open({ name: "place", key: t.key })}>
+              <span className="title">{t.name}{wrong ? " ⚠" : ""}</span>
+              <span className="sub">{wrong ?? "its links, in order"}</span>
+            </button>
           );
+          // Taken out by a swipe, once Edit is pressed.
+          return <li key={t.key}>{editing ? <SwipeRow action="Take out" onAction={() => save(removePartOf(data.items, link.key, t.key))}>{row}</SwipeRow> : row}</li>;
         })}
       </ul>
-      {!noKinds && (
+      {!noKinds && editing && (
         <>
           <select className="tree-select" value="" onChange={(e) => e.target.value && add(data.items, e.target.value)}>
             <option value="">Put it in…</option>
@@ -263,12 +266,12 @@ function AsAThing({ data, nav, link, things, save }: { data: AppData; nav: Nav; 
 
       </CardFold>
 
-      <SplitAt data={data} nav={nav} link={link} things={things} save={save} />
+      <Locked editing={editing}><SplitAt data={data} nav={nav} link={link} things={things} save={save} /></Locked>
 
-      <CardFold card="link" id="as-thing" title="As a world item">
+      <CardFold card="link" id="as-thing" title="As a world item" locked={!editing}>
       {stood ? (
         <p className="sub">
-          <button className="link" onClick={() => nav.open({ name: "place", key: stood.key })}>{stood.name}</button> stands for this link: its name, entry and links of its own. ·{" "}
+          <NavLink onClick={() => nav.open({ name: "place", key: stood.key })}>{stood.name}</NavLink> stands for this link: its name, entry and links of its own. ·{" "}
           <button className="link" onClick={() => save(unlinkThing(data.items, link.key))}>Let go</button>
         </p>
       ) : (
@@ -322,7 +325,7 @@ function SplitAt({ data, nav, link, things, save }: { data: AppData; nav: Nav; l
       {second ? (
         <p className="sub">
           Split in two: this link now ends at {things.find((t) => t.key === link.to)?.name}, and{" "}
-          <button className="link" onClick={() => nav.open({ name: "link", key: second.key })}>{linkTitle(data.items, second)}</button> carries on. Both kept this link's fields: check each half's (a distance).
+          <NavLink onClick={() => nav.open({ name: "link", key: second.key })}>{linkTitle(data.items, second)}</NavLink> carries on. Both kept this link's fields: check each half's (a distance).
         </p>
       ) : (
         <p className="sub">Put an item partway along (an inn, a crossroads, a ford): this link becomes two, through it.</p>

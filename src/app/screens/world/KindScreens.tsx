@@ -21,6 +21,7 @@ import { settle, whenMade } from "./pending";
 import { useFoldAll } from "./fold-all";
 import { CardFold, useCardFolds } from "./card-fold";
 import { FeaturesSection } from "./features-viewer";
+import { Locked, NavLink, useCardEdit } from "./card-edit";
 import { GroupLookFields } from "./group-look";
 
 // A kind being made is its own card from the start, held here and saved only once it has a name
@@ -56,6 +57,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
   const folds = useFoldAll(); // the items list's own folds
   const cardFolds = useCardFolds("thing-kind"); // Fold all / Open all: every section, folded to start
   const { kind, isDraft, save, change } = useKindCard(data, nav, kindKey, draft, token);
+  const { editing, bar } = useCardEdit(data, isDraft);
   if (!kind) return <p className="hint">This item template isn't in the world any more.</p>;
   const used = thingsIn(data.items, kind.world).filter((t) => hasKind(data.items, kind.world, t.kinds, kind.key));
   const inherited = fieldsOffered(data.items, kind.world, kind.key).filter((f) => f.inherited);
@@ -80,6 +82,8 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
   return (
     <article className="card" key={cardFolds.epoch}>
       {isDraft && <p className="sub">A new item template: nothing is saved until it has a name.</p>}
+      {bar}
+      <Locked editing={editing}>
       <div className="place-head">
         <TextBox className="icon-box" value={kind.icon ?? ""} placeholder="•" onSave={(v) => change({ icon: v || undefined })} />
         <div className="place-title"><TextBox className="name-box" value={kind.name} placeholder="Its name (e.g. City)" onSave={(v) => v && change({ name: v })} /></div>
@@ -94,11 +98,12 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
           {parentChoices.map(({ kind: k, depth }) => <option key={k.key} value={k.key}>{"  ".repeat(depth)}{k.name}</option>)}
         </select>
       </label>
+      </Locked>
       {flavours.length > 0 && (
         <p className="sub">Its flavours: {flavours.map((f, n) => <span key={f.key}>{n > 0 && ", "}<button className="link" onClick={() => nav.open({ name: "thing-kind", key: f.key })}>{f.name}</button></span>)}</p>
       )}
       {cardFolds.controls}
-      <CardFold card="thing-kind" id="formatting" title="Formatting">
+      <CardFold card="thing-kind" id="formatting" title="Formatting" locked={!editing}>
         <div className="sub field-group">Item</div>
         <div className="field">
           <span className="label">Icon</span>
@@ -106,7 +111,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
         </div>
         <p className="sub">Every item from this template shows it, unless the item has its own.</p>
       </CardFold>
-      <CardFold card="thing-kind" id="fields" title="Fields offered" startOpen={isDraft}>
+      <CardFold card="thing-kind" id="fields" title="Fields offered" startOpen={isDraft} locked={!editing}>
       {inherited.map((f) => {
         // Hidden here or by a template between (owner, 6 Dec: "drop or hide fields that don't apply").
         const id = `${f.of}|${f.field.name}`;
@@ -142,8 +147,8 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
       </CardFold>
       {/* A kind is a template (owner, 5 Dec): the same features viewer as an item's, its features
           reaching its items and flavours. The kind card is always open for editing. */}
-      {!isDraft && <FeaturesSection data={data} holder={kind} editing save={save} card="thing-kind" />}
-      {!isDraft && <TakesFold data={data} kind={kind} change={change} />}
+      {!isDraft && <FeaturesSection data={data} holder={kind} editing={editing} save={save} card="thing-kind" />}
+      {!isDraft && <TakesFold data={data} kind={kind} change={change} editing={editing} />}
       <CardFold card="thing-kind" id="items" title={`Items from this template (${used.length})`}>
       <p className="sub">{folds.controls}</p>
       {/* Split: this kind itself, then each flavour (any depth), each folding (owner, 26 Nov). */}
@@ -159,7 +164,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
         ))}
       </CardFold>
       {!isDraft && <ChildCards data={data} nav={nav} holder={kind.key} card="thing-kind" />}
-      <div className="buttons">
+      {editing && <div className="buttons">
         <button className="danger" onClick={async () => {
           const only = used.filter((t) => t.kinds.length === 1 && t.kinds[0] === kind.key).length;
           if (only) return alert(`${only} item${only === 1 ? " has" : "s have"} no other item template than ${kind.name}: every item needs one, so give ${only === 1 ? "it" : "them"} another first.`);
@@ -167,7 +172,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
           await data.setItems(removeThingKind(data.items, kind.key));
           nav.back();
         }}>Remove this item template</button>
-      </div>
+      </div>}
     </article>
   );
 }
@@ -182,6 +187,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
     return items;
   };
   const { kind, isDraft, save, change, replace } = useKindCard(data, nav, kindKey, draft, token, withMatching);
+  const { editing, bar } = useCardEdit(data, isDraft);
   useMatchOnLeaving(data, kindKey);
   const [, setTicked] = useState(0);
   const cardFolds = useCardFolds("link-kind"); // Fold all / Open all: every section, folded to start
@@ -224,6 +230,8 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
           Also make a matching item template{kind.hierarchy === "links" ? ", to hold it" : ", with its fields"}, when you leave this card (named the same; an existing item template of that name is used instead)
         </label>
       )}
+      {bar}
+      <Locked editing={editing}>
       <TextBox className="name-box" value={kind.name} placeholder={`Its name (${kindExample(kind)})`} onSave={(v) => v && change({ name: v })} />
       {isDraft && <p className="sub">Nothing is saved until it has a name.</p>}
       <TextBox className="filter" value={kind.about ?? ""} placeholder="What it means (one line)" onSave={(v) => change({ about: v || undefined })} />
@@ -351,6 +359,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
         </>
       )}
       </CardFold>
+      </Locked>
       {isLinkContainer && <LinkContainersOf data={data} nav={nav} kind={kind} />}
       {(kind.hierarchy === "one parent" || kind.hierarchy === "none") && !isDraft && (
         <CardFold card="link-kind" id="scope" title="Scope">
@@ -362,7 +371,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
           </p>
         </CardFold>
       )}
-      {kind.basedOn && !isDraft && <FollowsSection data={data} nav={nav} kind={kind} save={save} />}
+      {kind.basedOn && !isDraft && <FollowsSection data={data} nav={nav} kind={kind} save={save} editing={editing} />}
       <CardFold card="link-kind" id="links" title={`Its links (${count})`} show={!isLinkContainer || count > 0}>
       {count > 0 && (
         <ul className="list">
@@ -393,11 +402,11 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
           await data.setItems(result.items);
           nav.open({ name: "link-kind", key: result.key! });
         }}>Copy this link kind…</button>
-        <button className="danger" onClick={async () => {
+        {editing && <button className="danger" onClick={async () => {
           if (!confirm(`Remove the link kind ${kind.name}?${count ? ` Its ${count} link${count === 1 ? "" : "s"} go too.` : ""}${isTree ? " It's the first tree in the order: the next one takes its place." : ""}`)) return;
           await data.setItems(removeLinkKind(data.items, kind.world, kind.key));
           nav.back();
-        }}>Remove this link kind</button>
+        }}>Remove this link kind</button>}
       </div>
     </article>
   );
@@ -521,7 +530,7 @@ function MatchingItemKind({ data, nav, kind, change, save }: { data: AppData; na
         </select>
       </div>
       {match ? (
-        <button className="link" onClick={() => nav.open({ name: "thing-kind", key: match.key })}>Open {match.name}</button>
+        <NavLink onClick={() => nav.open({ name: "thing-kind", key: match.key })}>Open {match.name}</NavLink>
       ) : (
         <button className="link" onClick={async () => {
           await save(makeMatchingKind(data.items, kind.world, kind.key).items);
@@ -643,7 +652,7 @@ function kindExample(kind: LinkKind): string {
 
 // A derived tree (owner, 2 Dec): what it follows, and where it differs, each with Revert (back to
 // following the base for that item).
-function FollowsSection({ data, nav, kind, save }: { data: AppData; nav: Nav; kind: LinkKind; save: (items: Item[]) => Promise<void> }) {
+function FollowsSection({ data, nav, kind, save, editing }: { data: AppData; nav: Nav; kind: LinkKind; save: (items: Item[]) => Promise<void>; editing: boolean }) {
   const name = (key: string | null | undefined) => (key ? data.items.find((i) => i.key === key)?.name ?? key : "the top");
   const base = data.items.find((i) => i.key === kind.basedOn) as LinkKind | undefined;
   const differs = differencesOf(data.items, kind.world, kind.key);
@@ -659,7 +668,7 @@ function FollowsSection({ data, nav, kind, save }: { data: AppData; nav: Nav; ki
         <div key={d.thing} className="row-fields">
           <button className="link" onClick={() => nav.open({ name: "place", key: d.thing })}>{name(d.thing)}</button>
           <span className="sub">{said(d)} ({base?.name ?? "base"}: {name(d.base)})</span>
-          <button onClick={() => save(revertDifference(data.items, kind.world, kind.key, d.thing))}>Revert</button>
+          {editing && <button onClick={() => save(revertDifference(data.items, kind.world, kind.key, d.thing))}>Revert</button>}
         </div>
       ))}
     </CardFold>
@@ -673,7 +682,7 @@ const LOOK = ["colour", "line", "ends", "curve"] as const;
 // What its items may take (F2; owner, 5 Dec: "a kind allows groups, each strict or warn"): ticks for
 // the feature groups (a sub-group comes with its group), and whether one outside is refused or flagged.
 // A flavour with none of its own reads its parent's.
-function TakesFold({ data, kind, change }: { data: AppData; kind: ThingKind; change: (patch: Partial<ThingKind>) => void }) {
+function TakesFold({ data, kind, change, editing }: { data: AppData; kind: ThingKind; change: (patch: Partial<ThingKind>) => void; editing: boolean }) {
   const groups = featuresIn(data.items, kind.world, "group").filter((g) => (g.for ?? "items") === "items");
   const fromAbove = kind.featuresAllowed ? undefined : kindLine(data.items, kind.world, kind.key).find((k) => k.featuresAllowed);
   const rule = kind.featuresAllowed;
@@ -687,7 +696,7 @@ function TakesFold({ data, kind, change }: { data: AppData; kind: ThingKind; cha
     change({ featuresAllowed: next.length ? { groups: next, ...(rule?.warn ?? fromAbove?.featuresAllowed?.warn ? { warn: true } : {}) } : undefined });
   };
   return (
-    <CardFold card="thing-kind" id="takes" title="What it takes">
+    <CardFold card="thing-kind" id="takes" title="What it takes" locked={!editing}>
       <p className="sub">
         {rule ? `Its items take features from the groups ticked; one outside is ${rule.warn ? "flagged" : "refused"}.` : fromAbove ? `From ${fromAbove.name}: ${fromAbove.featuresAllowed!.groups.map(nameOf).join(", ") || "nothing"}. Tick here to set its own.` : "Anything: tick groups to limit it."}
       </p>

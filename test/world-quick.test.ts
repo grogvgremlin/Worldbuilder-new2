@@ -135,3 +135,50 @@ describe("Quick add: several kinds (features)", () => {
     expect(r.readBack).toContain("Averheim: + fort");
   });
 });
+
+describe("Quick add from an item's card (owner, 6 Dec: it made items everywhere and wouldn't change the item)", () => {
+  const averheimOf = (items: Item[]) => thing(items, "Averheim");
+
+  it("a line of only kinds, fields and tags changes the card's item", () => {
+    const items = sample();
+    const start = averheimOf(items).key;
+    const r = quickAdd(items, W, "{population: 500} #capital\n:place", start);
+    expect(r.problems).toEqual([]);
+    const after = averheimOf(r.items);
+    expect(after.fields).toContainEqual(expect.objectContaining({ field: "population", value: "500" }));
+    expect(after.tags).toContain("capital");
+    expect(thingsIn(r.items, W)).toHaveLength(thingsIn(items, W).length); // nothing new
+  });
+
+  it("indented under an item, such a line changes that item (anywhere, not only on a card)", () => {
+    const items = sample();
+    const r = quickAdd(items, W, "@Market Cross :place\n  {goods: bread}\n  #to check");
+    expect(r.problems).toEqual([]);
+    const cross = thing(r.items, "Market Cross");
+    expect(cross.fields).toContainEqual(expect.objectContaining({ field: "goods", value: "bread" }));
+    expect(cross.tags).toEqual(["to check"]);
+  });
+
+  it("at the left edge with no card, such a line is a problem", () => {
+    const r = quickAdd(sample(), W, "{population: 500}");
+    expect(r.problems[0]).toMatch(/line 1/);
+  });
+
+  it("on a card, a new item with no link from it is refused: it would sit on its own", () => {
+    const items = sample();
+    const r = quickAdd(items, W, "@Market :place", averheimOf(items).key);
+    expect(r.problems[0]).toMatch(/line 1: .*Market.*~/);
+    expect(r.items).toBe(items);
+    // An existing item can still be changed by name, and a linked new one is made.
+    expect(quickAdd(items, W, "@Averland #border", averheimOf(items).key).problems).toEqual([]);
+    expect(quickAdd(items, W, "~adjacent to @Market :place", averheimOf(items).key).problems).toEqual([]);
+  });
+
+  it("a link that's there already is noted, not a problem", () => {
+    const items = sample();
+    const r = quickAdd(items, W, "~in @Averland\n{population: 500}", averheimOf(items).key);
+    expect(r.problems).toEqual([]);
+    expect(r.readBack.some((l) => /already/.test(l))).toBe(true);
+    expect(linksIn(r.items, W)).toHaveLength(linksIn(items, W).length);
+  });
+});

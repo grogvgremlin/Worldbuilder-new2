@@ -11,7 +11,7 @@ import { useState } from "react";
 import type { Item, Thing, ThingField, ThingName } from "../../../items/items";
 import { copyOfThing, linkKindsIn, newThing, removeThing, thingKindsIn } from "../../../world/world";
 import { childrenOf, firstTree, pathOf } from "../../../world/places";
-import { fieldsOffered, iconOf, kindLine, kindTree } from "../../../world/kinds";
+import { fieldsOffered, iconOf, kindLine, kindNameFor, kindTree } from "../../../world/kinds";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { settle } from "./pending";
@@ -176,9 +176,22 @@ function Kinds({ data, thing, editing, change, only }: { data: AppData; thing: T
         editing || none ? (
           <button key={k.key} className={thing.kinds.includes(k.key) ? "on" : ""} onClick={() => toggle(k.key)}>{k.icon} {k.name}</button>
         ) : (
-          <span key={k.key} className="chip">{k.icon} {k.name}</span>
+          <span key={k.key} className="chip" title={kindNameFor(data.items, thing, k.key) !== k.name ? `${k.name}, by another name` : undefined}>{k.icon} {kindNameFor(data.items, thing, k.key)}</span>
         ),
       )}
+      {/* A template with other names (owner, 6 Dec): which this item goes by. */}
+      {editing && shown.filter((k) => thing.kinds.includes(k.key) && k.otherNames?.length).map((k) => (
+        <label key={`as-${k.key}`} className="sub kind-as">
+          {k.name} shown as{" "}
+          <select value={kindNameFor(data.items, thing, k.key)} onChange={(e) => {
+            const rest = (thing.kindNames ?? []).filter((x) => x.kind !== k.key);
+            const next = e.target.value === k.name ? rest : [...rest, { kind: k.key, name: e.target.value }];
+            change({ kindNames: next.length ? next : undefined });
+          }}>
+            {[k.name, ...(k.otherNames ?? [])].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+      ))}
     </div>
   );
 }

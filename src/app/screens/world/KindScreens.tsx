@@ -15,7 +15,7 @@ import { containerKindsFor, fieldSummary, linkKindStyle, linkTitle, withColoursK
 import { linkContainersIn } from "./link-lines";
 import { SwipeRow } from "../../swipe";
 import type { Nav } from "../../App";
-import { ChoicesBox, TextBox } from "./text-box";
+import { ChoicesBox, TextBox, asList } from "./text-box";
 import { SELECTED_COLOUR } from "./selected-look";
 import { settle, whenMade } from "./pending";
 import { useFoldAll } from "./fold-all";
@@ -85,6 +85,8 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
         <div className="place-title"><TextBox className="name-box" value={kind.name} placeholder="Its name (e.g. City)" onSave={(v) => v && change({ name: v })} /></div>
       </div>
       <TextBox className="filter" value={kind.about ?? ""} placeholder="What it is (one line)" onSave={(v) => change({ about: v || undefined })} />
+      {/* Other names (owner, 6 Dec: "known variously as Country, Barony"): Quick add takes any. */}
+      <TextBox className="filter" value={(kind.otherNames ?? []).join(", ")} placeholder="Also called (Country, Barony …)" onSave={(v) => change({ otherNames: asList(v) })} />
       <label className="stack">
         <span className="sub">Flavour of</span>
         <select value={kind.flavourOf ?? ""} onChange={(e) => setParentKind(e.target.value)}>
@@ -123,6 +125,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
         <div className="field kind-field" key={`${f.name}-${n}`}>
           <TextBox className="field-box" value={f.name} onSave={(v) => v && change({ fields: kind.fields.map((g, j) => (j === n ? { ...g, name: v } : g)) })} />
           <TextBox className="field-box" value={f.about ?? ""} placeholder="hint" onSave={(v) => change({ fields: kind.fields.map((g, j) => (j === n ? { ...g, about: v || undefined } : g)) })} />
+          <TextBox className="field-box" value={(f.otherNames ?? []).join(", ")} placeholder="also called" onSave={(v) => change({ fields: kind.fields.map((g, j) => (j === n ? { ...g, otherNames: asList(v) } : g)) })} />
           <ChoicesBox choices={f.choices} onSave={(choices) => change({ fields: kind.fields.map((g, j) => (j === n ? { ...g, choices } : g)) })} />
           <span className="row-buttons">
             <button className="link" disabled={n === 0} onClick={() => moveField(n, -1)} aria-label="Up">↑</button>

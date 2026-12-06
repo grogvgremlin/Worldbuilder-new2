@@ -47,3 +47,9 @@ export function ChoicesBox({ choices, onSave }: { choices?: string[]; onSave: (c
     />
   );
 }
+
+// "Country, Barony" → ["Country", "Barony"]; blank → nothing (other names: owner, 6 Dec).
+export function asList(text: string): string[] | undefined {
+  const list = text.split(",").map((x) => x.trim()).filter(Boolean);
+  return list.length ? list : undefined;
+}

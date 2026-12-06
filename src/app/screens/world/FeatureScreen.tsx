@@ -11,7 +11,7 @@ import { featuresIn, newKey } from "../../../world/world";
 import { differencesFrom, featuresOf, relinkTo, removeFeature } from "../../../world/features";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
-import { ChoicesBox, TextBox, ValueBox } from "./text-box";
+import { ChoicesBox, TextBox, ValueBox, asList } from "./text-box";
 import { CardFold } from "./card-fold";
 import { settle } from "./pending";
 
@@ -136,6 +136,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token }: { data: A
       <p className="sub">{isDraft ? `A new ${FORM_WORDS[feature.form]}${of ? ` of ${of.name}` : ""}: nothing is saved until it has a name.` : `A ${FORM_WORDS[feature.form]}${feature.for === "connectors" ? ", for connectors" : ""}${of ? ` of ${of.name}` : ""}.`}</p>
       <TextBox className="name-box" autoFocus={isDraft} value={feature.name} placeholder={`Its name (${feature.form === "preset" ? "stone walls" : feature.form === "package" ? "fortified town" : feature.form === "group" ? "defences" : "walls"})`} onSave={(v) => v && change({ name: v })} />
       <TextBox className="filter" value={feature.about ?? ""} placeholder="What it means (one line)" onSave={(v) => change({ about: v || undefined })} />
+      {feature.form !== "group" && <TextBox className="filter" value={(feature.otherNames ?? []).join(", ")} placeholder="Also called (ramparts …)" onSave={(v) => change({ otherNames: asList(v) })} />}
 
       {(feature.form === "feature" || feature.form === "group") && (
         <div className="field">
@@ -154,6 +155,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token }: { data: A
             <div className="field kind-field" key={`${f.name}-${n}`}>
               <TextBox className="field-box" value={f.name} onSave={(v) => v && setFields(fields.map((g, j) => (j === n ? { ...g, name: v } : g)))} />
               <TextBox className="field-box" value={f.about ?? ""} placeholder="hint" onSave={(v) => setFields(fields.map((g, j) => (j === n ? { ...g, about: v || undefined } : g)))} />
+              <TextBox className="field-box" value={(f.otherNames ?? []).join(", ")} placeholder="also called" onSave={(v) => setFields(fields.map((g, j) => (j === n ? { ...g, otherNames: asList(v) } : g)))} />
               <ChoicesBox choices={f.choices} onSave={(choices) => setFields(fields.map((g, j) => (j === n ? { ...g, choices } : g)))} />
               <span className="row-buttons"><button className="link remove-x" onClick={() => setFields(fields.filter((_, j) => j !== n))} aria-label="Remove">✕</button></span>
             </div>

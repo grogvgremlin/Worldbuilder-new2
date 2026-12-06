@@ -574,6 +574,7 @@ export const KindField = z.strictObject({
   name: z.string(), // "population"
   about: z.string().optional(), // a line saying what goes in it
   choices: z.array(z.string()).optional(), // allowed values: a dropdown (owner, 27 Nov: "paved vs mud")
+  otherNames: z.array(z.string()).optional(), // also called (owner, 6 Dec): Quick add takes any of them
 });
 export type KindField = z.infer<typeof KindField>;
 
@@ -596,6 +597,9 @@ export const ThingKind = z.strictObject({
   values: z.array(z.lazy(() => ThingField)).optional(),
   // Inherited fields hidden here, as "of|field" (owner, 6 Dec: "drop or hide fields that don't apply").
   fieldsHidden: z.array(z.string()).optional(),
+  // Other names it goes by (owner, 6 Dec: "one 'political area' card known variously as Country,
+  // Barony"): Quick add takes any; each item can show the one it was given (Thing.kindNames).
+  otherNames: z.array(z.string()).optional(),
 });
 export type ThingKind = z.infer<typeof ThingKind>;
 
@@ -751,6 +755,7 @@ export const Thing = z.strictObject({
   features: z.array(z.string()).optional(), // feature, preset or package keys
   featuresOff: z.array(z.string()).optional(), // a feature key, or "route>feature" (off only as that route brings it)
   fieldsHidden: z.array(z.string()).optional(), // its templates' fields hidden here, as "of|field" (owner, 6 Dec)
+  kindNames: z.array(z.strictObject({ kind: z.string(), name: z.string() })).optional(), // a template shown by another of its names here
 });
 export type Thing = z.infer<typeof Thing>;
 
@@ -811,6 +816,7 @@ export const Feature = z.strictObject({
   for: z.enum(["items", "connectors"]).optional(), // absent: items
   in: z.string().optional(), // a group or feature: the group it sits in
   fields: z.array(KindField).optional(), // a feature: its fields
+  otherNames: z.array(z.string()).optional(), // also called (owner, 6 Dec): Quick add takes any of them
   of: z.string().optional(), // a preset: its feature
   values: z.array(FeatureValue).optional(), // a preset: the values it fills in
   has: z.array(z.string()).optional(), // a package: its features and presets

@@ -5,6 +5,7 @@
 // card-sections.tsx (owner, 30 Nov).
 // The form is worked out from the place's kinds (one definition drives every surface,
 // authoring-v2 §5.2); it will join the shared form when Lists' editor brings one.
+import { ChildCards } from "./child-cards";
 import { QuickAddPopup } from "./QuickAddPopup";
 import { useState } from "react";
 import type { Item, Thing, ThingField, ThingName } from "../../../items/items";
@@ -140,6 +141,7 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
         )}
       </CardFold>
 
+      {!isDraft && <ChildCards data={data} nav={nav} holder={thing.key} card="item" />}
       {editing && !isDraft && (
         <div className="buttons">
           <button onClick={() => nav.open({ name: "new-item", world, copyOf: thing.key, title: `A copy of ${thing.name}` })}>Copy this item</button>

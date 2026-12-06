@@ -105,12 +105,19 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
         <p className="sub">Every item from this template shows it, unless the item has its own.</p>
       </CardFold>
       <CardFold card="thing-kind" id="fields" title="Fields offered" startOpen={isDraft}>
-      {inherited.map((f) => (
-        <div className="field kind-field inherited" key={`${f.of}|${f.field.name}`}>
-          <span className="label">{f.field.name}</span>
-          <span className="sub">from {nameOf(f.of)}</span>
-        </div>
-      ))}
+      {inherited.map((f) => {
+        // Hidden here or by a template between (owner, 6 Dec: "drop or hide fields that don't apply").
+        const id = `${f.of}|${f.field.name}`;
+        const mine = !!kind.fieldsHidden?.includes(id);
+        const hiddenHere = (kind.fieldsHidden ?? []).filter((h) => h !== id);
+        return (
+          <div className={"field kind-field inherited" + (f.hidden ? " hidden-field" : "")} key={id}>
+            <span className="label">{f.field.name}</span>
+            <span className="sub">from {nameOf(f.of)}{f.hidden ? (mine ? " · ◆ hidden here" : " · hidden above") : ""}</span>
+            {(mine || !f.hidden) && <button className="link" onClick={() => change({ fieldsHidden: mine ? (hiddenHere.length ? hiddenHere : undefined) : [...hiddenHere, id] })}>{mine ? "Show here" : "Hide here"}</button>}
+          </div>
+        );
+      })}
       <p className="sub">Every {kind.name.toLowerCase()} is offered these; any item can still have fields of its own.</p>
       {kind.fields.map((f, n) => (
         <div className="field kind-field" key={`${f.name}-${n}`}>

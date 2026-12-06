@@ -594,6 +594,8 @@ export const ThingKind = z.strictObject({
   // Its own values for its features' fields (owner, 6 Dec): set on the template without a preset;
   // its items and flavours read them, and their own values win. `of` is the feature's key.
   values: z.array(z.lazy(() => ThingField)).optional(),
+  // Inherited fields hidden here, as "of|field" (owner, 6 Dec: "drop or hide fields that don't apply").
+  fieldsHidden: z.array(z.string()).optional(),
 });
 export type ThingKind = z.infer<typeof ThingKind>;
 
@@ -748,6 +750,7 @@ export const Thing = z.strictObject({
   // `of` the feature's key (a difference from what's inherited).
   features: z.array(z.string()).optional(), // feature, preset or package keys
   featuresOff: z.array(z.string()).optional(), // a feature key, or "route>feature" (off only as that route brings it)
+  fieldsHidden: z.array(z.string()).optional(), // its templates' fields hidden here, as "of|field" (owner, 6 Dec)
 });
 export type Thing = z.infer<typeof Thing>;
 

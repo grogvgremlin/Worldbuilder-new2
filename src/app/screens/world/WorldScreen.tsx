@@ -17,7 +17,7 @@ import { useRemembered } from "./remembered";
 import { TreeDiagram } from "./TreeDiagram";
 import { linkKindStyle } from "../../../world/links";
 import { worldTab } from "./Trail";
-import { inOrder, linkKindTree, moveInOrder, removeLinkKind } from "../../../world/kinds";
+import { directionOf, inOrder, linkKindTree, moveInOrder, removeLinkKind } from "../../../world/kinds";
 
 export function WorldScreen({ data, nav, worldKey }: { data: AppData; nav: Nav; worldKey: string }) {
   // Which section is open: chosen in the World bar (src/app/screens/world/Trail.tsx), read here.
@@ -208,7 +208,7 @@ function LinkKindList({ data, nav, world, save, kinds, onRemove }: Part & { kind
           <SwipeRow action="Remove" onAction={() => onRemove(k.key, k.name)}>
             <button onClick={() => nav.open({ name: "link-kind", key: k.key })}>
               <span className="title"><span className="kind-lead"><span className={`kind-line ${linkKindStyle(data.items, world, k).line}`} style={{ color: k.hierarchy === "none" ? linkKindStyle(data.items, world, k).colour : k.colour ?? "var(--muted)" }} /></span>{(depthOf.get(k.key) ?? 0) > 0 ? "↳ " : ""}{k.name}{k.reverseName ? ` / ${k.reverseName}` : ""}{(k.flavourOf || k.basedOn) && <FromMark name={data.items.find((i) => i.key === (k.flavourOf ?? k.basedOn))?.name} />}</span>
-              <span className="sub">{[k.flavourOf ? `flavour of ${data.items.find((i) => i.key === k.flavourOf)?.name ?? "?"}` : "", k.basedOn ? `derived: follows ${data.items.find((i) => i.key === k.basedOn)?.name ?? "?"}, ${differencesOf(data.items, world, k.key).length} difference(s)` : "", k.hierarchy === "none" ? k.direction : "", k.strictness === "warn" ? "warn only" : "", k.about].filter(Boolean).join(" · ") || "no description yet"}</span>
+              <span className="sub">{[k.flavourOf ? `flavour of ${data.items.find((i) => i.key === k.flavourOf)?.name ?? "?"}` : "", k.basedOn ? `derived: follows ${data.items.find((i) => i.key === k.basedOn)?.name ?? "?"}, ${differencesOf(data.items, world, k.key).length} difference(s)` : "", k.hierarchy === "none" ? directionOf(data.items, k.key) : "", k.strictness === "warn" ? "warn only" : "", k.about].filter(Boolean).join(" · ") || "no description yet"}</span>
             </button>
           </SwipeRow>
           <OrderArrows onMove={(by) => save(moveInOrder(data.items, world, siblingsOf(k), k.key, by))} />

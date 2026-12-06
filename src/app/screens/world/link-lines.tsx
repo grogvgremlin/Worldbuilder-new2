@@ -15,7 +15,7 @@ import { thingKindsIn } from "../../../world/world";
 import { useState } from "react";
 import type { OverlayRow, OverlaySet } from "./overlays";
 import type { AppData } from "../../app-data";
-import { hasKind, linkKindsOf, linkKindTree } from "../../../world/kinds";
+import { directionOf, hasKind, linkKindsOf, linkKindTree } from "../../../world/kinds";
 
 type Point = { x: number; y: number };
 export type LinkLine = { link: Link; a: Point; b: Point; style: LinkStyle; via?: boolean; bow?: Point; curve: number };
@@ -204,7 +204,7 @@ export function LinkBar({ data, world, linkKeys, onOpen, onContainer, apply, onC
   const links = linkKeys.map((k) => data.items.find((i): i is Link => i.kind === "link" && i.key === k)).filter((l): l is Link => !!l);
   if (links.length === 0) return null;
   const one = links.length === 1 ? links[0] : null;
-  const oneWay = one && data.items.some((i) => i.kind === "link-kind" && i.key === one.linkKind && i.direction === "one-way");
+  const oneWay = one && directionOf(data.items, one.linkKind) === "one-way";
   return (
     <>
       <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>

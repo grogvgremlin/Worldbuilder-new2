@@ -17,7 +17,7 @@ import { containerOf, CONTAINER_WORDS, heldUnder, setContainer, type ContainerTy
 import { addToGroup, regroup, broughtByGroupIn, broughtNow, broughtOptions, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupsIn, groupsWithMember, membersOf, removeFromGroup, setBrings, type Brings, type Membership } from "../../../world/groups";
 import { groupSelected, moveSelectedInto } from "../../../world/bulk";
 import { addLinksTo, alongLinks, canBePartOf, fieldSummary, joinPairs, linkStoodFor, linkTitle, linksFrom, offersFor, partOfMisfit, plainLinks, removeLink, removePartOf } from "../../../world/links";
-import { cloneLinkKind, iconOf, linkKindsOf, refusal, takesText } from "../../../world/kinds";
+import { cloneLinkKind, directionOf, iconOf, linkKindsOf, refusal, takesText } from "../../../world/kinds";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { SwipeRow } from "../../swipe";
@@ -678,7 +678,7 @@ export function NetworksSection({ data, nav, thing, editing, save }: Part) {
       {editing && !type && usable.length > 0 && <PickOne choices={usable.map((k) => ({ key: k.key, name: k.name }))} onPick={setType} empty="Add to network…" />}
       {editing && chosen && (
         <>
-          <div className="sub field-group">{chosen.name}: {chosen.direction === "both ways" ? "both ways" : "one way"}{chosen.fields?.length ? ` · carries ${chosen.fields.map((f) => f.name).join(", ")} (set on each link's card)` : ""}</div>
+          <div className="sub field-group">{chosen.name}: {directionOf(data.items, chosen.key) === "both ways" ? "both ways" : "one way"}{chosen.fields?.length ? ` · carries ${chosen.fields.map((f) => f.name).join(", ")} (set on each link's card)` : ""}</div>
           <PickMany choices={choices} action="Connect" onDone={connect} onCancel={() => setType("")} />
         </>
       )}

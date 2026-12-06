@@ -166,7 +166,9 @@ export function featuresIn(items: Item[], world: string, form?: Feature["form"])
 export function newLinkKind(items: Item[], world: string, name: string, hierarchy: LinkKind["hierarchy"], extra: Partial<LinkKind> = {}): LinkKind {
   const key = name.trim() ? newKey(items, world, "link-kind", name) : "";
   const bySort = hierarchy === "links" ? { reverseName: "part of", endsDiffer: true } : hierarchy === "one parent" ? { inScope: [] } : {};
-  return { key, kind: "link-kind", world, name: name.trim(), direction: "one-way", hierarchy, ...bySort, ...extra };
+  // A flavour runs as its parent unless set (owner, 6 Dec), so it gets no way of its own.
+  const way = extra.flavourOf ? {} : { direction: "one-way" as const };
+  return { key, kind: "link-kind", world, name: name.trim(), ...way, hierarchy, ...bySort, ...extra };
 }
 
 // A copy of an item (owner, 2 Dec): its kinds, look, entry, fields, other names and tags, as a draft

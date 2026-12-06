@@ -36,10 +36,18 @@ export function hasKind(items: Item[], world: string, kinds: string[], wanted: s
 
 // The fields a kind offers, its own and its parents': each with the kind it's named under
 // (fields are named per kind, §2, so an inherited field stays the parent's).
-export function fieldsOffered(items: Item[], world: string, kind: string): { of: string; field: KindField; inherited: boolean }[] {
+// `hidden`: hidden by a template below the one that gives it, or by the item (owner, 6 Dec: "inherited
+// things should be able to drop or hide fields that don't apply"); still listed, so it can be shown again.
+export function fieldsOffered(items: Item[], world: string, kind: string, thing?: Thing): { of: string; field: KindField; inherited: boolean; hidden: boolean }[] {
   const line = kindLine(items, world, kind);
-  const out: { of: string; field: KindField; inherited: boolean }[] = [];
-  for (const k of [...line].reverse()) for (const f of k.fields) out.push({ of: k.key, field: f, inherited: k.key !== kind });
+  const hiddenBelow = (of: string, id: string) => line.slice(0, line.findIndex((k) => k.key === of)).some((k) => k.fieldsHidden?.includes(id));
+  const out: { of: string; field: KindField; inherited: boolean; hidden: boolean }[] = [];
+  for (const k of [...line].reverse()) {
+    for (const f of k.fields) {
+      const id = `${k.key}|${f.name}`;
+      out.push({ of: k.key, field: f, inherited: k.key !== kind, hidden: hiddenBelow(k.key, id) || !!thing?.fieldsHidden?.includes(id) });
+    }
+  }
   return out;
 }
 

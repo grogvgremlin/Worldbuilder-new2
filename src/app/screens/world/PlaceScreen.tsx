@@ -11,7 +11,7 @@ import { useState } from "react";
 import type { Item, Thing, ThingField, ThingName } from "../../../items/items";
 import { copyOfThing, linkKindsIn, newThing, removeThing, thingKindsIn } from "../../../world/world";
 import { childrenOf, firstTree, pathOf } from "../../../world/places";
-import { iconOf, kindLine, kindTree } from "../../../world/kinds";
+import { fieldsOffered, iconOf, kindLine, kindTree } from "../../../world/kinds";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { settle } from "./pending";
@@ -200,8 +200,16 @@ function Fields({ data, thing, editing, change }: { data: AppData; thing: Thing;
   // Filled in under a kind the thing no longer has, or not offered by its kind: shown as they are.
   const isFeature = (of: string) => data.items.some((i) => i.kind === "feature" && i.key === of); // a feature's values: its own section (F1b)
   const others = thing.fields.filter((f) => !f.of || (!offered.has(`${f.of}|${f.field}`) && !isFeature(f.of)));
-  const groups = kinds.map((k) => ({ title: kinds.length > 1 ? k.name : "", of: k.key as string | undefined, fields: k.fields.map((f) => ({ name: f.name, about: f.about, choices: f.choices })) }));
-  const rows = groups.map((g) => ({ ...g, fields: editing ? g.fields : g.fields.filter((f) => valueOf(g.of, f.name)) })).filter((g) => g.fields.length > 0);
+  // Hidden fields (owner, 6 Dec: "drop or hide fields that don't apply"): by one of its templates (not
+  // shown), or by the item itself (shown while editing, greyed, with Show here).
+  const byTemplate = new Set(thing.kinds.flatMap((k) => fieldsOffered(data.items, thing.world, k).filter((r) => r.hidden).map((r) => `${r.of}|${r.field.name}`)));
+  const byItem = new Set(thing.fieldsHidden ?? []);
+  const toggleHidden = (id: string) => {
+    const rest = (thing.fieldsHidden ?? []).filter((h) => h !== id);
+    change({ fieldsHidden: byItem.has(id) ? (rest.length ? rest : undefined) : [...rest, id] });
+  };
+  const groups = kinds.map((k) => ({ title: kinds.length > 1 ? k.name : "", of: k.key as string | undefined, fields: k.fields.filter((f) => !byTemplate.has(`${k.key}|${f.name}`)).map((f) => ({ name: f.name, about: f.about, choices: f.choices })) }));
+  const rows = groups.map((g) => ({ ...g, fields: editing ? g.fields : g.fields.filter((f) => valueOf(g.of, f.name) && !byItem.has(`${g.of}|${f.name}`)) })).filter((g) => g.fields.length > 0);
   if (!editing && rows.length === 0 && others.length === 0) return null;
 
   return (
@@ -210,9 +218,10 @@ function Fields({ data, thing, editing, change }: { data: AppData; thing: Thing;
         <div key={g.of}>
           {g.title && <div className="sub field-group">{g.title}</div>}
           {g.fields.map((f) => (
-            <div className="field" key={f.name}>
+            <div className={"field" + (byItem.has(`${g.of}|${f.name}`) ? " hidden-field" : "")} key={f.name}>
               <span className="label">{f.name}</span>
               {editing ? <ValueBox value={valueOf(g.of, f.name)} choices={f.choices} placeholder={f.about ?? ""} onSave={(v) => setValue(g.of, f.name, v)} /> : <span>{valueOf(g.of, f.name)}</span>}
+              {editing && <button className="link hide-toggle" onClick={() => toggleHidden(`${g.of}|${f.name}`)}>{byItem.has(`${g.of}|${f.name}`) ? "Show here" : "Hide here"}</button>}
             </div>
           ))}
         </div>

@@ -583,3 +583,4 @@ main:has(.diagram-wrap) { max-width: none; }
 .derived-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 4px 0; }
 .derived-row .label { min-width: 7em; color: var(--muted); }
 .similar-items { margin: 4px 0 0 1.4em; } .similar-items li { padding: 2px 0; } .similar-toggle { display: block; margin-top: 2px; }
+.hidden-field .label, .hidden-field > span:not(.sub) { opacity: .45; text-decoration: line-through; } .hide-toggle { font-size: .85rem; margin-left: 6px; }

@@ -41,12 +41,37 @@ function treeLinks(items: Item[], world: string, tree?: string, seen: Set<string
     return to;
   };
   const ownParent = new Map(own.map((l) => [l.from, l.to]));
-  const followed = base
-    .filter((l) => !moved.has(l.from) && !out.has(l.from) && (!inBranch || (inBranch.has(l.from) && l.from !== stored.basedOnBranch)))
-    .map((l) => ({ ...l, linkKind: kind, to: climb(l.to)! }))
-    .filter((l) => l.to);
-  const kept = own.filter((l) => !out.has(l.from)).map((l) => ({ ...l, to: climb(l.to)! })).filter((l) => l.to);
+  const following = base.filter((l) => !moved.has(l.from) && !out.has(l.from) && (!inBranch || (inBranch.has(l.from) && l.from !== stored.basedOnBranch)));
+  // Moved here into an item taken out (or into one gone with it): gone from this tree, with what it
+  // holds (owner, 6 Dec). What a taken-out item held when it was taken out was moved up then.
+  const gone = goneWith(out, own, following);
+  const followed = following.filter((l) => !gone.has(l.from)).map((l) => ({ ...l, linkKind: kind, to: climb(l.to)! })).filter((l) => l.to);
+  const kept = own.filter((l) => !out.has(l.from) && !gone.has(l.from));
   return [...kept, ...followed];
+}
+
+// What's gone from a derived tree with its taken-out items: an item moved into one, and, in turn,
+// anything inside an item gone (by a move here or by following the base).
+function goneWith(out: Set<string>, own: Link[], following: Link[]): Set<string> {
+  const gone = new Set<string>();
+  const into = (to: string) => gone.has(to);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const l of own) if (!out.has(l.from) && !gone.has(l.from) && (out.has(l.to) || into(l.to))) (gone.add(l.from), (grew = true));
+    for (const l of following) if (!gone.has(l.from) && into(l.to)) (gone.add(l.from), (grew = true));
+  }
+  return gone;
+}
+
+// Whether an item is out of a derived tree because it, or something it sits in here, was taken out.
+function outHere(items: Item[], world: string, thing: string, tree: string): boolean {
+  const stored = storedTree(items, tree);
+  if (!stored?.basedOn) return false;
+  if ((stored.takenOut ?? []).includes(thing)) return true;
+  if (isInScope(items, world, thing, tree)) return false;
+  const own = linksIn(items, world).find((l) => l.linkKind === tree && l.from === thing);
+  return !!own && outHere(items, world, own.to, tree);
 }
 
 function storedTree(items: Item[], key: string | undefined): LinkKind | undefined {
@@ -169,6 +194,11 @@ export function removeFromScope(items: Item[], world: string, thing: string, tre
   if (!kind) return items;
   // A derived tree: taken out here only; what it held moves up to its container here (worked out).
   if (storedTree(items, kind)?.basedOn) {
+    // What was moved inside it here moves up now, to where it sits here (or the top).
+    const up = parentOf(items, world, thing, kind);
+    for (const l of linksIn(items, world).filter((x) => x.linkKind === kind && x.to === thing)) {
+      items = up ? items.map((i) => (i.key === l.key ? { ...l, to: up } : i)) : bringIntoScope(items.filter((i) => i.key !== l.key), kind, l.from);
+    }
     const kept = dropFromScopeList(items.filter((i) => !(i.kind === "link" && i.world === world && i.linkKind === kind && i.from === thing)), kind, thing);
     return kept.map((i) => (i.kind === "link-kind" && i.key === kind ? withTakenOut(i, [...new Set([...(i.takenOut ?? []), thing])]) : i));
   }
@@ -214,7 +244,8 @@ export function setParent(items: Item[], world: string, thing: string, parent: s
   const holding = holdsAs(kept, world, parent, kind);
   if (holding.problem) return { items, problem: holding.problem };
   // A container out of scope comes into scope at the top as it takes something in.
-  const placed = isInScope(holding.items, world, parent, kind) ? holding.items : bringIntoScope(holding.items, kind, parent);
+  // In a derived tree, one taken out (or inside one) stays out, and what goes inside goes out too (6 Dec).
+  const placed = isInScope(holding.items, world, parent, kind) || outHere(holding.items, world, parent, kind) ? holding.items : bringIntoScope(holding.items, kind, parent);
   return { items: [...dropFromScopeList(placed, kind, thing), newLink(placed, world, thing, kind, parent)] };
 }
 

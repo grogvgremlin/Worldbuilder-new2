@@ -131,7 +131,7 @@ export function withLinkFlavours(items: Item[], world: string, keys: string[]): 
 }
 
 const TAKES = ["scope", "endsDiffer", "expectsFrom", "expectsTo", "exclude"] as const;
-const OWN_OR_PARENT = ["strictness", "newItems", "colour", "line", "arrows", "ends", "curve"] as const;
+const OWN_OR_PARENT = ["direction", "strictness", "newItems", "colour", "line", "arrows", "ends", "curve"] as const;
 
 // A network type ticked or unticked in a list of them with their flavours (owner, 6 Dec, the network
 // filter box): ticked, it and all its flavours come on; unticked, it and its flavours go off, and so
@@ -147,14 +147,22 @@ export function tickWithFlavours(items: Item[], world: string, ticked: string[],
 // nearest that sets any of it), strictness, look; fields: its parents' first, then its own.
 export function linkKindAsRead(items: Item[], key: string): LinkKind | undefined {
   const line = linkKindLine(items, key);
-  if (line.length <= 1) return line[0];
+  if (line.length === 0) return undefined;
+  if (line.length === 1) return { ...line[0], direction: line[0].direction ?? "one-way" };
   const out = { ...line[0] } as Record<string, unknown>;
   const takesFrom = takesSetBy(items, key);
   if (takesFrom && takesFrom !== line[0]) for (const f of TAKES) out[f] = (takesFrom as Record<string, unknown>)[f];
   for (const f of OWN_OR_PARENT) out[f] = line.map((k) => (k as Record<string, unknown>)[f]).find((v) => v !== undefined);
   const fields = [...line].reverse().flatMap((k) => k.fields ?? []);
   out.fields = fields.filter((f, i) => fields.findIndex((g) => g.name === f.name) === i);
+  out.direction ??= "one-way";
   return out as LinkKind;
+}
+
+// Which way a network type runs (owner, 6 Dec: a flavour runs as its parent unless set): its own, else
+// the nearest parent's, else one way.
+export function directionOf(items: Item[], key: string): "one-way" | "both ways" {
+  return linkKindAsRead(items, key)?.direction ?? "one-way";
 }
 
 // Which kind in a network type's line decides what it takes (owner, 6 Dec: the card says so): the
@@ -204,7 +212,14 @@ export function setLinkFlavourOf(items: Item[], key: string, parent: string | nu
   const kind = storedLinkKind(items, key);
   const parentKind = parent ? storedLinkKind(items, parent) : undefined;
   if (parent && (!parentKind || parentKind.hierarchy !== kind?.hierarchy)) return { items, problem: "only a network type can be a flavour of a network type" };
-  return { items: items.map((i) => (i.kind === "link-kind" && i.key === key ? { ...i, flavourOf: parent ?? undefined } : i)) };
+  // Made a flavour, it takes its parent's way and colour (change them under Derived settings); out of
+  // one, it keeps the way it ran (owner, 6 Dec).
+  const ran = directionOf(items, key);
+  return {
+    items: items.map((i) =>
+      i.kind === "link-kind" && i.key === key ? (parent ? { ...i, flavourOf: parent, direction: undefined, colour: undefined } : { ...i, flavourOf: undefined, direction: i.direction ?? ran }) : i,
+    ),
+  };
 }
 
 // What an end takes and leaves out: the same list for both ends, or each end's own (never both).

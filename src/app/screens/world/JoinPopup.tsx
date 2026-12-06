@@ -8,6 +8,7 @@ import { useState } from "react";
 import type { Item } from "../../../items/items";
 import { joinPairs, newConnectionKindFor, offersFor, type Offer } from "../../../world/links";
 import { thingsIn } from "../../../world/world";
+import { directionOf } from "../../../world/kinds";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { whenMade } from "./pending";
@@ -45,7 +46,7 @@ export function JoinPopup({ data, nav, world, ends, apply, onClose }: { data: Ap
 
 // The link kinds offered, as rows: each reads as a sentence ("Nuln in Averland"), with what joining
 // also does, or why it can't.
-function JoinChoices({ offers, from, to, onPick }: { data: AppData; offers: Offer[]; from: string; to: string; onPick: (offer: Offer) => void }) {
+function JoinChoices({ data, offers, from, to, onPick }: { data: AppData; offers: Offer[]; from: string; to: string; onPick: (offer: Offer) => void }) {
   if (offers.length === 0) return <p className="sub">No network types yet: make one below, or under Kinds → Network types.</p>;
   return (
     <ul className="list join-choices">
@@ -56,7 +57,7 @@ function JoinChoices({ offers, from, to, onPick }: { data: AppData; offers: Offe
           <li key={o.kind.key} className={o.canPick ? (o.fits === "no" ? "warn-choice" : "") : "greyed"}>
             <button disabled={!o.canPick} onClick={() => onPick(o)}>
               <span className="title">{a} <b>{o.kind.name}</b> {b}{o.fits === "no" && o.canPick ? " ⚠" : ""}</span>
-              <span className="sub">{[kindWord(o), sub].filter(Boolean).join(" · ")}</span>
+              <span className="sub">{[kindWord(data.items, o), sub].filter(Boolean).join(" · ")}</span>
             </button>
           </li>
         );
@@ -65,10 +66,10 @@ function JoinChoices({ offers, from, to, onPick }: { data: AppData; offers: Offe
   );
 }
 
-function kindWord(o: Offer): string {
+function kindWord(items: Item[], o: Offer): string {
   if (o.kind.hierarchy === "one parent") return "tree";
   if (o.kind.hierarchy === "several parents") return "group";
-  return o.kind.direction === "both ways" ? "network type, both ways" : "network type, one way";
+  return directionOf(items, o.kind.key) === "both ways" ? "network type, both ways" : "network type, one way";
 }
 
 // A new network type for these two (owner, 28 Nov: create goes through the card, pre-filled): its card

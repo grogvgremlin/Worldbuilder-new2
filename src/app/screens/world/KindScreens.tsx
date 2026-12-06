@@ -6,7 +6,7 @@ import { ChildCards } from "./child-cards";
 import { useEffect, useRef, useState } from "react";
 import type { Feature, Item, LinkKind, ThingKind } from "../../../items/items";
 import { featuresIn, linkKindsIn, linksIn, newKey, newThingKind, removeThingKind, thingKindsIn, thingsIn } from "../../../world/world";
-import { cloneLinkKind, fieldsOffered, flavoursOf, hasKind, kindLine, kindTree, flagsIn, linkKindLine, linkKindAsRead, linkKindIs, linkKindTree, makeMatchingKind, removeLinkKind, setEndsDiffer, setFlavourOf, setLinkFlavourOf, setsTakes, takesSetBy, withoutOwnTakes } from "../../../world/kinds";
+import { cloneLinkKind, directionOf, fieldsOffered, flavoursOf, hasKind, kindLine, kindTree, flagsIn, linkKindLine, linkKindAsRead, linkKindIs, linkKindTree, makeMatchingKind, removeLinkKind, setEndsDiffer, setFlavourOf, setLinkFlavourOf, setsTakes, takesSetBy, withoutOwnTakes } from "../../../world/kinds";
 import { MisfitList } from "./misfit-list";
 import type { AppData } from "../../app-data";
 import { differencesOf, firstTree, revertDifference } from "../../../world/places";
@@ -247,7 +247,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token, startEditing 
           <span className="label">Flavour of</span>
           <select value={kind.flavourOf ?? ""} onChange={async (e) => {
             const parent = data.items.find((i): i is LinkKind => i.kind === "link-kind" && i.key === e.target.value);
-            if (isDraft) return change({ flavourOf: e.target.value || undefined, ...(parent ? { direction: parent.direction } : {}) });
+            if (isDraft) return change(parent ? { flavourOf: parent.key, direction: undefined, colour: undefined } : { flavourOf: undefined, direction: directionOf(data.items, kind.flavourOf ?? "") });
             const result = setLinkFlavourOf(data.items, kind.key, e.target.value || null);
             if (result.problem) return alert(result.problem);
             await save(result.items);
@@ -268,7 +268,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token, startEditing 
       {isConnection && !(kind.flavourOf && !isDraft) && (
         <div className="field">
           <span className="label">Direction</span>
-          <select value={kind.direction} onChange={(e) => change({ direction: e.target.value as LinkKind["direction"] })}>
+          <select value={kind.direction ?? "one-way"} onChange={(e) => change({ direction: e.target.value as LinkKind["direction"] })}>
             <option value="one-way">one way (serves, rules)</option>
             <option value="both ways">both ways (allied, feud)</option>
           </select>
@@ -295,7 +295,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token, startEditing 
         </CardFold>
       )}
       <CardFold card="link-kind" id="does" title="What this does here">
-        <ul className="plain does">{whatItDoes(kind, isTree).map((line) => <li key={line}>{line}</li>)}</ul>
+        <ul className="plain does">{whatItDoes(kind, wayOf(data.items, kind), isTree).map((line) => <li key={line}>{line}</li>)}</ul>
       </CardFold>
       <CardFold card="link-kind" id="takes" title="What it takes">
       <nav className="segments small">
@@ -577,7 +577,7 @@ function DrawnAs({ data, kind, change }: { data: AppData; kind: LinkKind; change
           <option value="straight">Straight</option>
         </select>
       </div>
-      {kind.direction === "one-way" && (
+      {wayOf(data.items, kind) === "one-way" && (
         <label className="choice"><input type="checkbox" checked={kind.arrows !== false} onChange={() => change({ arrows: kind.arrows === false ? undefined : false })} /> An arrow on each connector, pointing from → to</label>
       )}
       <div className="sub field-group">Diagram</div>
@@ -624,7 +624,7 @@ function KindChips({ label, hint, kinds, on, onToggle }: { label: string; hint?:
 
 // What a link kind's settings do in the app today, in plain words (owner, 25 Nov: "where do I see
 // the functions available"). Kept beside the settings so it changes with them.
-function whatItDoes(kind: LinkKind, isMain: boolean): string[] {
+function whatItDoes(kind: LinkKind, way: LinkKind["direction"], isMain: boolean): string[] {
   const lines: string[] = [];
   if (kind.hierarchy === "one parent") {
     lines.push("A tree: an item is in at most one at a time, so containers of this kind don't overlap.");
@@ -643,7 +643,7 @@ function whatItDoes(kind: LinkKind, isMain: boolean): string[] {
     lines.push("Connect two items with it on the Diagram (select two, Connect…, or the Connect mode) or from an item's card (Connect to…). Its links are drawn on the Diagram, switched under Layers ▾ → Links, and listed under Connectors on each item's page.");
   }
   if (kind.fields?.length) lines.push(`Each link carries ${kind.fields.map((f) => (f.byDirection ? `${f.name} (each way)` : f.name)).join(", ")}, filled in on the link's card.`);
-  lines.push(kind.direction === "both ways" ? "Both ways: it reads the same from either end." : `One way: from the other end it reads "${kind.reverseName ?? `${kind.name} (from)`}".`);
+  lines.push(way === "both ways" ? "Both ways: it reads the same from either end." : `One way: from the other end it reads "${kind.reverseName ?? `${kind.name} (from)`}".`);
   lines.push(kind.strictness === "warn" ? "What it takes (below) is a warning: misfits are allowed and flagged." : "What it takes (below) is enforced: misfits are refused.");
   return lines;
 }
@@ -762,6 +762,11 @@ function ConnectorFeaturesFold({ data, kind, change }: { data: AppData; kind: Li
   );
 }
 
+// Which way a network type runs, a draft not yet saved included: its own, else its parent's (owner, 6 Dec).
+function wayOf(items: Item[], kind: LinkKind): "one-way" | "both ways" {
+  return kind.direction ?? (kind.flavourOf ? directionOf(items, kind.flavourOf) : "one-way");
+}
+
 function DerivedSettings({ data, kind, change, save }: { data: AppData; kind: LinkKind; change: (patch: Partial<LinkKind>) => void; save: (items: Item[]) => Promise<void> }) {
   const [changing, setChanging] = useState(false);
   const parent = data.items.find((i): i is LinkKind => i.kind === "link-kind" && i.key === kind.flavourOf);
@@ -769,18 +774,19 @@ function DerivedSettings({ data, kind, change, save }: { data: AppData; kind: Li
   const parentAsRead = linkKindAsRead(data.items, parent.key) ?? parent;
   const ownLook = LOOK.filter((f) => kind[f] !== undefined);
   const ownTakes = setsTakes(kind);
-  const changed = [kind.direction !== parentAsRead.direction, ownLook.length > 0, ownTakes].filter(Boolean).length;
+  const ownWay = kind.direction !== undefined;
+  const changed = [ownWay, ownLook.length > 0, ownTakes].filter(Boolean).length;
   return (
     <CardFold card="link-kind" id="derived" title={`Derived settings · from ${parent.name}${changed ? ` · ◆ ${changed} its own` : ""}`}>
       <div className="derived-row">
         <span className="label">Direction</span>
-        {kind.direction !== parentAsRead.direction ? (
+        {ownWay ? (
           <>
             <span>◆ {kind.direction} <span className="sub">({parent.name}: {parentAsRead.direction})</span></span>
-            <button onClick={() => change({ direction: parentAsRead.direction })}>Revert</button>
+            <button onClick={() => change({ direction: undefined })}>Revert</button>
           </>
         ) : changing ? (
-          <select value={kind.direction} onChange={(e) => (change({ direction: e.target.value as LinkKind["direction"] }), setChanging(false))}>
+          <select value={parentAsRead.direction} onChange={(e) => (change({ direction: e.target.value as LinkKind["direction"] }), setChanging(false))}>
             <option value="one-way">one way</option>
             <option value="both ways">both ways</option>
           </select>

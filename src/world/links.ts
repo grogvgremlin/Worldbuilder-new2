@@ -9,7 +9,7 @@
 // is the owner's (build log, 26 Nov, "Questions for design").
 
 import type { Item, Link, LinkKind, Thing } from "../items/items";
-import { isStrict, itemFits, linkKindAsRead, linkKindIs, linkKindLine, misfit, linkKindsOf } from "./kinds";
+import { directionOf, isStrict, itemFits, linkKindAsRead, linkKindIs, linkKindLine, misfit, linkKindsOf } from "./kinds";
 import { addToGroup } from "./groups";
 import { descendantsOf, parentOf, setParent } from "./places";
 import { linkKindsIn, linksIn, newKey, newLink, newLinkKind, newThing } from "./world";
@@ -39,7 +39,7 @@ function offerOne(items: Item[], world: string, kind: LinkKind, from: string, to
   const why = ends(items, world, kind.key, from, to);
   if (!why) return blocked ? { kind, fits: "yes", canPick: false, why: blocked } : { kind, fits: "yes", canPick: true, note: noteFor(items, world, kind, from, to) };
   // One way: the other way round may fit (B in A, B rules A).
-  if (kind.direction === "one-way" && !ends(items, world, kind.key, to, from) && !blockedBy(items, world, kind, to, from)) {
+  if (directionOf(items, kind.key) === "one-way" && !ends(items, world, kind.key, to, from) && !blockedBy(items, world, kind, to, from)) {
     return { kind, fits: "reversed", canPick: true, why: `${why}; the other way round fits`, note: noteFor(items, world, kind, to, from) };
   }
   const strict = isStrict(items, kind.key);
@@ -250,11 +250,12 @@ function linkKindLineTop(items: Item[], key: string): LinkKind {
 // others'. Before one is added, each keeps the colour it shows; the new one takes the first colour
 // none of them uses.
 export function withColoursKept(items: Item[], world: string, added: LinkKind): Item[] {
-  const shown = new Map(linkKindsIn(items, world).filter((k) => k.hierarchy === "none").map((k) => [k.key, linkKindStyle(items, world, k).colour]));
+  // Flavours take their parent's colour (owner, 6 Dec), so none is pinned on them.
+  const shown = new Map(linkKindsIn(items, world).filter((k) => k.hierarchy === "none" && !k.flavourOf).map((k) => [k.key, linkKindStyle(items, world, k).colour]));
   const used = new Set(shown.values());
   const fresh = LINK_COLOURS.find((c) => !used.has(c)) ?? LINK_COLOURS[used.size % LINK_COLOURS.length];
   const kept = items.map((i) => (i.kind === "link-kind" && shown.has(i.key) && !i.colour ? { ...i, colour: shown.get(i.key) } : i));
-  return [...kept, added.hierarchy === "none" && !added.colour ? { ...added, colour: fresh } : added];
+  return [...kept, added.hierarchy === "none" && !added.colour && !added.flavourOf ? { ...added, colour: fresh } : added];
 }
 
 export function linkStyle(items: Item[], world: string, link: Link): LinkStyle {

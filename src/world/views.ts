@@ -70,14 +70,16 @@ export function networkItems(items: Item[], world: string, kind: string | string
 
 // Out of scope (owner, 28 Nov; one function for every view, 30 Nov): what the view would take but
 // doesn't hold, by name.
-//   - "tree" (keys: the tree): items the tree takes, neither linked in nor brought in at its top;
+//   - "tree" (keys: the trees shown): items one of them takes, in none of them (neither linked in nor
+//     brought in at its top);
 //   - "network" (keys: its network types): items a type would join with no connector of them, and
 //     not in the workspace;
 //   - "group" (keys: the groups): items a group kind takes as a member, in none of the groups and not
 //     one of them.
 export function outOfScope(items: Item[], world: string, view: "tree" | "network" | "group", keys: string[], workspace: string[] = []): Thing[] {
   const takes = (t: Thing): boolean => {
-    if (view === "tree") return fitsTree(items, world, keys[0], t.key) && !isInScope(items, world, t.key, keys[0]);
+    // Several trees shown (owner, 6 Dec): one of them would take it, and none of them holds it.
+    if (view === "tree") return keys.some((k) => fitsTree(items, world, k, t.key)) && !keys.some((k) => isInScope(items, world, t.key, k));
     if (view === "network") return !near.has(t.key) && !workspace.includes(t.key) && keys.some((k) => misfit(items, world, k, "from", t.key) === null || misfit(items, world, k, "to", t.key) === null);
     return !keys.includes(t.key) && !inGroups.has(t.key) && linkKindsOf(items, world, "several parents").some((k) => !refusal(items, world, k.key, "from", t.key));
   };

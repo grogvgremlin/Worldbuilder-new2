@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Item, LinkKind, ThingKind } from "../../../items/items";
 import { linkKindsIn, linksIn, newKey, newThingKind, removeThingKind, thingKindsIn, thingsIn } from "../../../world/world";
-import { cloneLinkKind, fieldsOffered, flavoursOf, hasKind, kindTree, flagsIn, linkKindAsRead, linkKindIs, linkKindTree, makeMatchingKind, removeLinkKind, setEndsDiffer, setFlavourOf, setLinkFlavourOf } from "../../../world/kinds";
+import { cloneLinkKind, fieldsOffered, flavoursOf, hasKind, kindTree, flagsIn, linkKindAsRead, linkKindIs, linkKindTree, makeMatchingKind, removeLinkKind, setEndsDiffer, setFlavourOf, setLinkFlavourOf, setsTakes, takesSetBy, withoutOwnTakes } from "../../../world/kinds";
 import { MisfitList } from "./misfit-list";
 import type { AppData } from "../../app-data";
 import { differencesOf, firstTree, revertDifference } from "../../../world/places";
@@ -171,7 +171,13 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
   const thingKinds = kindTree(data.items, kind.world); // flavours after their kind
   const count = linksIn(data.items, kind.world).filter((l) => l.linkKind === kind.key).length;
   const isTree = firstTree(data.items, kind.world) === kind.key; // first in the order: shown first
-  const strict = (kind.strictness ?? "strict") === "strict";
+  // A flavour takes what its nearest parent that sets it takes, until it sets its own (owner, 6 Dec):
+  // shown here as that parent's, and the first change copies them in before changing.
+  const takesFrom = kind.flavourOf && !setsTakes(kind) ? takesSetBy(data.items, kind.flavourOf) : undefined;
+  const takes = takesFrom ?? kind;
+  const inherited = takesFrom ? { scope: takesFrom.scope, endsDiffer: takesFrom.endsDiffer, expectsFrom: takesFrom.expectsFrom, expectsTo: takesFrom.expectsTo, exclude: takesFrom.exclude } : {};
+  const parentTakes = kind.flavourOf && setsTakes(kind) ? takesSetBy(data.items, kind.flavourOf) : undefined;
+  const strict = (kind.strictness ?? (kind.flavourOf ? linkKindAsRead(data.items, kind.flavourOf)?.strictness : undefined) ?? "strict") === "strict";
   const isConnection = kind.hierarchy === "none";
   const isLinkContainer = kind.hierarchy === "links";
   const connectionKinds = linkKindsIn(data.items, kind.world).filter((k) => k.hierarchy === "none");
@@ -297,19 +303,31 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
       ) : (
         <>
       {/* One list for both ends, or one per end: never both (owner, 26 Nov). */}
+      {kind.flavourOf && (!setsTakes(kind) ? (
+        takesFrom ? 
+        <p className="sub">As {takesFrom.name}{takesFrom.key === kind.flavourOf ? "" : ` (through ${data.items.find((i) => i.key === kind.flavourOf)?.name ?? "its parent"})`}: a change here gives {kind.name || "it"} its own.</p>
+        : <p className="sub">As its parents: nothing set, so anything. A change here gives {kind.name || "it"} its own.</p>
+      ) : (
+        <p className="sub">
+          Its own.{" "}
+          <button className="link" onClick={() => (isDraft ? replace({ ...kind, scope: undefined, endsDiffer: undefined, expectsFrom: undefined, expectsTo: undefined, exclude: undefined }) : save(withoutOwnTakes(data.items, kind.key)))}>
+            Take {parentTakes?.name ?? data.items.find((i) => i.key === kind.flavourOf)?.name ?? "its parent"}'s instead
+          </button>
+        </p>
+      ))}
       <nav className="segments small">
-        <button className={!kind.endsDiffer ? "on" : ""} onClick={() => replace(setEndsDiffer(kind, false))}>Same at both ends</button>
-        <button className={kind.endsDiffer ? "on" : ""} onClick={() => replace(setEndsDiffer(kind, true))}>Ends differ</button>
+        <button className={!takes.endsDiffer ? "on" : ""} onClick={() => replace(setEndsDiffer({ ...kind, ...inherited }, false))}>Same at both ends</button>
+        <button className={takes.endsDiffer ? "on" : ""} onClick={() => replace(setEndsDiffer({ ...kind, ...inherited }, true))}>Ends differ</button>
       </nav>
-      {kind.endsDiffer ? (
+      {takes.endsDiffer ? (
         <>
-          <KindChips label={kind.hierarchy === "none" ? "From takes" : "Inside takes"} hint="Nothing ticked: every kind not left out." kinds={thingKinds} on={kind.expectsFrom} onToggle={(k) => change({ expectsFrom: toggle(kind.expectsFrom, k) })} />
-          <KindChips label={kind.hierarchy === "none" ? "To takes" : "Container takes"} hint="Nothing ticked: every kind not left out." kinds={thingKinds} on={kind.expectsTo} onToggle={(k) => change({ expectsTo: toggle(kind.expectsTo, k) })} />
+          <KindChips label={kind.hierarchy === "none" ? "From takes" : "Inside takes"} hint="Nothing ticked: every kind not left out." kinds={thingKinds} on={takes.expectsFrom} onToggle={(k) => change({ ...inherited, expectsFrom: toggle(takes.expectsFrom, k) })} />
+          <KindChips label={kind.hierarchy === "none" ? "To takes" : "Container takes"} hint="Nothing ticked: every kind not left out." kinds={thingKinds} on={takes.expectsTo} onToggle={(k) => change({ ...inherited, expectsTo: toggle(takes.expectsTo, k) })} />
         </>
       ) : (
-        <KindChips label="Takes" hint="Nothing ticked: every kind not left out." kinds={thingKinds} on={kind.scope} onToggle={(k) => change({ scope: toggle(kind.scope, k) })} />
+        <KindChips label="Takes" hint="Nothing ticked: every kind not left out." kinds={thingKinds} on={takes.scope} onToggle={(k) => change({ ...inherited, scope: toggle(takes.scope, k) })} />
       )}
-      <KindChips label="Leaves out (both ends)" hint="Their flavours too, unless ticked to take." kinds={thingKinds} on={kind.exclude} onToggle={(k) => change({ exclude: toggle(kind.exclude, k) })} />
+      <KindChips label="Leaves out (both ends)" hint="Their flavours too, unless ticked to take." kinds={thingKinds} on={takes.exclude} onToggle={(k) => change({ ...inherited, exclude: toggle(takes.exclude, k) })} />
         </>
       )}
       </CardFold>

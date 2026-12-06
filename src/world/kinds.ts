@@ -9,7 +9,7 @@ import type { Item, KindField, Link, LinkKind, Thing, ThingField, ThingKind } fr
 import { linkKindsIn, newKey, newThingKind, shownAs, thingKindsIn, thingsIn, worldOf } from "./world";
 import { containerOf, containerTypeOf, CONTAINER_WORDS } from "./containers";
 import { positionFlags, type Flag, type Level } from "./positions";
-import { featureMisfits } from "./features";
+import { featureMisfits, featuresOf } from "./features";
 
 // A kind and the kinds it's a flavour of, from itself up: Free city, City, Place.
 export function kindLine(items: Item[], world: string, kind: string): ThingKind[] {
@@ -318,7 +318,10 @@ export function flagsIn(items: Item[], world: string, level?: Level): Flag[] {
 // are breaks; warn ones are warnings.
 function featureFlags(items: Item[], world: string): Flag[] {
   const holders = [...thingKindsIn(items, world), ...thingsIn(items, world)];
-  return holders.flatMap((h) => featureMisfits(items, h.key).map((m) => ({ level: m.strict ? ("break" as const) : ("warn" as const), item: h.key, why: `${h.name}: ${m.why}` })));
+  const misfits = holders.flatMap((h) => featureMisfits(items, h.key).map((m) => ({ level: m.strict ? ("break" as const) : ("warn" as const), item: h.key, why: `${h.name}: ${m.why}` })));
+  // A second copy still to be named (owner, 6 Dec: "one of which needs to be named").
+  const unnamed = thingsIn(items, world).flatMap((h) => featuresOf(items, h.key).filter((r) => r.needsName).map((r) => ({ level: "warn" as const, item: h.key, why: `${h.name}: a second ${r.feature.name} needs a name` })));
+  return [...misfits, ...unnamed];
 }
 
 // Items alike in every way (owner, 6 Dec: "two John Smiths with exactly the same values need some way

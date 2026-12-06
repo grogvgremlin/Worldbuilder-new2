@@ -12,12 +12,12 @@
 import { useState, type ReactElement } from "react";
 import type { Feature, Item, Link, Thing, ThingKind } from "../../../items/items";
 import { linkTitle } from "../../../world/links";
-import { activateFeature, detachFeature, featureMisfits, featuresOf, joinsHere, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
+import { activateFeature, detachFeature, addCopy, featureMisfits, featuresOf, joinsHere, nameCopy, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
 import { featuresIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
 import { CardFold, type Card } from "./card-fold";
 import { useRemembered } from "./remembered";
-import { ValueBox } from "./text-box";
+import { TextBox, ValueBox } from "./text-box";
 
 type Holder = Thing | ThingKind | Link; // a connector too (F4)
 // A holder's name as a heading: a connector has none of its own, so its ends.
@@ -102,7 +102,7 @@ function Section({ top, reads, tools }: { top: string; reads: FeatureRead[]; too
           </span>
         )}
       </summary>
-      {reads.map((r) => <FeatureRow key={r.feature.key} r={r} tools={tools} />)}
+      {reads.map((r) => <FeatureRow key={r.id} r={r} tools={tools} />)}
     </details>
   );
 }
@@ -150,10 +150,10 @@ function ByType({ reads, depth, tools }: { reads: FeatureRead[]; depth: number; 
       {loose.length > 0 && depth === 0 && groups.length > 0 ? (
         <details className="fold feature-box" open>
           <summary><span className="title">No type</span></summary>
-          {loose.map((r) => <FeatureRow key={r.feature.key} r={r} tools={tools} />)}
+          {loose.map((r) => <FeatureRow key={r.id} r={r} tools={tools} />)}
         </details>
       ) : (
-        loose.map((r) => <FeatureRow key={r.feature.key} r={r} tools={tools} />)
+        loose.map((r) => <FeatureRow key={r.id} r={r} tools={tools} />)
       )}
     </>
   );
@@ -172,18 +172,25 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
   const viaKind = topItem?.kind === "thing-kind" ? itemOf(data.items, r.route[1]) : undefined;
   const viaPackage = isFeature(viaKind) && viaKind.form === "package" ? `📦 ${viaKind.name}` : undefined;
   const from = view === "type" ? (byHand ? "by hand" : topItem?.name) : viaPackage;
-  const set = (field: string, value: string) => save(setFeatureValue(data.items, holder.key, r.feature.key, field, value));
+  const set = (field: string, value: string) => save(setFeatureValue(data.items, holder.key, r.feature.key, field, value, r.copy));
+  const isCopy = r.id !== r.feature.key; // a second one (owner, 6 Dec): named here, its own values
   return (
     <div className={r.off ? "feature-row off" : "feature-row"}>
       <div className="feature-name">
         <b>{r.preset ? r.preset.name : r.feature.name}</b>
+        {r.copy && <b> · {r.copy}</b>}
+        {r.needsName && (editing ? (
+          <TextBox className="field-box copy-name" value="" placeholder={`name this ${r.feature.name.toLowerCase()} (South gate)`} onSave={(v) => v.trim() && save(nameCopy(data.items, holder.key, r, v))} />
+        ) : <span className="sub warn"> · a second one: needs a name</span>)}
         {r.preset && <span className="sub"> ({r.feature.name} preset)</span>}
         {from && <span className="sub"> · {from}</span>}
         {r.off && <span className="sub"> · <span className="diff-mark">◆</span> switched off</span>}
         {r.backOn && <span className="sub"> · <span className="diff-mark">◆</span> on here, off on {itemOf(data.items, r.backOn)?.name ?? "its template"}</span>}
         {editing && (
           <span className="feature-actions">
-            {byHand ? (
+            {isCopy ? (
+              r.copy && <button className="link" onClick={() => save(setFeatureOn(data.items, holder.key, r.id, r.off))}>{r.off ? "Switch on" : byHand ? "Remove" : "Switch off"}</button>
+            ) : byHand ? (
               <>
                 {r.preset && <button className="link" onClick={() => save(detachFeature(data.items, holder.key, top))}>Detach</button>}
                 <button className="link" onClick={() => save(setFeatureOn(data.items, holder.key, top, false))}>{r.backOn ? "Revert" : "Remove"}</button>
@@ -191,7 +198,7 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
             ) : (
               <button className="link" onClick={() => save(setFeatureOn(data.items, holder.key, r.feature.key, r.off))}>{r.off ? "Switch on" : "Switch off"}</button>
             )}
-            {own && <button className="link" onClick={() => save(revertFeature(data.items, holder.key, r.feature.key))}>Revert all</button>}
+            {own && <button className="link" onClick={() => save(revertFeature(data.items, holder.key, r.feature.key, undefined, r.copy))}>Revert all</button>}
           </span>
         )}
       </div>
@@ -202,7 +209,7 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
           <div className="field" key={v.field}>
             <span className="label">{v.own && <span className="diff-mark" title={`Differs: it follows "${v.inherited || "blank"}"`}>◆ </span>}{v.field}</span>
             {editing ? <ValueBox value={v.value} choices={field?.choices} placeholder={field?.about ?? "—"} onSave={(x) => set(v.field, x)} /> : <span>{v.value || "—"}</span>}
-            {editing && v.own && <button className="link" onClick={() => save(revertFeature(data.items, holder.key, r.feature.key, v.field))}>Revert</button>}
+            {editing && v.own && <button className="link" onClick={() => save(revertFeature(data.items, holder.key, r.feature.key, v.field, r.copy))}>Revert</button>}
           </div>
         );
       })}
@@ -218,15 +225,25 @@ function FeaturePicker({ data, holder, view, setView, save, onClose }: { data: A
   const all = featuresIn(data.items, holder.world).filter((f) => (f.for ?? "items") === (holder.kind === "link" ? "connectors" : "items"));
   const matches = (f: Feature) => !find.trim() || f.name.toLowerCase().includes(find.trim().toLowerCase());
   const nameOf = (key: string) => itemOf(data.items, key)?.name ?? "?";
-  const add = (key: string, choice?: "there" | "new") => {
-    const out = activateFeature(data.items, holder.key, key, choice);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const add = (key: string, choice?: "there" | "new" | "both") => {
+    const out = activateFeature(data.items, holder.key, key, choice, names);
     if (out.clashes.length && !choice) return setClash({ key, clashes: out.clashes });
     setClash(null);
     save(out.items);
   };
   const on = (key: string) => (holder.features ?? []).includes(key);
+  // One more of a feature already on (owner, 6 Dec: two gatehouses), named as it's added.
+  const another = (key: string) => {
+    const name = prompt(`Another ${nameOf(key)} on ${holderName(data.items, holder)}: its name (South gate)`);
+    if (name?.trim()) save(addCopy(data.items, holder.key, key, name));
+  };
   // What it may take (F2): one refused shows why instead of Add; one only warned about says so.
   const button = (key: string) => {
+    const f = itemOf(data.items, key);
+    const single = isFeature(f) && f.form === "feature";
+    // On already, by hand or by a package: one more of it, named.
+    if (single && featuresOf(data.items, holder.key).some((r) => r.feature.key === key && !r.off)) return <button onClick={() => another(key)}>+ Another</button>;
     if (on(key)) return <button disabled>On</button>;
     const misfits = featureMisfits(data.items, holder.key, key);
     const strict = misfits.filter((m) => m.strict);
@@ -310,7 +327,14 @@ function FeaturePicker({ data, holder, view, setView, save, onClose }: { data: A
               <button onClick={() => add(clash.key, "new")}>Take the new one</button>
               <button className="link" onClick={() => setClash(null)}>Cancel</button>
             </div>
-            <p className="sub">The one not kept is switched off here, as a difference.</p>
+            <p className="sub">The one not kept is switched off here, as a difference. Or keep both: name the new one.</p>
+            {clash.clashes.map((c) => (
+              <div className="field" key={c.feature}>
+                <span className="label">New {nameOf(c.feature)}</span>
+                <input className="field-box" placeholder="its name (North gate)" value={names[c.feature] ?? ""} onChange={(e) => setNames({ ...names, [c.feature]: e.target.value })} />
+              </div>
+            ))}
+            <div className="buttons"><button disabled={clash.clashes.some((c) => !names[c.feature]?.trim())} onClick={() => add(clash.key, "both")}>Keep both</button></div>
           </div>
         ) : (
           <>

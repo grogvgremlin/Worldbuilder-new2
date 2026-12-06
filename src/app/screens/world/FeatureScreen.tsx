@@ -33,7 +33,7 @@ export function FeatureList({ data, nav, world, which, show = "features" }: { da
   if (show === "packages")
     return (
       <>
-        <p className="sub">A package is what comes together (a fortified town: stone walls, a gatehouse): put it on a template or an item and its features arrive, linked. A feature can be in several packages.</p>
+        <p className="sub">A package is what comes together (a fortified town: stone walls, a gatehouse): put it on a template or an item and its features arrive, linked. A feature can be in several packages, and twice in one (two gatehouses: the second is named on the item).</p>
         <ul className="list kind-rows">
           {all.filter((f) => f.form === "package").map((p) => (
             <li key={p.key}>
@@ -235,7 +235,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
         <CardFold card="feature" id="has" title={`What it has (${(feature.has ?? []).length})`} startOpen>
           <ul className="list">
             {(feature.has ?? []).map((k, n) => (
-              <li key={k} className="ordered-row">
+              <li key={`${k}-${n}`} className="ordered-row">
                 <button onClick={() => nav.open({ name: "feature", key: k })}><span className="title">{nameOf(k)}</span><span className="sub">{FORM_WORDS[all.find((f) => f.key === k)?.form ?? "feature"]}</span></button>
                 {editing && <button className="link remove-x" aria-label="Take out" onClick={() => change({ has: (feature.has ?? []).filter((_, j) => j !== n) })}>✕</button>}
               </li>
@@ -244,7 +244,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
           {editing && <div className="inline-add">
             <select value="" onChange={(e) => e.target.value && change({ has: [...(feature.has ?? []), e.target.value] })}>
               <option value="">Add a feature or preset…</option>
-              {all.filter((f) => (f.form === "feature" || f.form === "preset") && !(feature.has ?? []).includes(f.key)).map((f) => <option key={f.key} value={f.key}>{f.form === "preset" ? `${f.name} (${nameOf(f.of ?? "")})` : f.name}</option>)}
+              {all.filter((f) => f.form === "feature" || f.form === "preset").map((f) => <option key={f.key} value={f.key}>{f.form === "preset" ? `${f.name} (${nameOf(f.of ?? "")})` : f.name}{(feature.has ?? []).includes(f.key) ? " (another)" : ""}</option>)}
             </select>
           </div>}
         </CardFold>

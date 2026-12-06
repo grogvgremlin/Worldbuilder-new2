@@ -6,7 +6,7 @@ import { groupsViewKey, LOOSE, networksViewKey, treesViewKey } from "../../../wo
 import { groupsIn } from "../../../world/groups";
 import { useState } from "react";
 import { useRemembered } from "./remembered";
-import { linkKindsOf, linkKindTree } from "../../../world/kinds";
+import { linkKindsOf, linkKindTree, tickWithFlavours } from "../../../world/kinds";
 
 // The tree a world's screens follow: the one chosen last (remembered), else the main tree. The
 // Diagram can also show a network (a connection link kind: owner, 27 Nov); elsewhere a network
@@ -76,7 +76,7 @@ export function ViewPicker({ data, world, view, onChange, onOpen }: { data: AppD
   const toggle = (key: string) => {
     const next = chosen.includes(key) ? chosen.filter((k) => k !== key) : [...chosen, key];
     if (view.type === "tree") return next.length && onChange({ trees: trees.map((t) => t.key).filter((k) => next.includes(k)) }); // one tree always shown, in the world's order
-    onChange(view.type === "network" ? { networks: next } : { groups: next });
+    onChange(view.type === "network" ? { networks: tickWithFlavours(data.items, world, chosen, key) } : { groups: next });
   };
   const summary = chosen.length === 0 ? "choose…" : chosen.length === 1 ? list.find((c) => c.key === chosen[0])?.name ?? "1" : `${chosen.length} shown`;
   return (

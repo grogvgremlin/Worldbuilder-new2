@@ -27,7 +27,7 @@ import { ScopePanel } from "./scope-panel";
 import { groupOutlines, treeOutlines, type Outline } from "../../../world/outlines";
 import { colourOf } from "./area-colours";
 import { OverlayList, OverlayMenu, type OverlayRow, type OverlaySet } from "./overlays";
-import { itemsWithMisfits, flagsIn, refusal, takesText, withLinkFlavours } from "../../../world/kinds";
+import { itemsWithMisfits, flagsIn, refusal, takesText, tickWithFlavours, withLinkFlavours } from "../../../world/kinds";
 import { containerOf } from "../../../world/containers";
 import { thingKindsIn, shownAs } from "../../../world/world";
 import type { AppData } from "../../app-data";
@@ -287,14 +287,23 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // Network types shown now: as the view's networks, or as Layers rows switched on.
   const kindsShownNow = () => [...(network ? shownKinds : []), ...(linksOn ? linkKindsIn(data.items, world).filter((k) => k.hierarchy === "none" && !hiddenOutlines.includes(linkRowId(k.key))).map((k) => k.key) : [])];
   const toggleLinkKind = (id: string) => {
-    // Its link containers follow it (owner, 1 Dec), unless a type still shown is in them too (6 Dec).
-    const kind = (outlineSets.find((x) => x.id === LINKS_SET)?.rows.find((r) => r.id === id))?.key;
-    const turningOff = linksOn && !hiddenOutlines.includes(id);
-    const boxes = !kind ? [] : turningOff ? containersGoingWith(data.items, world, [kind], kindsShownNow().filter((k) => k !== kind)).map(containerRowId) : containersFor([kind]).map((c) => containerRowId(c.key));
-    if (turningOff) return setHiddenOutlines([...hiddenOutlines, id, ...boxes.filter((b) => !hiddenOutlines.includes(b))]);
+    // With its flavours (owner, 6 Dec): ticked, they come on too; unticked, they and its parents go off.
+    const rows = outlineSets.find((x) => x.id === LINKS_SET)?.rows ?? [];
+    const kind = rows.find((r) => r.id === id)?.key;
+    if (!kind) return;
+    const shown = linksOn ? rows.filter((r) => !hiddenOutlines.includes(r.id)).map((r) => r.key) : [];
+    const next = tickWithFlavours(data.items, world, shown, kind);
+    const off = shown.filter((k) => !next.includes(k));
+    if (off.length) {
+      // Its link containers follow it (owner, 1 Dec), unless a type still shown is in them too (6 Dec).
+      const boxes = containersGoingWith(data.items, world, off, kindsShownNow().filter((k) => !off.includes(k))).map(containerRowId);
+      return setHiddenOutlines([...hiddenOutlines, ...[...off.map(linkRowId), ...boxes].filter((r) => !hiddenOutlines.includes(r))]);
+    }
+    const on = next.filter((k) => !shown.includes(k)).map(linkRowId);
+    const boxes = containersFor(next.filter((k) => !shown.includes(k))).map((c) => containerRowId(c.key));
     if (boxes.length && !containersShown) setContainersShown(true);
-    const quiet = linksOn ? [] : outlineSets.find((x) => x.id === LINKS_SET)!.rows.map((r) => r.id).filter((r) => r !== id);
-    setHiddenOutlines([...hiddenOutlines.filter((h) => h !== id && !quiet.includes(h) && !boxes.includes(h)), ...quiet]);
+    const quiet = linksOn ? [] : rows.map((r) => r.id).filter((r) => !on.includes(r));
+    setHiddenOutlines([...hiddenOutlines.filter((h) => !on.includes(h) && !quiet.includes(h) && !boxes.includes(h)), ...quiet]);
     if (!outlinesAll) setOutlinesAll(true);
     if (!linksShown) setLinksShown(true);
   };

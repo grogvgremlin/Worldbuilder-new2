@@ -23,7 +23,21 @@ describe("a world to a file and back", () => {
 
   it("is in readable sections", () => {
     const parsed = YAML.parse(text(worldFile(sample(), "averland-borders")));
-    expect(Object.keys(parsed)).toEqual(["format", "world", "thingKinds", "linkKinds", "things", "links"]);
+    expect(Object.keys(parsed)).toEqual(["format", "world", "thingKinds", "linkKinds", "features", "things", "links"]);
+  });
+
+  it("carries features, presets and packages (owner, 5 Dec), and what's activated on items", async () => {
+    const { newFeature } = await import("../src/world/world");
+    const { activateFeature } = await import("../src/world/features");
+    let items = sample();
+    const walls = newFeature(items, "averland-borders", "Walls", "feature", { fields: [{ name: "height" }] });
+    items = [...items, walls];
+    const town = thingsIn(items, "averland-borders")[0].key;
+    items = activateFeature(items, town, walls.key).items;
+    const read = readWorldFile(text(worldFile(items, "averland-borders")));
+    expect(read.problems).toEqual([]);
+    expect(read.items.find((i) => i.key === walls.key)).toEqual(walls);
+    expect((read.items.find((i) => i.key === town) as Thing).features).toEqual([walls.key]);
   });
 
   it("takes JSON, and a backup's items list holding one world", () => {

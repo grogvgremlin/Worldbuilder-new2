@@ -59,6 +59,8 @@ export function FlagButtons({ flags, onOpen }: { flags: Misfit[]; onOpen: () => 
 export function MisfitList({ data, nav, misfits, save, onShow }: { data: AppData; nav: Nav; misfits: Misfit[]; save: (items: Item[]) => Promise<void>; onShow?: (v: FlagView) => void }) {
   const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? key;
   const world = data.openWorld ?? "";
+  // A flag on a template (what it takes, F2) opens the template's card; one on an item, the item's.
+  const cardOf = (key: string) => (data.items.find((i) => i.key === key)?.kind === "thing-kind" ? ({ name: "thing-kind", key } as const) : ({ name: "place", key } as const));
   if (misfits.length === 0) return <p className="sub">Nothing flagged.</p>;
   return (
     <>
@@ -78,13 +80,13 @@ export function MisfitList({ data, nav, misfits, save, onShow }: { data: AppData
                     <button className="link" onClick={() => nav.open({ name: "place", key: link.to })}>{nameOf(link.to)}</button>
                   </>
                 ) : m.item ? (
-                  <button className="link" onClick={() => nav.open({ name: "place", key: m.item! })}>{nameOf(m.item)}</button>
+                  <button className="link" onClick={() => nav.open(cardOf(m.item!))}>{nameOf(m.item)}</button>
                 ) : null}
               </span>
               <span className={`sub flag-why-${m.level}`}>{m.why}</span>
               {/* What to do about it (owner, 6 Dec: "open the card, or open the tree"). */}
               <span className="flag-offers">
-                <button className="link" onClick={() => nav.open(link ? { name: "link", key: link.key } : { name: "place", key: m.item! })}>Open card</button>
+                <button className="link" onClick={() => nav.open(link ? { name: "link", key: link.key } : cardOf(m.item!))}>Open card</button>
                 {view && <> · <button className="link" onClick={() => (onShow ? onShow(view) : showFromElsewhere(nav, world, view))}>Open the {view.type} ({nameOf(view.kind)})</button></>}
               </span>
               {m.similar && <SimilarItems data={data} nav={nav} keys={m.similar} />}

@@ -4,9 +4,9 @@
 // direction, hierarchy, what it expects at each end; the app warns, never blocks).
 import { ChildCards } from "./child-cards";
 import { useEffect, useRef, useState } from "react";
-import type { Item, LinkKind, ThingKind } from "../../../items/items";
-import { linkKindsIn, linksIn, newKey, newThingKind, removeThingKind, thingKindsIn, thingsIn } from "../../../world/world";
-import { cloneLinkKind, fieldsOffered, flavoursOf, hasKind, kindTree, flagsIn, linkKindAsRead, linkKindIs, linkKindTree, makeMatchingKind, removeLinkKind, setEndsDiffer, setFlavourOf, setLinkFlavourOf, setsTakes, takesSetBy, withoutOwnTakes } from "../../../world/kinds";
+import type { Feature, Item, LinkKind, ThingKind } from "../../../items/items";
+import { featuresIn, linkKindsIn, linksIn, newKey, newThingKind, removeThingKind, thingKindsIn, thingsIn } from "../../../world/world";
+import { cloneLinkKind, fieldsOffered, flavoursOf, hasKind, kindLine, kindTree, flagsIn, linkKindAsRead, linkKindIs, linkKindTree, makeMatchingKind, removeLinkKind, setEndsDiffer, setFlavourOf, setLinkFlavourOf, setsTakes, takesSetBy, withoutOwnTakes } from "../../../world/kinds";
 import { MisfitList } from "./misfit-list";
 import type { AppData } from "../../app-data";
 import { differencesOf, firstTree, revertDifference } from "../../../world/places";
@@ -143,6 +143,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
       {/* A kind is a template (owner, 5 Dec): the same features viewer as an item's, its features
           reaching its items and flavours. The kind card is always open for editing. */}
       {!isDraft && <FeaturesSection data={data} holder={kind} editing save={save} card="thing-kind" />}
+      {!isDraft && <TakesFold data={data} kind={kind} change={change} />}
       <CardFold card="thing-kind" id="items" title={`Items from this template (${used.length})`}>
       <p className="sub">{folds.controls}</p>
       {/* Split: this kind itself, then each flavour (any depth), each folding (owner, 26 Nov). */}
@@ -669,6 +670,47 @@ function FollowsSection({ data, nav, kind, save }: { data: AppData; nav: Nav; ki
 // the direction drop-down so prominent … base settings that get changed move under a 'derived settings'
 // section"): what it follows from its parent, and what it sets itself (◆), each with Revert.
 const LOOK = ["colour", "line", "ends", "curve"] as const;
+// What its items may take (F2; owner, 5 Dec: "a kind allows groups, each strict or warn"): ticks for
+// the feature groups (a sub-group comes with its group), and whether one outside is refused or flagged.
+// A flavour with none of its own reads its parent's.
+function TakesFold({ data, kind, change }: { data: AppData; kind: ThingKind; change: (patch: Partial<ThingKind>) => void }) {
+  const groups = featuresIn(data.items, kind.world, "group").filter((g) => (g.for ?? "items") === "items");
+  const fromAbove = kind.featuresAllowed ? undefined : kindLine(data.items, kind.world, kind.key).find((k) => k.featuresAllowed);
+  const rule = kind.featuresAllowed;
+  const depthOf = (g: Feature, seen: string[] = []): number => (g.in && !seen.includes(g.in) && groups.some((x) => x.key === g.in) ? 1 + depthOf(groups.find((x) => x.key === g.in)!, [...seen, g.key]) : 0);
+  const ordered = (parent?: string, seen: string[] = []): Feature[] =>
+    groups.filter((g) => (parent ? g.in === parent : !g.in || !groups.some((x) => x.key === g.in)) && !seen.includes(g.key)).flatMap((g) => [g, ...ordered(g.key, [...seen, g.key])]);
+  const nameOf = (key: string) => groups.find((g) => g.key === key)?.name ?? "?";
+  const tick = (key: string, on: boolean) => {
+    const now = rule?.groups ?? fromAbove?.featuresAllowed?.groups ?? [];
+    const next = on ? [...now, key] : now.filter((k) => k !== key);
+    change({ featuresAllowed: next.length ? { groups: next, ...(rule?.warn ?? fromAbove?.featuresAllowed?.warn ? { warn: true } : {}) } : undefined });
+  };
+  return (
+    <CardFold card="thing-kind" id="takes" title="What it takes">
+      <p className="sub">
+        {rule ? `Its items take features from the groups ticked; one outside is ${rule.warn ? "flagged" : "refused"}.` : fromAbove ? `From ${fromAbove.name}: ${fromAbove.featuresAllowed!.groups.map(nameOf).join(", ") || "nothing"}. Tick here to set its own.` : "Anything: tick groups to limit it."}
+      </p>
+      {groups.length === 0 && <p className="sub">No feature groups yet: make them in Kinds → Features.</p>}
+      {ordered().map((g) => (
+        <label key={g.key} className="choice" style={{ marginLeft: depthOf(g) * 16 }}>
+          <input type="checkbox" checked={(rule ?? fromAbove?.featuresAllowed)?.groups.includes(g.key) ?? false} onChange={(e) => tick(g.key, e.target.checked)} /> {g.name}
+        </label>
+      ))}
+      {rule && (
+        <div className="field">
+          <span className="label">One outside</span>
+          <select value={rule.warn ? "warn" : "strict"} onChange={(e) => change({ featuresAllowed: { groups: rule.groups, ...(e.target.value === "warn" ? { warn: true } : {}) } })}>
+            <option value="strict">is refused</option>
+            <option value="warn">is flagged</option>
+          </select>
+          <button className="link" onClick={() => change({ featuresAllowed: undefined })}>{kind.flavourOf && kindLine(data.items, kind.world, kind.flavourOf).some((k) => k.featuresAllowed) ? "As its parent" : "Take anything"}</button>
+        </div>
+      )}
+    </CardFold>
+  );
+}
+
 function DerivedSettings({ data, kind, change, save }: { data: AppData; kind: LinkKind; change: (patch: Partial<LinkKind>) => void; save: (items: Item[]) => Promise<void> }) {
   const [changing, setChanging] = useState(false);
   const parent = data.items.find((i): i is LinkKind => i.kind === "link-kind" && i.key === kind.flavourOf);

@@ -191,6 +191,7 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
     const holder = items.find((i) => i.key === thing) as Thing;
     if ((holder.features ?? []).includes(found[0].key)) return void readBack.push(`${holder.name}: + ${label} (already)`);
     const done = activateFeature(items, thing, found[0].key);
+    if (done.refused.length) return void problems.push(`line ${n}: ${holder.name} can't take ${found[0].name}: ${done.refused.map((m) => m.why).join("; ")}`);
     if (done.clashes.length) return void problems.push(`line ${n}: ${found[0].name} brings ${done.clashes.map((c) => nameOf(c.feature)).join(", ")}, already on from ${[...new Set(done.clashes.map((c) => nameOf(c.there)))].join(", ")}: add it from ${holder.name}'s card to choose which to keep`);
     items = done.items;
     readBack.push(`${holder.name}: + ${label}`);

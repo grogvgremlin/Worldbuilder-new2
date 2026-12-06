@@ -102,7 +102,7 @@ function Grouped({ data, world, rows, picked, onPick, onOpen }: { data: AppData;
   const lastTap = useRef<{ key: string; time: number } | null>(null);
   const groups = kindTree(data.items, world)
     .map(({ kind, depth }) => ({ id: kind.key, title: `${kind.icon ?? ""} ${kind.name}`, depth, list: rows.filter((r) => r.thing.kinds[0] === kind.key).sort((a, b) => a.thing.name.localeCompare(b.thing.name)) }))
-    .concat([{ id: "none", title: "No kind", depth: 0, list: rows.filter((r) => r.thing.kinds.length === 0) }])
+    .concat([{ id: "none", title: "No item template", depth: 0, list: rows.filter((r) => r.thing.kinds.length === 0) }])
     .filter((g) => g.list.length > 0);
   const tap = (row: Row) => {
     const before = lastTap.current;

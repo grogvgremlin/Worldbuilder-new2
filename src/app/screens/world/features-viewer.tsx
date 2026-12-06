@@ -80,7 +80,7 @@ function Section({ top, reads, tools }: { top: string; reads: FeatureRead[]; too
   const item = itemOf(data.items, top);
   const fromKind = item?.kind === "thing-kind";
   const own = isFeature(item); // a package activated here
-  const title = top === "by hand" ? "Added by hand" : fromKind ? `From ${item!.name} (${holder.kind === "thing" ? "its kind" : "the kind it's a flavour of"})` : `📦 ${item?.name ?? "?"}`;
+  const title = top === "by hand" ? "Added by hand" : fromKind ? `From ${item!.name} (${holder.kind === "thing" ? "its item template" : "the template it's a flavour of"})` : `📦 ${item?.name ?? "?"}`;
   return (
     <details className="fold feature-box" open>
       <summary>

@@ -7,7 +7,8 @@
 // copied: an item, or a kind (a kind is a template), lists them in `features`, and a change to them
 // reaches everything they're on. Here an item can:
 //   - switch one off (`featuresOff`: a feature, or "route>feature", off only as that route brings it);
-//   - set its own values (in `fields`, `of` the feature): a difference, with Revert;
+//   - set its own values (an item's in `fields`, a kind's in `values`, `of` the feature): a difference,
+//     with Revert; a kind's own values reach its items and flavours, the nearest kind's first;
 //   - relink (drop its differences) or detach (a local copy that no longer follows).
 // One reading, featuresOf: an item's kinds first (their flavour lines from the top: flavours are
 // sub-templates), then its own activations; each opened down to its features; a feature brought twice
@@ -86,7 +87,7 @@ export function featuresOf(items: Item[], holderKey: string): FeatureRead[] {
     const all = routes.filter((r) => r.feature.key === key);
     const on = all.find((r) => !isOff(holder, r.top, key, r.kindOffs, r.onKind));
     const r = on ?? all[0];
-    return { feature: r.feature, route: r.route, off: !on, values: valuesOf(holder, r.feature, r.preset), preset: r.preset, groups: groupsOf(items, r.feature) };
+    return { feature: r.feature, route: r.route, off: !on, values: valuesOf(items, holder, r.feature, r.preset), preset: r.preset, groups: groupsOf(items, r.feature) };
   });
 }
 
@@ -97,10 +98,24 @@ function groupsOf(items: Item[], feature: Feature): Feature[] {
   return out;
 }
 
-function valuesOf(holder: Holder, feature: Feature, preset?: Feature): ValueRead[] {
-  const own = holder.kind === "thing" ? holder.fields.filter((f) => f.of === feature.key) : [];
+// A holder's own values: an item's in `fields`, a kind's in `values` (each `of` its feature).
+function ownValues(holder: Holder): ThingField[] {
+  return holder.kind === "thing" ? holder.fields : holder.values ?? [];
+}
+
+// The kinds a holder inherits values from, nearest first: an item's kinds and their lines; a kind's
+// parents (its flavour line above it).
+function kindsAbove(items: Item[], holder: Holder): ThingKind[] {
+  if (holder.kind === "thing") return holder.kinds.flatMap((k) => kindLine(items, holder.world, k));
+  return holder.flavourOf ? kindLine(items, holder.world, holder.flavourOf) : [];
+}
+
+function valuesOf(items: Item[], holder: Holder, feature: Feature, preset?: Feature): ValueRead[] {
+  const own = ownValues(holder).filter((f) => f.of === feature.key);
+  const above = kindsAbove(items, holder);
   return (feature.fields ?? []).map((field) => {
-    const inherited = preset?.values?.find((v) => v.field === field.name)?.value ?? "";
+    const fromKind = above.flatMap((k) => k.values ?? []).find((v) => v.of === feature.key && v.field === field.name)?.value;
+    const inherited = fromKind ?? preset?.values?.find((v) => v.field === field.name)?.value ?? "";
     const mine = own.find((f) => f.field === field.name);
     return mine ? { field: field.name, value: mine.value, own: true, inherited } : { field: field.name, value: inherited, own: false };
   });
@@ -113,7 +128,7 @@ function changed(items: Item[], key: string, change: (h: Holder) => Holder): Ite
 // Empty lists aren't kept.
 function tidy(h: Holder): Holder {
   const out = { ...h } as Record<string, unknown>;
-  for (const f of ["features", "featuresOff"]) if (Array.isArray(out[f]) && (out[f] as unknown[]).length === 0) delete out[f];
+  for (const f of ["features", "featuresOff", "values"]) if (Array.isArray(out[f]) && (out[f] as unknown[]).length === 0) delete out[f];
   return out as Holder;
 }
 
@@ -147,20 +162,23 @@ export function setFeatureOn(items: Item[], holderKey: string, key: string, on: 
   return featuresOf(unmarked, holderKey).some((f) => f.feature.key === key) ? unmarked : activateFeature(unmarked, holderKey, key, "new").items;
 }
 
-// An item's own value for a feature's field (a difference); blank takes it away.
-export function setFeatureValue(items: Item[], thingKey: string, feature: string, field: string, value: string): Item[] {
-  return items.map((i) => {
-    if (i.kind !== "thing" || i.key !== thingKey) return i;
-    const rest = i.fields.filter((f) => !(f.of === feature && f.field === field));
-    return { ...i, fields: value.trim() ? [...rest, { of: feature, field, value }] : rest };
+// A kind's or item's own value for a feature's field (a difference); blank takes it away.
+export function setFeatureValue(items: Item[], holderKey: string, feature: string, field: string, value: string): Item[] {
+  return changed(items, holderKey, (h) => {
+    const rest = ownValues(h).filter((f) => !(f.of === feature && f.field === field));
+    return withOwnValues(h, value.trim() ? [...rest, { of: feature, field, value }] : rest);
   });
+}
+
+function withOwnValues(h: Holder, values: ThingField[]): Holder {
+  return h.kind === "thing" ? { ...h, fields: values } : { ...h, values };
 }
 
 // Back to what's inherited: one field's own value, or (no field) all of a feature's own values and
 // its being off.
 export function revertFeature(items: Item[], holderKey: string, feature: string, field?: string): Item[] {
   if (field) return setFeatureValue(items, holderKey, feature, field, "");
-  const cleared = items.map((i) => (i.kind === "thing" && i.key === holderKey ? { ...i, fields: i.fields.filter((f) => f.of !== feature) } : i));
+  const cleared = changed(items, holderKey, (h) => withOwnValues(h, ownValues(h).filter((f) => f.of !== feature)));
   return changed(cleared, holderKey, (h) => ({ ...h, featuresOff: (h.featuresOff ?? []).filter((o) => o !== feature && !o.endsWith(`>${feature}`)) }));
 }
 
@@ -176,7 +194,7 @@ export function differencesFrom(items: Item[], key: string): { holder: string; f
 }
 
 function hasDifference(h: Holder, feature: string): boolean {
-  return (h.kind === "thing" && h.fields.some((f) => f.of === feature)) || (h.featuresOff ?? []).some((o) => o === feature || o.endsWith(`>${feature}`));
+  return ownValues(h).some((f) => f.of === feature) || (h.featuresOff ?? []).some((o) => o === feature || o.endsWith(`>${feature}`));
 }
 
 // Relinks kinds and items to a feature, preset or package: their differences for its features go.
@@ -190,14 +208,14 @@ export function detachFeature(items: Item[], holderKey: string, key: string): It
   const holder = holderOf(items, holderKey);
   if (!holder || !(holder.features ?? []).includes(key)) return items;
   const brought = opened(items, key).filter((o) => !isOff(holder, key, o.feature.key));
-  const own: ThingField[] = holder.kind === "thing" ? holder.fields : [];
+  const own = ownValues(holder);
   const copied: ThingField[] = brought.flatMap((o) => (o.preset?.values ?? []).filter((v: FeatureValue) => o.feature.fields?.some((f) => f.name === v.field) && !own.some((f) => f.of === o.feature.key && f.field === v.field)).map((v) => ({ of: o.feature.key, field: v.field, value: v.value })));
   const features = [...new Set((holder.features ?? []).flatMap((k) => (k === key ? brought.map((o) => o.feature.key) : [k])))];
   const moved = changed(items, holderKey, (h) => ({ ...h, features, featuresOff: (h.featuresOff ?? []).filter((o) => !o.startsWith(`${key}>`)) }));
   // An off for a feature nothing brings any more goes too.
   const reached = new Set(featuresOf(moved, holderKey).map((f) => f.feature.key));
   const out = changed(moved, holderKey, (h) => ({ ...h, featuresOff: (h.featuresOff ?? []).filter((o) => reached.has(o.split(">").pop()!)) }));
-  return copied.length ? out.map((i) => (i.kind === "thing" && i.key === holderKey ? { ...i, fields: [...i.fields, ...copied] } : i)) : out;
+  return copied.length ? changed(out, holderKey, (h) => withOwnValues(h, [...ownValues(h), ...copied])) : out;
 }
 
 // Removes a feature, preset, package or group. A feature's presets go with it; it leaves every package
@@ -218,7 +236,8 @@ export function removeFeature(items: Item[], key: string): Item[] {
       }
       if (i.kind !== "thing" && i.kind !== "thing-kind") return i;
       const lists = tidy({ ...i, features: i.features?.filter(keep), featuresOff: i.featuresOff?.filter(keep) } as Holder);
-      return lists.kind === "thing" ? { ...lists, fields: lists.fields.map((f) => (f.of === key ? { field: f.field, value: f.value } : f)) } : lists;
+      if (lists.kind === "thing") return { ...lists, fields: lists.fields.map((f) => (f.of === key ? { field: f.field, value: f.value } : f)) };
+      return tidy({ ...lists, values: lists.values?.filter((v) => v.of !== key) });
     })
     .map((i) => (i.kind === "feature" && i.in === undefined ? withoutUndefined(i) : i));
 }

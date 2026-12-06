@@ -6,9 +6,9 @@
 // Read: what's on, with values and ◆ where the item differs. Edit (owner, 6 Dec: "nothing changes on
 // a card unless Edit is pressed"): add from the picker, switch off and on, own values, Revert,
 // detach, remove.
-// On a kind's card (a kind is a template) the same viewer, its values read-only: what it brings
-// reaches its items and its flavours, and a switch-off on it reaches them too.
-// Not here yet: the Connectors view (F4), "keep both" on a clash, a template's own values.
+// On a kind's card (a kind is a template) the same viewer: what it brings reaches its items and its
+// flavours, and so do a switch-off and its own values (owner, 6 Dec), ◆ with Revert as on an item.
+// Not here yet: the Connectors view (F4), "keep both" on a clash.
 import { useState, type ReactElement } from "react";
 import type { Feature, Item, Thing, ThingKind } from "../../../items/items";
 import { activateFeature, detachFeature, featuresOf, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
@@ -130,7 +130,6 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
   const top = r.route[0];
   const topItem = itemOf(data.items, top);
   const byHand = isFeature(topItem) && topItem.form !== "package"; // a feature or preset activated here on its own
-  const isThing = holder.kind === "thing";
   const own = r.values.some((v) => v.own);
   // By type, where it comes from goes after its name, as the box says it By package.
   // By package, a kind's box names the package a feature came by on that kind.
@@ -165,7 +164,7 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
         return (
           <div className="field" key={v.field}>
             <span className="label">{v.own && <span className="diff-mark" title={`Differs: it follows "${v.inherited || "blank"}"`}>◆ </span>}{v.field}</span>
-            {editing && isThing ? <ValueBox value={v.value} choices={field?.choices} placeholder={field?.about ?? "—"} onSave={(x) => set(v.field, x)} /> : <span>{v.value || "—"}</span>}
+            {editing ? <ValueBox value={v.value} choices={field?.choices} placeholder={field?.about ?? "—"} onSave={(x) => set(v.field, x)} /> : <span>{v.value || "—"}</span>}
             {editing && v.own && <button className="link" onClick={() => save(revertFeature(data.items, holder.key, r.feature.key, v.field))}>Revert</button>}
           </div>
         );

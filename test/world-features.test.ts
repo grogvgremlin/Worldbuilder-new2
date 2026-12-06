@@ -184,3 +184,30 @@ describe("the viewer on a kind's card", () => {
     expect(shown(items, w.town)).toEqual(["Gatehouse: guards="]);
   });
 });
+
+// A template's own values (owner, 6 Dec, answer to question 7): a kind sets a feature's values without
+// a preset; its items and flavours read them, and an item's own still wins.
+describe("a template's own values", () => {
+  it("a kind's own value reaches its items and flavours, marked ◆ on the kind, and Revert drops it", () => {
+    const w = setUp();
+    let items = activateFeature(w.items, w.place, w.stone).items;
+    items = setFeatureValue(items, w.place, w.walls, "height", "10");
+    expect(shown(items, w.place)).toEqual(["Walls: material=stone, height=10◆"]);
+    const city = newThingKind(items, W, "City", { flavourOf: w.place }); items = [...items, city];
+    const nuln = newThing(items, W, "Nuln", [city.key]); items = [...items, nuln];
+    expect(shown(items, city.key)).toEqual(["Walls: material=stone, height=10"]);
+    expect(shown(items, nuln.key)).toEqual(["Walls: material=stone, height=10"]);
+    // An item's own value wins over the template's; what it would be without is the template's.
+    items = setFeatureValue(items, nuln.key, w.walls, "height", "14");
+    const read = featuresOf(items, nuln.key)[0].values.find((v) => v.field === "height")!;
+    expect([read.value, read.own, read.inherited]).toEqual(["14", true, "10"]);
+    // The nearer kind wins: the flavour's own over its parent's.
+    items = setFeatureValue(items, city.key, w.walls, "material", "brick");
+    expect(shown(items, city.key)).toEqual(["Walls: material=brick◆, height=10"]);
+    expect(differencesFrom(items, w.stone).map((d) => d.holder).sort()).toEqual([city.key, nuln.key, w.place].sort());
+    items = revertFeature(items, w.place, w.walls, "height");
+    expect(shown(items, w.place)).toEqual(["Walls: material=stone, height=8"]);
+    expect((items.find((i) => i.key === w.place) as ThingKind).values).toBeUndefined();
+    expect(ItemSchema.safeParse(items.find((i) => i.key === city.key)).success).toBe(true);
+  });
+});

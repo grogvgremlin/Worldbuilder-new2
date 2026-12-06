@@ -16,11 +16,18 @@
 // the left edge are about that item: ~link lines come from it, and a line of only :kind {fields} #tags
 // changes it. A new @item there needs a ~link from it, so nothing is made sitting on its own.
 //
+//   :Region<>                                         a kind on its own line: makes the kind only (5 Dec)
+//   :County<Region>                                   … a flavour of one made above
+//   @Ostland :place
+//     ~in @Averland borders                           the world's own name: at the top of the tree (6 Dec)
+//   ~Geographic Boundaries: @X                         a colon at the end of a link's name is ignored
+//
 // One meaning per symbol: @ an item, : a kind of item, ~ a link kind (or its other-way name),
 // { } fields, # tags, < > a new kind (a flavour of the kind before the colon, with these fields).
 
 import type { Item, KindField, Link, LinkKind, Thing, ThingField, ThingKind } from "../items/items";
-import { linkKindsIn, newThing, newThingKind, thingKindsIn, thingsIn } from "./world";
+import { linkKindsIn, newThing, newThingKind, thingKindsIn, thingsIn, worldOf } from "./world";
+import { setParent } from "./places";
 import { hasKind } from "./kinds";
 import { join } from "./links";
 
@@ -28,7 +35,8 @@ export type QuickResult = { items: Item[]; readBack: string[]; problems: string[
 
 type KindSpec = { name: string; newKind?: { parent?: string; fields: string[] } };
 type ItemSpec = { name: string; kinds: KindSpec[]; fields: [string, string][]; tags: string[] };
-type Line = { n: number; indent: number; link?: { name: string; sort?: string; fields: [string, string][] }; item?: ItemSpec; changes?: boolean };
+// `changes`: only kinds, fields and tags, for the item above; `kindsOnly`: only new kinds (:Region<>).
+type Line = { n: number; indent: number; link?: { name: string; sort?: string; fields: [string, string][] }; item?: ItemSpec; changes?: boolean; kindsOnly?: boolean };
 
 const SORTS: Record<string, LinkKind["hierarchy"]> = { tree: "one parent", group: "several parents", network: "none" };
 
@@ -46,14 +54,16 @@ function readLines(text: string, problems: string[]): Line[] {
       const m = rest.match(/^~([^@{[]+?)\s*(?:\[(\w+)\])?\s*(\{[^}]*\})?\s*(?=@|$)/);
       if (!m) return problems.push(`line ${n}: can't read the link (write ~name @item)`);
       if (m[2] && !SORTS[m[2]]) problems.push(`line ${n}: [${m[2]}]: write [tree], [group] or [network]`);
-      line.link = { name: m[1].trim(), sort: m[2], fields: m[3] ? readFields(m[3], n, problems) : [] };
+      line.link = { name: m[1].trim().replace(/\s*:$/, ""), sort: m[2], fields: m[3] ? readFields(m[3], n, problems) : [] };
       rest = rest.slice(m[0].length).trim();
       if (!rest.startsWith("@")) return problems.push(`line ${n}: a link needs an @item after it`);
     }
     // Only kinds, fields and tags: a change to the item above (or the card's).
     if (!line.link && /^[:{#]/.test(rest)) {
       line.item = readItem(`this ${rest}`, n, problems);
-      line.changes = true;
+      const allNew = line.item.kinds.length > 0 && line.item.kinds.every((k) => k.newKind) && !line.item.fields.length && !line.item.tags.length;
+      if (indent === 0 && allNew) line.kindsOnly = true;
+      else line.changes = true;
       return void out.push(line);
     }
     if (!rest.startsWith("@")) return problems.push(`line ${n}: start with @item or ~link`);
@@ -170,9 +180,17 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
     return found[0];
   };
 
+  // The world's own name, where no item has it: the top of a tree (owner, 6 Dec).
+  const worldName = worldOf(items, world)?.name ?? "";
+  const isTheWorld = (name: string) => same(name, worldName) && !thingsIn(items, world).some((t) => same(t.name, name) || (t.otherNames ?? []).some((o) => same(o.name, name)));
+
   const subjects: { indent: number; key: string | null }[] = [];
   for (const line of lines) {
     while (subjects.length && subjects[subjects.length - 1].indent >= line.indent) subjects.pop();
+    if (line.kindsOnly) {
+      for (const k of line.item!.kinds) makeKind(k.name, k.newKind!, line.n);
+      continue;
+    }
     const above = subjects.length ? subjects[subjects.length - 1].key : null;
     if (line.changes) {
       const self = subjects.length ? above : start ?? null;
@@ -183,6 +201,20 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
     const from = subjects.length ? above : line.link ? start ?? null : null;
     if (line.link && from === null && !subjects.length && !start) problems.push(`line ${line.n}: a link needs an @item on a line above it`);
     if (!line.link && line.indent > 0 && subjects.length) problems.push(`line ${line.n}: an item line starts at the left edge (or begin it with ~link)`);
+    if (line.link && isTheWorld(line.item!.name)) {
+      subjects.push({ indent: line.indent, key: null });
+      const kind = linkKindFor(line.link.name, line.link.sort, line.n);
+      if (!kind || !from) continue;
+      const tree = linkKindsIn(items, world).find((k) => k.key === kind.key);
+      if (tree?.hierarchy !== "one parent" || kind.reversed) {
+        problems.push(`line ${line.n}: the world (${worldName}) can only be the top of a tree: ~${tree?.name ?? line.link.name} @${worldName} needs a tree`);
+        continue;
+      }
+      const done = setParent(items, world, from, null, kind.key);
+      if (done.problem) problems.push(`line ${line.n}: ${done.problem}`);
+      else (items = done.items), readBack.push(`${nameOf(from)} at the top of ${tree.name}`);
+      continue;
+    }
     const key = resolve(line.item!, line.n, undefined, !!start && !line.link);
     subjects.push({ indent: line.indent, key });
     if (!line.link || !from || !key) continue;
@@ -220,5 +252,57 @@ function lineOf(kinds: ThingKind[], key: string): ThingKind[] {
   const out: ThingKind[] = [];
   let at: ThingKind | undefined = kinds.find((k) => k.key === key);
   while (at && !out.includes(at)) (out.push(at), (at = kinds.find((k) => k.key === at!.flavourOf)));
+  return out;
+}
+
+// --- Suggestions for the word being typed (the popup's strip) -------------------------------------------
+
+// The word being typed: its symbol and what's typed after it, up to the cursor.
+export function wordAt(text: string, at: number): { symbol: string; typed: string; from: number } | undefined {
+  const line = text.slice(text.lastIndexOf("\n", at - 1) + 1, at);
+  const m = line.match(/([@~:{,<])\s*([^@~:{},#<>[\]]*)$/);
+  if (!m) return undefined;
+  const symbol = m[1] === "," ? (line.lastIndexOf("{") > line.lastIndexOf("}") ? "{" : "") : m[1];
+  return symbol ? { symbol, typed: m[2], from: at - m[2].length } : undefined;
+}
+
+export type Suggestion = { label: string; insert: string; from: number };
+const SORT_NAME: Record<string, string> = { "one parent": "tree", "several parents": "group", none: "network" };
+
+// What the strip offers at the cursor (owner, 6 Dec: "no list of flavours comes up"): @ the world and its
+// items; : kinds, each with its flavours under it ("City · Settlement"); < (a new kind's parent) kinds;
+// ~ link kinds; { fields.
+export function quickSuggestions(items: Item[], world: string, text: string, cursor: number): Suggestion[] {
+  const word = wordAt(text, cursor);
+  if (!word) return [];
+  const t = word.typed.trim().toLowerCase();
+  const starts = (name: string) => name.toLowerCase().startsWith(t) || (t.length > 1 && name.toLowerCase().includes(t));
+  const offer = (label: string, insert: string): Suggestion => ({ label, insert, from: word.from });
+  if (word.symbol === "@") {
+    const name = worldOf(items, world)?.name ?? "";
+    const top = name && starts(name) ? [offer(`${name} (the world)`, name + " ")] : [];
+    return [...top, ...thingsIn(items, world).filter((x) => starts(x.name)).map((x) => offer(x.name, x.name + " "))];
+  }
+  if (word.symbol === ":" || word.symbol === "<") return kindsWithFlavours(items, world, starts).map((k) => offer(k.label, k.name + (word.symbol === ":" ? " " : "")));
+  if (word.symbol === "{") return [...new Set(thingKindsIn(items, world).flatMap((k) => k.fields.map((f) => f.name)))].filter(starts).map((f) => offer(f, f + ": "));
+  const kinds = linkKindsIn(items, world);
+  const clash = (name: string) => kinds.filter((k) => same(k.name, name) || (k.reverseName && same(k.reverseName, name))).length > 1;
+  return kinds.flatMap((k) => [k.name, ...(k.reverseName ? [k.reverseName] : [])].filter(starts).map((name) => offer(`${name} (${SORT_NAME[k.hierarchy] ?? k.hierarchy})`, clash(name) ? `${name}[${SORT_NAME[k.hierarchy]}] ` : name + " ")));
+}
+
+// Kinds that match, each followed by all its flavours (matching or not), a flavour labelled with its parent.
+function kindsWithFlavours(items: Item[], world: string, matches: (name: string) => boolean): { name: string; label: string }[] {
+  const kinds = thingKindsIn(items, world);
+  const byKey = new Map(kinds.map((k) => [k.key, k]));
+  const out: { name: string; label: string }[] = [];
+  const added = new Set<string>();
+  const add = (k: ThingKind) => {
+    if (added.has(k.key)) return;
+    added.add(k.key);
+    const parent = k.flavourOf ? byKey.get(k.flavourOf) : undefined;
+    out.push({ name: k.name, label: parent ? `${k.name} · ${parent.name}` : k.name });
+    for (const f of kinds.filter((x) => x.flavourOf === k.key)) add(f);
+  };
+  for (const k of kinds.filter((x) => matches(x.name))) add(k);
   return out;
 }

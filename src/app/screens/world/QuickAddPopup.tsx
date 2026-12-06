@@ -3,31 +3,9 @@
 // Core: src/world/quick.ts. Build log "3 Dec 2026: World — Quick add".
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Item } from "../../../items/items";
-import { quickAdd } from "../../../world/quick";
-import { linkKindsIn, thingKindsIn, thingsIn } from "../../../world/world";
+import { quickAdd, quickSuggestions, wordAt } from "../../../world/quick";
+import { thingsIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
-
-const SORT_NAME: Record<string, string> = { "one parent": "tree", "several parents": "group", none: "network" };
-
-// The word being typed: its symbol and what's typed after it, up to the cursor.
-function wordAt(text: string, at: number): { symbol: string; typed: string; from: number } | undefined {
-  const line = text.slice(text.lastIndexOf("\n", at - 1) + 1, at);
-  const m = line.match(/([@~:{,])\s*([^@~:{},#<>[\]]*)$/);
-  if (!m) return undefined;
-  const symbol = m[1] === "," ? (line.lastIndexOf("{") > line.lastIndexOf("}") ? "{" : "") : m[1];
-  return symbol ? { symbol, typed: m[2], from: at - m[2].length } : undefined;
-}
-
-function suggestionsFor(items: Item[], world: string, symbol: string, typed: string): { label: string; insert: string }[] {
-  const t = typed.trim().toLowerCase();
-  const starts = (name: string) => name.toLowerCase().startsWith(t) || (t.length > 1 && name.toLowerCase().includes(t));
-  if (symbol === "@") return thingsIn(items, world).filter((x) => starts(x.name)).map((x) => ({ label: x.name, insert: x.name + " " }));
-  if (symbol === ":") return thingKindsIn(items, world).filter((k) => starts(k.name)).map((k) => ({ label: k.name, insert: k.name + " " }));
-  if (symbol === "{") return [...new Set(thingKindsIn(items, world).flatMap((k) => k.fields.map((f) => f.name)))].filter(starts).map((f) => ({ label: f, insert: f + ": " }));
-  const kinds = linkKindsIn(items, world);
-  const clash = (name: string) => kinds.filter((k) => k.name.toLowerCase() === name.toLowerCase() || k.reverseName?.toLowerCase() === name.toLowerCase()).length > 1;
-  return kinds.flatMap((k) => [k.name, ...(k.reverseName ? [k.reverseName] : [])].filter(starts).map((name) => ({ label: `${name} (${SORT_NAME[k.hierarchy] ?? k.hierarchy})`, insert: clash(name) ? `${name}[${SORT_NAME[k.hierarchy]}] ` : name + " " })));
-}
 
 export function QuickAddPopup({ data, world, start, apply, onClose }: { data: AppData; world: string; start?: string; apply: (items: Item[]) => Promise<void>; onClose: () => void }) {
   const [text, setText] = useState("");
@@ -41,8 +19,8 @@ export function QuickAddPopup({ data, world, start, apply, onClose }: { data: Ap
     placeCursor.current = null;
   });
   const result = text.trim() ? quickAdd(data.items, world, text, start) : undefined;
+  const offered = quickSuggestions(data.items, world, text, cursor).slice(0, 30);
   const word = wordAt(text, cursor);
-  const offered = word ? suggestionsFor(data.items, world, word.symbol, word.typed).slice(0, 12) : [];
   const startName = start ? thingsIn(data.items, world).find((t) => t.key === start)?.name : undefined;
 
   const pick = (insert: string) => {

@@ -5,7 +5,8 @@ import type { Item, Link, Thing, ThingKind } from "../src/items/items";
 import { Item as ItemSchema } from "../src/items/items";
 import { linksIn, newLinkKind, newWorld, thingKindsIn, thingsIn } from "../src/world/world";
 import { parentOf } from "../src/world/places";
-import { quickAdd } from "../src/world/quick";
+import { quickAdd, quickSuggestions } from "../src/world/quick";
+import { isInScope, firstTree as firstTreeOf } from "../src/world/places";
 
 const W = "averland-borders";
 const thing = (items: Item[], name: string) => thingsIn(items, W).find((t) => t.name === name)!;
@@ -180,5 +181,58 @@ describe("Quick add from an item's card (owner, 6 Dec: it made items everywhere 
     expect(r.problems).toEqual([]);
     expect(r.readBack.some((l) => /already/.test(l))).toBe(true);
     expect(linksIn(r.items, W)).toHaveLength(linksIn(items, W).length);
+  });
+});
+
+describe("Quick add, the owner's 6 Dec notes", () => {
+  it("the world as a parent: ~in @<the world's name> puts an item at the top", () => {
+    const items = sample();
+    const r = quickAdd(items, W, "@Ostland :place\n  ~in @Averland borders");
+    expect(r.problems).toEqual([]);
+    const ostland = thing(r.items, "Ostland");
+    expect(parentOf(r.items, W, ostland.key)).toBeNull();
+    expect(isInScope(r.items, W, ostland.key, firstTreeOf(r.items, W))).toBe(true);
+    // An item already inside something moves to the top.
+    const moved = quickAdd(items, W, "@Averheim\n  ~in @Averland borders");
+    expect(moved.problems).toEqual([]);
+    expect(parentOf(moved.items, W, thing(items, "Averheim").key)).toBeNull();
+    // Not a network's end.
+    expect(quickAdd(items, W, "@Averheim\n  ~road @Averland borders").problems[0]).toMatch(/world/);
+  });
+
+  it("a colon at the end of a link's name is ignored", () => {
+    const items = sample();
+    const r = quickAdd(items, W, "@Ostland :place\n  ~in: @Averland");
+    expect(r.problems).toEqual([]);
+    expect(parentOf(r.items, W, thing(r.items, "Ostland").key)).toBe(thing(items, "Averland").key);
+  });
+
+  it("a kind on its own line makes the kind only; a later line can use it as a parent (both ways round)", () => {
+    for (const text of [
+      ":Region<place>\n:County<Region>\n@Keltsell: place\n  ~in @County of Keltenwald: County",
+      ":Region<place>\n@Keltsell: place\n  ~in @County of Keltenwald: County<Region>",
+    ]) {
+      const items = sample();
+      const r = quickAdd(items, W, text);
+      expect(r.problems).toEqual([]);
+      const kinds = thingKindsIn(r.items, W);
+      const region = kinds.find((k) => k.name === "Region")!;
+      const county = kinds.find((k) => k.name === "County")!;
+      expect(region.flavourOf).toBe(thingKindsIn(items, W)[0].key);
+      expect(county.flavourOf).toBe(region.key);
+      expect(thing(r.items, "County of Keltenwald").kinds).toEqual([county.key]);
+      expect(parentOf(r.items, W, thing(r.items, "Keltsell").key)).toBe(thing(r.items, "County of Keltenwald").key);
+      expect(thingsIn(r.items, W).some((t) => t.name === "Region" || t.name === "this")).toBe(false);
+    }
+  });
+
+  it("suggestions: a kind's flavours come under it; inside < > the kinds to be a flavour of; the world's name with @", () => {
+    let items = sample();
+    items = quickAdd(items, W, ":Settlement<>\n:City<Settlement>\n:Town<Settlement>").items;
+    const after = (text: string) => quickSuggestions(items, W, text, text.length).map((s) => s.label);
+    const kinds = after("@X :Sett");
+    expect(kinds.slice(0, 3)).toEqual(["Settlement", "City · Settlement", "Town · Settlement"]);
+    expect(after(":Hamlet<Se")).toContain("Settlement");
+    expect(after("@X\n  ~in @Averland b")).toContain("Averland borders (the world)");
   });
 });

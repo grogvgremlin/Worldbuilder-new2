@@ -6,7 +6,7 @@
 // the build log, 26 Nov, "Questions for design".
 
 import type { Item, KindField, Link, LinkKind, Thing, ThingKind } from "../items/items";
-import { linkKindsIn, newKey, newThingKind, shownAs, thingKindsIn, worldOf } from "./world";
+import { linkKindsIn, newKey, newThingKind, shownAs, thingKindsIn, thingsIn, worldOf } from "./world";
 import { containerOf, containerTypeOf, CONTAINER_WORDS } from "./containers";
 import { positionFlags, type Flag, type Level } from "./positions";
 
@@ -287,8 +287,29 @@ export function flagsIn(items: Item[], world: string, level?: Level): Flag[] {
     if (why) out.push({ level: "warn", link: l, why });
   }
   out.push(...positionFlags(items, world));
+  out.push(...identicalItems(items, world));
   const sorted = out.sort((a, b) => LEVEL_ORDER.indexOf(a.level) - LEVEL_ORDER.indexOf(b.level));
   return level ? sorted.filter((f) => f.level === level) : sorted;
+}
+
+// Items alike in every way (owner, 6 Dec: "two John Smiths with exactly the same values need some way
+// to tell them apart"): the same name (case and spaces aside), item templates, values, features, tags and
+// text. Information, not a fault: one flag per set, naming them all, so they can be told apart.
+function identicalItems(items: Item[], world: string): Flag[] {
+  const sets = new Map<string, Thing[]>();
+  for (const t of thingsIn(items, world)) {
+    const sig = JSON.stringify([
+      t.name.trim().toLowerCase(), [...t.kinds].sort(), t.fields.map((f) => [f.of ?? "", f.field, f.value]).sort(),
+      [...(t.features ?? [])].sort(), [...(t.featuresOff ?? [])].sort(), [...(t.tags ?? [])].sort(), t.summary ?? "", t.description ?? "",
+    ]);
+    sets.set(sig, [...(sets.get(sig) ?? []), t]);
+  }
+  return [...sets.values()].filter((set) => set.length > 1).map((set) => ({
+    level: "info" as const,
+    item: set[0].key,
+    similar: set.map((t) => t.key),
+    why: `${set.length} items called ${set[0].name.trim()} with the same values: give one something to tell it apart (a field, a summary, another name)`,
+  }));
 }
 
 // A link whose end isn't there any more (from an upload, or an older copy).

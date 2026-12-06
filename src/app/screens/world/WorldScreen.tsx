@@ -4,7 +4,7 @@
 // Design: design/world-structure.md §1 (one kind of node: a thing, here a "world item": owner,
 // 25 Nov), §2 (kinds as world content), §3 (several trees: "different views are different link
 // kinds"), §4 (containment; groups as area things); spec/session-20-notes-3.md §0.1.
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import type { Item, LinkKind, ThingKind } from "../../../items/items";
 import { LinkKindScreen, ThingKindScreen } from "./KindScreens";
 import { linkKindsIn, linksIn, newLinkKind, newThingKind, removeThingKind, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
@@ -12,7 +12,6 @@ import { SwipeRow } from "../../swipe";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { useRemembered } from "./remembered";
-import { useFoldAll } from "./fold-all";
 import { TreeDiagram } from "./TreeDiagram";
 import { linkKindStyle } from "../../../world/links";
 import { worldTab } from "./Trail";
@@ -48,23 +47,32 @@ function OrderArrows({ onMove }: { onMove: (by: number) => void }) {
   );
 }
 
-// --- Kinds: kinds of item, kinds of link, and the main tree --------------------------------------
+// --- Kinds: item templates, containers, network types and features --------------------------------
 
-// World → Kinds: the world's settings (owner, 27–28 Nov; 1 Dec). Two folding sections, each kind opening
-// its card; Add goes straight to a new card, saved once it has a name:
-//   - Items: kinds of item, with flavours (each kind's flavours fold under it) and fields; then their
-//     containers: trees and group kinds;
-//   - Network types: what a connector is (joins two items); one way or both; then their containers:
-//     link container kinds.
+// World → Kinds: the world's settings (owner, 27–28 Nov; 1 Dec), in tabs (owner, 5 Dec: "the Kinds
+// screen moves to tabs"):
+//   - Items: Item templates (kinds of item: a kind is a template, with flavours folding under it; those
+//     made for connectors grouped apart) · Containers (trees and group kinds) · Features;
+//   - Connectors: Network types (and link containers, the containers of connectors) · Connector item
+//     templates (the matching kinds of item: Road for road) · Connector features.
+// Each kind opens its card; Add goes straight to a new card, saved once it has a name.
+type KindsTab = "templates" | "containers" | "features" | "networks" | "connector-templates" | "connector-features";
+const ITEM_TABS: [KindsTab, string][] = [["templates", "Item templates"], ["containers", "Containers"], ["features", "Features"]];
+const CONNECTOR_TABS: [KindsTab, string][] = [["networks", "Network types"], ["connector-templates", "Connector item templates"], ["connector-features", "Connector features"]];
+
 function Kinds({ data, nav, world, save }: Part) {
-  const folds = useFoldAll();
+  const [tab, setTab] = useRemembered<KindsTab>(`${world}|kinds-tab`, "templates");
+  const side = CONNECTOR_TABS.some(([t]) => t === tab) ? "connectors" : "items";
+  const tabs = side === "items" ? ITEM_TABS : CONNECTOR_TABS;
   const linkKinds = inOrder(data.items, world, linkKindsIn(data.items, world)); // the owner's display order
   const of = (h: LinkKind["hierarchy"]) => linkKinds.filter((k) => k.hierarchy === h);
+  // Item templates made for connectors (a network type's matching kind of item: Road for road).
+  const forConnectors = new Set(of("none").map((k) => k.itemKind).filter((k): k is string => !!k));
   const removeKind = async (key: string, name: string) => {
     const only = thingsIn(data.items, world).filter((t) => t.kinds.length === 1 && t.kinds[0] === key).length;
-    if (only) return alert(`${only} item${only === 1 ? " has" : "s have"} no other kind than ${name}: every item needs a kind, so give ${only === 1 ? "it" : "them"} another first.`);
+    if (only) return alert(`${only} item${only === 1 ? " has" : "s have"} no other template than ${name}: every item needs one, so give ${only === 1 ? "it" : "them"} another first.`);
     const count = thingsIn(data.items, world).filter((t) => t.kinds.includes(key)).length;
-    if (!confirm(`Remove the kind ${name}?${count ? ` ${count} item${count === 1 ? "" : "s"} lose it; their fields stay as their own.` : ""}`)) return;
+    if (!confirm(`Remove the item template ${name}?${count ? ` ${count} item${count === 1 ? "" : "s"} lose it; their fields stay as their own.` : ""}`)) return;
     await save(removeThingKind(data.items, key));
   };
   const removeLink = async (key: string, name: string) => {
@@ -73,24 +81,34 @@ function Kinds({ data, nav, world, save }: Part) {
     await save(removeLinkKind(data.items, world, key));
   };
   const add = (what: NewKindWhat) => nav.open({ name: "new-kind", world, what });
-  const section = (id: string, title: string, children: ReactNode) => (
-    <details key={`${id}|${folds.epoch}`} className="fold kinds-section" open={folds.openFor(true)}>
-      <summary>{title}</summary>
-      {children}
-    </details>
-  );
+  const templates = (which: "ordinary" | "connectors") => <ItemKindRows data={data} nav={nav} world={world} save={save} parent={undefined} depth={0} onRemove={removeKind} only={(k) => forConnectors.has(k.key) === (which === "connectors")} />;
 
   return (
     <>
-      <p className="sub">The world's settings: its kinds are its own, change them freely. Swipe one left to remove it; ↑ ↓ set the order. {folds.controls}</p>
-      {/* Containers sit with what they hold (owner, 1 Dec): trees and groups hold items, link
-          containers hold connectors. */}
-      {section("items", "Items", (
+      <p className="sub">The world's settings: its own, change them freely. Swipe one left to remove it; ↑ ↓ set the order.</p>
+      <nav className="segments">
+        <button className={side === "items" ? "on" : ""} onClick={() => setTab("templates")}>Items</button>
+        <button className={side === "connectors" ? "on" : ""} onClick={() => setTab("networks")}>Connectors</button>
+      </nav>
+      <nav className="segments small kinds-tabs">
+        {tabs.map(([t, label]) => <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{label}</button>)}
+      </nav>
+      {tab === "templates" && (
         <>
-          <p className="sub">Kinds of item, each with its fields; a kind can be a flavour of another (set on its card), folding under it here.</p>
-          <ItemKindRows data={data} nav={nav} world={world} save={save} parent={undefined} depth={0} onRemove={removeKind} />
-          <div className="buttons"><button onClick={() => add("item")}>+ New kind of item</button></div>
-          <div className="sub field-group kinds-subhead">Containers of items</div>
+          <p className="sub">What an item is (a settlement, a landscape): each with its fields; a template can be a flavour of another (set on its card), folding under it here.</p>
+          {templates("ordinary")}
+          <div className="buttons"><button onClick={() => add("item")}>+ New item template</button></div>
+          {forConnectors.size > 0 && (
+            <>
+              <div className="sub field-group kinds-subhead">Made for connectors</div>
+              <p className="sub">The matching kinds of item of network types (Road for road): also under Connectors.</p>
+              {templates("connectors")}
+            </>
+          )}
+        </>
+      )}
+      {tab === "containers" && (
+        <>
           <p className="sub">Hold items, always one way: a tree (in one container at a time) or a group (in many at once).</p>
           <div className="sub field-group">Trees · shown in this order: the first is used wherever no tree is chosen</div>
           <LinkKindList data={data} nav={nav} world={world} save={save} kinds={of("one parent")} onRemove={removeLink} />
@@ -99,8 +117,8 @@ function Kinds({ data, nav, world, save }: Part) {
           <LinkKindList data={data} nav={nav} world={world} save={save} kinds={of("several parents")} onRemove={removeLink} />
           <div className="buttons"><button onClick={() => add("several parents")}>+ New group kind</button></div>
         </>
-      ))}
-      {section("networks", "Network types", (
+      )}
+      {tab === "networks" && (
         <>
           <p className="sub">What a connector is: it joins two items (a road, an alliance, a feud), one way or both. Drawn as lines on the Diagram, with fields; each type can be shown as a network on the Diagram.</p>
           <LinkKindList data={data} nav={nav} world={world} save={save} kinds={of("none")} onRemove={removeLink} />
@@ -110,17 +128,27 @@ function Kinds({ data, nav, world, save }: Part) {
           <LinkKindList data={data} nav={nav} world={world} save={save} kinds={of("links")} onRemove={removeLink} />
           <div className="buttons"><button onClick={() => add("links")}>+ New link container</button></div>
         </>
-      ))}
+      )}
+      {tab === "connector-templates" && (
+        <>
+          <p className="sub">The kinds of item a connector can be or be part of: a network type's matching kind (Road for road), set on the network type's card. They're item templates too.</p>
+          {forConnectors.size ? templates("connectors") : <p className="sub">None yet: a network type's card sets its matching kind of item.</p>}
+        </>
+      )}
+      {(tab === "features" || tab === "connector-features") && (
+        <p className="sub">What {tab === "features" ? "an item" : "a connector"} has ({tab === "features" ? "walls, barracks, a jetty" : "paved, a toll"}), with fields; presets and packages of them. None yet.</p>
+      )}
     </>
   );
 }
 
 // Kinds of item in their flavour tree: a kind with flavours has a twisty to fold them (owner, 28 Nov:
 // "the flavours … need to be collapsible").
-function ItemKindRows({ data, nav, world, save, parent, depth, onRemove }: Part & { parent: string | undefined; depth: number; onRemove: (key: string, name: string) => void }) {
+function ItemKindRows({ data, nav, world, save, parent, depth, onRemove, only }: Part & { parent: string | undefined; depth: number; onRemove: (key: string, name: string) => void; only?: (k: ThingKind) => boolean }) {
   const all = thingKindsIn(data.items, world);
   const keys = new Set(all.map((k) => k.key));
-  const here = inOrder(data.items, world, all.filter((k) => (parent ? k.flavourOf === parent : !k.flavourOf || !keys.has(k.flavourOf))));
+  // `only`: which top-level templates (their flavours follow them).
+  const here = inOrder(data.items, world, all.filter((k) => (parent ? k.flavourOf === parent : (!k.flavourOf || !keys.has(k.flavourOf)) && (!only || only(k)))));
   if (here.length === 0) return null;
   return (
     <ul className="list kind-rows">

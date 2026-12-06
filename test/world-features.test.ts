@@ -211,3 +211,22 @@ describe("a template's own values", () => {
     expect(ItemSchema.safeParse(items.find((i) => i.key === city.key)).success).toBe(true);
   });
 });
+
+describe("a template's switch-off reaches its items; back on by hand is a difference (owner, 6 Dec)", () => {
+  it("off on the template is off on the item; switched on there, it's own, a difference, and Revert takes it off again", () => {
+    const w = setUp();
+    let items = activateFeature(w.items, w.place, w.barracks).items;
+    const hamlet = newThingKind(items, W, "Hamlet", { flavourOf: w.place }); items = [...items, hamlet];
+    const farm = newThing(items, W, "Hof", [hamlet.key]); items = [...items, farm];
+    items = setFeatureOn(items, hamlet.key, w.barracks, false); // the flavour (a template) switches it off
+    expect(featuresOf(items, farm.key).find((f) => f.feature.key === w.barracks)?.off).toBe(true);
+    items = setFeatureOn(items, farm.key, w.barracks, true);
+    const read = featuresOf(items, farm.key).find((f) => f.feature.key === w.barracks)!;
+    expect(read.off).toBe(false);
+    expect(read.backOn).toBe(hamlet.key);
+    expect(differencesFrom(items, w.barracks).filter((d) => d.holder === farm.key)).toEqual([{ holder: farm.key, features: [w.barracks] }]);
+    items = revertFeature(items, farm.key, w.barracks);
+    expect(featuresOf(items, farm.key).find((f) => f.feature.key === w.barracks)?.off).toBe(true);
+    expect(differencesFrom(items, w.barracks).filter((d) => d.holder === farm.key)).toEqual([]);
+  });
+});

@@ -607,3 +607,10 @@ fieldset.locked:disabled button:not(.on) { display: none; }
 fieldset.locked:disabled .inline-add { display: none; }
 a.nav-link { color: var(--link, inherit); text-decoration: none; cursor: pointer; }
 fieldset.locked:disabled button.on { opacity: 1; }
+.save-cancel { display: flex; gap: 12px; align-items: center; padding-top: 0; }
+
+/* The feature picker as a side panel (owner, 6 Dec): on the right, the card usable beside it; a phone's full width. */
+.side-panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(420px, 100vw); background: var(--ground); border-left: 1px solid var(--line); box-shadow: -6px 0 18px rgba(0,0,0,.12); z-index: 50; overflow-y: auto; padding: calc(12px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); animation: side-in .18s ease-out; }
+.side-panel.feature-picker { max-height: none; }
+@keyframes side-in { from { transform: translateX(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (min-width: 900px) { body:has(.side-panel) .app { padding-right: 420px; } }

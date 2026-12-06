@@ -23,7 +23,8 @@ type Holder = Thing | ThingKind;
 // own, or from the preset on the way), with what it would be without its own. For the viewer: the
 // preset it came by, and the groups it sits in, from the top (By type folds it under them).
 export type ValueRead = { field: string; value: string; own: boolean; inherited?: string };
-export type FeatureRead = { feature: Feature; route: string[]; off: boolean; values: ValueRead[]; preset?: Feature; groups: Feature[] };
+// `backOn`: switched off on a template above (its key) and back on here by hand: a difference.
+export type FeatureRead = { feature: Feature; route: string[]; off: boolean; values: ValueRead[]; preset?: Feature; groups: Feature[]; backOn?: string };
 
 // A clash on activating (owner, 5 Dec: "a clash asks"): a feature the new one brings is already on,
 // brought by `there` (the activation it came by).
@@ -92,8 +93,15 @@ export function featuresOf(items: Item[], holderKey: string): FeatureRead[] {
     const all = routes.filter((r) => r.feature.key === key);
     const on = all.find((r) => !isOff(holder, r.top, key, r.kindOffs, r.onKind));
     const r = on ?? all[0];
-    return { feature: r.feature, route: r.route, off: !on, values: valuesOf(items, holder, r.feature, r.preset), preset: r.preset, groups: groupsOf(items, r.feature) };
+    const backOn = on && r.route.length === 1 ? offAbove(items, holder, key) : undefined;
+    return { feature: r.feature, route: r.route, off: !on, values: valuesOf(items, holder, r.feature, r.preset), preset: r.preset, groups: groupsOf(items, r.feature), ...(backOn ? { backOn } : {}) };
   });
+}
+
+// The template above a holder that switches a feature off, if any (owner, 6 Dec: a template's
+// switch-off reaches its items; one switched back on by hand is a difference).
+function offAbove(items: Item[], holder: Holder, feature: string): string | undefined {
+  return kindsAbove(items, holder).find((k) => (k.featuresOff ?? []).some((o) => o === feature || o.endsWith(`>${feature}`)))?.key;
 }
 
 // The groups a feature sits in, from the top (a loop in the groups stops there).
@@ -216,7 +224,7 @@ export function setFeatureOn(items: Item[], holderKey: string, key: string, on: 
     return changed(items, holderKey, (h) => ({ ...h, featuresOff: [...(h.featuresOff ?? []).filter((o) => o !== key), key] }));
   }
   const unmarked = changed(items, holderKey, (h) => ({ ...h, featuresOff: (h.featuresOff ?? []).filter((o) => o !== key && !o.endsWith(`>${key}`)) }));
-  return featuresOf(unmarked, holderKey).some((f) => f.feature.key === key) ? unmarked : activateFeature(unmarked, holderKey, key, "new").items;
+  return featuresOf(unmarked, holderKey).some((f) => f.feature.key === key && !f.off) ? unmarked : activateFeature(unmarked, holderKey, key, "new").items;
 }
 
 // A kind's or item's own value for a feature's field (a difference); blank takes it away.
@@ -236,7 +244,10 @@ function withOwnValues(h: Holder, values: ThingField[]): Holder {
 export function revertFeature(items: Item[], holderKey: string, feature: string, field?: string): Item[] {
   if (field) return setFeatureValue(items, holderKey, feature, field, "");
   const cleared = changed(items, holderKey, (h) => withOwnValues(h, ownValues(h).filter((f) => f.of !== feature)));
-  return changed(cleared, holderKey, (h) => ({ ...h, featuresOff: (h.featuresOff ?? []).filter((o) => o !== feature && !o.endsWith(`>${feature}`)) }));
+  // Back on by hand where a template switched it off: it goes, and the template's off holds again.
+  const holder = holderOf(cleared, holderKey);
+  const backOn = holder && (holder.features ?? []).includes(feature) && offAbove(cleared, holder, feature);
+  return changed(cleared, holderKey, (h) => ({ ...h, features: backOn ? (h.features ?? []).filter((k) => k !== feature) : h.features, featuresOff: (h.featuresOff ?? []).filter((o) => o !== feature && !o.endsWith(`>${feature}`)) }));
 }
 
 // The kinds and items that differ from what a feature, preset or package gives them (owner, 5 Dec:
@@ -246,7 +257,7 @@ export function differencesFrom(items: Item[], key: string): { holder: string; f
   const under = featuresUnder(items, key).map((f) => f.key);
   return items
     .filter((i): i is Holder => (i.kind === "thing" || i.kind === "thing-kind") && featuresOf(items, i.key).some((f) => f.route.includes(key)))
-    .map((h) => ({ holder: h.key, features: under.filter((f) => hasDifference(h, f)) }))
+    .map((h) => ({ holder: h.key, features: under.filter((f) => hasDifference(h, f) || (!!(h.features ?? []).includes(f) && !!offAbove(items, h, f))) }))
     .filter((d) => d.features.length > 0);
 }
 

@@ -265,6 +265,23 @@ describe("flavours of network types (owner, 1 Dec)", () => {
     expect(linkKindAsRead(w.items, w.highway)!.scope).toEqual([w.town]); // its own
   });
 
+  // Owner, 6 Dec: "a flavour of a flavour doesn't inherit What it takes". The card says which kind
+  // decides it; a flavour with takes of its own (pre-filled when made from Connect) can go back.
+  it("which kind decides what a flavour takes, at any depth; dropping its own takes its parent's", async () => {
+    const { takesSetBy, withoutOwnTakes, linkKindAsRead } = await import("../src/world/kinds");
+    const w = await setUp();
+    expect(takesSetBy(w.items, w.paved)!.key).toBe(w.road);
+    expect(takesSetBy(w.items, w.highway)!.key).toBe(w.highway); // its own
+    const { newLinkKind } = await import("../src/world/world");
+    const cobbled = newLinkKind(w.items, "mine", "cobbled", "none", { flavourOf: w.paved });
+    const items = [...w.items, cobbled];
+    expect(takesSetBy(items, cobbled.key)!.key).toBe(w.road); // a flavour of a flavour
+    expect(linkKindAsRead(items, cobbled.key)!.scope).toEqual([w.place]);
+    const back = withoutOwnTakes(items, w.highway);
+    expect(takesSetBy(back, w.highway)!.key).toBe(w.road);
+    expect(linkKindAsRead(back, w.highway)!.scope).toEqual([w.place]);
+  });
+
   it("a network view or a link container of the parent takes its flavours", async () => {
     const { withLinkFlavours, linkKindIs, setLinkFlavourOf } = await import("../src/world/kinds");
     const w = await setUp();

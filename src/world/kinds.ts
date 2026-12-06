@@ -118,12 +118,33 @@ export function linkKindAsRead(items: Item[], key: string): LinkKind | undefined
   const line = linkKindLine(items, key);
   if (line.length <= 1) return line[0];
   const out = { ...line[0] } as Record<string, unknown>;
-  const takesFrom = line.find((k) => TAKES.some((f) => (k as Record<string, unknown>)[f] !== undefined));
+  const takesFrom = takesSetBy(items, key);
   if (takesFrom && takesFrom !== line[0]) for (const f of TAKES) out[f] = (takesFrom as Record<string, unknown>)[f];
   for (const f of OWN_OR_PARENT) out[f] = line.map((k) => (k as Record<string, unknown>)[f]).find((v) => v !== undefined);
   const fields = [...line].reverse().flatMap((k) => k.fields ?? []);
   out.fields = fields.filter((f, i) => fields.findIndex((g) => g.name === f.name) === i);
   return out as LinkKind;
+}
+
+// Which kind in a network type's line decides what it takes (owner, 6 Dec: the card says so): the
+// nearest, itself first, that sets any of it; none: it takes anything.
+export function takesSetBy(items: Item[], key: string): LinkKind | undefined {
+  return linkKindLine(items, key).find(setsTakes);
+}
+
+// Whether a link kind sets any of what it takes itself.
+export function setsTakes(kind: LinkKind): boolean {
+  return TAKES.some((f) => (kind as Record<string, unknown>)[f] !== undefined);
+}
+
+// A flavour back to taking what its parents take: its own takes dropped (owner, 6 Dec).
+export function withoutOwnTakes(items: Item[], key: string): Item[] {
+  return items.map((i) => {
+    if (i.kind !== "link-kind" || i.key !== key) return i;
+    const out = { ...i } as Record<string, unknown>;
+    for (const f of TAKES) delete out[f];
+    return out as LinkKind;
+  });
 }
 
 // Link kinds of one sort in the world's order, each followed by its flavours, with their depth: for

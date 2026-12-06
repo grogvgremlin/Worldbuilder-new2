@@ -29,6 +29,11 @@ export type FeatureRead = { feature: Feature; route: string[]; off: boolean; val
 // brought by `there` (the activation it came by).
 export type Clash = { feature: string; there: string };
 
+// What an item may not take (F2; owner, 5 Dec): a feature outside the groups its kind allows, or one
+// another rules out (`by`, the feature, preset or package with the rule). Strict ones are refused on
+// activating; the rest go on and are flagged.
+export type Misfit = { feature: string; why: string; strict: boolean; by?: string };
+
 function featureOf(items: Item[], key: string): Feature | undefined {
   return items.find((i): i is Feature => i.kind === "feature" && i.key === key);
 }
@@ -132,21 +137,73 @@ function tidy(h: Holder): Holder {
   return out as Holder;
 }
 
-// Activates a feature, preset or package on a kind or item. A feature it brings that's already on
-// is a clash: nothing is done and the clashes come back, unless the choice is given — "there" keeps
-// the one there (the new one's copy is switched off), "new" takes the new one (the other's is).
-export function activateFeature(items: Item[], holderKey: string, key: string, choice?: "there" | "new"): { items: Item[]; clashes: Clash[] } {
+// Activates a feature, preset or package on a kind or item. One its kind doesn't allow, or one ruled
+// out by what's on (or ruling it out), strictly, is refused: nothing is done and `refused` says why.
+// A feature it brings that's already on is a clash: nothing is done and the clashes come back, unless
+// the choice is given — "there" keeps the one there (the new one's copy is switched off), "new" takes
+// the new one (the other's is).
+export function activateFeature(items: Item[], holderKey: string, key: string, choice?: "there" | "new"): { items: Item[]; clashes: Clash[]; refused: Misfit[] } {
   const holder = holderOf(items, holderKey);
-  if (!holder || (holder.features ?? []).includes(key)) return { items, clashes: [] };
+  if (!holder || (holder.features ?? []).includes(key)) return { items, clashes: [], refused: [] };
   const onNow = featuresOf(items, holderKey).filter((f) => !f.off);
+  const refused = featureMisfits(items, holderKey, key).filter((m) => m.strict);
+  if (refused.length) return { items, clashes: [], refused };
   const clashes = featuresUnder(items, key).flatMap((f) => {
     const there = onNow.find((o) => o.feature.key === f.key);
     return there ? [{ feature: f.key, there: there.route[0] }] : [];
   });
-  if (clashes.length && !choice) return { items, clashes };
+  if (clashes.length && !choice) return { items, clashes, refused };
   const off = clashes.map((c) => (choice === "there" ? `${key}>${c.feature}` : `${c.there}>${c.feature}`));
   const back = (holder.featuresOff ?? []).filter((o) => o !== key);
-  return { items: changed(items, holderKey, (h) => ({ ...h, features: [...(h.features ?? []), key], featuresOff: [...back, ...off] })), clashes };
+  return { items: changed(items, holderKey, (h) => ({ ...h, features: [...(h.features ?? []), key], featuresOff: [...back, ...off] })), clashes, refused };
+}
+
+// The groups a holder's kind allows, read from its nearest kind with a rule (a flavour without one
+// reads its parent's). An item of several kinds takes what any of them takes; one kind without a rule
+// means anything. `warn` if any rule is only a warning.
+function allowedFor(items: Item[], holder: Holder): { kinds: ThingKind[]; groups: string[]; warn: boolean } | undefined {
+  const starts = holder.kind === "thing" ? holder.kinds : [holder.key];
+  const rules = starts.map((k) => kindLine(items, holder.world, k).find((kind) => kind.featuresAllowed));
+  if (rules.length === 0 || rules.some((r) => !r)) return undefined;
+  const kinds = [...new Set(rules as ThingKind[])];
+  return { kinds, groups: kinds.flatMap((k) => k.featuresAllowed!.groups), warn: kinds.some((k) => k.featuresAllowed!.warn) };
+}
+
+// What's wrong with what a holder has on (or would have, with `adding` activated too): features
+// outside its kind's groups, and pairs ruled out (each pair once). With `adding`, only the misfits
+// the new one brings.
+export function featureMisfits(items: Item[], holderKey: string, adding?: string): Misfit[] {
+  const holder = holderOf(items, holderKey);
+  if (!holder) return [];
+  const nameOf = (key: string) => items.find((i) => i.key === key)?.name ?? key;
+  const now = featuresOf(items, holderKey).filter((f) => !f.off).map((f) => ({ feature: f.feature, route: f.route }));
+  const added = adding ? opened(items, adding).filter((o) => !now.some((n) => n.feature.key === o.feature.key)).map((o) => ({ ...o, fresh: true })) : [];
+  const all: { feature: Feature; route: string[]; fresh?: boolean }[] = [...now, ...added];
+  const out: Misfit[] = [];
+  const allowed = allowedFor(items, holder);
+  if (allowed) {
+    for (const r of all.filter((r) => !adding || r.fresh)) {
+      const marks = [r.feature.key, ...groupsOf(items, r.feature).map((g) => g.key)];
+      if (marks.some((m) => allowed.groups.includes(m))) continue;
+      out.push({ feature: r.feature.key, strict: !allowed.warn, why: `${r.feature.name} isn't in what ${allowed.kinds.map((k) => k.name).join(" or ")} takes (${allowed.groups.map(nameOf).join(", ") || "nothing"})` });
+    }
+  }
+  const marksOf = (r: (typeof all)[number]) => [...r.route, r.feature.key, ...groupsOf(items, r.feature).map((g) => g.key)];
+  const seen = new Set<string>();
+  for (const a of all) {
+    for (const ruleKey of new Set([...a.route, a.feature.key])) {
+      for (const rule of featureOf(items, ruleKey)?.precludes ?? []) {
+        for (const b of all.filter((b) => b.feature.key !== a.feature.key && marksOf(b).includes(rule.feature))) {
+          if (adding && !a.fresh && !b.fresh) continue;
+          const pair = [a.feature.key, b.feature.key].sort().join("|");
+          if (seen.has(pair)) continue;
+          seen.add(pair);
+          out.push({ feature: b.feature.key, by: ruleKey, strict: !rule.warn, why: `${nameOf(ruleKey)} rules out ${b.feature.name}` });
+        }
+      }
+    }
+  }
+  return out;
 }
 
 // Switches a feature (or an activation) off or on here. Off: one activated here on its own goes; one

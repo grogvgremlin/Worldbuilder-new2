@@ -601,6 +601,10 @@ export const ThingKind = z.strictObject({
   // Other names it goes by (owner, 6 Dec: "one 'political area' card known variously as Country,
   // Barony"): Quick add takes any; each item can show the one it was given (Thing.kindNames).
   otherNames: z.array(z.string()).optional(),
+  // What its items may take (owner, 5 Dec: "a kind allows groups, each strict or warn"): the feature
+  // groups allowed (sub-groups with them); a feature outside them is refused, or with `warn`, flagged.
+  // Absent: anything. A flavour without its own reads its parent's.
+  featuresAllowed: z.strictObject({ groups: z.array(z.string()), warn: z.boolean().optional() }).optional(),
 });
 export type ThingKind = z.infer<typeof ThingKind>;
 
@@ -822,6 +826,9 @@ export const Feature = z.strictObject({
   of: z.string().optional(), // a preset: its feature
   values: z.array(FeatureValue).optional(), // a preset: the values it fills in
   has: z.array(z.string()).optional(), // a package: its features and presets
+  // A feature that rules out others (owner, 5 Dec: "precludes"): each a feature, preset, package or group
+  // that can't be on with it; refused, or with `warn`, flagged. Either way round.
+  precludes: z.array(z.strictObject({ feature: z.string(), warn: z.boolean().optional() })).optional(),
   about: z.string().optional(),
 });
 export type Feature = z.infer<typeof Feature>;

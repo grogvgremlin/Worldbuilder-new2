@@ -590,3 +590,8 @@ main:has(.diagram-wrap) { max-width: none; }
   .card .field:has(.field-extras) { flex-wrap: wrap; }
   .card .field .field-extras { flex-basis: 100%; padding-left: 120px; }
 }
+
+/* F2: a feature an item can't take, in the picker: "Not taken" and why, in place of Add. */
+.not-taken { display: flex; flex-direction: column; align-items: flex-end; text-align: right; color: var(--muted, #888); font-size: 0.9em; max-width: 45%; }
+.not-taken .sub { font-size: 0.8em; }
+.feature-misfit { color: var(--warn); margin: 4px 0; }

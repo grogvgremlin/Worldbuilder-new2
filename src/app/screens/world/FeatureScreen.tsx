@@ -168,6 +168,8 @@ export function FeatureScreen({ data, nav, featureKey, draft, token }: { data: A
         </CardFold>
       )}
 
+      {feature.form !== "group" && !isDraft && <RulesOut feature={feature} all={all} change={change} />}
+
       {feature.form === "feature" && !isDraft && (
         <CardFold card="feature" id="presets" title={`Presets (${all.filter((p) => p.of === feature.key).length})`}>
           <ul className="list">
@@ -260,6 +262,36 @@ function WhereItsOn({ data, nav, feature, save }: { data: AppData; nav: Nav; fea
           <button onClick={() => confirm(`Relink ${differ.length}: their own values and switches for ${feature.name} go, and they follow it again?`) && save(relinkTo(data.items, differ.map((d) => d.holder), feature.key))}>Relink the {differ.length} that differ</button>
         </div>
       )}
+    </CardFold>
+  );
+}
+
+// What it rules out (F2; owner, 5 Dec: "precludes … each rule set to strict or warn"): features,
+// presets, packages or whole groups that can't be on with it, either way round. Strict: refused when
+// activated; warn: both go on, flagged. Value conditions wait for F3's condition language.
+function RulesOut({ feature, all, change }: { feature: Feature; all: Feature[]; change: (patch: Partial<Feature>) => void }) {
+  const rules = feature.precludes ?? [];
+  const nameOf = (key: string) => all.find((f) => f.key === key)?.name ?? "?";
+  const choices = all.filter((f) => f.key !== feature.key && !rules.some((r) => r.feature === f.key));
+  const set = (next: NonNullable<Feature["precludes"]>) => change({ precludes: next.length ? next : undefined });
+  const label = (f: Feature) => (f.form === "group" ? `${f.name} (any in the group)` : f.form === "feature" ? f.name : `${f.name} (${f.form})`);
+  return (
+    <CardFold card="feature" id="rules-out" title={`Rules out (${rules.length})`}>
+      <p className="sub">Can't be on the same item. Refused: it can't be added; flagged: it can, with a warning.</p>
+      {rules.map((r, n) => (
+        <div className="field" key={r.feature}>
+          <span className="label">{nameOf(r.feature)}</span>
+          <select value={r.warn ? "warn" : "strict"} onChange={(e) => set(rules.map((x, j) => (j === n ? { feature: x.feature, ...(e.target.value === "warn" ? { warn: true } : {}) } : x)))}>
+            <option value="strict">refused</option>
+            <option value="warn">flagged</option>
+          </select>
+          <button className="link remove-x" aria-label="Remove" onClick={() => set(rules.filter((_, j) => j !== n))}>✕</button>
+        </div>
+      ))}
+      <select value="" onChange={(e) => e.target.value && set([...rules, { feature: e.target.value }])}>
+        <option value="">+ Rule out …</option>
+        {choices.map((f) => <option key={f.key} value={f.key}>{label(f)}</option>)}
+      </select>
     </CardFold>
   );
 }

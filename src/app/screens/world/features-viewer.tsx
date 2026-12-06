@@ -11,7 +11,7 @@
 // Not here yet: the Connectors view (F4), "keep both" on a clash.
 import { useState, type ReactElement } from "react";
 import type { Feature, Item, Thing, ThingKind } from "../../../items/items";
-import { activateFeature, detachFeature, featuresOf, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
+import { activateFeature, detachFeature, featureMisfits, featuresOf, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
 import { featuresIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
 import { CardFold, type Card } from "./card-fold";
@@ -34,6 +34,8 @@ export function FeaturesSection({ data, holder, editing, save, card }: { data: A
         {editing && <button onClick={() => setPicking(true)}>+ Add a feature…</button>}
       </div>
       {reads.length === 0 && <p className="sub">None yet: add a feature, preset or package.</p>}
+      {/* What it may not take, on here all the same (F2): a warn rule, or a strict one set after. */}
+      {featureMisfits(data.items, holder.key).map((m) => <p key={`${m.feature}|${m.why}`} className="sub feature-misfit">{m.strict ? "⛔" : "⚠"} {m.why}</p>)}
       {view === "package" ? <ByPackage reads={reads} tools={tools} /> : <ByType reads={reads} depth={0} tools={tools} />}
       {picking && <FeaturePicker data={data} holder={holder} view={view} setView={setView} save={save} onClose={() => setPicking(false)} />}
     </CardFold>
@@ -188,7 +190,15 @@ function FeaturePicker({ data, holder, view, setView, save, onClose }: { data: A
     save(out.items);
   };
   const on = (key: string) => (holder.features ?? []).includes(key);
-  const button = (key: string) => (on(key) ? <button disabled>On</button> : <button onClick={() => add(key)}>Add</button>);
+  // What it may take (F2): one refused shows why instead of Add; one only warned about says so.
+  const button = (key: string) => {
+    if (on(key)) return <button disabled>On</button>;
+    const misfits = featureMisfits(data.items, holder.key, key);
+    const strict = misfits.filter((m) => m.strict);
+    if (strict.length) return <span className="not-taken" title={strict.map((m) => m.why).join("; ")}>Not taken<span className="sub">{strict[0].why}</span></span>;
+    if (misfits.length) return <button title={misfits.map((m) => m.why).join("; ")} onClick={() => add(key)}>⚠ Add</button>;
+    return <button onClick={() => add(key)}>Add</button>;
+  };
   const packages = all.filter((f) => f.form === "package" && matches(f));
   const groups = all.filter((f) => f.form === "group");
   const packageList = packages.length > 0 && (

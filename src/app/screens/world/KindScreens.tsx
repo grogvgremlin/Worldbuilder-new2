@@ -55,7 +55,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
   const folds = useFoldAll(); // the items list's own folds
   const cardFolds = useCardFolds("thing-kind"); // Fold all / Open all: every section, folded to start
   const { kind, isDraft, save, change } = useKindCard(data, nav, kindKey, draft, token);
-  if (!kind) return <p className="hint">This kind isn't in the world any more.</p>;
+  if (!kind) return <p className="hint">This item template isn't in the world any more.</p>;
   const used = thingsIn(data.items, kind.world).filter((t) => hasKind(data.items, kind.world, t.kinds, kind.key));
   const inherited = fieldsOffered(data.items, kind.world, kind.key).filter((f) => f.inherited);
   const allFlavours = flavoursOf(data.items, kind.world, kind.key);
@@ -78,7 +78,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
 
   return (
     <article className="card" key={cardFolds.epoch}>
-      {isDraft && <p className="sub">A new kind of item: nothing is saved until it has a name.</p>}
+      {isDraft && <p className="sub">A new item template: nothing is saved until it has a name.</p>}
       <div className="place-head">
         <TextBox className="icon-box" value={kind.icon ?? ""} placeholder="•" onSave={(v) => change({ icon: v || undefined })} />
         <div className="place-title"><TextBox className="name-box" value={kind.name} placeholder="Its name (e.g. City)" onSave={(v) => v && change({ name: v })} /></div>
@@ -87,7 +87,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
       <label className="stack">
         <span className="sub">Flavour of</span>
         <select value={kind.flavourOf ?? ""} onChange={(e) => setParentKind(e.target.value)}>
-          <option value="">(nothing: a kind of its own)</option>
+          <option value="">(nothing: a template of its own)</option>
           {parentChoices.map(({ kind: k, depth }) => <option key={k.key} value={k.key}>{"  ".repeat(depth)}{k.name}</option>)}
         </select>
       </label>
@@ -101,7 +101,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
           <span className="label">Icon</span>
           <TextBox className="field-box" value={kind.icon ?? ""} placeholder="a symbol or emoji, e.g. 🏰" onSave={(v) => change({ icon: v || undefined })} />
         </div>
-        <p className="sub">Every item of this kind shows it, unless the item has its own.</p>
+        <p className="sub">Every item from this template shows it, unless the item has its own.</p>
       </CardFold>
       <CardFold card="thing-kind" id="fields" title="Fields offered" startOpen={isDraft}>
       {inherited.map((f) => (
@@ -131,7 +131,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
       {/* A kind is a template (owner, 5 Dec): the same features viewer as an item's, its features
           reaching its items and flavours. The kind card is always open for editing. */}
       {!isDraft && <FeaturesSection data={data} holder={kind} editing save={save} card="thing-kind" />}
-      <CardFold card="thing-kind" id="items" title={`Items of this kind (${used.length})`}>
+      <CardFold card="thing-kind" id="items" title={`Items from this template (${used.length})`}>
       <p className="sub">{folds.controls}</p>
       {/* Split: this kind itself, then each flavour (any depth), each folding (owner, 26 Nov). */}
       {[{ key: kind.key, name: `${kind.name} itself`, list: used.filter((t) => t.kinds.includes(kind.key)) }, ...allFlavours.map((f) => ({ key: f.key, name: f.name, list: used.filter((t) => t.kinds.includes(f.key) && !t.kinds.includes(kind.key)) }))]
@@ -148,11 +148,11 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
       <div className="buttons">
         <button className="danger" onClick={async () => {
           const only = used.filter((t) => t.kinds.length === 1 && t.kinds[0] === kind.key).length;
-          if (only) return alert(`${only} item${only === 1 ? " has" : "s have"} no other kind than ${kind.name}: every item needs a kind, so give ${only === 1 ? "it" : "them"} another first.`);
-          if (!confirm(`Remove the kind ${kind.name}?${used.length ? ` ${used.length} item${used.length > 1 ? "s" : ""} lose it; their fields stay as their own.` : ""}`)) return;
+          if (only) return alert(`${only} item${only === 1 ? " has" : "s have"} no other item template than ${kind.name}: every item needs one, so give ${only === 1 ? "it" : "them"} another first.`);
+          if (!confirm(`Remove the item template ${kind.name}?${used.length ? ` ${used.length} item${used.length > 1 ? "s" : ""} lose it; their fields stay as their own.` : ""}`)) return;
           await data.setItems(removeThingKind(data.items, kind.key));
           nav.back();
-        }}>Remove this kind</button>
+        }}>Remove this item template</button>
       </div>
     </article>
   );
@@ -171,7 +171,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
   useMatchOnLeaving(data, kindKey);
   const [, setTicked] = useState(0);
   const cardFolds = useCardFolds("link-kind"); // Fold all / Open all: every section, folded to start
-  if (!kind) return <p className="hint">This kind isn't in the world any more.</p>;
+  if (!kind) return <p className="hint">This item template isn't in the world any more.</p>;
   const thingKinds = kindTree(data.items, kind.world); // flavours after their kind
   const count = linksIn(data.items, kind.world).filter((l) => l.linkKind === kind.key).length;
   const isTree = firstTree(data.items, kind.world) === kind.key; // first in the order: shown first
@@ -207,7 +207,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
       {(kind.hierarchy === "none" || kind.hierarchy === "links") && (isDraft || matchOnLeaving.has(kind.key)) && (
         <label className="choice">
           <input type="checkbox" checked={isDraft ? matching : matchOnLeaving.has(kind.key)} onChange={() => (isDraft ? setMatching(!matching) : (matchOnLeaving.delete(kind.key), setTicked((n) => n + 1)))} />{" "}
-          Also make a matching kind of item{kind.hierarchy === "links" ? ", to hold it" : ", with its fields"}, when you leave this card (named the same; an existing kind of that name is used instead)
+          Also make a matching item template{kind.hierarchy === "links" ? ", to hold it" : ", with its fields"}, when you leave this card (named the same; an existing item template of that name is used instead)
         </label>
       )}
       <TextBox className="name-box" value={kind.name} placeholder={`Its name (${kindExample(kind)})`} onSave={(v) => v && change({ name: v })} />
@@ -277,14 +277,14 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
         <button className={!strict ? "on" : ""} onClick={() => change({ strictness: "warn" })}>Warn only</button>
       </nav>
       <p className="sub">
-        {strict ? "Strict: an item that doesn't fit isn't offered and can't be put in." : "Warn only: anything can be put in; what doesn't fit is flagged (the Diagram's ⚠ button)."} A kind's flavours count too, even ones added later; the nearest kind decides, so a flavour can be put back after its kind is left out.
+        {strict ? "Strict: an item that doesn't fit isn't offered and can't be put in." : "Warn only: anything can be put in; what doesn't fit is flagged (the Diagram's ⚠ button)."} An item template's flavours count too, even ones added later; the nearest template decides, so a flavour can be put back after its template is left out.
       </p>
       {kind.hierarchy !== "links" && (
         <>
           <div className="sub field-group">New items made in its view on the Diagram</div>
           <nav className="segments small">
-            <button className={kind.newItems !== "any" ? "on" : ""} onClick={() => change({ newItems: undefined })}>Only kinds it takes</button>
-            <button className={kind.newItems === "any" ? "on" : ""} onClick={() => change({ newItems: "any" })}>Any kind</button>
+            <button className={kind.newItems !== "any" ? "on" : ""} onClick={() => change({ newItems: undefined })}>Only templates it takes</button>
+            <button className={kind.newItems === "any" ? "on" : ""} onClick={() => change({ newItems: "any" })}>Any template</button>
           </nav>
         </>
       )}
@@ -300,7 +300,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
             {/* New ones straight from here (owner, 1 Dec), ticked once named. */}
             {!isDraft && <button className="link" onClick={() => nav.open({ name: "new-kind", world: kind.world, what: "none", token: whenMade((items, key) => items.map((i) => (i.key === kind.key && i.kind === "link-kind" ? { ...i, endsDiffer: true, expectsFrom: [...(i.expectsFrom ?? []), key] } : i))) })}>+ New network type</button>}
           </div>
-          <KindChips label="Held by these kinds of item" hint="Nothing ticked: any item not left out. While nothing is ticked here, ticking a network type that has a matching kind of item ticks that kind here." kinds={thingKinds} on={kind.expectsTo} onToggle={(k) => change({ endsDiffer: true, expectsTo: toggle(kind.expectsTo, k) })} />
+          <KindChips label="Held by these item templates" hint="Nothing ticked: any item not left out. While nothing is ticked here, ticking a network type that has a matching item template ticks that template here." kinds={thingKinds} on={kind.expectsTo} onToggle={(k) => change({ endsDiffer: true, expectsTo: toggle(kind.expectsTo, k) })} />
           {!isDraft && <button className="link" onClick={() => nav.open({ name: "new-kind", world: kind.world, what: "item", token: whenMade((items, key) => items.map((i) => (i.key === kind.key && i.kind === "link-kind" ? { ...i, endsDiffer: true, expectsTo: [...(i.expectsTo ?? []), key] } : i))) })}>+ New item type</button>}
           <KindChips label="Leaves out" hint="Their flavours too, unless ticked to take." kinds={thingKinds} on={kind.exclude} onToggle={(k) => change({ exclude: toggle(kind.exclude, k) })} />
         </>
@@ -325,11 +325,11 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
       </nav>
       {takes.endsDiffer ? (
         <>
-          <KindChips label={kind.hierarchy === "none" ? "From takes" : "Inside takes"} hint="Nothing ticked: every kind not left out." kinds={thingKinds} on={takes.expectsFrom} onToggle={(k) => change({ ...inherited, expectsFrom: toggle(takes.expectsFrom, k) })} />
-          <KindChips label={kind.hierarchy === "none" ? "To takes" : "Container takes"} hint="Nothing ticked: every kind not left out." kinds={thingKinds} on={takes.expectsTo} onToggle={(k) => change({ ...inherited, expectsTo: toggle(takes.expectsTo, k) })} />
+          <KindChips label={kind.hierarchy === "none" ? "From takes" : "Inside takes"} hint="Nothing ticked: every item template not left out." kinds={thingKinds} on={takes.expectsFrom} onToggle={(k) => change({ ...inherited, expectsFrom: toggle(takes.expectsFrom, k) })} />
+          <KindChips label={kind.hierarchy === "none" ? "To takes" : "Container takes"} hint="Nothing ticked: every item template not left out." kinds={thingKinds} on={takes.expectsTo} onToggle={(k) => change({ ...inherited, expectsTo: toggle(takes.expectsTo, k) })} />
         </>
       ) : (
-        <KindChips label="Takes" hint="Nothing ticked: every kind not left out." kinds={thingKinds} on={takes.scope} onToggle={(k) => change({ ...inherited, scope: toggle(takes.scope, k) })} />
+        <KindChips label="Takes" hint="Nothing ticked: every item template not left out." kinds={thingKinds} on={takes.scope} onToggle={(k) => change({ ...inherited, scope: toggle(takes.scope, k) })} />
       )}
       <KindChips label="Leaves out (both ends)" hint="Their flavours too, unless ticked to take." kinds={thingKinds} on={takes.exclude} onToggle={(k) => change({ ...inherited, exclude: toggle(takes.exclude, k) })} />
         </>
@@ -442,7 +442,7 @@ function LinkFields({ kind, change, isDraft }: { kind: LinkKind; change: (patch:
   // name, hint and allowed values on each row, open on a new card.
   return (
     <CardFold card="link-kind" id="carries" title="What its connectors carry" startOpen={isDraft}>
-      {fields.length === 0 && <p className="sub">Nothing yet. Add a field (distance, loyalty, toll); tick "each way" for one that differs by direction (speed uphill and down). A matching kind of item gets these, with their hints and allowed values.</p>}
+      {fields.length === 0 && <p className="sub">Nothing yet. Add a field (distance, loyalty, toll); tick "each way" for one that differs by direction (speed uphill and down). A matching item template gets these, with their hints and allowed values.</p>}
       {fields.map((f, n) => (
         <div className="field kind-field" key={`${f.name}-${n}`}>
           <TextBox className="field-box" value={f.name} onSave={(v) => v && set(fields.map((g, i) => (i === n ? { ...g, name: v } : g)))} />
@@ -494,8 +494,8 @@ function MatchingItemKind({ data, nav, kind, change, save }: { data: AppData; na
   const kinds = thingKindsIn(data.items, kind.world);
   const match = kinds.find((k) => k.key === kind.itemKind);
   return (
-    <CardFold card="link-kind" id="item-kind" title="Matching kind of item">
-      <p className="sub">The kind of item that holds these connectors as a whole (a Road item made of road stretches). A link container kind that holds {kind.name} is held by it unless you change that.</p>
+    <CardFold card="link-kind" id="item-kind" title="Matching item template">
+      <p className="sub">The item template that holds these connectors as a whole (a Road item made of road stretches). A link container kind that holds {kind.name} is held by it unless you change that.</p>
       <div className="field">
         <span className="label">Kind</span>
         <select value={kind.itemKind ?? ""} onChange={(e) => change({ itemKind: e.target.value || undefined })}>
@@ -508,7 +508,7 @@ function MatchingItemKind({ data, nav, kind, change, save }: { data: AppData; na
       ) : (
         <button className="link" onClick={async () => {
           await save(makeMatchingKind(data.items, kind.world, kind.key).items);
-        }}>+ Make a matching kind of item ("{kind.name.charAt(0).toUpperCase() + kind.name.slice(1)}")</button>
+        }}>+ Make a matching item template ("{kind.name.charAt(0).toUpperCase() + kind.name.slice(1)}")</button>
       )}
     </CardFold>
   );

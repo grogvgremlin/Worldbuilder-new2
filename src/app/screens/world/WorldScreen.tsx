@@ -102,7 +102,7 @@ function Kinds({ data, nav, world, save }: Part) {
           {forConnectors.size > 0 && (
             <>
               <div className="sub field-group kinds-subhead">Made for connectors</div>
-              <p className="sub">The matching kinds of item of network types (Road for road): also under Connectors.</p>
+              <p className="sub">The matching item templates of network types (Road for road): also under Connectors.</p>
               {templates("connectors")}
             </>
           )}
@@ -132,8 +132,8 @@ function Kinds({ data, nav, world, save }: Part) {
       )}
       {tab === "connector-templates" && (
         <>
-          <p className="sub">The kinds of item a connector can be or be part of: a network type's matching kind (Road for road), set on the network type's card. They're item templates too.</p>
-          {forConnectors.size ? templates("connectors") : <p className="sub">None yet: a network type's card sets its matching kind of item.</p>}
+          <p className="sub">The item templates a connector can be or be part of: a network type's matching template (Road for road), set on the network type's card.</p>
+          {forConnectors.size ? templates("connectors") : <p className="sub">None yet: a network type's card sets its matching item template.</p>}
         </>
       )}
       {tab === "features" && <FeatureList data={data} nav={nav} world={world} which="items" />}

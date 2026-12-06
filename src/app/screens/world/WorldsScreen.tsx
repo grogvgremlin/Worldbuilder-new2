@@ -58,9 +58,9 @@ export function WorldsScreen({ data, onOpen }: { data: AppData; onOpen: (world: 
 }
 
 const STARTS: { id: WorldStart; label: string; about: string }[] = [
-  { id: "starter", label: "Starter", about: "One kind, Place (add fields to an item as you need them); \"in\" to put items inside items, and \"in area\" for groups." },
+  { id: "starter", label: "Starter", about: "One item template, Place (add fields to an item as you need them); \"in\" to put items inside items, and \"in area\" for groups." },
   { id: "sample", label: "Sample", about: "The starter plus a few made-up provinces, towns and groups, to try things on." },
-  { id: "blank", label: "Blank", about: "Nothing: make your own kinds first." },
+  { id: "blank", label: "Blank", about: "Nothing: make your own item templates first." },
 ];
 
 function NewWorld({ data, onMade }: { data: AppData; onMade: (world: string) => void }) {

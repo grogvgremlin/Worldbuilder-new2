@@ -278,12 +278,12 @@ export function LinkContainerPopup({ data, nav, world, linkKeys, apply, onClose,
           <button className={mode === "new" ? "on" : ""} onClick={() => setMode("new")}>New</button>
         </nav>
         <div className="field">
-          <span className="label">Kind</span>
+          <span className="label">Item template</span>
           <select value={shownKind} onChange={(e) => setKind(e.target.value)}>
             {offered.length === 0 && <option value="">(none can hold these yet)</option>}
             {offered.map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
           </select>
-          <button className="link" onClick={newKind}>+ New kind…</button>
+          <button className="link" onClick={newKind}>+ New item template…</button>
         </div>
         {mode === "existing" ? (
           <>

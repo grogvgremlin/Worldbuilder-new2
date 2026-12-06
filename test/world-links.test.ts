@@ -234,7 +234,7 @@ describe("roads and links that become things (owner, 27 Nov)", () => {
     const { removeThing } = await import("../src/world/world");
     const { items, kinds } = setUp();
     const made = join(items, W, key("nuln"), kinds.get("adjacent to")!, key("averland"));
-    expect(makeLinkAThing(made.items, W, made.link!, []).problem).toMatch(/needs a kind/);
+    expect(makeLinkAThing(made.items, W, made.link!, []).problem).toMatch(/needs an item template/);
     const thing = makeLinkAThing(made.items, W, made.link!, [thingKindsIn(made.items, W)[0].key]);
     expect(thing.items.find((i) => i.key === thing.thing)!.name).toBe("nuln – averland");
     expect(linkStoodFor(thing.items, thing.thing!)!.key).toBe(made.link);

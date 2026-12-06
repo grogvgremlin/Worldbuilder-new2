@@ -521,7 +521,7 @@ export function splitLink(items: Item[], world: string, key: string, at: string)
 export function makeLinkAThing(items: Item[], world: string, key: string, kinds: string[]): { items: Item[]; thing?: string; problem?: string } {
   const link = linkOf(items, key);
   if (!link) return { items, problem: "that link isn't there" };
-  if (kinds.length === 0) return { items, problem: "a world item needs a kind" };
+  if (kinds.length === 0) return { items, problem: "a world item needs an item template" };
   if (link.asThing) return { items, thing: link.asThing };
   const name = `${nameOf(items, link.from)} – ${nameOf(items, link.to)}`;
   const thing = newThing(items, world, name, kinds, { summary: `${linkKindOf(items, link.linkKind)?.name ?? "link"}, as a world item` });

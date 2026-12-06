@@ -162,14 +162,14 @@ function Kinds({ data, thing, editing, change, only }: { data: AppData; thing: T
   const none = thing.kinds.length === 0;
   if (kinds.length <= 1 && !none) return null; // one generic kind, and it has it: nothing to show or choose
   const shown = editing || none ? kinds : kinds.filter((k) => thing.kinds.includes(k.key));
-  if (shown.length === 0) return <p className="sub warn">⚠ No kind: add a kind of item (Kinds → Items), then give it one.</p>;
+  if (shown.length === 0) return <p className="sub warn">⚠ No item template: add one (Kinds → Items), then give it one.</p>;
   const toggle = (key: string) => {
-    if (thing.kinds.length === 1 && thing.kinds[0] === key) return alert("Every item has a kind: choose another before taking this one off.");
+    if (thing.kinds.length === 1 && thing.kinds[0] === key) return alert("Every item has an item template: choose another before taking this one off.");
     change({ kinds: thing.kinds.includes(key) ? thing.kinds.filter((k) => k !== key) : [...thing.kinds, key] });
   };
   return (
     <div className={editing || none ? "chips" : "chips static"}>
-      {none && <span className="sub warn">⚠ No kind: choose one</span>}
+      {none && <span className="sub warn">⚠ No item template: choose one</span>}
       {shown.map((k) =>
         editing || none ? (
           <button key={k.key} className={thing.kinds.includes(k.key) ? "on" : ""} onClick={() => toggle(k.key)}>{k.icon} {k.name}</button>
@@ -278,7 +278,7 @@ function OtherNames({ data, thing, editing, change }: { data: AppData; thing: Th
             </select>
             {draft.shownIn && (
               <select value={draft.asKind ?? ""} onChange={(e) => setDraft({ ...draft, asKind: e.target.value || undefined })}>
-                <option value="">Counts as: its own kinds</option>
+                <option value="">Counts as: its own templates</option>
                 {kinds.map((k) => <option key={k.key} value={k.key}>Counts as: {k.name}</option>)}
               </select>
             )}

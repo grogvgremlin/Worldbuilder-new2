@@ -82,7 +82,7 @@ function readLines(text: string, problems: string[]): Line[] {
 function readItem(text: string, n: number, problems: string[]): ItemSpec {
   const m = text.match(/^([^:{#+]+?)\s*((?::\s*[^:<{#+]+?\s*(?:<[^>]*>)?\s*)*)((?:\+\s*[^+{#]+?\s*)*)(\{[^}]*\})?\s*((?:#[^#]*)*)$/);
   if (!m) {
-    problems.push(`line ${n}: can't read "@${text}" (write @name :kind +feature {field: value} #tag)`);
+    problems.push(`line ${n}: can't read "@${text}" (write @name :template +feature {field: value} #tag)`);
     return { name: text.trim(), kinds: [], features: [], fields: [], tags: [] };
   }
   const kinds = [...m[2].matchAll(/:\s*([^:<]+?)\s*(?:<([^>]*)>)?\s*(?=:|$)/g)].map((k) => readKind(k[1], k[2]));
@@ -122,18 +122,18 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
 
   const kindByName = (name: string, n: number): string | undefined => {
     const found = thingKindsIn(items, world).filter((k) => same(k.name, name));
-    if (found.length === 0) problems.push(`line ${n}: no kind called "${name}" (to make one: :${name}<>)`);
+    if (found.length === 0) problems.push(`line ${n}: no item template called "${name}" (to make one: :${name}<>)`);
     return found[0]?.key;
   };
 
   const makeKind = (name: string, spec: NonNullable<KindSpec["newKind"]>, n: number): string | undefined => {
-    if (thingKindsIn(items, world).some((k) => same(k.name, name))) return void problems.push(`line ${n}: there's a kind called "${name}" already: drop the < >`);
+    if (thingKindsIn(items, world).some((k) => same(k.name, name))) return void problems.push(`line ${n}: there's an item template called "${name}" already: drop the < >`);
     const parent = spec.parent ? kindByName(spec.parent, n) : undefined;
     if (spec.parent && !parent) return undefined;
     const fields: KindField[] = spec.fields.map((f) => ({ name: f }));
     const kind: ThingKind = { ...newThingKind(items, world, name, { fields }), ...(parent ? { flavourOf: parent } : {}) };
     items = [...items, kind];
-    readBack.push(`NEW kind ${kind.name}${parent ? ` (flavour of ${nameOf(parent)}` : " ("}${fields.length ? `${parent ? "; " : ""}${spec.fields.join(", ")}` : ""})`.replace(" ()", ""));
+    readBack.push(`NEW item template ${kind.name}${parent ? ` (flavour of ${nameOf(parent)}` : " ("}${fields.length ? `${parent ? "; " : ""}${spec.fields.join(", ")}` : ""})`.replace(" ()", ""));
     return kind.key;
   };
 
@@ -151,7 +151,7 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
     const matches = known ? [items.find((i) => i.key === known) as Thing] : thingsIn(items, world).filter((t) => same(t.name, spec.name) || (t.otherNames ?? []).some((o) => same(o.name, spec.name)));
     const fitting = matches.length > 1 && wanted.length ? matches.filter((t) => wanted.every((k) => hasKind(items, world, t.kinds, k))) : matches;
     let key: string;
-    if (fitting.length > 1) return (problems.push(`line ${n}: ${fitting.length} items called "${spec.name}": add :kind`), null);
+    if (fitting.length > 1) return (problems.push(`line ${n}: ${fitting.length} items called "${spec.name}": add :template`), null);
     if (fitting.length === 1) {
       const thing = fitting[0];
       key = thing.key;
@@ -161,7 +161,7 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
         readBack.push(`${thing.name}: + ${lacking.map(nameOf).join(", ")}`);
       }
     } else {
-      if (!wanted.length) return (problems.push(`line ${n}: nothing called "${spec.name}": a new item needs a :kind`), null);
+      if (!wanted.length) return (problems.push(`line ${n}: nothing called "${spec.name}": a new item needs a :template`), null);
       if (alone) return (problems.push(`line ${n}: ${spec.name} would sit on its own: link it from ${nameOf(start!)} (~link @${spec.name}), or add it from the Diagram`), null);
       const thing = newThing(items, world, spec.name, wanted);
       items = [...items, thing];
@@ -215,7 +215,7 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
     const above = subjects.length ? subjects[subjects.length - 1].key : null;
     if (line.changes) {
       const self = subjects.length ? above : start ?? null;
-      if (!subjects.length && !start) problems.push(`line ${line.n}: start with @item (only kinds, fields and tags change the item above)`);
+      if (!subjects.length && !start) problems.push(`line ${line.n}: start with @item (only templates, fields and tags change the item above)`);
       if (self) resolve(line.item!, line.n, self);
       continue;
     }

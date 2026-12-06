@@ -59,7 +59,7 @@ export function ScopePanel({ data, world, things, inTree = [], network, into, se
   // Each item under its first kind; kinds in the world's order, flavours after their kind.
   const groups = kindTree(data.items, world)
     .map(({ kind, depth }) => ({ id: kind.key, title: `${kind.icon ?? ""} ${kind.name}`, depth, list: things.filter((t) => t.kinds[0] === kind.key) }))
-    .concat([{ id: "none", title: "No kind", depth: 0, list: things.filter((t) => t.kinds.length === 0) }])
+    .concat([{ id: "none", title: "No item template", depth: 0, list: things.filter((t) => t.kinds.length === 0) }])
     .filter((g) => g.list.length > 0);
   const tap = (key: string) => {
     const before = lastTap.current;

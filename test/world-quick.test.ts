@@ -56,7 +56,7 @@ describe("Quick add", () => {
     const tree = items.find((i) => i.kind === "link-kind" && i.name === "in")!.key;
     expect(parentOf(after, W, cross.key, tree)).toBe(thing(after, "Averland").key);
 
-    expect(r.readBack.filter((l) => l.startsWith("NEW"))).toEqual(["NEW Market Cross (Place)", "NEW kind market (flavour of Place; goods, vendors)", "NEW Fish Stall (market)"]);
+    expect(r.readBack.filter((l) => l.startsWith("NEW"))).toEqual(["NEW Market Cross (Place)", "NEW item template market (flavour of Place; goods, vendors)", "NEW Fish Stall (market)"]);
     expect(items.length).toBeLessThan(after.length); // the original is left alone
   });
 
@@ -85,8 +85,8 @@ describe("Quick add", () => {
   it("problems block the build, with line numbers", () => {
     const items = sample();
     const cases: [string, RegExp][] = [
-      ["@Nowhere", /line 1: nothing called "Nowhere": a new item needs a :kind/],
-      ["@Thing :fortress", /line 1: no kind called "fortress"/],
+      ["@Nowhere", /line 1: nothing called "Nowhere": a new item needs a :template/],
+      ["@Thing :fortress", /line 1: no item template called "fortress"/],
       ["@Averheim\n  ~ferry @Nuln", /line 2: no link kind called "ferry"/],
       ["~road @Nuln", /line 1: a link needs an @item on a line above it/],
       ["@Averheim\n  road @Nuln", /line 2: start with @item or ~link/],

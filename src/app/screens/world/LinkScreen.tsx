@@ -273,7 +273,7 @@ function AsAThing({ data, nav, link, things, save }: { data: AppData; nav: Nav; 
         </p>
       ) : (
         <>
-          <p className="sub">When this link needs a name, an entry or links of its own (a bridge, a treaty, a stretch ruled by someone), make it a world item, of a kind.</p>
+          <p className="sub">When this link needs a name, an entry or links of its own (a bridge, a treaty, a stretch ruled by someone), make it a world item, from an item template.</p>
           <div className="inline-add">
             <select value={asKind} onChange={(e) => setAsKind(e.target.value)}>
               {kinds.map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}

@@ -45,8 +45,8 @@ export function fieldsOffered(items: Item[], world: string, kind: string): { of:
 
 // Makes `kind` a flavour of `parent` (or of nothing). Refused if that would make a loop.
 export function setFlavourOf(items: Item[], world: string, kind: string, parent: string | null): { items: Item[]; problem?: string } {
-  if (parent === kind) return { items, problem: "a kind can't be a flavour of itself" };
-  if (parent && kindLine(items, world, parent).some((k) => k.key === kind)) return { items, problem: "that kind is already a flavour of this one" };
+  if (parent === kind) return { items, problem: "an item template can't be a flavour of itself" };
+  if (parent && kindLine(items, world, parent).some((k) => k.key === kind)) return { items, problem: "that item template is already a flavour of this one" };
   return { items: items.map((i) => (i.kind === "thing-kind" && i.key === kind ? { ...i, flavourOf: parent ?? undefined } : i)) };
 }
 
@@ -233,7 +233,7 @@ export function takesText(items: Item[], world: string, linkKind: string, end: "
   if (!kind) return "";
   const rule = endRule(kind, end);
   const name = (k: string) => thingKindsIn(items, world).find((t) => t.key === k)?.name ?? k;
-  const words = rule.take.length ? rule.take.map(name).join(" or ") : rule.leave.length ? `any kind but ${rule.leave.map(name).join(" and ")}` : "any kind";
+  const words = rule.take.length ? rule.take.map(name).join(" or ") : rule.leave.length ? `any template but ${rule.leave.map(name).join(" and ")}` : "any template";
   return `${words}${isStrict(items, linkKind) ? "" : " (warn only)"}`;
 }
 

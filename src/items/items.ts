@@ -593,6 +593,10 @@ export const ThingKind = z.strictObject({
   // items (and its flavours' items), linked; see Feature below.
   features: z.array(z.string()).optional(), // feature, preset or package keys
   featuresOff: z.array(z.string()).optional(), // a feature key, or "route>feature" (off only as that route brings it)
+  // Two of a feature (owner, 6 Dec: "two … one of which needs to be named … when hitting an instance
+  // and being kept"): the names given to extra copies here, each by the activation it comes by
+  // (`from`) and which of that activation's copies it is (`nth`, absent: the first).
+  copies: z.array(z.strictObject({ feature: z.string(), from: z.string(), nth: z.number().optional(), name: z.string() })).optional(),
   // Its own values for its features' fields (owner, 6 Dec): set on the template without a preset;
   // its items and flavours read them, and their own values win. `of` is the feature's key.
   values: z.array(z.lazy(() => ThingField)).optional(),
@@ -723,6 +727,7 @@ export const ThingField = z.strictObject({
   field: z.string(),
   value: z.string(), // the exact value; blank when only a word is given
   word: z.string().optional(), // one of the field's words (owner, 6 Dec: "qualitative descriptions as well as the current")
+  copy: z.string().optional(), // a feature's value for its named second copy (the South gate's guards)
 });
 export type ThingField = z.infer<typeof ThingField>;
 
@@ -766,6 +771,10 @@ export const Thing = z.strictObject({
   // `of` the feature's key (a difference from what's inherited).
   features: z.array(z.string()).optional(), // feature, preset or package keys
   featuresOff: z.array(z.string()).optional(), // a feature key, or "route>feature" (off only as that route brings it)
+  // Two of a feature (owner, 6 Dec: "two … one of which needs to be named … when hitting an instance
+  // and being kept"): the names given to extra copies here, each by the activation it comes by
+  // (`from`) and which of that activation's copies it is (`nth`, absent: the first).
+  copies: z.array(z.strictObject({ feature: z.string(), from: z.string(), nth: z.number().optional(), name: z.string() })).optional(),
   fieldsHidden: z.array(z.string()).optional(), // its templates' fields hidden here, as "of|field" (owner, 6 Dec)
   kindNames: z.array(z.strictObject({ kind: z.string(), name: z.string() })).optional(), // a template shown by another of its names here
 });
@@ -814,6 +823,10 @@ export const Link = z.strictObject({
   // own values (`of` the feature), as on an item. Rolled across to the world item that stands for it.
   features: z.array(z.string()).optional(),
   featuresOff: z.array(z.string()).optional(),
+  // Two of a feature (owner, 6 Dec: "two … one of which needs to be named … when hitting an instance
+  // and being kept"): the names given to extra copies here, each by the activation it comes by
+  // (`from`) and which of that activation's copies it is (`nth`, absent: the first).
+  copies: z.array(z.strictObject({ feature: z.string(), from: z.string(), nth: z.number().optional(), name: z.string() })).optional(),
   values: z.array(z.lazy(() => ThingField)).optional(),
   // Where it joins each end (F4): an item feature key; "" for none; absent: its network type's default.
   fromAt: z.string().optional(),

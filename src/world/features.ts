@@ -26,7 +26,10 @@ const isHolder = (i: Item): i is Holder => i.kind === "thing" || i.kind === "thi
 // preset it came by, and the groups it sits in, from the top (By type folds it under them).
 export type ValueRead = { field: string; value: string; own: boolean; inherited?: string };
 // `backOn`: switched off on a template above (its key) and back on here by hand: a difference.
-export type FeatureRead = { feature: Feature; route: string[]; off: boolean; values: ValueRead[]; preset?: Feature; groups: Feature[]; backOn?: string };
+// A second copy of a feature (owner, 6 Dec) reads on its own: `copy`, its name here, or `needsName`;
+// `nth`, which of its activation's copies it is. `id` tells reads apart (the feature key, or key#name).
+export type FeatureRead = { feature: Feature; route: string[]; off: boolean; values: ValueRead[]; preset?: Feature; groups: Feature[]; backOn?: string; copy?: string; needsName?: boolean; nth?: number; id: string };
+type Copy = { feature: string; from: string; nth?: number; name: string };
 
 // A clash on activating (owner, 5 Dec: "a clash asks"): a feature the new one brings is already on,
 // brought by `there` (the activation it came by).
@@ -129,15 +132,58 @@ function isOff(holder: Holder, top: string, feature: string, kindOffs: string[] 
 export function featuresOf(items: Item[], holderKey: string): FeatureRead[] {
   const holder = holderOf(items, holderKey);
   if (!holder) return [];
-  const routes = activations(items, holder).flatMap((a) => opened(items, a.key).map((o) => ({ ...o, top: a.top, onKind: a.top === a.key ? undefined : a.key, kindOffs: a.kindOffs, route: a.top === a.key ? o.route : [a.top, ...o.route] })));
-  const order = [...new Set(routes.map((r) => r.feature.key))];
-  return order.map((key) => {
-    const all = routes.filter((r) => r.feature.key === key);
+  const counted = new Map<string, number>();
+  const routes = activations(items, holder).flatMap((a) => opened(items, a.key).map((o) => {
+    const at = `${a.top}|${o.feature.key}`;
+    counted.set(at, (counted.get(at) ?? 0) + 1);
+    return { ...o, top: a.top, nth: counted.get(at)!, onKind: a.top === a.key ? undefined : a.key, kindOffs: a.kindOffs, route: a.top === a.key ? o.route : [a.top, ...o.route] };
+  }));
+  // A copy named here (or on a template above), or a second within one activation, is its own;
+  // the rest are one feature, shown once, from the first route that has it on.
+  const names = copiesOf(items, holder);
+  const nameOf = (r: (typeof routes)[number]) => names.find((c) => c.feature === r.feature.key && c.from === r.top && (c.nth ?? 1) === r.nth)?.name;
+  const order: string[] = [];
+  for (const r of routes) {
+    const name = nameOf(r);
+    const id = name ? `${r.feature.key}#${name}` : r.nth > 1 ? `${r.feature.key}#${r.top}:${r.nth}` : r.feature.key;
+    if (!order.includes(id)) order.push(id);
+  }
+  return order.map((id) => {
+    const key = id.split("#")[0];
+    if (id !== key) {
+      const r = routes.find((x) => x.feature.key === key && (nameOf(x) ? `${key}#${nameOf(x)}` : `${key}#${x.top}:${x.nth}`) === id)!;
+      const copy = nameOf(r);
+      const off = !!copy && isOff(holder, r.top, id, r.kindOffs, r.onKind);
+      return { feature: r.feature, route: r.route, off, values: valuesOf(items, holder, r.feature, r.preset, copy), preset: r.preset, groups: groupsOf(items, r.feature), nth: r.nth, id, ...(copy ? { copy } : { needsName: true }) };
+    }
+    const all = routes.filter((r) => r.feature.key === key && !nameOf(r) && r.nth === 1);
     const on = all.find((r) => !isOff(holder, r.top, key, r.kindOffs, r.onKind));
     const r = on ?? all[0];
     const backOn = on && r.route.length === 1 ? offAbove(items, holder, key) : undefined;
-    return { feature: r.feature, route: r.route, off: !on, values: valuesOf(items, holder, r.feature, r.preset), preset: r.preset, groups: groupsOf(items, r.feature), ...(backOn ? { backOn } : {}) };
+    return { feature: r.feature, route: r.route, off: !on, values: valuesOf(items, holder, r.feature, r.preset), preset: r.preset, groups: groupsOf(items, r.feature), nth: 1, id, ...(backOn ? { backOn } : {}) };
   });
+}
+
+// The names given to copies: the holder's own, then its templates' (nearest first).
+function copiesOf(items: Item[], holder: Holder): Copy[] {
+  return [...(holder.copies ?? []), ...kindsAbove(items, holder).flatMap((k) => k.copies ?? [])];
+}
+
+// Names a second copy here (owner, 6 Dec: named "when hitting an instance", not in the package).
+export function nameCopy(items: Item[], holderKey: string, read: FeatureRead, name: string): Item[] {
+  const clean = name.trim();
+  if (!clean) return items;
+  const at = (c: Copy) => c.feature === read.feature.key && c.from === read.route[0] && (c.nth ?? 1) === (read.nth ?? 1);
+  return changed(items, holderKey, (h) => ({ ...h, copies: [...(h.copies ?? []).filter((c) => !at(c)), { feature: read.feature.key, from: read.route[0], ...((read.nth ?? 1) > 1 ? { nth: read.nth } : {}), name: clean }] }));
+}
+
+// One more of a feature or preset here, by hand, named (+ Another).
+export function addCopy(items: Item[], holderKey: string, key: string, name: string): Item[] {
+  const holder = holderOf(items, holderKey);
+  const feature = opened(items, key)[0]?.feature;
+  if (!holder || !feature || !name.trim()) return items;
+  const nth = (holder.features ?? []).filter((k) => k === key).length + 1;
+  return changed(items, holderKey, (h) => ({ ...h, features: [...(h.features ?? []), key], copies: [...(h.copies ?? []), { feature: feature.key, from: key, nth, name: name.trim() }] }));
 }
 
 // The template above a holder that switches a feature off, if any (owner, 6 Dec: a template's
@@ -166,11 +212,11 @@ function kindsAbove(items: Item[], holder: Holder): ThingKind[] {
   return holder.flavourOf ? kindLine(items, holder.world, holder.flavourOf) : [];
 }
 
-function valuesOf(items: Item[], holder: Holder, feature: Feature, preset?: Feature): ValueRead[] {
-  const own = ownValues(holder).filter((f) => f.of === feature.key);
+function valuesOf(items: Item[], holder: Holder, feature: Feature, preset?: Feature, copy?: string): ValueRead[] {
+  const own = ownValues(holder).filter((f) => f.of === feature.key && f.copy === copy);
   const above = kindsAbove(items, holder);
   return (feature.fields ?? []).map((field) => {
-    const fromKind = [...above.flatMap((k) => k.values ?? []), ...stoodValues(items, holder)].find((v) => v.of === feature.key && v.field === field.name)?.value;
+    const fromKind = [...above.flatMap((k) => k.values ?? []), ...stoodValues(items, holder)].find((v) => v.of === feature.key && v.field === field.name && v.copy === copy)?.value;
     const inherited = fromKind ?? preset?.values?.find((v) => v.field === field.name)?.value ?? "";
     const mine = own.find((f) => f.field === field.name);
     return mine ? { field: field.name, value: mine.value, own: true, inherited } : { field: field.name, value: inherited, own: false };
@@ -189,7 +235,7 @@ function changed(items: Item[], key: string, change: (h: Holder) => Holder): Ite
 // Empty lists aren't kept.
 function tidy(h: Holder): Holder {
   const out = { ...h } as Record<string, unknown>;
-  for (const f of ["features", "featuresOff", "values"]) if (Array.isArray(out[f]) && (out[f] as unknown[]).length === 0) delete out[f];
+  for (const f of ["features", "featuresOff", "values", "copies"]) if (Array.isArray(out[f]) && (out[f] as unknown[]).length === 0) delete out[f];
   return out as Holder;
 }
 
@@ -198,7 +244,9 @@ function tidy(h: Holder): Holder {
 // A feature it brings that's already on is a clash: nothing is done and the clashes come back, unless
 // the choice is given — "there" keeps the one there (the new one's copy is switched off), "new" takes
 // the new one (the other's is).
-export function activateFeature(items: Item[], holderKey: string, key: string, choice?: "there" | "new"): { items: Item[]; clashes: Clash[]; refused: Misfit[] } {
+// "both" keeps both (owner, 6 Dec): nothing is switched off, and the new one's copies are named by
+// `names` (feature key → name).
+export function activateFeature(items: Item[], holderKey: string, key: string, choice?: "there" | "new" | "both", names: Record<string, string> = {}): { items: Item[]; clashes: Clash[]; refused: Misfit[] } {
   const holder = holderOf(items, holderKey);
   if (!holder || (holder.features ?? []).includes(key)) return { items, clashes: [], refused: [] };
   const onNow = featuresOf(items, holderKey).filter((f) => !f.off);
@@ -209,9 +257,10 @@ export function activateFeature(items: Item[], holderKey: string, key: string, c
     return there ? [{ feature: f.key, there: there.route[0] }] : [];
   });
   if (clashes.length && !choice) return { items, clashes, refused };
-  const off = clashes.map((c) => (choice === "there" ? `${key}>${c.feature}` : `${c.there}>${c.feature}`));
+  const off = choice === "both" ? [] : clashes.map((c) => (choice === "there" ? `${key}>${c.feature}` : `${c.there}>${c.feature}`));
+  const named = choice === "both" ? clashes.filter((c) => names[c.feature]?.trim()).map((c) => ({ feature: c.feature, from: key, name: names[c.feature].trim() })) : [];
   const back = (holder.featuresOff ?? []).filter((o) => o !== key);
-  return { items: changed(items, holderKey, (h) => ({ ...h, features: [...(h.features ?? []), key], featuresOff: [...back, ...off] })), clashes, refused };
+  return { items: changed(items, holderKey, (h) => ({ ...h, features: [...(h.features ?? []), key], featuresOff: [...back, ...off], ...(named.length ? { copies: [...(h.copies ?? []), ...named] } : {}) })), clashes, refused };
 }
 
 // The groups a holder's kind allows, read from its nearest kind with a rule (a flavour without one
@@ -272,6 +321,7 @@ export function featureMisfits(items: Item[], holderKey: string, adding?: string
 export function setFeatureOn(items: Item[], holderKey: string, key: string, on: boolean): Item[] {
   const holder = holderOf(items, holderKey);
   if (!holder) return items;
+  if (key.includes("#")) return setCopyOn(items, holder, key, on);
   if (!on) {
     if ((holder.features ?? []).includes(key)) return changed(items, holderKey, (h) => ({ ...h, features: h.features!.filter((k) => k !== key), featuresOff: (h.featuresOff ?? []).filter((o) => !o.startsWith(`${key}>`)) }));
     return changed(items, holderKey, (h) => ({ ...h, featuresOff: [...(h.featuresOff ?? []).filter((o) => o !== key), key] }));
@@ -280,11 +330,28 @@ export function setFeatureOn(items: Item[], holderKey: string, key: string, on: 
   return featuresOf(unmarked, holderKey).some((f) => f.feature.key === key && !f.off) ? unmarked : activateFeature(unmarked, holderKey, key, "new").items;
 }
 
-// A kind's or item's own value for a feature's field (a difference); blank takes it away.
-export function setFeatureValue(items: Item[], holderKey: string, feature: string, field: string, value: string): Item[] {
+// A named copy ("key#name") off or on: one added here by hand goes (with its name); one brought by
+// a package is marked off.
+function setCopyOn(items: Item[], holder: Holder, id: string, on: boolean): Item[] {
+  const [feature, name] = [id.slice(0, id.indexOf("#")), id.slice(id.indexOf("#") + 1)];
+  const named = (holder.copies ?? []).find((c) => c.feature === feature && c.name === name);
+  const byHand = named && (holder.features ?? []).includes(named.from) && featureOf(items, named.from)?.form !== "package";
+  if (!on && named && byHand) {
+    return changed(items, holder.key, (h) => {
+      const features = [...(h.features ?? [])];
+      features.splice(features.lastIndexOf(named.from), 1);
+      return withOwnValues({ ...h, features, copies: (h.copies ?? []).filter((c) => c !== named) }, ownValues(h).filter((f) => !(f.of === feature && f.copy === name)));
+    });
+  }
+  return changed(items, holder.key, (h) => ({ ...h, featuresOff: [...(h.featuresOff ?? []).filter((o) => o !== id), ...(on ? [] : [id])] }));
+}
+
+// A kind's or item's own value for a feature's field (a difference); blank takes it away. `copy`: for
+// a named second copy.
+export function setFeatureValue(items: Item[], holderKey: string, feature: string, field: string, value: string, copy?: string): Item[] {
   return changed(items, holderKey, (h) => {
-    const rest = ownValues(h).filter((f) => !(f.of === feature && f.field === field));
-    return withOwnValues(h, value.trim() ? [...rest, { of: feature, field, value }] : rest);
+    const rest = ownValues(h).filter((f) => !(f.of === feature && f.field === field && f.copy === copy));
+    return withOwnValues(h, value.trim() ? [...rest, { of: feature, field, value, ...(copy ? { copy } : {}) }] : rest);
   });
 }
 
@@ -294,8 +361,10 @@ function withOwnValues(h: Holder, values: ThingField[]): Holder {
 
 // Back to what's inherited: one field's own value, or (no field) all of a feature's own values and
 // its being off.
-export function revertFeature(items: Item[], holderKey: string, feature: string, field?: string): Item[] {
-  if (field) return setFeatureValue(items, holderKey, feature, field, "");
+// `copy`: a named second copy's values and its being off, only.
+export function revertFeature(items: Item[], holderKey: string, feature: string, field?: string, copy?: string): Item[] {
+  if (field) return setFeatureValue(items, holderKey, feature, field, "", copy);
+  if (copy) return changed(items, holderKey, (h) => ({ ...withOwnValues(h, ownValues(h).filter((f) => !(f.of === feature && f.copy === copy))), featuresOff: (h.featuresOff ?? []).filter((o) => o !== `${feature}#${copy}`) }));
   const cleared = changed(items, holderKey, (h) => withOwnValues(h, ownValues(h).filter((f) => f.of !== feature)));
   // Back on by hand where a template switched it off: it goes, and the template's off holds again.
   const holder = holderOf(cleared, holderKey);
@@ -356,7 +425,7 @@ export function removeFeature(items: Item[], key: string): Item[] {
         return moved.has ? { ...moved, has: moved.has.filter(keep) } : moved;
       }
       if (!isHolder(i)) return i;
-      const lists = tidy({ ...i, features: i.features?.filter(keep), featuresOff: i.featuresOff?.filter(keep) } as Holder);
+      const lists = tidy({ ...i, features: i.features?.filter(keep), featuresOff: i.featuresOff?.filter(keep), copies: i.copies?.filter((c) => c.feature !== key && c.from !== key) } as Holder);
       if (lists.kind === "thing") return { ...lists, fields: lists.fields.map((f) => (f.of === key ? { field: f.field, value: f.value } : f)) };
       return tidy({ ...lists, values: lists.values?.filter((v) => v.of !== key) });
     })

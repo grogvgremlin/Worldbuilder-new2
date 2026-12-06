@@ -86,3 +86,20 @@ describe("several networks at once, and groups as mini diagrams (owner, 28 Nov)"
     expect(outOfScope(next, W, "group", [key("c"), key("d")]).map((t) => t.name)).toEqual(["lonely"]);
   });
 });
+
+// The ⚠ list (owner, 6 Dec): "a yellow warning triangle should offer: open the card, or open the tree".
+// Which Diagram view shows a flag, and the items to pick there.
+describe("the view a flag opens on", () => {
+  it("a link's own tree, network or group; an item's first tree it sits in; else none", async () => {
+    const { viewOfFlag } = await import("../src/world/views");
+    const { setParent } = await import("../src/world/places");
+    const { items, road, tree } = setUp();
+    const link = items.find((i) => i.kind === "link" && i.linkKind === road) as Item & { kind: "link" };
+    expect(viewOfFlag(items, W, { level: "warn", why: "x", link })).toEqual({ type: "network", kind: road, items: [link.from, link.to] });
+    const placed = setParent(items, W, key("b"), key("a"), tree).items;
+    const inTree = placed.find((i) => i.kind === "link" && i.linkKind === tree) as Item & { kind: "link" };
+    expect(viewOfFlag(placed, W, { level: "warn", why: "x", link: inTree })).toEqual({ type: "tree", kind: tree, items: [inTree.from, inTree.to] });
+    expect(viewOfFlag(placed, W, { level: "warn", why: "x", item: key("b") })).toEqual({ type: "tree", kind: tree, items: [key("b")] });
+    expect(viewOfFlag(items, W, { level: "warn", why: "x", item: key("lonely") })).toBeUndefined();
+  });
+});

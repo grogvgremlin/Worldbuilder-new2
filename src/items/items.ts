@@ -591,6 +591,9 @@ export const ThingKind = z.strictObject({
   // items (and its flavours' items), linked; see Feature below.
   features: z.array(z.string()).optional(), // feature, preset or package keys
   featuresOff: z.array(z.string()).optional(), // a feature key, or "route>feature" (off only as that route brings it)
+  // Its own values for its features' fields (owner, 6 Dec): set on the template without a preset;
+  // its items and flavours read them, and their own values win. `of` is the feature's key.
+  values: z.array(z.lazy(() => ThingField)).optional(),
 });
 export type ThingKind = z.infer<typeof ThingKind>;
 

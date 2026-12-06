@@ -149,7 +149,7 @@ function ByType({ reads, depth, tools }: { reads: FeatureRead[]; depth: number; 
       ))}
       {loose.length > 0 && depth === 0 && groups.length > 0 ? (
         <details className="fold feature-box" open>
-          <summary><span className="title">Not in a group</span></summary>
+          <summary><span className="title">No type</span></summary>
           {loose.map((r) => <FeatureRow key={r.feature.key} r={r} tools={tools} />)}
         </details>
       ) : (
@@ -283,7 +283,7 @@ function FeaturePicker({ data, holder, view, setView, save, onClose }: { data: A
     const subs = g ? groups.filter((x) => x.in === g.key) : groups.filter((x) => !x.in || !groups.some((y) => y.key === x.in));
     const drawn = subs.map((s) => groupBox(s, depth + 1)).filter(Boolean);
     if (inside.length === 0 && drawn.length === 0) return null;
-    if (!g) return <div key="top">{drawn}{inside.length > 0 && <>{groups.length > 0 && <div className="sub field-group">Not in a group</div>}{featureRows(inside)}</>}</div>;
+    if (!g) return <div key="top">{drawn}{inside.length > 0 && <>{groups.length > 0 && <div className="sub field-group">No type</div>}{featureRows(inside)}</>}</div>;
     return (
       <details key={g.key} className="fold" open style={{ marginLeft: depth > 1 ? 12 : 0 }}>
         <summary className={depth === 1 ? "sub field-group" : ""}>{g.name}</summary>

@@ -58,9 +58,9 @@ function OrderArrows({ onMove }: { onMove: (by: number) => void }) {
 //   - Connectors: Network types (and link containers, the containers of connectors) · Connector item
 //     templates (the matching kinds of item: Road for road) · Connector features.
 // Each kind opens its card; Add goes straight to a new card, saved once it has a name.
-type KindsTab = "templates" | "containers" | "features" | "networks" | "connector-templates" | "connector-features";
-const ITEM_TABS: [KindsTab, string][] = [["templates", "Item templates"], ["containers", "Containers"], ["features", "Features"]];
-const CONNECTOR_TABS: [KindsTab, string][] = [["networks", "Network types"], ["connector-templates", "Connector item templates"], ["connector-features", "Connector features"]];
+type KindsTab = "templates" | "containers" | "features" | "packages" | "networks" | "connector-templates" | "connector-features" | "connector-packages";
+const ITEM_TABS: [KindsTab, string][] = [["templates", "Item templates"], ["containers", "Containers"], ["features", "Features"], ["packages", "Packages"]];
+const CONNECTOR_TABS: [KindsTab, string][] = [["networks", "Network types"], ["connector-templates", "Connector item templates"], ["connector-features", "Connector features"], ["connector-packages", "Connector packages"]];
 
 function Kinds({ data, nav, world, save }: Part) {
   const [tab, setTab] = useRemembered<KindsTab>(`${world}|kinds-tab`, "templates");
@@ -139,6 +139,8 @@ function Kinds({ data, nav, world, save }: Part) {
       )}
       {tab === "features" && <FeatureList data={data} nav={nav} world={world} which="items" />}
       {tab === "connector-features" && <FeatureList data={data} nav={nav} world={world} which="connectors" />}
+      {tab === "packages" && <FeatureList data={data} nav={nav} world={world} which="items" show="packages" />}
+      {tab === "connector-packages" && <FeatureList data={data} nav={nav} world={world} which="connectors" show="packages" />}
     </>
   );
 }

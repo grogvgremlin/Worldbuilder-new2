@@ -700,9 +700,9 @@ function TakesFold({ data, kind, change, editing }: { data: AppData; kind: Thing
   return (
     <CardFold card="thing-kind" id="takes" title="What it takes" locked={!editing}>
       <p className="sub">
-        {rule ? `Its items take features from the groups ticked; one outside is ${rule.warn ? "flagged" : "refused"}.` : fromAbove ? `From ${fromAbove.name}: ${fromAbove.featuresAllowed!.groups.map(nameOf).join(", ") || "nothing"}. Tick here to set its own.` : "Anything: tick groups to limit it."}
+        {rule ? `Its items take features of the types ticked; one outside is ${rule.warn ? "flagged" : "refused"}.` : fromAbove ? `From ${fromAbove.name}: ${fromAbove.featuresAllowed!.groups.map(nameOf).join(", ") || "nothing"}. Tick here to set its own.` : "Anything: tick types to limit it."}
       </p>
-      {groups.length === 0 && <p className="sub">No feature groups yet: make them in Kinds → Features.</p>}
+      {groups.length === 0 && <p className="sub">No feature types yet: make them in Kinds → Features.</p>}
       {ordered().map((g) => (
         <label key={g.key} className="choice" style={{ marginLeft: depthOf(g) * 16 }}>
           <input type="checkbox" checked={(rule ?? fromAbove?.featuresAllowed)?.groups.includes(g.key) ?? false} onChange={(e) => tick(g.key, e.target.checked)} /> {g.name}

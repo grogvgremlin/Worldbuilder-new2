@@ -118,7 +118,15 @@ export function joinsAt(items: Item[], linkKey: string, end: "from" | "to"): str
   if (!link) return undefined;
   const chosen = end === "from" ? link.fromAt : link.toAt;
   if (chosen !== undefined) return chosen || undefined;
-  return linkKindLine(items, link.linkKind).find((k) => k.joinsAt)?.joinsAt?.default || undefined;
+  return usualJoin(linkKindLine(items, link.linkKind).find((k) => k.joinsAt)?.joinsAt);
+}
+
+// The usual feature a network type's connectors join an item at: the one set, or with none set and
+// only one offered, that one (owner, 6 Dec: ticking it should be enough); "" set means nothing.
+export function usualJoin(joins: { features: string[]; default?: string } | undefined): string | undefined {
+  if (!joins) return undefined;
+  if (joins.default !== undefined) return joins.default || undefined;
+  return joins.features.length === 1 ? joins.features[0] : undefined;
 }
 
 // Off here, or off on a kind it comes through (as `route[1]`, the activation on that kind, brings it).

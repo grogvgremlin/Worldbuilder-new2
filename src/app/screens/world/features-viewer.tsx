@@ -146,12 +146,13 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
         {r.preset && <span className="sub"> ({r.feature.name} preset)</span>}
         {from && <span className="sub"> · {from}</span>}
         {r.off && <span className="sub"> · <span className="diff-mark">◆</span> switched off</span>}
+        {r.backOn && <span className="sub"> · <span className="diff-mark">◆</span> on here, off on {itemOf(data.items, r.backOn)?.name ?? "its template"}</span>}
         {editing && (
           <span className="feature-actions">
             {byHand ? (
               <>
                 {r.preset && <button className="link" onClick={() => save(detachFeature(data.items, holder.key, top))}>Detach</button>}
-                <button className="link" onClick={() => save(setFeatureOn(data.items, holder.key, top, false))}>Remove</button>
+                <button className="link" onClick={() => save(setFeatureOn(data.items, holder.key, top, false))}>{r.backOn ? "Revert" : "Remove"}</button>
               </>
             ) : (
               <button className="link" onClick={() => save(setFeatureOn(data.items, holder.key, r.feature.key, r.off))}>{r.off ? "Switch on" : "Switch off"}</button>
@@ -175,7 +176,7 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
   );
 }
 
-// --- The picker (the mock-up's side tab): packages, and features by group with presets folded ----
+// --- The picker (the mock-up's side tab, now a side panel): packages, and features by group with presets folded ----
 
 function FeaturePicker({ data, holder, view, setView, save, onClose }: { data: AppData; holder: Holder; view: View; setView: (v: View) => void; save: (items: Item[]) => void; onClose: () => void }) {
   const [find, setFind] = useState("");
@@ -259,8 +260,10 @@ function FeaturePicker({ data, holder, view, setView, save, onClose }: { data: A
   };
 
   return (
-    <div className="popup-back" onClick={onClose}>
-      <div className="popup feature-picker" onClick={(e) => e.stopPropagation()}>
+    // A side panel (owner, 6 Dec: "let's try side panel"): the card stays in view beside it, so what's
+    // added shows as it's added. On a phone it covers the screen from the side.
+    <aside className="side-panel feature-picker" aria-label={`Add to ${holder.name}`}>
+      <div>
         <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
         <h3>Add to {holder.name}</h3>
         {clash ? (
@@ -286,6 +289,6 @@ function FeaturePicker({ data, holder, view, setView, save, onClose }: { data: A
           </>
         )}
       </div>
-    </div>
+    </aside>
   );
 }

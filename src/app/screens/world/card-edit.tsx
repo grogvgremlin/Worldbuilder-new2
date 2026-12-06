@@ -1,5 +1,5 @@
 // Edit, then Save or Cancel, on a template, network type, connector or feature card (owner, 6 Dec:
-// "nothing changes on a card until Edit is pressed"). The item card keeps its own Edit / Done.
+// "nothing changes on a card until Edit is pressed"); the item card too (owner, 6 Dec: "yes, edit save").
 //
 // - Edit keeps a copy of everything as it was; changes still save as they're made (so the Diagram and
 //   other cards see them), and Cancel puts the copy back. Save just closes editing.
@@ -12,8 +12,10 @@ import { useState, type ReactNode } from "react";
 import type { Item } from "../../../items/items";
 import type { AppData } from "../../app-data";
 
-export function useCardEdit(data: AppData, alwaysEditing: boolean) {
-  const [before, setBefore] = useState<Item[] | null>(null);
+// `startEditing`: open for editing (a card just made, or opened with Edit); Cancel then puts back
+// what was there as it opened.
+export function useCardEdit(data: AppData, alwaysEditing: boolean, startEditing = false) {
+  const [before, setBefore] = useState<Item[] | null>(() => (startEditing ? data.items : null));
   const editing = alwaysEditing || before !== null;
   const cancel = async () => {
     if (before && data.items !== before) await data.setItems(before);
@@ -31,7 +33,7 @@ export function useCardEdit(data: AppData, alwaysEditing: boolean) {
       )}
     </div>
   );
-  return { editing, bar };
+  return { editing, bar, start: () => setBefore(data.items), cancel, done: () => setBefore(null) };
 }
 
 export function Locked({ editing, children }: { editing: boolean; children: ReactNode }) {

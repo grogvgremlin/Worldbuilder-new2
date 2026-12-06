@@ -20,6 +20,7 @@ import { useChosenTree } from "./tree-picker";
 import { Breadcrumb, ContainerSection, DraftContainer, firstGroupKind, FormattingSection, NetworksSection, WhereItSits } from "./card-sections";
 import { CardFold, useCardFolds } from "./card-fold";
 import { FeaturesSection } from "./features-viewer";
+import { useCardEdit } from "./card-edit";
 
 // A new item (owner, 30 Nov: "one step, not two"): this same card, open for editing, held here and saved
 // only once it has a name. What was waiting on it (put inside a box, connected, added to a group) runs
@@ -28,7 +29,8 @@ import { FeaturesSection } from "./features-viewer";
 export type NewItem = { world: string; kind?: string; only?: string[]; title?: string; token?: string; container?: "group"; copyOf?: string };
 
 export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data: AppData; nav: Nav; thingKey?: string; startEditing?: boolean; made?: NewItem }) {
-  const [editing, setEditing] = useState(!!startEditing || !!made); // just made: open for editing
+  // Edit, then Save or Cancel (owner, 6 Dec): just made, or opened with Edit, it starts open.
+  const edit = useCardEdit(data, false, !!startEditing || !!made);
   const folds = useCardFolds("item"); // Fold all / Open all: every section, folded to start
   const [, setChanged] = useState(0);
   const [quick, setQuick] = useState(false);
@@ -40,6 +42,7 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
   if (!thing) return <p className="hint">This item isn't in the world any more.</p>;
   const world = thing.world;
   const isDraft = !saved;
+  const editing = isDraft || edit.editing;
   const save = async (items: Item[]) => (await data.setItems(items), setChanged((n) => n + 1));
   const change = async (patch: Partial<Thing>) => {
     const next = { ...thing, ...patch } as Thing;
@@ -70,7 +73,16 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
           {/* Editing: where it is, as a dropdown per tree (the read-only trail would say it twice). */}
           {!editing && <Breadcrumb nav={nav} path={path} label={trailLabel} />}
         </div>
-        {isDraft ? <button className="link edit-toggle" onClick={() => nav.back()}>Cancel</button> : <button className="link edit-toggle" onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit"}</button>}
+        {isDraft ? (
+          <button className="link edit-toggle" onClick={() => nav.back()}>Cancel</button>
+        ) : editing ? (
+          <span className="edit-toggle save-cancel">
+            <button className="link" onClick={edit.cancel}>Cancel</button>
+            <button className="primary" onClick={edit.done}>Save</button>
+          </span>
+        ) : (
+          <button className="link edit-toggle" onClick={edit.start}>Edit</button>
+        )}
       </div>
       {isDraft && <p className="sub">{made?.title ?? "A new item"} · nothing is saved until it has a name.</p>}
       {/* Editing: where it is, a labelled row per tree, full width (owner, 26 Nov). */}

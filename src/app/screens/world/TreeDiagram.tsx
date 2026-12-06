@@ -50,6 +50,9 @@ import { sittersOffStretch, sittersOnStretch } from "../../../world/positions";
 
 const SITTERS_SET = "sitters";
 const THUMBS_SET = "sitter-thumbs";
+// Several trees: a row per tree switches off the layers drawn in it (owner, 6 Dec: "turn layers off by tree").
+const TREE_LAYERS_SET = "tree-layers";
+const treeLayerRowId = (tree: string) => `tree-layers|${tree}`;
 
 // How far Explode spreads a view: enough that each stretch's dots and names fit between its boxes, and
 // never less than half again.
@@ -113,7 +116,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // nearest two. Its ends then name boxes ("tree::item"), which the line's end finds as they are.
   const inBlocks = (links: Link[]): Link[] => {
     if (!multi) return links;
-    const boxesOf = (thing: string) => boxes.filter((b) => itemOf(b.key) === thing && !isRoot(b.key));
+    const boxesOf = (thing: string) => boxes.filter((b) => itemOf(b.key) === thing && !isRoot(b.key) && !layersOffIn.includes(treeOfBox(b.key)!));
     return links.flatMap((l) => {
       const [froms, tos] = [boxesOf(l.from), boxesOf(l.to)];
       const same = froms.flatMap((a) => tos.filter((b) => treeOfBox(b.key) === treeOfBox(a.key)).map((b) => ({ ...l, from: a.key, to: b.key })));
@@ -276,6 +279,10 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const anySitters = data.items.some((i) => i.kind === "link" && i.world === world && i.measuredFrom !== undefined);
   if (anySitters) outlineSets.push({ id: SITTERS_SET, title: "Places along roads", on: sittersShown, rows: [] });
   if (anySitters) outlineSets.push({ id: THUMBS_SET, title: "Along roads as thumbnails", on: !!thumbsByView[tree ?? ""], rows: [] });
+  // Trees whose layers are switched off: their boxes stay; no links, containers or outlines are drawn in them.
+  const layersOffIn = multi ? multiTrees.filter((t) => hiddenOutlines.includes(treeLayerRowId(t))) : [];
+  if (multi) outlineSets.push({ id: TREE_LAYERS_SET, title: "Layers in each tree", on: layersOffIn.length < multiTrees.length, rows: multiTrees.map((t) => ({ id: treeLayerRowId(t), name: data.items.find((i) => i.key === t)?.name ?? t, key: t, opens: "link-kind", depth: 0, on: !layersOffIn.includes(t), colour: "#777", line: "solid" })) });
+  const toggleTreeLayers = (ids: string[], off: boolean) => setHiddenOutlines(off ? [...hiddenOutlines, ...ids.filter((r) => !hiddenOutlines.includes(r))] : hiddenOutlines.filter((h) => !ids.includes(h)));
   const containersOn = outlinesAll && containersShown;
   const toggleContainer = (id: string) => {
     if (containersOn && !hiddenOutlines.includes(id)) return setHiddenOutlines([...hiddenOutlines, id]);
@@ -307,8 +314,9 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (!outlinesAll) setOutlinesAll(true);
     if (!linksShown) setLinksShown(true);
   };
-  const pickSet = (id: string) => (id === LINKS_SET ? setLinksShown(!linksShown) : id === LINK_CONTAINERS_SET ? setContainersShown(!containersShown) : id === SITTERS_SET ? setSittersShown(!sittersShown) : id === THUMBS_SET ? (setThumbsByView({ ...thumbsByView, [tree ?? ""]: !thumbsByView[tree ?? ""] }), setFlippedByView({ ...flippedByView, [tree ?? ""]: [] })) : toggleOutline(id));
+  const pickSet = (id: string) => (id === TREE_LAYERS_SET ? toggleTreeLayers(multiTrees.map(treeLayerRowId), layersOffIn.length < multiTrees.length) : id === LINKS_SET ? setLinksShown(!linksShown) : id === LINK_CONTAINERS_SET ? setContainersShown(!containersShown) : id === SITTERS_SET ? setSittersShown(!sittersShown) : id === THUMBS_SET ? (setThumbsByView({ ...thumbsByView, [tree ?? ""]: !thumbsByView[tree ?? ""] }), setFlippedByView({ ...flippedByView, [tree ?? ""]: [] })) : toggleOutline(id));
   const pickRow = (row: OverlayRow) => {
+    if (row.id.startsWith("tree-layers|")) return toggleTreeLayers([row.id], row.on);
     if (row.opens === "link-kind") return toggleLinkKind(row.id);
     if (row.id.startsWith("link-container|")) return toggleContainer(row.id);
     const o = outlineByRow(row);
@@ -1311,7 +1319,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
             <g transform={`translate(${view.tx} ${view.ty}) scale(${view.k})`}>
               {/* Each outlined member's box gets a border (offset per outline, so several nest), joined by a
                   line to the next member, the name on the first: no shape round boxes that aren't in it. */}
-              {outlines.flatMap((o, i) => (multi ? multiTrees : [null]).map((block) => {
+              {outlines.flatMap((o, i) => (multi ? multiTrees.filter((t) => !layersOffIn.includes(t)) : [null]).map((block) => {
                 // Several trees: by item, one outline per tree drawn (owner, 2 Dec: groups didn't show).
                 const inBlock = (b: Box) => !block || treeOfBox(b.key) === block;
                 const members = boxes.filter((b) => inBlock(b) && !isRoot(b.key) && (o.members.includes(itemOf(b.key)) || itemOf(b.key) === o.thing.key)).map(drawnAt);

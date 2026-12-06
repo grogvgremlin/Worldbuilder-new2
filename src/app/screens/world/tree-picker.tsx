@@ -72,7 +72,7 @@ export function ViewPicker({ data, world, view, onChange, onOpen }: { data: AppD
   const networks = linkKindsOf(data.items, world, "none");
   const groups = groupsIn(data.items, world);
   // Network types with their flavours under them (owner, 1 Dec).
-  const list = view.type === "tree" ? trees.map((t) => ({ key: t.key, name: t.name })) : view.type === "network" ? linkKindTree(data.items, world, "none").map((t) => ({ key: t.kind.key, name: `${t.depth ? `${"\u00a0\u00a0".repeat(t.depth)}↳ ` : ""}${t.kind.name}` })) : groups.map((g) => ({ key: g.key, name: g.name }));
+  const list = view.type === "tree" || view.type === "network" ? linkKindTree(data.items, world, view.type === "tree" ? "one parent" : "none").map((t) => ({ key: t.kind.key, name: `${t.depth ? `${"\u00a0\u00a0".repeat(t.depth)}↳ ` : ""}${t.kind.name}` })) : groups.map((g) => ({ key: g.key, name: g.name }));
   const chosen = view.type === "tree" ? view.trees : view.type === "network" ? view.networks : view.groups;
   const toggle = (key: string) => {
     const next = chosen.includes(key) ? chosen.filter((k) => k !== key) : [...chosen, key];

@@ -139,3 +139,14 @@ describe("moving into an item taken out of a derived tree (owner, 6 Dec)", () =>
     expect(isInScope(items, W, kleindorf, holding)).toBe(true);
   });
 });
+
+// Kinds lists a derived tree under the tree it follows, as a flavour under its type (owner, 6 Dec:
+// "the derived nature should be much more visible … one treatment and style").
+import { linkKindTree } from "../src/world/kinds";
+describe("a derived tree in the Kinds list", () => {
+  it("comes under the tree it follows, one step in", () => {
+    const { items } = setUp();
+    const listed = linkKindTree(items, W, "one parent").map((t) => [t.kind.name, t.depth]);
+    expect(listed).toEqual([["in", 0], ["holding", 1]]);
+  });
+});

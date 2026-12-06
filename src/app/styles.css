@@ -578,3 +578,5 @@ main:has(.diagram-wrap) { max-width: none; }
 .loose-end { cursor: pointer; stroke: var(--panel); stroke-width: 1.5; }
 .isolated-chip { display: inline-flex; align-items: center; gap: 6px; padding: 2px 4px 2px 10px; border-radius: 999px; background: var(--accent-soft, #f1e3d0); font-size: .9rem; }
 .collapsed-count { font-size: 11px; text-anchor: end; fill: var(--muted); }
+.from-mark { margin-left: 8px; padding: 0 7px; border-radius: 999px; border: 1px dashed var(--muted); font-size: .75rem; font-weight: 400; color: var(--muted); white-space: nowrap; }
+.kind-rows li.derived .swipe-body > button { border-style: dashed; }

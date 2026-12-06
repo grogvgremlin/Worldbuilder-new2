@@ -10,6 +10,8 @@ import type { Nav } from "../../App";
 import { SwipeRow } from "../../swipe";
 import { viewOfFlag } from "../../../world/views";
 import { remember } from "./remembered";
+import { useState } from "react";
+import { pathOf } from "../../../world/places";
 
 export type FlagView = NonNullable<ReturnType<typeof viewOfFlag>>;
 
@@ -85,6 +87,7 @@ export function MisfitList({ data, nav, misfits, save, onShow }: { data: AppData
                 <button className="link" onClick={() => nav.open(link ? { name: "link", key: link.key } : { name: "place", key: m.item! })}>Open card</button>
                 {view && <> · <button className="link" onClick={() => (onShow ? onShow(view) : showFromElsewhere(nav, world, view))}>Open the {view.type} ({nameOf(view.kind)})</button></>}
               </span>
+              {m.similar && <SimilarItems data={data} nav={nav} keys={m.similar} />}
             </div>
           );
           return (
@@ -95,5 +98,27 @@ export function MisfitList({ data, nav, misfits, save, onShow }: { data: AppData
         })}
       </ul>
     </>
+  );
+}
+
+// Identical items (owner, 6 Dec: "a click that brings up all similar items"): each with where it sits
+// (its line in the first tree) and its kinds, to tell them apart, and Open card.
+function SimilarItems({ data, nav, keys }: { data: AppData; nav: Nav; keys: string[] }) {
+  const [open, setOpen] = useState(false);
+  const world = data.openWorld ?? "";
+  const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? key;
+  if (!open) return <button className="link similar-toggle" onClick={() => setOpen(true)}>Show all {keys.length} similar items</button>;
+  return (
+    <ul className="plain similar-items">
+      {keys.map((k) => {
+        const path = pathOf(data.items, world, k).slice(0, -1).map((t) => t.name);
+        return (
+          <li key={k}>
+            <button className="link" onClick={() => nav.open({ name: "place", key: k })}>{nameOf(k)}</button>{" "}
+            <span className="sub">{path.length ? `in ${path.join(" › ")}` : "at the top, or in no tree"}</span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

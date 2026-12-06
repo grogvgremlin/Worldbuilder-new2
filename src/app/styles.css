@@ -582,3 +582,4 @@ main:has(.diagram-wrap) { max-width: none; }
 .kind-rows li.derived .swipe-body > button { border-style: dashed; }
 .derived-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 4px 0; }
 .derived-row .label { min-width: 7em; color: var(--muted); }
+.similar-items { margin: 4px 0 0 1.4em; } .similar-items li { padding: 2px 0; } .similar-toggle { display: block; margin-top: 2px; }

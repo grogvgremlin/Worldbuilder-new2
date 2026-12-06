@@ -26,7 +26,7 @@ import { alongLinks, linkValue, makeLinkAThing, type Run } from "./links";
 import { linksIn } from "./world";
 
 export type Level = "break" | "warn" | "info";
-export type Flag = { level: Level; why: string; link?: Link; item?: string };
+export type Flag = { level: Level; why: string; link?: Link; item?: string; similar?: string[] }; // similar: identical items, all of them
 
 // One item sitting on a road or stretch, for one field.
 export type Sitting = {

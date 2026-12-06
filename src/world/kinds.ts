@@ -112,6 +112,16 @@ export function withLinkFlavours(items: Item[], world: string, keys: string[]): 
 const TAKES = ["scope", "endsDiffer", "expectsFrom", "expectsTo", "exclude"] as const;
 const OWN_OR_PARENT = ["strictness", "newItems", "colour", "line", "arrows", "ends", "curve"] as const;
 
+// A network type ticked or unticked in a list of them with their flavours (owner, 6 Dec, the network
+// filter box): ticked, it and all its flavours come on; unticked, it and its flavours go off, and so
+// do its parents (a parent shows its flavours), leaving its sister flavours on.
+export function tickWithFlavours(items: Item[], world: string, ticked: string[], key: string): string[] {
+  const own = withLinkFlavours(items, world, [key]);
+  if (!ticked.includes(key)) return [...ticked, ...own.filter((k) => !ticked.includes(k))];
+  const parents = linkKindLine(items, key).map((k) => k.key);
+  return ticked.filter((k) => !own.includes(k) && !parents.includes(k));
+}
+
 // A link kind read with its parents' settings where it has none: what it takes (as a whole, from the
 // nearest that sets any of it), strictness, look; fields: its parents' first, then its own.
 export function linkKindAsRead(items: Item[], key: string): LinkKind | undefined {

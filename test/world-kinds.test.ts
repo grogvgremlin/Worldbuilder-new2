@@ -282,6 +282,24 @@ describe("flavours of network types (owner, 1 Dec)", () => {
     expect(linkKindAsRead(back, w.highway)!.scope).toEqual([w.place]);
   });
 
+  // Owner, 6 Dec, the network filter box: "ticking a parent turns on its children; unticking one child
+  // turns off the parent (but leaves the other children on); actively unticking the parent turns off
+  // all the children."
+  it("ticking a network type ticks its flavours; unticking one unticks it, its flavours and its parents", async () => {
+    const { tickWithFlavours } = await import("../src/world/kinds");
+    const { newLinkKind } = await import("../src/world/world");
+    const w = await setUp();
+    const cobbled = newLinkKind(w.items, "mine", "cobbled", "none", { flavourOf: w.paved });
+    const items = [...w.items, cobbled];
+    const all = [w.road, w.paved, w.highway, cobbled.key].sort();
+    expect(tickWithFlavours(items, "mine", [], w.road).sort()).toEqual(all);
+    expect(tickWithFlavours(items, "mine", all, w.highway).sort()).toEqual([cobbled.key]); // its parents off, the other children stay
+    expect(tickWithFlavours(items, "mine", all, w.road)).toEqual([]);
+    expect(tickWithFlavours(items, "mine", [cobbled.key], w.highway).sort()).toEqual([w.highway, cobbled.key].sort()); // a child alone
+    const other = newLinkKind(items, "mine", "river", "none");
+    expect(tickWithFlavours([...items, other], "mine", [other.key, ...all], w.paved).sort()).toEqual([other.key]);
+  });
+
   it("a network view or a link container of the parent takes its flavours", async () => {
     const { withLinkFlavours, linkKindIs, setLinkFlavourOf } = await import("../src/world/kinds");
     const w = await setUp();

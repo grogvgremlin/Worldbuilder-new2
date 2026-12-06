@@ -44,7 +44,7 @@ import { QuickAddPopup } from "./QuickAddPopup";
 import { GroupPopup } from "./GroupPopup";
 import { JoinPopup } from "./JoinPopup";
 import { ContainerBands, containerBands, containerRowId, LINK_CONTAINERS_SET, linkContainerSet, linkContainersIn, LinkBar, LinkContainerPopup, LinkLines, takeResume, linkLines, linkRowId, LINKS_SET, linkSet, markPoints, SitterMarks, type Mark } from "./link-lines";
-import { alongLinks, plainLinks } from "../../../world/links";
+import { alongLinks, linkStyle, linkTitle, plainLinks } from "../../../world/links";
 import { isLoose, isNetwork } from "../../../world/views";
 import { sittersOffStretch, sittersOnStretch } from "../../../world/positions";
 
@@ -780,6 +780,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // A long press on a box, on a touch screen (owner, 6 Dec: "long press to bring up the box options"):
   // it's selected and its options come up beside it, Open card first.
   const [boxMenu, setBoxMenu] = useState<string | null>(null);
+  const [looseEnd, setLooseEnd] = useState<{ box: string; link: string } | null>(null); // a missing connector's dot, tapped
   const PRESS_MS = 500;
   // The ✕ on a selected box (owner, 6 Dec, "quick remove from a tree"): out of scope at once (Undo
   // brings it back), in a tree, several trees, or a group (out of that group).
@@ -1051,7 +1052,21 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     return { p, via: mine.via, rect };
   };
   // The network's own links are always drawn (they are its lines); others as Layers says.
-  const lines = groupView ? [] : linkLines(data.items, world, inBlocks(plainLinks(data.items, world).filter((l) => (network && shownKinds.includes(l.linkKind)) || (linksOn && !hiddenOutlines.includes(linkRowId(l.linkKind))))), endAt);
+  const linksAsked = groupView ? [] : plainLinks(data.items, world).filter((l) => (network && shownKinds.includes(l.linkKind)) || (linksOn && !hiddenOutlines.includes(linkRowId(l.linkKind))));
+  const lines = linkLines(data.items, world, inBlocks(linksAsked), endAt);
+  // A connector shown in Layers whose other end isn't drawn here (owner, 6 Dec): a dot on the box at the
+  // end that is, in the connector's colour; tapping it says what's missing.
+  const boxesHolding = (thing: string): Box[] => {
+    if (!multi) return shownBox(thing) ? [shownBox(thing)!.box] : [];
+    return boxes.filter((b) => itemOf(b.key) === thing && !isRoot(b.key) && !layersOffIn.includes(treeOfBox(b.key)!));
+  };
+  const looseEnds = new Map<string, Link[]>(); // box key → its connectors that end out of view
+  for (const l of linksAsked) {
+    for (const [here, there] of [[l.from, l.to], [l.to, l.from]]) {
+      if (boxesHolding(there).length) continue;
+      for (const b of boxesHolding(here)) looseEnds.set(b.key, [...(looseEnds.get(b.key) ?? []), l]);
+    }
+  }
   // Places sitting on a drawn stretch, on its line (owner, 1 Dec); on a road with no stretch derived,
   // hollow, spread evenly over the road. Hidden ones go to Out of scope; a world item can be a thumbnail.
   const viewKey = tree ?? "";
@@ -1380,6 +1395,9 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
                   <g key={b.key} data-node={b.key} transform={`translate(${p.x} ${p.y})`} className={classes.join(" ")} style={network ? lookIn(b.key) : undefined}>
                     <rect width={NODE_W} height={NODE_H} rx={8} />
                     <text x={10} y={NODE_H / 2 + 5}>{clip(label(b), 17)}</text>
+                    {(looseEnds.get(b.key) ?? []).slice(0, 8).map((l, i) => (
+                      <circle key={l.key} className="loose-end" cx={12 + i * 10} cy={NODE_H} r={4} style={{ fill: linkStyle(data.items, world, l).colour }} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => (e.stopPropagation(), setLooseEnd({ box: b.key, link: l.key }))}><title>{linkTitle(data.items, l)}</title></circle>
+                    ))}
                     {selected.includes(b.key) && quickRemoves(b.key) && (
                       <g className="quick-remove" transform={`translate(${NODE_W} 0)`} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => (e.stopPropagation(), takeOutOfScope([b.key]))}>
                         <title>{groupView ? "Out of this group" : "Out of scope"}</title>
@@ -1412,6 +1430,24 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       {carry?.moved && <div className="carry-ghost" style={{ left: carry.at.x + 12, top: carry.at.y + 12 }}>{carry.keys.length === 1 ? nameOfKey(carry.keys[0]) : `${carry.keys.length} items`}</div>}
       </div>
       </>}
+      {looseEnd && (() => {
+        const l = data.items.find((i): i is Link => i.kind === "link" && i.key === looseEnd.link);
+        if (!l) return null;
+        const there = l.from === itemOf(looseEnd.box) ? l.to : l.from;
+        return (
+          <div className="popup-back" onClick={() => setLooseEnd(null)}>
+            <div className="popup" onClick={(e) => e.stopPropagation()} onClickCapture={(e) => (e.target as Element).closest("button") && window.setTimeout(() => setLooseEnd(null))}>
+              <button className="link popup-close" aria-label="Close" onClick={() => setLooseEnd(null)}>✕</button>
+              <h2>{linkTitle(data.items, l)}</h2>
+              <p className="sub">{nameOfKey(there)} isn't in this view, so the connector isn't drawn.</p>
+              <div className="selection-buttons">
+                <button className="primary" onClick={() => nav.open({ name: "link", key: l.key })}>Open the connector</button>
+                <button onClick={() => nav.open({ name: "place", key: there })}>Open {nameOfKey(there)}</button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       {boxMenu && selected.includes(boxMenu) && (
         <div className="popup-back" onClick={() => setBoxMenu(null)}>
           <div className="popup box-menu" onClick={(e) => e.stopPropagation()} onClickCapture={(e) => (e.target as Element).closest("button") && window.setTimeout(() => setBoxMenu(null))}>

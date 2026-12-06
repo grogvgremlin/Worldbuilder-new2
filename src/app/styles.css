@@ -575,3 +575,4 @@ main:has(.diagram-wrap) { max-width: none; }
 .feature-picker .list li button { width: auto; flex: none; display: inline-block; padding: 6px 14px; border-radius: 999px; }
 .picker-rows li > span, .picker-line > span { flex: 1; min-width: 0; }
 .feature-picker .fold { border: 0; padding: 0; margin: 4px 0; background: none; }
+.loose-end { cursor: pointer; stroke: var(--panel); stroke-width: 1.5; }

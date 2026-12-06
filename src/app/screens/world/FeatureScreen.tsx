@@ -156,6 +156,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token }: { data: A
               <TextBox className="field-box" value={f.name} onSave={(v) => v && setFields(fields.map((g, j) => (j === n ? { ...g, name: v } : g)))} />
               <TextBox className="field-box" value={f.about ?? ""} placeholder="hint" onSave={(v) => setFields(fields.map((g, j) => (j === n ? { ...g, about: v || undefined } : g)))} />
               <TextBox className="field-box" value={(f.otherNames ?? []).join(", ")} placeholder="also called" onSave={(v) => setFields(fields.map((g, j) => (j === n ? { ...g, otherNames: asList(v) } : g)))} />
+              <TextBox className="field-box" value={(f.words ?? []).join(", ")} placeholder="words (near, far)" onSave={(v) => setFields(fields.map((g, j) => (j === n ? { ...g, words: asList(v) } : g)))} />
               <ChoicesBox choices={f.choices} onSave={(choices) => setFields(fields.map((g, j) => (j === n ? { ...g, choices } : g)))} />
               <span className="row-buttons"><button className="link remove-x" onClick={() => setFields(fields.filter((_, j) => j !== n))} aria-label="Remove">✕</button></span>
             </div>

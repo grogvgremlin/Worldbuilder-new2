@@ -584,3 +584,9 @@ main:has(.diagram-wrap) { max-width: none; }
 .derived-row .label { min-width: 7em; color: var(--muted); }
 .similar-items { margin: 4px 0 0 1.4em; } .similar-items li { padding: 2px 0; } .similar-toggle { display: block; margin-top: 2px; }
 .hidden-field .label, .hidden-field > span:not(.sub) { opacity: .45; text-decoration: line-through; } .hide-toggle { font-size: .85rem; margin-left: 6px; }
+.card .field .field-extras { display: flex; align-items: center; gap: 8px; flex: none; }
+.card .field .field-extras select.word-box { flex: none; width: 7em; }
+@media (max-width: 700px) {
+  .card .field:has(.field-extras) { flex-wrap: wrap; }
+  .card .field .field-extras { flex-basis: 100%; padding-left: 120px; }
+}

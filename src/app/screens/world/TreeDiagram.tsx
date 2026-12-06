@@ -78,7 +78,7 @@ type View = { k: number; tx: number; ty: number };
 type Point = { x: number; y: number };
 type Gesture =
   | { kind: "pan"; start: Point; from: View; moved: boolean }
-  | { kind: "box"; key: string; start: Point; moved: boolean }
+  | { kind: "box"; key: string; start: Point; moved: boolean; press?: number }
   | { kind: "fold"; key: string; start: Point; from: View; moved: boolean }
   | { kind: "pinch"; startDistance: number; startCentre: Point; from: View }
   | { kind: "link"; link: string; start: Point; from: View; moved: boolean }
@@ -447,6 +447,16 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     // or a group's tab counts as on it.
     const hit = node ?? (e.pointerType === "mouse" ? null : nodeNear(toDiagram(local(e), view), FINGER / view.k));
     gesture.current = hit && (!isRoot(hit) || (multi && hit !== ROOT)) ? { kind: "box", key: hit, start: local(e), moved: false } : { kind: "pan", start: local(e), from: view, moved: false };
+    const g = gesture.current;
+    if (g.kind === "box" && e.pointerType !== "mouse" && !isRoot(g.key)) {
+      g.press = window.setTimeout(() => {
+        if (gesture.current !== g || g.moved || pointers.current.size !== 1) return;
+        gesture.current = null; // the lift that follows is not a tap
+        setDrag(null);
+        setSelected([g.key]);
+        setBoxMenu(g.key);
+      }, PRESS_MS);
+    }
   };
 
   const move = (e: ReactPointerEvent) => {
@@ -471,6 +481,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     } else if (g?.kind === "box") {
       if (!g.moved && distance(at, g.start) < tapSlop(e.pointerType)) return;
       g.moved = true;
+      window.clearTimeout(g.press);
       const dx = (at.x - g.start.x) / view.k;
       const dy = (at.y - g.start.y) / view.k;
       // A tree's box (several trees: owner, 2 Dec, "all the trees move together"): its whole tree moves.
@@ -494,6 +505,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const up = async (e: ReactPointerEvent) => {
     pointers.current.delete(e.pointerId);
     const g = gesture.current;
+    if (g?.kind === "box") window.clearTimeout(g.press);
     if (g?.kind === "pinch") {
       if (pointers.current.size === 0) gesture.current = null;
       return;
@@ -744,6 +756,26 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     setSelected([]);
     nav.open({ name: "link-kind", key: copy.key! });
   };
+
+  // What can be done with the boxes selected: in the bar, and in a long press's pop-up (owner, 6 Dec).
+  const selectionButtons = () => (
+    <div className="selection-buttons">
+      {selected.length === 2 && <button className="primary" onClick={() => setJoining([itemOf(selected[0]), itemOf(selected[1])])}>Connect…</button>}
+      {selected.length > 2 && <button onClick={() => setJoining([selected.slice(0, -1).map(itemOf), itemOf(selected[selected.length - 1])])}>Connect to the last…</button>}
+      {selected.length > 1 && <button className={selected.length === 2 ? "" : "primary"} onClick={() => setGrouping(true)}>Create Container…</button>}
+      {selected.length === 1 && <button onClick={() => createBeside(selected[0])}>+ Create new</button>}
+      {selected.length === 1 && tree && !network && !groupView && !looseView && !isRoot(selected[0]) && !isLooseBox(selected[0]) && !isFrame(selected[0]) && <button onClick={() => copyBranch(itemOf(selected[0]), treeOfBox(selected[0]))}>Copy branch…</button>}
+      {tree && !looseView && selected.some((k) => !isRoot(k) && !isFrame(k)) && <button onClick={() => takeOutOfScope(selected.filter((k) => !isRoot(k) && !isFrame(k)))}>Remove {selected.length > 1 ? `${selected.length} ` : ""}from scope</button>}
+      <button onClick={() => setSelected([])}>Clear</button>
+    </div>
+  );
+  // A long press on a box, on a touch screen (owner, 6 Dec: "long press to bring up the box options"):
+  // it's selected and its options come up beside it, Open card first.
+  const [boxMenu, setBoxMenu] = useState<string | null>(null);
+  const PRESS_MS = 500;
+  // The ✕ on a selected box (owner, 6 Dec, "quick remove from a tree"): out of scope at once (Undo
+  // brings it back), in a tree, several trees, or a group (out of that group).
+  const quickRemoves = (key: string) => !!tree && !network && !looseView && !isRoot(key) && !isFrame(key) && !isLooseBox(key);
 
   const takeOutOfScope = async (keys: string[]) => {
     if (!tree) return;
@@ -1260,15 +1292,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         ) : selected.length > 0 ? (
           <>
             <div className="title">{selected.length} selected <span className="sub">· drag one to move them all</span></div>
-            <div className="selection-buttons">
-              {selected.length === 2 && <button className="primary" onClick={() => setJoining([itemOf(selected[0]), itemOf(selected[1])])}>Connect…</button>}
-              {selected.length > 2 && <button onClick={() => setJoining([selected.slice(0, -1).map(itemOf), itemOf(selected[selected.length - 1])])}>Connect to the last…</button>}
-              {selected.length > 1 && <button className={selected.length === 2 ? "" : "primary"} onClick={() => setGrouping(true)}>Create Container…</button>}
-              {selected.length === 1 && <button onClick={() => createBeside(selected[0])}>+ Create new</button>}
-              {selected.length === 1 && tree && !network && !groupView && !looseView && !isRoot(selected[0]) && !isLooseBox(selected[0]) && !isFrame(selected[0]) && <button onClick={() => copyBranch(itemOf(selected[0]), treeOfBox(selected[0]))}>Copy branch…</button>}
-              {tree && !looseView && !multi && selected.some((k) => !isRoot(k) && !isFrame(k)) && <button onClick={() => takeOutOfScope(selected.filter((k) => !isRoot(k) && !isFrame(k)))}>Remove {selected.length > 1 ? `${selected.length} ` : ""}from scope</button>}
-              <button onClick={() => setSelected([])}>Clear</button>
-            </div>
+            {selectionButtons()}
           </>
         ) : (
           <span className="sub">
@@ -1348,6 +1372,13 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
                   <g key={b.key} data-node={b.key} transform={`translate(${p.x} ${p.y})`} className={classes.join(" ")} style={network ? lookIn(b.key) : undefined}>
                     <rect width={NODE_W} height={NODE_H} rx={8} />
                     <text x={10} y={NODE_H / 2 + 5}>{clip(label(b), 17)}</text>
+                    {selected.includes(b.key) && quickRemoves(b.key) && (
+                      <g className="quick-remove" transform={`translate(${NODE_W} 0)`} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => (e.stopPropagation(), takeOutOfScope([b.key]))}>
+                        <title>{groupView ? "Out of this group" : "Out of scope"}</title>
+                        <circle r={11} />
+                        <text y={4}>✕</text>
+                      </g>
+                    )}
                     {differs.has(b.key) && <text className="differs-mark" x={NODE_W - 16} y={NODE_H / 2 + 5}><title>{differs.get(b.key)}</title>◆</text>}
                     {b.holds > 0 && !isRoot(b.key) && (
                       // Fold or unfold what it holds; folded, how many are hidden.
@@ -1373,6 +1404,18 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       {carry?.moved && <div className="carry-ghost" style={{ left: carry.at.x + 12, top: carry.at.y + 12 }}>{carry.keys.length === 1 ? nameOfKey(carry.keys[0]) : `${carry.keys.length} items`}</div>}
       </div>
       </>}
+      {boxMenu && selected.includes(boxMenu) && (
+        <div className="popup-back" onClick={() => setBoxMenu(null)}>
+          <div className="popup box-menu" onClick={(e) => e.stopPropagation()} onClickCapture={(e) => (e.target as Element).closest("button") && window.setTimeout(() => setBoxMenu(null))}>
+            <button className="link popup-close" aria-label="Close" onClick={() => setBoxMenu(null)}>✕</button>
+            <h2>{nameOfKey(boxMenu)}</h2>
+            <div className="selection-buttons">
+              <button className="primary" onClick={() => nav.open({ name: "place", key: itemOf(boxMenu) })}>Open card</button>
+            </div>
+            {selectionButtons()}
+          </div>
+        </div>
+      )}
       {misfitsShown && (
         <div className="popup-back" onClick={() => setMisfitsShown(false)}>
           <div className="popup" onClick={(e) => e.stopPropagation()}>

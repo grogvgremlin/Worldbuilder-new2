@@ -103,3 +103,39 @@ describe("a functional other name", () => {
     for (const item of items) expect(ItemSchema.safeParse(item).success).toBe(true);
   });
 });
+
+describe("moving into an item taken out of a derived tree (owner, 6 Dec)", () => {
+  // The owner's steps: Place1 taken out; Place2 (out of scope) put inside it; Place3 moved inside Place2.
+  // Place2 came back into the tree though Place1 stayed out. Inside something taken out is out of the
+  // tree, whatever order it happened in (moving straight into Place1 already did that).
+  it("stays out, with everything put inside it; what it held when taken out still moves up", () => {
+    let { items, holding } = setUp();
+    const place = thingKindsIn(items, W)[0].key;
+    const drifter = newThing(items, W, "Drifter", [place]);
+    items = [...items, drifter];
+    const [heideck, kleindorf, averland] = [key(items, "Heideck"), key(items, "Kleindorf"), key(items, "Averland")];
+    const inTree = (k: string) => isInScope(items, W, k, holding);
+
+    // What Averland held when taken out moves up (unchanged).
+    const averlandOut = removeFromScope(items, W, averland, holding);
+    expect(parentOf(averlandOut, W, heideck, holding)).toBe(key(items, "The Empire"));
+
+    items = removeFromScope(items, W, heideck, holding);
+    expect(inTree(heideck)).toBe(false);
+    items = setParent(items, W, drifter.key, heideck, holding).items;
+    expect([inTree(heideck), inTree(drifter.key)]).toEqual([false, false]);
+    items = setParent(items, W, kleindorf, drifter.key, holding).items;
+    expect([inTree(heideck), inTree(drifter.key), inTree(kleindorf)]).toEqual([false, false, false]);
+    // Kleindorf is still where it was in the base tree.
+    expect(parentOf(items, W, kleindorf, firstTree(items, W)!)).toBe(averland);
+  });
+
+  it("an item moved inside one later taken out goes out with it only if moved in after", () => {
+    let { items, holding } = setUp();
+    const [heideck, kleindorf, averland] = [key(items, "Heideck"), key(items, "Kleindorf"), key(items, "Averland")];
+    items = setParent(items, W, kleindorf, heideck, holding).items; // moved first
+    items = removeFromScope(items, W, heideck, holding); // then Heideck taken out: Kleindorf moves up
+    expect(parentOf(items, W, kleindorf, holding)).toBe(averland);
+    expect(isInScope(items, W, kleindorf, holding)).toBe(true);
+  });
+});

@@ -61,4 +61,15 @@ describe("the app's database", () => {
     const again = await IndexedDbStore.openForApp(factory);
     expect(await again.listItems()).toEqual([]);
   });
+
+  it("a save that fails part way changes nothing (owner, 6 Dec: everything gone after one bad item)", async () => {
+    // replaceItems clears, then writes each item; one that can't be stored used to leave the clear done
+    // and the rest unwritten.
+    const store = await IndexedDbStore.openForApp(new IDBFactory());
+    const other: Item = { ...item, key: "other", name: "Other" };
+    await store.replaceItems([item, other]);
+    const bad = { ...other, name: "Bad", notStorable: () => 1 } as unknown as Item;
+    await expect(store.replaceItems([bad, item])).rejects.toThrow();
+    expect(await store.listItems()).toEqual([item, other].sort((a, b) => a.key.localeCompare(b.key)));
+  });
 });

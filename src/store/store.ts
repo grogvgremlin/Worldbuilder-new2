@@ -73,14 +73,23 @@ export class IndexedDbStore implements Store {
     return this.run("items", "readonly", (s) => s.getAll()) as Promise<Item[]>;
   }
 
+  // All or nothing (owner, 6 Dec): an item that can't be stored throws as it's written, and the
+  // transaction would otherwise still commit the clear and what was written before it. Abort instead,
+  // so the stored copy stays as it was.
   replaceItems(items: Item[]): Promise<void> {
     return new Promise((resolve, reject) => {
       const tx = this.db.transaction("items", "readwrite");
       const store = tx.objectStore("items");
-      store.clear();
-      for (const item of items) store.put(item);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      try {
+        store.clear();
+        for (const item of items) store.put(item);
+      } catch (error) {
+        tx.onerror = null;
+        tx.onabort = () => reject(error);
+        tx.abort();
+      }
     });
   }
 

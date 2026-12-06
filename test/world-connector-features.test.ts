@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { Item, Link, LinkKind } from "../src/items/items";
 import { Item as ItemSchema } from "../src/items/items";
 import { newFeature, newLink, newLinkKind, newThing, newWorld, thingKindsIn } from "../src/world/world";
-import { activateFeature, featuresOf, joinsAt, setFeatureValue } from "../src/world/features";
+import { activateFeature, featuresOf, joinsAt, joinsHere, setFeatureValue } from "../src/world/features";
 
 const W = "mine";
 
@@ -78,5 +78,15 @@ describe("rolled across to its world item", () => {
     items = withLink(items, w.north, { asThing: stood.key });
     expect(on(items, stood.key)).toEqual(["Bridge"]);
     expect(featuresOf(items, stood.key)[0].route[0]).toBe(w.north);
+  });
+});
+
+describe("the viewer's Connectors view (F5)", () => {
+  it("each feature an item is joined at, with the connectors joining there; one wharf, the river both ways", () => {
+    const w = setUp();
+    const items = withLink(withLink(w.items, w.north, { fromAt: w.wharf }), w.south, { fromAt: w.wharf });
+    expect(joinsHere(items, w.town)).toEqual([{ feature: w.wharf, links: [w.north, w.south] }]);
+    expect(joinsHere(items, w.village)).toEqual([{ feature: w.jetty, links: [w.north] }]);
+    expect(joinsHere(withLink(items, w.north, { toAt: "" }), w.village)).toEqual([]);
   });
 });

@@ -91,6 +91,23 @@ function links(items: Item[], world: string): Link[] {
   return items.filter((i): i is Link => i.kind === "link" && i.world === world);
 }
 
+// The viewer's Connectors view (F5; mock-up 5 Dec: "the features the item's links join it at, each
+// listing its links; one wharf takes the river both ways"): each feature with its connectors, in order.
+export function joinsHere(items: Item[], thingKey: string): { feature: string; links: string[] }[] {
+  const thing = items.find((i): i is Thing => i.kind === "thing" && i.key === thingKey);
+  if (!thing) return [];
+  const out: { feature: string; links: string[] }[] = [];
+  for (const l of links(items, thing.world)) {
+    for (const end of ["from", "to"] as const) {
+      const at = l[end] === thingKey ? joinsAt(items, l.key, end) : undefined;
+      if (!at) continue;
+      const there = out.find((o) => o.feature === at);
+      if (there) { if (!there.links.includes(l.key)) there.links.push(l.key); } else out.push({ feature: at, links: [l.key] });
+    }
+  }
+  return out;
+}
+
 // Where a connector joins one end (F4): its own choice ("" for none), else its network type's default
 // (a flavour reads its parent's).
 export function joinsAt(items: Item[], linkKey: string, end: "from" | "to"): string | undefined {

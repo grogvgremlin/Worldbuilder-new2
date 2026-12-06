@@ -614,3 +614,4 @@ fieldset.locked:disabled button.on { opacity: 1; }
 .side-panel.feature-picker { max-height: none; }
 @keyframes side-in { from { transform: translateX(30px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (min-width: 900px) { body:has(.side-panel) .app { padding-right: 420px; } }
+.joins-list { margin: 4px 0 6px 12px; }

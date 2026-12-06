@@ -528,6 +528,18 @@ export function makeLinkAThing(items: Item[], world: string, key: string, kinds:
   return { items: [...items.map((i) => (i.key === key ? { ...link, asThing: thing.key } : i)), thing], thing: thing.key };
 }
 
+// The kinds a link made a world item starts as (owner, 6 Dec: "should default itself, not pick
+// something random"): those of the item it is part of (its road), as a stretch does (positions.ts);
+// else its network type's matching kind of item, the nearest up its flavours; else none (pick one).
+export function asThingKinds(items: Item[], key: string): string[] {
+  const link = linkOf(items, key);
+  if (!link) return [];
+  const road = (link.partOf ?? []).map((k) => items.find((i): i is Thing => i.kind === "thing" && i.key === k)).find((t) => !!t);
+  if (road) return road.kinds;
+  const matching = linkKindLine(items, link.linkKind).map((k) => k.itemKind).find((k) => !!k);
+  return matching ? [matching] : [];
+}
+
 // The link a world item stands for, if it stands for one.
 export function linkStoodFor(items: Item[], thing: string): Link | undefined {
   return items.find((i): i is Link => i.kind === "link" && i.asThing === thing);

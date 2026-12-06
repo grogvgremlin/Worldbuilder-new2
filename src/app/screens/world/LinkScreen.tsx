@@ -8,7 +8,7 @@ import type { Item, Link, Thing } from "../../../items/items";
 import { changeEnd, fieldsOfLink, linkValue, removeLinkField, setLinkValue, type LinkDirection, changeLink, changeLinkKind, copyLink, linkKindOf, linkKindStyle, linkStyle, removeLink, swapEnds } from "../../../world/links";
 import { isStrict, misfit, linkKindsOf } from "../../../world/kinds";
 import { thingKindsIn, thingsIn } from "../../../world/world";
-import { addPartOf, canBePartOf, holderKindsFor, linkTitle, makeLinkAThing, partOfMisfit, removePartOf, splitLink, unlinkThing } from "../../../world/links";
+import { addPartOf, asThingKinds, canBePartOf, holderKindsFor, linkTitle, makeLinkAThing, partOfMisfit, removePartOf, splitLink, unlinkThing } from "../../../world/links";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { TextBox, ValueBox } from "./text-box";
@@ -209,7 +209,7 @@ function AsAThing({ data, nav, link, things, save }: { data: AppData; nav: Nav; 
   // A new one starts as the first kind a link container kind holding this link takes (its settings).
   const holders = holderKindsFor(data.items, world, link.linkKind);
   const [kind, setKind] = useState(holders[0] ?? kinds[0]?.key ?? "");
-  const [asKind, setAsKind] = useState(kinds[0]?.key ?? ""); // the kind of item this link becomes
+  const [asKind, setAsKind] = useState(asThingKinds(data.items, link.key)[0] ?? kinds[0]?.key ?? ""); // the kind of item this link becomes
   const stood = things.find((t) => t.key === link.asThing);
   const inside = (link.partOf ?? []).map((k) => things.find((t) => t.key === k)).filter((t): t is Thing => !!t);
   const fit = (key: string) => canBePartOf(data.items, world, link.key, key);
@@ -279,7 +279,8 @@ function AsAThing({ data, nav, link, things, save }: { data: AppData; nav: Nav; 
               {kinds.map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
             </select>
             <button disabled={!asKind} onClick={async () => {
-              const result = makeLinkAThing(data.items, world, link.key, [asKind]);
+              const starts = asThingKinds(data.items, link.key); // all the road's kinds, unless another was picked
+              const result = makeLinkAThing(data.items, world, link.key, starts[0] === asKind ? starts : [asKind]);
               if (result.problem) return alert(result.problem);
               await save(result.items);
               nav.open({ name: "place", key: result.thing! });

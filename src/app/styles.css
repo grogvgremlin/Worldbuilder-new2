@@ -615,3 +615,6 @@ fieldset.locked:disabled button.on { opacity: 1; }
 @keyframes side-in { from { transform: translateX(30px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (min-width: 900px) { body:has(.side-panel) .app { padding-right: 420px; } }
 .joins-list { margin: 4px 0 6px 12px; }
+/* Tapping a locked part: Edit pulses, to say where to press. */
+.edit-toggle.nudge { animation: nudge .6s ease-out 2; }
+@keyframes nudge { 0%, 100% { transform: none; } 30% { transform: scale(1.25); color: var(--accent); } }

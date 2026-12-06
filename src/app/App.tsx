@@ -55,9 +55,9 @@ export type Screen =
   | { name: "worlds" }
   | { name: "place"; key: string; edit?: boolean }
   | { name: "new-item"; world: string; kind?: string; token?: string; title?: string; only?: string[]; container?: "group"; copyOf?: string }
-  | { name: "thing-kind"; key: string }
-  | { name: "link-kind"; key: string }
-  | { name: "feature"; key: string }
+  | { name: "thing-kind"; key: string; edit?: boolean }
+  | { name: "link-kind"; key: string; edit?: boolean }
+  | { name: "feature"; key: string; edit?: boolean }
   | { name: "new-feature"; world: string; form: Feature["form"]; for?: "items" | "connectors"; of?: string; in?: string; token?: string }
   | { name: "link"; key: string }
   | { name: "new-kind"; world: string; what: NewKindWhat; token?: string; draft?: Partial<LinkKind> };
@@ -205,15 +205,15 @@ function render(screen: Screen, data: AppData, nav: Nav, draft: Draft | null, se
     case "new-item":
       return <PlaceScreen key={screen.token ?? screen.copyOf ?? "new"} data={data} nav={nav} made={{ world: screen.world, kind: screen.kind, only: screen.only, title: screen.title, token: screen.token, container: screen.container, copyOf: screen.copyOf }} />;
     case "thing-kind":
-      return <ThingKindScreen key={screen.key} data={data} nav={nav} kindKey={screen.key} />;
+      return <ThingKindScreen key={screen.key} data={data} nav={nav} kindKey={screen.key} startEditing={screen.edit} />;
     case "new-kind":
       return <NewKindScreen key={`${screen.what}|${screen.token ?? ""}`} data={data} nav={nav} world={screen.world} what={screen.what} token={screen.token} draft={screen.draft} />;
     case "link":
       return <LinkScreen key={screen.key} data={data} nav={nav} linkKey={screen.key} />;
     case "link-kind":
-      return <LinkKindScreen key={screen.key} data={data} nav={nav} kindKey={screen.key} />;
+      return <LinkKindScreen key={screen.key} data={data} nav={nav} kindKey={screen.key} startEditing={screen.edit} />;
     case "feature":
-      return <FeatureScreen key={screen.key} data={data} nav={nav} featureKey={screen.key} />;
+      return <FeatureScreen key={screen.key} data={data} nav={nav} featureKey={screen.key} startEditing={screen.edit} />;
     case "new-feature":
       return <FeatureScreen key={`${screen.form}|${screen.of ?? ""}|${screen.in ?? ""}`} data={data} nav={nav} token={screen.token} draft={newFeature(data.items, screen.world, "", screen.form, { ...(screen.for === "connectors" ? { for: "connectors" } : {}), ...(screen.of ? { of: screen.of } : {}), ...(screen.in ? { in: screen.in } : {}) })} />;
     case "library":

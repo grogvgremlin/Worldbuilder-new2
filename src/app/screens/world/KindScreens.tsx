@@ -21,7 +21,7 @@ import { settle, whenMade } from "./pending";
 import { useFoldAll } from "./fold-all";
 import { CardFold, useCardFolds } from "./card-fold";
 import { FeaturesSection } from "./features-viewer";
-import { Locked, NavLink, useCardEdit } from "./card-edit";
+import { Locked, NavLink, rememberBeforeMade, useCardEdit } from "./card-edit";
 import { GroupLookFields } from "./group-look";
 
 // A kind being made is its own card from the start, held here and saved only once it has a name
@@ -42,9 +42,10 @@ function useKindCard<T extends ThingKind | LinkKind>(data: AppData, nav: Nav, ki
     // What was waiting on it (connect two items with this new network type …) runs as it's saved.
     const made = { ...next, key, name: next.name.trim() } as T;
     const withIt = made.kind === "link-kind" ? withColoursKept(data.items, made.world, made as LinkKind) : [...data.items, made];
+    rememberBeforeMade(key, data.items);
     await data.setItems(settle(token, onNamed ? onNamed(withIt, made) : withIt, key));
     nav.back();
-    nav.open({ name: next.kind === "thing-kind" ? "thing-kind" : "link-kind", key });
+    nav.open({ name: next.kind === "thing-kind" ? "thing-kind" : "link-kind", key, edit: true });
   };
   const change = async (patch: Partial<T>): Promise<void> => {
     if (kind) await replace({ ...kind, ...patch } as T);
@@ -52,12 +53,12 @@ function useKindCard<T extends ThingKind | LinkKind>(data: AppData, nav: Nav, ki
   return { kind, isDraft: !saved, save, change, replace };
 }
 
-export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: AppData; nav: Nav; kindKey?: string; draft?: ThingKind; token?: string }) {
+export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing }: { data: AppData; nav: Nav; kindKey?: string; draft?: ThingKind; token?: string; startEditing?: boolean }) {
   const [field, setField] = useState("");
   const folds = useFoldAll(); // the items list's own folds
   const cardFolds = useCardFolds("thing-kind"); // Fold all / Open all: every section, folded to start
   const { kind, isDraft, save, change } = useKindCard(data, nav, kindKey, draft, token);
-  const { editing, bar } = useCardEdit(data, isDraft);
+  const { editing, bar } = useCardEdit(data, isDraft, startEditing, kindKey, () => nav.back());
   if (!kind) return <p className="hint">This item template isn't in the world any more.</p>;
   const used = thingsIn(data.items, kind.world).filter((t) => hasKind(data.items, kind.world, t.kinds, kind.key));
   const inherited = fieldsOffered(data.items, kind.world, kind.key).filter((f) => f.inherited);
@@ -177,7 +178,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
   );
 }
 
-export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: AppData; nav: Nav; kindKey?: string; draft?: LinkKind; token?: string }) {
+export function LinkKindScreen({ data, nav, kindKey, draft, token, startEditing }: { data: AppData; nav: Nav; kindKey?: string; draft?: LinkKind; token?: string; startEditing?: boolean }) {
   // A new network type or link container kind makes a matching kind of item (ticked to start with), once
   // its card is left (owner, 1 Dec: "wait until the card is left … the fields should be exported as
   // well"), so the fields set on the card come across. Until then the tick can be taken off.
@@ -187,7 +188,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
     return items;
   };
   const { kind, isDraft, save, change, replace } = useKindCard(data, nav, kindKey, draft, token, withMatching);
-  const { editing, bar } = useCardEdit(data, isDraft);
+  const { editing, bar } = useCardEdit(data, isDraft, startEditing, kindKey, () => nav.back());
   useMatchOnLeaving(data, kindKey);
   const [, setTicked] = useState(0);
   const cardFolds = useCardFolds("link-kind"); // Fold all / Open all: every section, folded to start

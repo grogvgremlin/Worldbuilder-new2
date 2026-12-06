@@ -8,17 +8,35 @@
 //   and empty boxes).
 // - <NavLink> is a link that goes somewhere, for use inside a locked part: an <a>, which a disabled
 //   fieldset leaves working.
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Item } from "../../../items/items";
 import type { AppData } from "../../app-data";
 
 // `startEditing`: open for editing (a card just made, or opened with Edit); Cancel then puts back
 // what was there as it opened.
-export function useCardEdit(data: AppData, alwaysEditing: boolean, startEditing = false) {
-  const [before, setBefore] = useState<Item[] | null>(() => (startEditing ? data.items : null));
+//
+// A card just made (owner, 6 Dec: "it goes to the card once the name fills in rather than staying in
+// edit"): it opens in Edit, and Cancel puts back everything as it was before it was made (`madeBefore`,
+// kept as it's saved), then calls `onUnmade` (the card closes).
+const madeBefore = new Map<string, Item[]>();
+export function rememberBeforeMade(key: string, items: Item[]) {
+  madeBefore.set(key, items);
+}
+
+export function useCardEdit(data: AppData, alwaysEditing: boolean, startEditing = false, key?: string, onUnmade?: () => void) {
+  const [made] = useState(() => (key && startEditing ? madeBefore.get(key) : undefined));
+  const [before, setBefore] = useState<Item[] | null>(() => (startEditing ? made ?? data.items : null));
   const editing = alwaysEditing || before !== null;
   const cancel = async () => {
     if (before && data.items !== before) await data.setItems(before);
+    setBefore(null);
+    if (made && key) {
+      madeBefore.delete(key);
+      onUnmade?.();
+    }
+  };
+  const done = () => {
+    if (key) madeBefore.delete(key);
     setBefore(null);
   };
   const bar = alwaysEditing ? null : (
@@ -26,18 +44,39 @@ export function useCardEdit(data: AppData, alwaysEditing: boolean, startEditing 
       {before ? (
         <>
           <button className="link" onClick={cancel}>Cancel</button>
-          <button className="primary" onClick={() => setBefore(null)}>Save</button>
+          <button className="primary" onClick={done}>Save</button>
         </>
       ) : (
-        <button className="link edit-toggle" onClick={() => setBefore(data.items)}>Edit</button>
+        <EditButton onClick={() => setBefore(data.items)} />
       )}
     </div>
   );
-  return { editing, bar, start: () => setBefore(data.items), cancel, done: () => setBefore(null) };
+  return { editing, bar, start: () => setBefore(data.items), cancel, done };
+}
+
+// Tapping a locked part pulses Edit (owner, 6 Dec: "I can't actually tick any feature boxes"): it says
+// where to press, rather than nothing happening.
+const NUDGE = "card-edit-nudge";
+export function nudgeEdit() {
+  window.dispatchEvent(new Event(NUDGE));
 }
 
 export function Locked({ editing, children }: { editing: boolean; children: ReactNode }) {
-  return <fieldset className="locked" disabled={!editing}>{children}</fieldset>;
+  return (
+    <div className="locked-wrap" onPointerDownCapture={editing ? undefined : nudgeEdit}>
+      <fieldset className="locked" disabled={!editing}>{children}</fieldset>
+    </div>
+  );
+}
+
+function EditButton({ onClick }: { onClick: () => void }) {
+  const [pulse, setPulse] = useState(0);
+  useEffect(() => {
+    const on = () => setPulse((n) => n + 1);
+    window.addEventListener(NUDGE, on);
+    return () => window.removeEventListener(NUDGE, on);
+  }, []);
+  return <button key={pulse} className={"link edit-toggle" + (pulse ? " nudge" : "")} onClick={onClick}>Edit</button>;
 }
 
 export function NavLink({ onClick, className, children }: { onClick: () => void; className?: string; children: ReactNode }) {

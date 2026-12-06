@@ -2,6 +2,7 @@
 // "collapse all / open all … default it to closed. This is all kinds"). Each section starts folded and
 // remembers being opened while the app is open; Fold all / Open all at the top sets every section of
 // that sort of card at once.
+import { Locked } from "./card-edit";
 import { useState, type ReactNode } from "react";
 import { recalled, rememberAll, useRemembered } from "./remembered";
 
@@ -33,7 +34,7 @@ export function CardFold({ card, id, title, big, show = true, startOpen, locked,
   return (
     <details className={big ? "item-fold big" : "item-fold"} open={open} onToggle={(e) => { if (e.target !== e.currentTarget) return; const now = (e.target as HTMLDetailsElement).open; if (!now) setForced(false); setOpen(now); }}>
       <summary>{title}</summary>
-      <div className="item-fold-body">{locked === undefined ? children : <fieldset className="locked" disabled={locked}>{children}</fieldset>}</div>
+      <div className="item-fold-body">{locked === undefined ? children : <Locked editing={!locked}>{children}</Locked>}</div>
     </details>
   );
 }

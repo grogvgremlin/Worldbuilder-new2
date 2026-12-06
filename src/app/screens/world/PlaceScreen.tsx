@@ -20,7 +20,7 @@ import { useChosenTree } from "./tree-picker";
 import { Breadcrumb, ContainerSection, DraftContainer, firstGroupKind, FormattingSection, NetworksSection, WhereItSits } from "./card-sections";
 import { CardFold, useCardFolds } from "./card-fold";
 import { FeaturesSection } from "./features-viewer";
-import { useCardEdit } from "./card-edit";
+import { rememberBeforeMade, useCardEdit } from "./card-edit";
 
 // A new item (owner, 30 Nov: "one step, not two"): this same card, open for editing, held here and saved
 // only once it has a name. What was waiting on it (put inside a box, connected, added to a group) runs
@@ -30,7 +30,7 @@ export type NewItem = { world: string; kind?: string; only?: string[]; title?: s
 
 export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data: AppData; nav: Nav; thingKey?: string; startEditing?: boolean; made?: NewItem }) {
   // Edit, then Save or Cancel (owner, 6 Dec): just made, or opened with Edit, it starts open.
-  const edit = useCardEdit(data, false, !!startEditing || !!made);
+  const edit = useCardEdit(data, false, !!startEditing || !!made, thingKey, () => nav.back());
   const folds = useCardFolds("item"); // Fold all / Open all: every section, folded to start
   const [, setChanged] = useState(0);
   const [quick, setQuick] = useState(false);
@@ -49,6 +49,7 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
     if (!isDraft) return save(data.items.map((i) => (i.key === thing.key ? next : i)));
     if (!next.name.trim()) return setDraft(next);
     const created = { ...next, key: newThing(data.items, world, next.name, next.kinds).key, name: next.name.trim() };
+    rememberBeforeMade(created.key, data.items);
     await data.setItems(settle(made?.token, [...data.items, created], created.key));
     nav.back();
     nav.open({ name: "place", key: created.key, edit: true });

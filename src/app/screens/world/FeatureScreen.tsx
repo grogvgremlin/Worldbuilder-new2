@@ -14,7 +14,8 @@ import type { Nav } from "../../App";
 import { ChoicesBox, TextBox, ValueBox, asList } from "./text-box";
 import { CardFold } from "./card-fold";
 import { settle } from "./pending";
-import { Locked, NavLink, useCardEdit } from "./card-edit";
+import { SwipeRow } from "../../swipe";
+import { Locked, NavLink, rememberBeforeMade, useCardEdit } from "./card-edit";
 
 type For = "items" | "connectors";
 const FORM_WORDS: Record<Feature["form"], string> = { group: "group of features", feature: "feature", preset: "preset", package: "package" };
@@ -26,6 +27,7 @@ export function FeatureList({ data, nav, world, which }: { data: AppData; nav: N
   const all = featuresIn(data.items, world).filter((f) => sameFor(f, which));
   const groups = all.filter((f) => f.form === "group");
   const add = (form: Feature["form"]) => nav.open({ name: "new-feature", world, form, for: which });
+  const remove = useRemoveFeature(data);
   const top = (form: Feature["form"]) => all.filter((f) => f.form === form && (!f.in || !groups.some((g) => g.key === f.in)));
   return (
     <>
@@ -42,10 +44,12 @@ export function FeatureList({ data, nav, world, which }: { data: AppData; nav: N
       <ul className="list kind-rows">
         {all.filter((f) => f.form === "package").map((p) => (
           <li key={p.key}>
-            <button onClick={() => nav.open({ name: "feature", key: p.key })}>
-              <span className="title">{p.name}</span>
-              <span className="sub">{(p.has ?? []).map((k) => all.find((f) => f.key === k)?.name ?? "?").join(", ") || "nothing in it yet"}</span>
-            </button>
+            <SwipeRow action="Remove" onAction={() => remove(p)}>
+              <button onClick={() => nav.open({ name: "feature", key: p.key })}>
+                <span className="title">{p.name}</span>
+                <span className="sub">{(p.has ?? []).map((k) => all.find((f) => f.key === k)?.name ?? "?").join(", ") || "nothing in it yet"}</span>
+              </button>
+            </SwipeRow>
           </li>
         ))}
       </ul>
@@ -67,28 +71,42 @@ function GroupRows({ data, nav, all, group, depth }: { data: AppData; nav: Nav; 
   );
 }
 
+// Swipe left to remove (owner, 6 Dec: as kinds are): asks first, saying what goes with it.
+function useRemoveFeature(data: AppData) {
+  return async (f: Feature) => {
+    const presets = featuresIn(data.items, f.world).filter((p) => p.of === f.key).length;
+    if (!confirm(`Remove ${f.name}?${presets ? ` Its ${presets} preset${presets === 1 ? "" : "s"} go too.` : ""} Items keep their own values, as fields of their own.`)) return;
+    await data.setItems(removeFeature(data.items, f.key));
+  };
+}
+
 // A feature, its presets folding under it (owner, 5 Dec: "presets sit under their feature, folded").
-function FeatureRow({ nav, all, feature, depth }: { data: AppData; nav: Nav; all: Feature[]; feature: Feature; depth: number }) {
+function FeatureRow({ data, nav, all, feature, depth }: { data: AppData; nav: Nav; all: Feature[]; feature: Feature; depth: number }) {
   const [open, setOpen] = useState(false);
+  const remove = useRemoveFeature(data);
   const presets = all.filter((p) => p.form === "preset" && p.of === feature.key);
   return (
     <li>
       <div className="ordered-row" style={{ paddingLeft: depth * 18 }}>
         {presets.length > 0 ? <button className="twisty" aria-label={open ? "Fold" : "Unfold"} onClick={() => setOpen(!open)}>{open ? "▾" : "▸"}</button> : <span className="twisty-space" />}
-        <button onClick={() => nav.open({ name: "feature", key: feature.key })}>
-          <span className="title">{feature.name}</span>
-          <span className="sub">{[presets.length ? `${presets.length} preset${presets.length === 1 ? "" : "s"}` : "", (feature.fields ?? []).map((f) => f.name).join(", ")].filter(Boolean).join(" · ") || "no fields yet"}</span>
-        </button>
+        <SwipeRow action="Remove" onAction={() => remove(feature)}>
+          <button onClick={() => nav.open({ name: "feature", key: feature.key })}>
+            <span className="title">{feature.name}</span>
+            <span className="sub">{[presets.length ? `${presets.length} preset${presets.length === 1 ? "" : "s"}` : "", (feature.fields ?? []).map((f) => f.name).join(", ")].filter(Boolean).join(" · ") || "no fields yet"}</span>
+          </button>
+        </SwipeRow>
       </div>
       {open && (
         <ul className="list kind-rows">
           {presets.map((p) => (
             <li key={p.key} className="ordered-row" style={{ paddingLeft: (depth + 1) * 18 }}>
               <span className="twisty-space" />
-              <button onClick={() => nav.open({ name: "feature", key: p.key })}>
-                <span className="title">↳ {p.name}</span>
-                <span className="sub">{(p.values ?? []).map((v) => `${v.field} ${v.value}`).join(", ") || "no values yet"}</span>
-              </button>
+              <SwipeRow action="Remove" onAction={() => remove(p)}>
+                <button onClick={() => nav.open({ name: "feature", key: p.key })}>
+                  <span className="title">↳ {p.name}</span>
+                  <span className="sub">{(p.values ?? []).map((v) => `${v.field} ${v.value}`).join(", ") || "no values yet"}</span>
+                </button>
+              </SwipeRow>
             </li>
           ))}
         </ul>
@@ -100,13 +118,13 @@ function FeatureRow({ nav, all, feature, depth }: { data: AppData; nav: Nav; all
 // --- One feature's card --------------------------------------------------------------------------
 
 // A new one is its own card from the start, saved once it has a name (as kinds are: owner, 28 Nov).
-export function FeatureScreen({ data, nav, featureKey, draft, token }: { data: AppData; nav: Nav; featureKey?: string; draft?: Feature; token?: string }) {
+export function FeatureScreen({ data, nav, featureKey, draft, token, startEditing }: { data: AppData; nav: Nav; featureKey?: string; draft?: Feature; token?: string; startEditing?: boolean }) {
   const [, setChanged] = useState(0);
   const [local, setLocal] = useState<Feature | undefined>(draft);
   const [field, setField] = useState("");
   const saved = featureKey ? data.items.find((i): i is Feature => i.kind === "feature" && i.key === featureKey) : undefined;
   const feature = saved ?? local;
-  const { editing, bar } = useCardEdit(data, !saved);
+  const { editing, bar } = useCardEdit(data, !saved, startEditing, featureKey, () => nav.back());
   if (!feature) return <p className="hint">This feature isn't in the world any more.</p>;
   const isDraft = !saved;
   const save = async (items: Item[]) => (await data.setItems(items), setChanged((n) => n + 1));
@@ -115,9 +133,10 @@ export function FeatureScreen({ data, nav, featureKey, draft, token }: { data: A
     if (saved) return save(data.items.map((i) => (i.key === saved.key ? next : i)));
     if (!next.name.trim()) return setLocal(next);
     const key = newKey(data.items, next.world, "feature", next.name);
+    rememberBeforeMade(key, data.items);
     await data.setItems(settle(token, [...data.items, { ...next, key, name: next.name.trim() }], key));
     nav.back();
-    nav.open({ name: "feature", key });
+    nav.open({ name: "feature", key, edit: true });
   };
   const all = featuresIn(data.items, feature.world).filter((f) => sameFor(f, feature.for ?? "items"));
   const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? "?";

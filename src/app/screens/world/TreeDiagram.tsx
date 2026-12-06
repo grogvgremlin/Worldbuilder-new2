@@ -236,7 +236,27 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const isolate = (key: string | null) => tree && setIsolatedByTree(key ? { ...isolatedByTree, [tree]: key } : Object.fromEntries(Object.entries(isolatedByTree).filter(([k]) => k !== tree)));
   const inBranch = isolated ? new Set([isolated, ...descendantsOf(data.items, world, isolated, tree).map((t) => t.key)]) : null;
   const wholeLayout = emptyView ? [] : groupDrawing ? groupDrawing.boxes : arrangedLayout(data.items, world, tree, direction, folded, workspace);
-  const laidOut = inBranch ? wholeLayout.filter((b) => inBranch.has(b.key)).map((b) => (b.key === isolated ? { ...b, parent: null } : b)) : wholeLayout;
+  // Part of a network collapsed (owner, 6 Dec): the items inside a container (by the first tree) drawn as
+  // that container's one box, where they were on average; their connectors drawn to it. Kept per view.
+  const [collapsedByView, setCollapsedByView] = useKept<Record<string, string[]>>(`diagram-collapsed|${world}`, {});
+  const collapsed = network && tree ? (collapsedByView[tree] ?? []).filter((k) => thingsIn(data.items, world).some((t) => t.key === k)) : [];
+  const setCollapsed = (keys: string[]) => tree && setCollapsedByView({ ...collapsedByView, [tree]: keys });
+  const collapsedAbove = (thing: string): string | undefined => (collapsed.length ? pathOf(data.items, world, thing).map((t) => t.key).find((k) => collapsed.includes(k)) : undefined);
+  const collapsedCount = new Map<string, number>(); // a collapsed box → how many it stands for
+  const collapseInto = (layout: Box[]): Box[] => {
+    if (!collapsed.length) return layout;
+    const kept = layout.filter((b) => !b.thing || !collapsedAbove(b.key));
+    const folds = collapsed.flatMap((c) => {
+      const inside = layout.filter((b) => b.thing && collapsedAbove(b.key) === c);
+      const thing = thingsIn(data.items, world).find((t) => t.key === c);
+      if (!inside.length || !thing || kept.some((b) => b.key === c)) return [];
+      const at = (f: (b: Box) => number) => inside.reduce((sum, b) => sum + f(b), 0) / inside.length;
+      collapsedCount.set(c, inside.length);
+      return [{ key: c, thing, parent: null, x: at((b) => b.x), y: at((b) => b.y), holds: 0, hidden: 0 }];
+    });
+    return [...kept, ...folds];
+  };
+  const laidOut = network ? collapseInto(wholeLayout) : inBranch ? wholeLayout.filter((b) => inBranch.has(b.key)).map((b) => (b.key === isolated ? { ...b, parent: null } : b)) : wholeLayout;
   const restOfTree = inBranch ? thingsIn(data.items, world).filter((t) => !inBranch.has(t.key) && isInScope(data.items, world, t.key, tree)).sort((a, b) => a.name.localeCompare(b.name)) : [];
   // Explode (owner, 1 Dec: "all text and boxes visible"): spread out for viewing only, so the dots and
   // names on each line fit; drags and new items are put back to the unspread layout before they're kept.
@@ -787,9 +807,14 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       {selected.length > 2 && <button onClick={() => setJoining([selected.slice(0, -1).map(itemOf), itemOf(selected[selected.length - 1])])}>Connect to the last…</button>}
       {selected.length > 1 && <button className={selected.length === 2 ? "" : "primary"} onClick={() => setGrouping(true)}>Create Container…</button>}
       {selected.length === 1 && <button onClick={() => createBeside(selected[0])}>+ Create new</button>}
+      {selected.length === 1 && network && collapsed.includes(selected[0]) && <button onClick={() => (setCollapsed(collapsed.filter((k) => k !== selected[0])), setSelected([]))}>Expand {nameOfKey(selected[0])}</button>}
+      {selected.length === 1 && network && !collapsed.includes(selected[0]) && (() => {
+        const up = pathOf(data.items, world, itemOf(selected[0])).slice(0, -1).reverse();
+        return up.slice(0, 2).map((c) => <button key={c.key} onClick={() => (setCollapsed([...collapsed.filter((k) => !up.some((u) => u.key === k)), c.key]), setSelected([c.key]))}>Collapse into {c.name}</button>);
+      })()}
       {selected.length === 1 && canIsolate && !isRoot(selected[0]) && selected[0] !== isolated && <button onClick={() => (isolate(selected[0]), setSelected([]), setView(null))}>Isolate branch</button>}
       {selected.length === 1 && tree && !network && !groupView && !looseView && !isRoot(selected[0]) && !isLooseBox(selected[0]) && !isFrame(selected[0]) && <button onClick={() => copyBranch(itemOf(selected[0]), treeOfBox(selected[0]))}>Copy branch…</button>}
-      {tree && !looseView && selected.some((k) => !isRoot(k) && !isFrame(k)) && <button onClick={() => takeOutOfScope(selected.filter((k) => !isRoot(k) && !isFrame(k)))}>Remove {selected.length > 1 ? `${selected.length} ` : ""}from scope</button>}
+      {tree && !looseView && selected.some((k) => !isRoot(k) && !isFrame(k) && !collapsed.includes(k)) && <button onClick={() => takeOutOfScope(selected.filter((k) => !isRoot(k) && !isFrame(k) && !collapsed.includes(k)))}>Remove {selected.length > 1 ? `${selected.length} ` : ""}from scope</button>}
       <button onClick={() => setSelected([])}>Clear</button>
     </div>
   );
@@ -1043,7 +1068,11 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const shownBox = (thing: string): { box: Box; via: boolean } | null => {
     const own = byKey.get(thing) ?? (multi ? boxes.find((b) => itemOf(b.key) === thing) : undefined); // several trees: its first box
     if (own) return { box: own, via: false };
-    if (network) return null; // a network folds nothing away
+    if (network) {
+      // A network folds nothing away, unless part of it is collapsed into a container's box.
+      const c = collapsedAbove(thing);
+      return c && byKey.has(c) ? { box: byKey.get(c)!, via: true } : null;
+    }
     const above = pathOf(data.items, world, thing, tree).slice(0, -1).reverse().find((t) => byKey.has(t.key));
     return above ? { box: byKey.get(above.key)!, via: true } : null;
   };
@@ -1412,6 +1441,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
                   <g key={b.key} data-node={b.key} transform={`translate(${p.x} ${p.y})`} className={classes.join(" ")} style={network ? lookIn(b.key) : undefined}>
                     <rect width={NODE_W} height={NODE_H} rx={8} />
                     <text x={10} y={NODE_H / 2 + 5}>{clip(label(b), 17)}</text>
+                    {network && collapsed.includes(b.key) && <text className="collapsed-count" x={NODE_W - 8} y={NODE_H / 2 + 5}>+{collapsedCount.get(b.key)}</text>}
                     {(looseEnds.get(b.key) ?? []).slice(0, 8).map((l, i) => (
                       <circle key={l.key} className="loose-end" cx={12 + i * 10} cy={NODE_H} r={4} style={{ fill: linkStyle(data.items, world, l).colour }} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => (e.stopPropagation(), setLooseEnd({ box: b.key, link: l.key }))}><title>{linkTitle(data.items, l)}</title></circle>
                     ))}

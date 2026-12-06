@@ -206,3 +206,22 @@ describe("a tree's scope (owner, 28 Nov: loose is now out of scope)", () => {
   });
 });
 
+
+// Several trees (owner, 6 Dec): "new items should appear in the Out of scope list too, not just in
+// white space". Out of scope of them all: an item one of them would take, in none of them.
+describe("out of scope, with several trees shown", () => {
+  it("lists an item in neither tree, even one kept in the view's loose row; not one in either tree", () => {
+    const W = "averland-borders";
+    const items0 = sample();
+    const place = items0.find((i) => i.kind === "thing-kind")!.key;
+    const drifter: Item = { key: `${W}.thing.drifter`, kind: "thing", world: W, name: "Drifter", kinds: [place], fields: [] };
+    const tree = firstTree(items0, W)!;
+    const copy = cloneLinkKind([...items0, drifter], W, tree, "holding", "all");
+    const both = [tree, copy.key!];
+    const items = removeFromScope(copy.items, W, key(copy.items, "Averland"), tree);
+    const out = outOfScope(items, W, "tree", both).map((t) => t.key);
+    expect(out).toContain(drifter.key);
+    expect(out).not.toContain(key(items, "Averland")); // still in the second tree
+    expect(outOfScope(items, W, "tree", both, [drifter.key]).map((t) => t.key)).toContain(drifter.key);
+  });
+});

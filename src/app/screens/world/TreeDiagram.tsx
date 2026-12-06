@@ -194,8 +194,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const [intoGroup, setIntoGroup] = useState<string | null>(null);
   // A box to show once drawn (brought in, it may be off screen: owner, 30 Nov "the item just disappears").
   const [focus, setFocus] = useState<string | null>(null);
-  // Several trees: out of scope of every one shown, and not in the view's loose row.
-  const outside = !tree || dview.type === "loose" ? [] : multi ? multiTrees.map((t) => outOfScope(data.items, world, "tree", [t])).reduce((a, b) => a.filter((x) => b.some((y) => y.key === x.key))).filter((t) => !workspace.includes(t.key)) : outOfScope(data.items, world, dview.type, network ? kindsOfView(tree) : groupView ? dview.groups : [tree], workspace);
+  // Several trees: in none of those shown; a new item kept in the view's loose row is listed too (owner, 6 Dec).
+  const outside = !tree || dview.type === "loose" ? [] : multi ? outOfScope(data.items, world, "tree", multiTrees) : outOfScope(data.items, world, dview.type, network ? kindsOfView(tree) : groupView ? dview.groups : [tree], workspace);
   // Carrying items out of the panel onto the diagram: where the pointer is, until let go.
   const [carry, setCarry] = useState<{ keys: string[]; at: { x: number; y: number }; moved: boolean } | null>(null);
   const lastTap = useRef<{ key: string; time: number; before: string[] } | null>(null);

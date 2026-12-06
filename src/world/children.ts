@@ -2,14 +2,14 @@
 // One reading for every sort of card, each group of children labelled by how they hang off it:
 //   - an item: what's inside it in each tree; as a group, its members; as a link container, its
 //     connectors;
-//   - an item template: its flavours (one level down) and the items made from it;
+//   - an item template: its flavours (one level down; its items are listed on its card already);
 //   - a feature group: what's in it; a feature: its presets; a package: what it has;
 //   - a link kind: its flavours, and the trees derived from it.
 // Direct children only: each opens its own card, which notes its own.
 import type { Item, Link, LinkKind, Thing, ThingKind } from "../items/items";
 import { membersOf } from "./groups";
 import { childrenOf } from "./places";
-import { linkKindsIn, thingKindsIn, thingsIn } from "./world";
+import { linkKindsIn, thingKindsIn } from "./world";
 
 export type Children = { label: string; keys: string[] };
 
@@ -35,8 +35,8 @@ function ofItem(items: Item[], thing: Thing): Children[] {
 
 function ofTemplate(items: Item[], kind: ThingKind): Children[] {
   return [
+    // Its items are listed on its card already ("Items from this template"), so only its flavours here.
     { label: "Flavours", keys: thingKindsIn(items, kind.world).filter((k) => k.flavourOf === kind.key).map((k) => k.key) },
-    { label: "Items", keys: thingsIn(items, kind.world).filter((t) => t.kinds.includes(kind.key)).map((t) => t.key) },
   ];
 }
 

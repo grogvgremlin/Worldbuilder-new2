@@ -51,6 +51,12 @@ export function fieldsOffered(items: Item[], world: string, kind: string, thing?
   return out;
 }
 
+// The name a template goes by on an item: the other name it was given there, else its own (owner, 6 Dec).
+export function kindNameFor(items: Item[], thing: Thing, kind: string): string {
+  const own = thing.kindNames?.find((k) => k.kind === kind)?.name;
+  return own ?? (items.find((i) => i.key === kind) as ThingKind | undefined)?.name ?? kind;
+}
+
 // Makes `kind` a flavour of `parent` (or of nothing). Refused if that would make a loop.
 export function setFlavourOf(items: Item[], world: string, kind: string, parent: string | null): { items: Item[]; problem?: string } {
   if (parent === kind) return { items, problem: "an item template can't be a flavour of itself" };

@@ -22,7 +22,7 @@ describe("cards note their child cards", () => {
     expect(groups.length).toBeGreaterThan(0);
   });
 
-  it("an item template: its flavours and its items; a feature: its presets; a group: what's in it", () => {
+  it("an item template: its flavours (its items are on its card already); a feature: its presets; a group: what's in it", () => {
     let items: Item[] = newWorld([], "Mine", "starter");
     const W = "mine";
     const place = thingKindsIn(items, W)[0].key;
@@ -30,8 +30,8 @@ describe("cards note their child cards", () => {
     const port = newThingKind(items, W, "Port", { flavourOf: city.key }); items = [...items, port];
     const nuln = newThing(items, W, "Nuln", [city.key]); items = [...items, nuln];
     const hut = newThing(items, W, "Hut", [place]); items = [...items, hut];
-    expect(read(items, place)).toEqual(["Flavours: City", "Items: Hut"]);
-    expect(read(items, city.key)).toEqual(["Flavours: Port", "Items: Nuln"]);
+    expect(read(items, place)).toEqual(["Flavours: City"]);
+    expect(read(items, city.key)).toEqual(["Flavours: Port"]);
     const defences = newFeature(items, W, "Defences", "group"); items = [...items, defences];
     const walls = newFeature(items, W, "Walls", "feature", { in: defences.key, fields: [{ name: "height" }] }); items = [...items, walls];
     const stone = newFeature(items, W, "Stone walls", "preset", { of: walls.key }); items = [...items, stone];

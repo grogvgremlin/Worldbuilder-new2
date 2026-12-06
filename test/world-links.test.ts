@@ -257,3 +257,24 @@ describe("Connect (owner, 28 Nov)", () => {
     expect(kinds.size).toBeGreaterThan(0);
   });
 });
+
+// "As a world item" starts on the right kind (owner, 6 Dec: "should default itself, not pick something
+// random"): the kinds of the item the link is part of (its road), as for a stretch (positions.ts);
+// else the network type's matching kind of item, through its flavours; else none.
+describe("a link as a world item: the kind it starts on", () => {
+  it("its road's kinds; else its network type's matching kind, a flavour's from its parent; else none", async () => {
+    const { asThingKinds } = await import("../src/world/links");
+    const { items, place } = setUp();
+    const roadKind: ThingKind = { key: `${W}.kind.road`, kind: "thing-kind", world: W, name: "Road", fields: [] };
+    const road: LinkKind = { key: `${W}.link-kind.road`, kind: "link-kind", world: W, name: "road", direction: "both ways", hierarchy: "none", itemKind: roadKind.key };
+    const paved: LinkKind = { key: `${W}.link-kind.paved`, kind: "link-kind", world: W, name: "paved road", direction: "both ways", hierarchy: "none", flavourOf: road.key };
+    const highway: Thing = { key: key("north-road"), kind: "thing", world: W, name: "North Road", kinds: [roadKind.key, place], fields: [] };
+    const all: Item[] = [...items, roadKind, road, paved, highway];
+    const made = join(all, W, key("nuln"), paved.key, key("averland"));
+    expect(asThingKinds(made.items, made.link!)).toEqual([roadKind.key]);
+    const inRoad = made.items.map((i) => (i.key === made.link ? { ...(i as Item & { kind: "link" }), partOf: [highway.key] } : i));
+    expect(asThingKinds(inRoad, made.link!)).toEqual([roadKind.key, place]);
+    const feud = join(items, W, key("count"), `${W}.link-kind.feud`, key("countess"));
+    expect(asThingKinds(feud.items, feud.link!)).toEqual([]);
+  });
+});

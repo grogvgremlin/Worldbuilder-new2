@@ -321,6 +321,10 @@ label.stack { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8p
 .selection-buttons { flex-wrap: nowrap; overflow-x: auto; }
 .selection-buttons button { white-space: nowrap; flex: none; }
 .fold-toggle { cursor: pointer; }
+.quick-remove { cursor: pointer; }
+.quick-remove circle { fill: var(--panel); stroke: var(--warn); stroke-width: 1.5; }
+.quick-remove text { font-size: 11px; font-weight: 700; text-anchor: middle; fill: var(--warn); pointer-events: none; }
+.box-menu .selection-buttons { flex-wrap: wrap; overflow-x: visible; }
 .fold-toggle circle { fill: var(--panel); stroke: var(--muted); stroke-width: 1.5; }
 .fold-toggle text { font-size: 11px; font-weight: 700; text-anchor: middle; fill: var(--muted); pointer-events: none; }
 .fold-toggle.folded circle { fill: var(--ink); stroke: var(--ink); } .fold-toggle.folded text { fill: var(--ground); }

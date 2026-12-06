@@ -6,7 +6,7 @@ import { ChildCards } from "./child-cards";
 import { useEffect, useRef, useState } from "react";
 import type { Feature, Item, LinkKind, ThingKind } from "../../../items/items";
 import { featuresIn, linkKindsIn, linksIn, newKey, newThingKind, removeThingKind, thingKindsIn, thingsIn } from "../../../world/world";
-import { cloneLinkKind, fieldsOffered, flavoursOf, hasKind, kindLine, kindTree, flagsIn, linkKindAsRead, linkKindIs, linkKindTree, makeMatchingKind, removeLinkKind, setEndsDiffer, setFlavourOf, setLinkFlavourOf, setsTakes, takesSetBy, withoutOwnTakes } from "../../../world/kinds";
+import { cloneLinkKind, fieldsOffered, flavoursOf, hasKind, kindLine, kindTree, flagsIn, linkKindLine, linkKindAsRead, linkKindIs, linkKindTree, makeMatchingKind, removeLinkKind, setEndsDiffer, setFlavourOf, setLinkFlavourOf, setsTakes, takesSetBy, withoutOwnTakes } from "../../../world/kinds";
 import { MisfitList } from "./misfit-list";
 import type { AppData } from "../../app-data";
 import { differencesOf, firstTree, revertDifference } from "../../../world/places";
@@ -280,6 +280,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
       {isConnection && kind.flavourOf && !isDraft && <DerivedSettings data={data} kind={kind} change={change} save={save} />}
       {isConnection && <LinkFields kind={kind} change={change} isDraft={isDraft || matchOnLeaving.has(kind.key)} />}
       {isConnection && !isDraft && <MatchingItemKind data={data} nav={nav} kind={kind} change={change} save={save} />}
+      {isConnection && !isDraft && <ConnectorFeaturesFold data={data} kind={kind} change={change} />}
       {isConnection ? (
         <DrawnAs data={data} kind={kind} change={change} />
       ) : (
@@ -714,6 +715,46 @@ function TakesFold({ data, kind, change, editing }: { data: AppData; kind: Thing
             <option value="warn">is flagged</option>
           </select>
           <button className="link" onClick={() => change({ featuresAllowed: undefined })}>{kind.flavourOf && kindLine(data.items, kind.world, kind.flavourOf).some((k) => k.featuresAllowed) ? "As its parent" : "Take anything"}</button>
+        </div>
+      )}
+    </CardFold>
+  );
+}
+
+// Connectors' features (F4; owner, 6 Dec: "the available options can be shown on the connector
+// template, the specific ones are chosen on the connection itself"): what its connectors may take
+// (ticked: none ticked is anything), and the item features they join an item at, with the usual one.
+// A flavour with none of its own reads its parent's.
+function ConnectorFeaturesFold({ data, kind, change }: { data: AppData; kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void> }) {
+  const features = featuresIn(data.items, kind.world);
+  const forConnectors = features.filter((f) => f.for === "connectors");
+  const forItems = features.filter((f) => (f.for ?? "items") === "items" && (f.form === "feature" || f.form === "preset"));
+  const above = linkKindLine(data.items, kind.key).slice(1);
+  const offers = kind.connectorFeatures ?? above.find((k) => k.connectorFeatures)?.connectorFeatures ?? [];
+  const joins = kind.joinsAt ?? above.find((k) => k.joinsAt)?.joinsAt;
+  const word = (f: Feature) => (f.form === "group" ? `${f.name} (group)` : f.form === "feature" ? f.name : `${f.name} (${f.form})`);
+  const toggle = (list: string[], key: string) => (list.includes(key) ? list.filter((k) => k !== key) : [...list, key]);
+  const setJoins = (next: { features: string[]; default?: string }) => change({ joinsAt: next.features.length ? { features: next.features, ...(next.default && next.features.includes(next.default) ? { default: next.default } : {}) } : undefined });
+  return (
+    <CardFold card="link-kind" id="connector-features" title="Connectors' features">
+      <div className="sub field-group">What its connectors may take</div>
+      <p className="sub">Each connector chooses its own from these (a ford, a bridge){offers.length ? "" : "; none ticked: any"}.{!kind.connectorFeatures && above.some((k) => k.connectorFeatures) ? " From its parent: tick to set its own." : ""}</p>
+      {forConnectors.length === 0 && <p className="sub">No connector features yet: make them in Kinds → Connectors → Features.</p>}
+      {forConnectors.map((f) => (
+        <label key={f.key} className="choice"><input type="checkbox" checked={offers.includes(f.key)} onChange={() => { const next = toggle(offers, f.key); change({ connectorFeatures: next.length ? next : undefined }); }} /> {word(f)}</label>
+      ))}
+      <div className="sub field-group">Joins items at</div>
+      <p className="sub">The item features a connector can join an item at (a jetty, a wharf): chosen on each connector, the usual one unless it says. That feature is then on the item.</p>
+      {forItems.map((f) => (
+        <label key={f.key} className="choice"><input type="checkbox" checked={!!joins?.features.includes(f.key)} onChange={() => setJoins({ features: toggle(joins?.features ?? [], f.key), default: joins?.default })} /> {word(f)}</label>
+      ))}
+      {joins && joins.features.length > 0 && (
+        <div className="field">
+          <span className="label">Usually</span>
+          <select value={joins.default ?? ""} onChange={(e) => setJoins({ features: joins.features, default: e.target.value || undefined })}>
+            <option value="">nothing</option>
+            {joins.features.map((k) => <option key={k} value={k}>{features.find((f) => f.key === k)?.name ?? "?"}</option>)}
+          </select>
         </div>
       )}
     </CardFold>

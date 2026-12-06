@@ -6,7 +6,7 @@
 import { useState } from "react";
 import type { Item, Link, Thing } from "../../../items/items";
 import { changeEnd, fieldsOfLink, linkValue, removeLinkField, setLinkValue, type LinkDirection, changeLink, changeLinkKind, copyLink, linkKindOf, linkKindStyle, linkStyle, removeLink, swapEnds } from "../../../world/links";
-import { isStrict, misfit, linkKindsOf } from "../../../world/kinds";
+import { isStrict, misfit, linkKindLine, linkKindsOf } from "../../../world/kinds";
 import { thingKindsIn, thingsIn } from "../../../world/world";
 import { addPartOf, asThingKinds, canBePartOf, holderKindsFor, linkTitle, makeLinkAThing, partOfMisfit, removePartOf, splitLink, unlinkThing } from "../../../world/links";
 import type { AppData } from "../../app-data";
@@ -16,6 +16,7 @@ import { SwipeRow } from "../../swipe";
 import { whenMade } from "./pending";
 import { CardFold, useCardFolds } from "./card-fold";
 import { Locked, NavLink, useCardEdit } from "./card-edit";
+import { FeaturesSection } from "./features-viewer";
 import { PositionFold } from "./position-parts";
 
 export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; linkKey: string }) {
@@ -64,6 +65,7 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
         </select>
       </div>
       {kind?.direction === "one-way" && <button onClick={() => attempt(swapEnds(data.items, world, link.key))}>⇄ Swap ends</button>}
+      <JoinsAtRows data={data} link={link} name={name} save={save} />
 
       </CardFold>
       <CardFold card="link" id="kind" title="Link kind" locked={!editing}>
@@ -76,6 +78,7 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
       <p className="sub"><NavLink onClick={() => nav.open({ name: "link-kind", key: link.linkKind })}>Open "{kind?.name ?? link.linkKind}"</NavLink>: what it takes, what it carries, how its links are drawn.</p>
 
       </CardFold>
+      <FeaturesSection data={data} holder={link} editing={editing} save={save} card="link" />
       <Locked editing={editing}>
         <Carries data={data} link={link} name={name} save={save} />
         <PositionFold data={data} link={link} save={save} />
@@ -342,5 +345,40 @@ function SplitAt({ data, nav, link, things, save }: { data: AppData; nav: Nav; l
         <button onClick={splitNew}>+ New…</button>
       </div>
     </CardFold>
+  );
+}
+
+// Where it joins each end (F4; build log 5 Dec: "a slot of the features it may join at, with a default,
+// which can be none"): its network type offers them; chosen here, the feature is on that end's item.
+function JoinsAtRows({ data, link, name, save }: { data: AppData; link: Link; name: (key: string) => string; save: (items: Item[]) => Promise<void> }) {
+  const offer = linkKindLine(data.items, link.linkKind).find((k) => k.joinsAt)?.joinsAt;
+  if (!offer || offer.features.length === 0) return null;
+  const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? "?";
+  const set = (end: "from" | "to", value: string) => {
+    const field = end === "from" ? "fromAt" : "toAt";
+    save(data.items.map((i) => {
+      if (i.key !== link.key || i.kind !== "link") return i;
+      const next = { ...i } as Link;
+      if (value === "default") delete next[field];
+      else next[field] = value;
+      return next;
+    }));
+  };
+  return (
+    <>
+      {(["from", "to"] as const).map((end) => {
+        const chosen = end === "from" ? link.fromAt : link.toAt;
+        return (
+          <div className="field" key={end}>
+            <span className="label">Joins {name(link[end])} at</span>
+            <select value={chosen === undefined ? "default" : chosen} onChange={(e) => set(end, e.target.value)}>
+              <option value="default">{offer.default ? `${nameOf(offer.default)} (the usual)` : "nothing (the usual)"}</option>
+              {offer.features.filter((f) => f !== offer.default).map((f) => <option key={f} value={f}>{nameOf(f)}</option>)}
+              {offer.default && <option value="">nothing</option>}
+            </select>
+          </div>
+        );
+      })}
+    </>
   );
 }

@@ -897,28 +897,53 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     return items;
   };
   // A carry from the panel: follows the pointer anywhere on the page; let go over the diagram, it lands.
-  const startCarry = (keys: string[], e: ReactPointerEvent) => {
+  // `holdMs` (a row on a touch screen): only once held that long without moving; moving first is a scroll.
+  // While carrying, the page scrolls near its top and bottom edges, so a box off screen can be reached
+  // (owner, 6 Dec: on a phone the panel sits below the diagram).
+  const startCarry = (keys: string[], e: ReactPointerEvent, holdMs = 0) => {
     if (keys.length === 0) return;
     const start = { x: e.clientX, y: e.clientY };
     let current = { keys, at: start, moved: false };
+    let armed = holdMs === 0;
+    let scroll = 0; // page scroll per frame while near an edge
+    let frame = 0;
+    const hold = holdMs ? window.setTimeout(() => ((armed = true), (current = { ...current, moved: true }), setCarry(current)), holdMs) : 0;
+    const edgeScroll = () => {
+      if (scroll) window.scrollBy(0, scroll);
+      frame = requestAnimationFrame(edgeScroll);
+    };
+    frame = requestAnimationFrame(edgeScroll);
+    const noScroll = (ev: TouchEvent) => armed && ev.cancelable && ev.preventDefault();
     const onMove = (ev: PointerEvent) => {
-      const moved = current.moved || Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > tapSlop(ev.pointerType);
+      const far = Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > tapSlop(ev.pointerType);
+      if (!armed) return far ? stop() : undefined; // moved before the hold: a scroll, not a carry
+      const moved = current.moved || far;
       current = { keys, at: { x: ev.clientX, y: ev.clientY }, moved };
+      scroll = !moved ? 0 : ev.clientY < 80 ? -12 : ev.clientY > window.innerHeight - 110 ? 12 : 0;
       if (moved) setCarry(current);
     };
-    const onUp = (ev: PointerEvent) => {
+    const stop = () => {
+      window.clearTimeout(hold);
+      cancelAnimationFrame(frame);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", stop);
+      window.removeEventListener("touchmove", noScroll);
       setCarry(null);
-      if (!current.moved || !view || !wrap.current) return;
+    };
+    const onUp = (ev: PointerEvent) => {
+      stop();
+      if (!armed || !current.moved || !view || !wrap.current) return;
+      swallowNextClick();
       const r = wrap.current.getBoundingClientRect();
       if (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom) return;
       const onto = document.elementFromPoint(ev.clientX, ev.clientY)?.closest("[data-node]")?.getAttribute("data-node") ?? null;
-      swallowNextClick();
       bringIn(keys, toDiagram({ x: ev.clientX - r.left, y: ev.clientY - r.top }, view), onto);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", stop);
+    window.addEventListener("touchmove", noScroll, { passive: false });
   };
 
   const wheel = (e: WheelEvent) => {

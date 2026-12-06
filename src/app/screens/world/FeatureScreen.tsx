@@ -14,6 +14,7 @@ import type { Nav } from "../../App";
 import { ChoicesBox, TextBox, ValueBox, asList } from "./text-box";
 import { CardFold } from "./card-fold";
 import { settle } from "./pending";
+import { Locked, NavLink, useCardEdit } from "./card-edit";
 
 type For = "items" | "connectors";
 const FORM_WORDS: Record<Feature["form"], string> = { group: "group of features", feature: "feature", preset: "preset", package: "package" };
@@ -105,6 +106,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token }: { data: A
   const [field, setField] = useState("");
   const saved = featureKey ? data.items.find((i): i is Feature => i.kind === "feature" && i.key === featureKey) : undefined;
   const feature = saved ?? local;
+  const { editing, bar } = useCardEdit(data, !saved);
   if (!feature) return <p className="hint">This feature isn't in the world any more.</p>;
   const isDraft = !saved;
   const save = async (items: Item[]) => (await data.setItems(items), setChanged((n) => n + 1));
@@ -134,6 +136,8 @@ export function FeatureScreen({ data, nav, featureKey, draft, token }: { data: A
   return (
     <article className="card">
       <p className="sub">{isDraft ? `A new ${FORM_WORDS[feature.form]}${of ? ` of ${of.name}` : ""}: nothing is saved until it has a name.` : `A ${FORM_WORDS[feature.form]}${feature.for === "connectors" ? ", for connectors" : ""}${of ? ` of ${of.name}` : ""}.`}</p>
+      {bar}
+      <Locked editing={editing}>
       <TextBox className="name-box" autoFocus={isDraft} value={feature.name} placeholder={`Its name (${feature.form === "preset" ? "stone walls" : feature.form === "package" ? "fortified town" : feature.form === "group" ? "defences" : "walls"})`} onSave={(v) => v && change({ name: v })} />
       <TextBox className="filter" value={feature.about ?? ""} placeholder="What it means (one line)" onSave={(v) => change({ about: v || undefined })} />
       {feature.form !== "group" && <TextBox className="filter" value={(feature.otherNames ?? []).join(", ")} placeholder="Also called (ramparts …)" onSave={(v) => change({ otherNames: asList(v) })} />}
@@ -148,8 +152,10 @@ export function FeatureScreen({ data, nav, featureKey, draft, token }: { data: A
         </div>
       )}
 
+      </Locked>
+
       {feature.form === "feature" && (
-        <CardFold card="feature" id="fields" title="Fields" startOpen>
+        <CardFold card="feature" id="fields" title="Fields" startOpen locked={!editing}>
           <p className="sub">Filled in on each item it's on, or by a preset.</p>
           {fields.map((f, n) => (
             <div className="field kind-field" key={`${f.name}-${n}`}>
@@ -168,7 +174,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token }: { data: A
         </CardFold>
       )}
 
-      {feature.form !== "group" && !isDraft && <RulesOut feature={feature} all={all} change={change} />}
+      {feature.form !== "group" && !isDraft && <RulesOut feature={feature} all={all} change={change} editing={editing} />}
 
       {feature.form === "feature" && !isDraft && (
         <CardFold card="feature" id="presets" title={`Presets (${all.filter((p) => p.of === feature.key).length})`}>
@@ -182,7 +188,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token }: { data: A
       )}
 
       {feature.form === "preset" && of && (
-        <CardFold card="feature" id="values" title="Values" startOpen>
+        <CardFold card="feature" id="values" title="Values" startOpen locked={!editing}>
           <p className="sub">Filled in wherever it's on; an item can still set its own (a difference).</p>
           {(of.fields ?? []).map((f) => {
             const value = feature.values?.find((v) => v.field === f.name)?.value ?? "";
@@ -195,7 +201,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token }: { data: A
             );
           })}
           {(of.fields ?? []).length === 0 && <p className="sub">{of.name} has no fields yet.</p>}
-          <button className="link" onClick={() => nav.open({ name: "feature", key: of.key })}>Open {of.name}</button>
+          <NavLink onClick={() => nav.open({ name: "feature", key: of.key })}>Open {of.name}</NavLink>
         </CardFold>
       )}
 
@@ -205,16 +211,16 @@ export function FeatureScreen({ data, nav, featureKey, draft, token }: { data: A
             {(feature.has ?? []).map((k, n) => (
               <li key={k} className="ordered-row">
                 <button onClick={() => nav.open({ name: "feature", key: k })}><span className="title">{nameOf(k)}</span><span className="sub">{FORM_WORDS[all.find((f) => f.key === k)?.form ?? "feature"]}</span></button>
-                <button className="link remove-x" aria-label="Take out" onClick={() => change({ has: (feature.has ?? []).filter((_, j) => j !== n) })}>✕</button>
+                {editing && <button className="link remove-x" aria-label="Take out" onClick={() => change({ has: (feature.has ?? []).filter((_, j) => j !== n) })}>✕</button>}
               </li>
             ))}
           </ul>
-          <div className="inline-add">
+          {editing && <div className="inline-add">
             <select value="" onChange={(e) => e.target.value && change({ has: [...(feature.has ?? []), e.target.value] })}>
               <option value="">Add a feature or preset…</option>
               {all.filter((f) => (f.form === "feature" || f.form === "preset") && !(feature.has ?? []).includes(f.key)).map((f) => <option key={f.key} value={f.key}>{f.form === "preset" ? `${f.name} (${nameOf(f.of ?? "")})` : f.name}</option>)}
             </select>
-          </div>
+          </div>}
         </CardFold>
       )}
 
@@ -230,7 +236,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token }: { data: A
       {!isDraft && feature.form !== "group" && <ChildCards data={data} nav={nav} holder={feature.key} card="feature" />}
       {feature.form !== "group" && !isDraft && <WhereItsOn data={data} nav={nav} feature={feature} save={save} />}
 
-      {!isDraft && <div className="buttons"><button className="danger" onClick={remove}>Remove {feature.name}</button></div>}
+      {!isDraft && editing && <div className="buttons"><button className="danger" onClick={remove}>Remove {feature.name}</button></div>}
     </article>
   );
 }
@@ -269,14 +275,14 @@ function WhereItsOn({ data, nav, feature, save }: { data: AppData; nav: Nav; fea
 // What it rules out (F2; owner, 5 Dec: "precludes … each rule set to strict or warn"): features,
 // presets, packages or whole groups that can't be on with it, either way round. Strict: refused when
 // activated; warn: both go on, flagged. Value conditions wait for F3's condition language.
-function RulesOut({ feature, all, change }: { feature: Feature; all: Feature[]; change: (patch: Partial<Feature>) => void }) {
+function RulesOut({ feature, all, change, editing }: { feature: Feature; all: Feature[]; change: (patch: Partial<Feature>) => void; editing: boolean }) {
   const rules = feature.precludes ?? [];
   const nameOf = (key: string) => all.find((f) => f.key === key)?.name ?? "?";
   const choices = all.filter((f) => f.key !== feature.key && !rules.some((r) => r.feature === f.key));
   const set = (next: NonNullable<Feature["precludes"]>) => change({ precludes: next.length ? next : undefined });
   const label = (f: Feature) => (f.form === "group" ? `${f.name} (any in the group)` : f.form === "feature" ? f.name : `${f.name} (${f.form})`);
   return (
-    <CardFold card="feature" id="rules-out" title={`Rules out (${rules.length})`}>
+    <CardFold card="feature" id="rules-out" title={`Rules out (${rules.length})`} locked={!editing}>
       <p className="sub">Can't be on the same item. Refused: it can't be added; flagged: it can, with a warning.</p>
       {rules.map((r, n) => (
         <div className="field" key={r.feature}>

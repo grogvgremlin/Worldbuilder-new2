@@ -595,3 +595,15 @@ main:has(.diagram-wrap) { max-width: none; }
 .not-taken { display: flex; flex-direction: column; align-items: flex-end; text-align: right; color: var(--muted, #888); font-size: 0.9em; max-width: 45%; }
 .not-taken .sub { font-size: 0.8em; }
 .feature-misfit { color: var(--warn); margin: 4px 0; }
+
+/* Edit, then Save or Cancel (owner, 6 Dec): the bar at the top of a card, and its locked parts read-only. */
+.card-edit-bar { display: flex; justify-content: flex-end; gap: 12px; align-items: center; margin-bottom: 4px; }
+fieldset.locked { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset.locked:disabled input:not([type="checkbox"]):not([type="radio"]),
+fieldset.locked:disabled textarea,
+fieldset.locked:disabled select { background: transparent; border-color: transparent; color: inherit; -webkit-text-fill-color: currentColor; opacity: 1; appearance: none; -webkit-appearance: none; padding-left: 0; }
+fieldset.locked:disabled input:placeholder-shown, fieldset.locked:disabled textarea:placeholder-shown { display: none; }
+fieldset.locked:disabled button:not(.on) { display: none; }
+fieldset.locked:disabled .inline-add { display: none; }
+a.nav-link { color: var(--link, inherit); text-decoration: none; cursor: pointer; }
+fieldset.locked:disabled button.on { opacity: 1; }

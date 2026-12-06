@@ -23,7 +23,8 @@ export function useCardFolds(card: Card) {
 
 // A section that folds. `big`: one of the item card's two outer groups. `show` false: not drawn at all.
 // `startOpen`: open while it's being set up (a new kind's fields, owner 1 Dec), whatever was remembered.
-export function CardFold({ card, id, title, big, show = true, startOpen, children }: { card: Card; id: string; title: ReactNode; big?: boolean; show?: boolean; startOpen?: boolean; children: ReactNode }) {
+// `locked` (Edit, then Save or Cancel: card-edit.tsx): its contents read-only until Edit.
+export function CardFold({ card, id, title, big, show = true, startOpen, locked, children }: { card: Card; id: string; title: ReactNode; big?: boolean; show?: boolean; startOpen?: boolean; locked?: boolean; children: ReactNode }) {
   const key = `card-fold|${card}|${id}`;
   const [kept, setOpen] = useRemembered(key, recalled(key, `card-fold|${card}|`, false));
   const [forced, setForced] = useState(!!startOpen);
@@ -32,7 +33,7 @@ export function CardFold({ card, id, title, big, show = true, startOpen, childre
   return (
     <details className={big ? "item-fold big" : "item-fold"} open={open} onToggle={(e) => { if (e.target !== e.currentTarget) return; const now = (e.target as HTMLDetailsElement).open; if (!now) setForced(false); setOpen(now); }}>
       <summary>{title}</summary>
-      <div className="item-fold-body">{children}</div>
+      <div className="item-fold-body">{locked === undefined ? children : <fieldset className="locked" disabled={locked}>{children}</fieldset>}</div>
     </details>
   );
 }

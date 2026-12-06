@@ -2,6 +2,7 @@
 // configuration in the app"). Design: design/world-structure.md §2 (kinds are world content; their
 // fields are offered, not exclusive; several kinds per thing), §3 (each link kind declared once:
 // direction, hierarchy, what it expects at each end; the app warns, never blocks).
+import { ChildCards } from "./child-cards";
 import { useEffect, useRef, useState } from "react";
 import type { Item, LinkKind, ThingKind } from "../../../items/items";
 import { linkKindsIn, linksIn, newKey, newThingKind, removeThingKind, thingKindsIn, thingsIn } from "../../../world/world";
@@ -145,6 +146,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
           </details>
         ))}
       </CardFold>
+      {!isDraft && <ChildCards data={data} nav={nav} holder={kind.key} card="thing-kind" />}
       <div className="buttons">
         <button className="danger" onClick={async () => {
           const only = used.filter((t) => t.kinds.length === 1 && t.kinds[0] === kind.key).length;
@@ -365,6 +367,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token }: { data: App
       {/* Links that no longer fit, after a change to what it takes: flagged, strict or warn. */}
       <MisfitList data={data} nav={nav} misfits={flagsIn(data.items, kind.world).filter((m) => m.link?.linkKind === kind.key)} save={save} />
       </CardFold>
+      {!isDraft && <ChildCards data={data} nav={nav} holder={kind.key} card="link-kind" />}
       <div className="buttons">
         <button onClick={async () => {
           const name = prompt("Name for the copy:", `${kind.name} (copy)`);

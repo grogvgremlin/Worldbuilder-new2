@@ -4,6 +4,7 @@
 // src/world/features.ts ("6 Dec 2026: World — F1a, the stored shape").
 // A feature's card: its group and fields, its presets; a preset's card: its values; a package's
 // card: what it has. Each lists where it's on, and the items that differ from it, to relink.
+import { ChildCards } from "./child-cards";
 import { useState } from "react";
 import type { Feature, Item } from "../../../items/items";
 import { featuresIn, newKey } from "../../../world/world";
@@ -221,6 +222,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token }: { data: A
         </CardFold>
       )}
 
+      {!isDraft && feature.form !== "group" && <ChildCards data={data} nav={nav} holder={feature.key} card="feature" />}
       {feature.form !== "group" && !isDraft && <WhereItsOn data={data} nav={nav} feature={feature} save={save} />}
 
       {!isDraft && <div className="buttons"><button className="danger" onClick={remove}>Remove {feature.name}</button></div>}

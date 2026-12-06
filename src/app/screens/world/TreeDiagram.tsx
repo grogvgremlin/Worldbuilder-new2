@@ -33,7 +33,7 @@ import { thingKindsIn, shownAs } from "../../../world/world";
 import type { AppData } from "../../app-data";
 import { FlagButtons, MisfitList, type FlagView } from "./misfit-list";
 import { iconOf } from "../../../world/kinds";
-import { linkKindsIn, removeThing, worldOf } from "../../../world/world";
+import { linkKindsIn, removeThing, thingsIn, worldOf } from "../../../world/world";
 import { arrangedLayout, boxesThatMove, hasHandPlacing, LOOSE_BLOCK, moveBoxes, NODE_H, NODE_W, ROOT, setThumbOffset, thumbOffsets, tidyLayout, type Box, type Direction } from "../../../world/diagram";
 import { useDiagramView, viewKeyOf, ViewPicker, type DiagramView } from "./tree-picker";
 import { recall, remember, useKept, useRemembered } from "./remembered";
@@ -227,7 +227,17 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const groupDrawing = groupView ? groupLayout(data.items, world, framed, direction, lookOf) : null;
   // A network or group view with nothing chosen is blank (owner, 1 Dec), not the tree underneath.
   const emptyView = dview.type !== "tree" && !tree;
-  const laidOut = emptyView ? [] : groupDrawing ? groupDrawing.boxes : arrangedLayout(data.items, world, tree, direction, folded, workspace);
+  // A branch isolated (owner, 6 Dec: "a node that temporarily acts as the top level"): one tree shown,
+  // kept per tree until Whole tree; only it and what's below it are drawn, the rest of the tree is listed
+  // in Out of scope, and "at the top" means inside it.
+  const [isolatedByTree, setIsolatedByTree] = useKept<Record<string, string>>(`diagram-isolated|${world}`, {});
+  const canIsolate = dview.type === "tree" && !!tree && !multi && !network;
+  const isolated = canIsolate && isolatedByTree[tree!] && isInScope(data.items, world, isolatedByTree[tree!], tree) ? isolatedByTree[tree!] : undefined;
+  const isolate = (key: string | null) => tree && setIsolatedByTree(key ? { ...isolatedByTree, [tree]: key } : Object.fromEntries(Object.entries(isolatedByTree).filter(([k]) => k !== tree)));
+  const inBranch = isolated ? new Set([isolated, ...descendantsOf(data.items, world, isolated, tree).map((t) => t.key)]) : null;
+  const wholeLayout = emptyView ? [] : groupDrawing ? groupDrawing.boxes : arrangedLayout(data.items, world, tree, direction, folded, workspace);
+  const laidOut = inBranch ? wholeLayout.filter((b) => inBranch.has(b.key)).map((b) => (b.key === isolated ? { ...b, parent: null } : b)) : wholeLayout;
+  const restOfTree = inBranch ? thingsIn(data.items, world).filter((t) => !inBranch.has(t.key) && isInScope(data.items, world, t.key, tree)).sort((a, b) => a.name.localeCompare(b.name)) : [];
   // Explode (owner, 1 Dec: "all text and boxes visible"): spread out for viewing only, so the dots and
   // names on each line fit; drags and new items are put back to the unspread layout before they're kept.
   const factor = explode && !groupView ? explodeFactor(data.items, world, laidOut, sittersShown) : 1;
@@ -659,7 +669,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const madeAt = (drawn: Point, beside?: string) => {
     const at = unspread(drawn);
     const one = beside ?? (selected.length === 1 ? selected[0] : null);
-    const inside = one && !isRoot(one) ? itemOf(one) : null;
+    const inside = one && !isRoot(one) ? itemOf(one) : isolated ?? null;
     const [viewKey, kind, groupsShown, dir, inGroup] = [tree, network, dview.groups, direction, groupView ? groupAt(beside ?? null) || frameAt(at) || dview.groups[0] : null];
     return whenMade((items, key) => {
       let out = items;
@@ -734,6 +744,11 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         const result = setParent(items, world, key, onto, tree);
         if (result.problem) problems.push(`${nameOfKey(key)}: ${result.problem}`);
         else items = result.items;
+      } else if (isolated) {
+        // A branch isolated: "at the top" is inside it; an item of the rest of the tree moves here.
+        const result = setParent(items, world, key, isolated, tree);
+        if (result.problem) problems.push(`${nameOfKey(key)}: ${result.problem}`);
+        else items = result.items;
       } else items = bringIntoScope(items, tree, key);
     }
     if (network || multi) setWorkspace(ws);
@@ -772,6 +787,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       {selected.length > 2 && <button onClick={() => setJoining([selected.slice(0, -1).map(itemOf), itemOf(selected[selected.length - 1])])}>Connect to the last…</button>}
       {selected.length > 1 && <button className={selected.length === 2 ? "" : "primary"} onClick={() => setGrouping(true)}>Create Container…</button>}
       {selected.length === 1 && <button onClick={() => createBeside(selected[0])}>+ Create new</button>}
+      {selected.length === 1 && canIsolate && !isRoot(selected[0]) && selected[0] !== isolated && <button onClick={() => (isolate(selected[0]), setSelected([]), setView(null))}>Isolate branch</button>}
       {selected.length === 1 && tree && !network && !groupView && !looseView && !isRoot(selected[0]) && !isLooseBox(selected[0]) && !isFrame(selected[0]) && <button onClick={() => copyBranch(itemOf(selected[0]), treeOfBox(selected[0]))}>Copy branch…</button>}
       {tree && !looseView && selected.some((k) => !isRoot(k) && !isFrame(k)) && <button onClick={() => takeOutOfScope(selected.filter((k) => !isRoot(k) && !isFrame(k)))}>Remove {selected.length > 1 ? `${selected.length} ` : ""}from scope</button>}
       <button onClick={() => setSelected([])}>Clear</button>
@@ -1246,7 +1262,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           <button className={mode === "join" ? "on" : ""} onClick={() => setMode("join")}>Connect</button>
         </nav>}
         {!network && !looseView && <label className="choice"><input type="checkbox" checked={withBranch} onChange={() => setWithBranch(!withBranch)} /> Branch follows</label>}
-        <label className="choice"><input type="checkbox" checked={scopeShown} onChange={() => setScopeShown(!scopeShown)} /> Out of scope ({outsideShown.length})</label>
+        <label className="choice"><input type="checkbox" checked={scopeShown} onChange={() => setScopeShown(!scopeShown)} /> Out of scope ({outsideShown.length + restOfTree.length})</label>
+        {isolated && <span className="isolated-chip">Only {nameOfKey(isolated)} <button className="tool" onClick={() => (isolate(null), setView(null))}>Whole tree</button></span>}
         {!groupView && <label className="choice"><input type="checkbox" checked={explode} onChange={() => setExplode(!explode)} /> Explode</label>}
         <span className="tool-row outlines-menu">
           <button className={outlined.length || linksOn ? "tool on" : "tool"} onClick={() => setOutlineMenu(!outlineMenu)}>Layers ▾</button>
@@ -1423,7 +1440,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       </div>
       <div className="side-column">
         {scopeShown && tree && (
-          <ScopePanel data={data} world={world} things={outsideShown} network={network} into={groupView ? intoChoice : undefined} selected={scopePicked} onSelect={setScopePicked} onOpen={(key) => nav.open({ name: "place", key })} onBringIn={(keys) => bringIn(keys, null, null)} onCarry={startCarry} />
+          <ScopePanel data={data} world={world} things={outsideShown} inTree={restOfTree} network={network} into={groupView ? intoChoice : undefined} selected={scopePicked} onSelect={setScopePicked} onOpen={(key) => nav.open({ name: "place", key })} onBringIn={(keys) => bringIn(keys, null, null)} onCarry={startCarry} />
         )}
         <OverlayList heading="Key" sets={outlineSets} picked={outlineHover} onRow={pickRow} onHover={setOutlineHover} onOpen={(row) => nav.open({ name: row.opens, key: row.key })} />
       </div>

@@ -7,6 +7,8 @@
 //     hold, so a quick swipe still scrolls the list; or at once by its handle. On a box, inside it (a tree) or
 //     connected to it (a network); elsewhere, in scope at the top (a tree) or into the workspace (a
 //     network). A box dragged onto this panel goes out of scope;
+//   - a branch isolated (owner, 6 Dec): the rest of its tree listed first, under "In this tree"; brought
+//     in, one moves from where it was into the branch;
 //   - or select and tap Bring in, which puts them at the top (a tree), in the workspace (a network), or
 //     in the group chosen beside it (groups: owner, 30 Nov "Bring in at the top for groups makes no sense").
 // Design: design/world-structure.md §3, §5 (views on the same structure). Core: places.ts (a tree's
@@ -39,10 +41,11 @@ export function BringInButton({ count, network, into, onClick }: { count: number
   );
 }
 
-export function ScopePanel({ data, world, things, network, into, selected, onSelect, onOpen, onBringIn, onCarry }: {
+export function ScopePanel({ data, world, things, inTree = [], network, into, selected, onSelect, onOpen, onBringIn, onCarry }: {
   data: AppData;
   world: string;
   things: Thing[];
+  inTree?: Thing[]; // a branch isolated: the rest of its tree
   network: boolean;
   into?: IntoChoice;
   selected: string[];
@@ -67,31 +70,36 @@ export function ScopePanel({ data, world, things, network, into, selected, onSel
     lastTap.current = { key, time: Date.now() };
     onSelect(selected.includes(key) ? selected.filter((k) => k !== key) : [...selected, key]);
   };
-  const chosen = selected.filter((k) => things.some((t) => t.key === k));
+  const chosen = selected.filter((k) => things.some((t) => t.key === k) || inTree.some((t) => t.key === k));
+  const row = (t: Thing) => (
+    <li key={t.key}>
+      <div className="scope-line">
+        <button className={"area-row scope-row" + (selected.includes(t.key) ? " on" : "")} onClick={() => tap(t.key)} onPointerDown={(e) => onCarry(selected.includes(t.key) ? chosen : [t.key], e, e.pointerType === "mouse" ? 0 : HOLD_MS)}>
+          {iconOf(data.items, t)} {t.name}
+        </button>
+        {/* A handle to drag by, so the list still scrolls on a phone. */}
+        <span className="drag-handle" aria-label="Drag onto the diagram" onPointerDown={(e) => onCarry(selected.includes(t.key) ? chosen : [t.key], e)}>⠿</span>
+      </div>
+    </li>
+  );
   return (
     <aside className="area-list scope-panel">
-      <div className="sub menu-heading">Out of scope ({things.length}) · drag onto the diagram, or select and Bring in</div>
+      <div className="sub menu-heading">Out of scope ({things.length + inTree.length}) · drag onto the diagram, or select and Bring in</div>
       <div className="sub">{folds.controls}</div>
       <PickBar shown={chosen.length > 0} picked={chosen} onOpen={onOpen} onClear={() => onSelect([])}>
         <BringInButton count={chosen.length} network={network} into={into} onClick={() => onBringIn(chosen)} />
       </PickBar>
-      {things.length === 0 && <p className="sub">Nothing: everything it would take is in scope. Drag a box here to take it out.</p>}
+      {inTree.length > 0 && (
+        <details key={`in-tree|${folds.epoch}`} open={folds.openFor(true)}>
+          <summary className="sub menu-heading">In this tree, outside the branch ({inTree.length})</summary>
+          <ul className="plain">{inTree.map(row)}</ul>
+        </details>
+      )}
+      {things.length === 0 && inTree.length === 0 && <p className="sub">Nothing: everything it would take is in scope. Drag a box here to take it out.</p>}
       {groups.map((g) => (
         <details key={`${g.id}|${folds.epoch}`} open={folds.openFor(true)} style={{ marginLeft: g.depth * 10 }}>
           <summary className="sub menu-heading">{g.title} ({g.list.length})</summary>
-          <ul className="plain">
-            {g.list.map((t) => (
-              <li key={t.key}>
-                <div className="scope-line">
-                  <button className={"area-row scope-row" + (selected.includes(t.key) ? " on" : "")} onClick={() => tap(t.key)} onPointerDown={(e) => onCarry(selected.includes(t.key) ? chosen : [t.key], e, e.pointerType === "mouse" ? 0 : HOLD_MS)}>
-                    {iconOf(data.items, t)} {t.name}
-                  </button>
-                  {/* A handle to drag by, so the list still scrolls on a phone. */}
-                  <span className="drag-handle" aria-label="Drag onto the diagram" onPointerDown={(e) => onCarry(selected.includes(t.key) ? chosen : [t.key], e)}>⠿</span>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <ul className="plain">{g.list.map(row)}</ul>
         </details>
       ))}
     </aside>

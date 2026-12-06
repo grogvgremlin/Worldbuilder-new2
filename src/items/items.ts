@@ -575,6 +575,7 @@ export const KindField = z.strictObject({
   about: z.string().optional(), // a line saying what goes in it
   choices: z.array(z.string()).optional(), // allowed values: a dropdown (owner, 27 Nov: "paved vs mud")
   otherNames: z.array(z.string()).optional(), // also called (owner, 6 Dec): Quick add takes any of them
+  words: z.array(z.string()).optional(), // words a value can be described by (flat, hilly), as well as or instead of an exact value (owner, 6 Dec)
 });
 export type KindField = z.infer<typeof KindField>;
 
@@ -710,7 +711,8 @@ export type LinkKind = z.infer<typeof LinkKind>;
 export const ThingField = z.strictObject({
   of: z.string().optional(), // thing-kind key
   field: z.string(),
-  value: z.string(),
+  value: z.string(), // the exact value; blank when only a word is given
+  word: z.string().optional(), // one of the field's words (owner, 6 Dec: "qualitative descriptions as well as the current")
 });
 export type ThingField = z.infer<typeof ThingField>;
 

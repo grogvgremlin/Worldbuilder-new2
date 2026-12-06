@@ -5,7 +5,7 @@
 // blocks; link kinds declare what they expect at each end). Flavours are the owner's addition: see
 // the build log, 26 Nov, "Questions for design".
 
-import type { Item, KindField, Link, LinkKind, Thing, ThingKind } from "../items/items";
+import type { Item, KindField, Link, LinkKind, Thing, ThingField, ThingKind } from "../items/items";
 import { linkKindsIn, newKey, newThingKind, shownAs, thingKindsIn, thingsIn, worldOf } from "./world";
 import { containerOf, containerTypeOf, CONTAINER_WORDS } from "./containers";
 import { positionFlags, type Flag, type Level } from "./positions";
@@ -49,6 +49,12 @@ export function fieldsOffered(items: Item[], world: string, kind: string, thing?
     }
   }
   return out;
+}
+
+// A value as read: the exact value, the word, or both ("300 leagues (large)") (owner, 6 Dec).
+export function shownValue(f: ThingField): string {
+  if (f.value && f.word) return `${f.value} (${f.word})`;
+  return f.value || f.word || "";
 }
 
 // The name a template goes by on an item: the other name it was given there, else its own (owner, 6 Dec).

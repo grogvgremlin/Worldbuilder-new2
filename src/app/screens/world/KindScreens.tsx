@@ -126,6 +126,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
           <TextBox className="field-box" value={f.name} onSave={(v) => v && change({ fields: kind.fields.map((g, j) => (j === n ? { ...g, name: v } : g)) })} />
           <TextBox className="field-box" value={f.about ?? ""} placeholder="hint" onSave={(v) => change({ fields: kind.fields.map((g, j) => (j === n ? { ...g, about: v || undefined } : g)) })} />
           <TextBox className="field-box" value={(f.otherNames ?? []).join(", ")} placeholder="also called" onSave={(v) => change({ fields: kind.fields.map((g, j) => (j === n ? { ...g, otherNames: asList(v) } : g)) })} />
+          <TextBox className="field-box" value={(f.words ?? []).join(", ")} placeholder="words (flat, hilly)" onSave={(v) => change({ fields: kind.fields.map((g, j) => (j === n ? { ...g, words: asList(v) } : g)) })} />
           <ChoicesBox choices={f.choices} onSave={(choices) => change({ fields: kind.fields.map((g, j) => (j === n ? { ...g, choices } : g)) })} />
           <span className="row-buttons">
             <button className="link" disabled={n === 0} onClick={() => moveField(n, -1)} aria-label="Up">↑</button>

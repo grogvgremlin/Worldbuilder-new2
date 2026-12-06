@@ -272,13 +272,19 @@ function withFields(items: Item[], world: string, thing: Thing, spec: ItemSpec):
   const onFeatures = featuresOf(items, thing.key).filter((f) => !f.off).map((f) => f.feature);
   // A field by its name or another of its names, filled under its own name.
   const offers = (fields: KindField[] | undefined, field: string) => (fields ?? []).find((f) => named(f, field));
-  const offering = (field: string): { of: string; name: string } | undefined => {
+  const offering = (field: string): { of: string; field: KindField } | undefined => {
     const kind = thing.kinds.flatMap((k) => lineOf(kinds, k)).find((k) => offers(k.fields, field));
-    if (kind) return { of: kind.key, name: offers(kind.fields, field)!.name };
+    if (kind) return { of: kind.key, field: offers(kind.fields, field)! };
     const feature = onFeatures.find((f) => offers(f.fields, field));
-    return feature ? { of: feature.key, name: offers(feature.fields, field)!.name } : undefined;
+    return feature ? { of: feature.key, field: offers(feature.fields, field)! } : undefined;
   };
-  const filled: ThingField[] = spec.fields.map(([field, value]) => { const at = offering(field); return at ? { of: at.of, field: at.name, value } : { field, value }; });
+  // One of the field's words is kept as the word (owner, 6 Dec); anything else is the exact value.
+  const filled: ThingField[] = spec.fields.map(([field, value]) => {
+    const at = offering(field);
+    if (!at) return { field, value };
+    const word = (at.field.words ?? []).find((w) => same(w, value));
+    return word ? { of: at.of, field: at.field.name, value: "", word } : { of: at.of, field: at.field.name, value };
+  });
   const kept = thing.fields.filter((f) => !filled.some((g) => same(g.field, f.field)));
   return { ...thing, fields: [...kept, ...filled], ...(spec.tags.length ? { tags: [...new Set([...(thing.tags ?? []), ...spec.tags])] } : {}) };
 }

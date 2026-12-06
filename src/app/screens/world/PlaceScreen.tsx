@@ -11,7 +11,7 @@ import { useState } from "react";
 import type { Item, Thing, ThingField, ThingName } from "../../../items/items";
 import { copyOfThing, linkKindsIn, newThing, removeThing, thingKindsIn } from "../../../world/world";
 import { childrenOf, firstTree, pathOf } from "../../../world/places";
-import { fieldsOffered, iconOf, kindLine, kindNameFor, kindTree } from "../../../world/kinds";
+import { fieldsOffered, iconOf, kindLine, kindNameFor, kindTree, shownValue } from "../../../world/kinds";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { settle } from "./pending";
@@ -203,12 +203,16 @@ function Fields({ data, thing, editing, change }: { data: AppData; thing: Thing;
   const [newField, setNewField] = useState("");
   // Its kinds and the kinds they're flavours of, each once, parents first: their fields, by kind.
   const kinds = [...new Map(thing.kinds.flatMap((k) => kindLine(data.items, thing.world, k).reverse()).map((k) => [k.key, k])).values()];
-  const valueOf = (of: string | undefined, field: string) => thing.fields.find((f) => f.of === of && f.field === field)?.value ?? "";
-  const setValue = (of: string | undefined, field: string, value: string) => {
+  const stored = (of: string | undefined, field: string) => thing.fields.find((f) => f.of === of && f.field === field);
+  const valueOf = (of: string | undefined, field: string) => stored(of, field)?.value ?? "";
+  const wordOf = (of: string | undefined, field: string) => stored(of, field)?.word;
+  // The exact value and the word (owner, 6 Dec), each set on its own; the field goes when both are blank.
+  const setParts = (of: string | undefined, field: string, value: string, word: string | undefined) => {
     const rest = thing.fields.filter((f) => !(f.of === of && f.field === field));
-    const next: ThingField = of ? { of, field, value } : { field, value };
-    change({ fields: value ? [...rest, next] : rest });
+    const next: ThingField = { ...(of ? { of } : {}), field, value, ...(word ? { word } : {}) };
+    change({ fields: value || word ? [...rest, next] : rest });
   };
+  const setValue = (of: string | undefined, field: string, value: string) => setParts(of, field, value, wordOf(of, field));
   const offered = new Set(kinds.flatMap((k) => k.fields.map((f) => `${k.key}|${f.name}`)));
   // Filled in under a kind the thing no longer has, or not offered by its kind: shown as they are.
   const isFeature = (of: string) => data.items.some((i) => i.kind === "feature" && i.key === of); // a feature's values: its own section (F1b)
@@ -221,8 +225,8 @@ function Fields({ data, thing, editing, change }: { data: AppData; thing: Thing;
     const rest = (thing.fieldsHidden ?? []).filter((h) => h !== id);
     change({ fieldsHidden: byItem.has(id) ? (rest.length ? rest : undefined) : [...rest, id] });
   };
-  const groups = kinds.map((k) => ({ title: kinds.length > 1 ? k.name : "", of: k.key as string | undefined, fields: k.fields.filter((f) => !byTemplate.has(`${k.key}|${f.name}`)).map((f) => ({ name: f.name, about: f.about, choices: f.choices })) }));
-  const rows = groups.map((g) => ({ ...g, fields: editing ? g.fields : g.fields.filter((f) => valueOf(g.of, f.name) && !byItem.has(`${g.of}|${f.name}`)) })).filter((g) => g.fields.length > 0);
+  const groups = kinds.map((k) => ({ title: kinds.length > 1 ? k.name : "", of: k.key as string | undefined, fields: k.fields.filter((f) => !byTemplate.has(`${k.key}|${f.name}`)).map((f) => ({ name: f.name, about: f.about, choices: f.choices, words: f.words })) }));
+  const rows = groups.map((g) => ({ ...g, fields: editing ? g.fields : g.fields.filter((f) => (valueOf(g.of, f.name) || wordOf(g.of, f.name)) && !byItem.has(`${g.of}|${f.name}`)) })).filter((g) => g.fields.length > 0);
   if (!editing && rows.length === 0 && others.length === 0) return null;
 
   return (
@@ -233,8 +237,18 @@ function Fields({ data, thing, editing, change }: { data: AppData; thing: Thing;
           {g.fields.map((f) => (
             <div className={"field" + (byItem.has(`${g.of}|${f.name}`) ? " hidden-field" : "")} key={f.name}>
               <span className="label">{f.name}</span>
-              {editing ? <ValueBox value={valueOf(g.of, f.name)} choices={f.choices} placeholder={f.about ?? ""} onSave={(v) => setValue(g.of, f.name, v)} /> : <span>{valueOf(g.of, f.name)}</span>}
-              {editing && <button className="link hide-toggle" onClick={() => toggleHidden(`${g.of}|${f.name}`)}>{byItem.has(`${g.of}|${f.name}`) ? "Show here" : "Hide here"}</button>}
+              {editing ? <ValueBox value={valueOf(g.of, f.name)} choices={f.choices} placeholder={f.about ?? ""} onSave={(v) => setValue(g.of, f.name, v)} /> : <span>{shownValue({ field: f.name, value: valueOf(g.of, f.name), word: wordOf(g.of, f.name) })}</span>}
+              {editing && (
+                <span className="field-extras">
+                  {f.words?.length ? (
+                    <select className="word-box" aria-label={`${f.name} in a word`} value={wordOf(g.of, f.name) ?? ""} onChange={(e) => setParts(g.of, f.name, valueOf(g.of, f.name), e.target.value || undefined)}>
+                      <option value="">(a word)</option>
+                      {f.words.map((w) => <option key={w} value={w}>{w}</option>)}
+                    </select>
+                  ) : null}
+                  <button className="link hide-toggle" onClick={() => toggleHidden(`${g.of}|${f.name}`)}>{byItem.has(`${g.of}|${f.name}`) ? "Show here" : "Hide here"}</button>
+                </span>
+              )}
             </div>
           ))}
         </div>

@@ -1,0 +1,277 @@
+// World → an item's card (and a kind's): its features, read and changed (F1b, the viewer).
+// Design: build log "5 Dec 2026: World — features design" (the viewer: By package / By type, every
+// box folds, the side tab follows the same switch; differences ◆ with Revert; switch off; detach; a
+// clash asks) and the mock-up rebuild/mockups/features-viewer-mockup.html. The reading and every
+// change are in src/world/features.ts; this file only draws them.
+// Read: what's on, with values and ◆ where the item differs. Edit (owner, 6 Dec: "nothing changes on
+// a card unless Edit is pressed"): add from the picker, switch off and on, own values, Revert,
+// detach, remove.
+// Not here yet: the Connectors view (F4), "keep both" on a clash, a template's own values.
+import { useState, type ReactElement } from "react";
+import type { Feature, Item, Thing, ThingKind } from "../../../items/items";
+import { activateFeature, detachFeature, featuresOf, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
+import { featuresIn } from "../../../world/world";
+import type { AppData } from "../../app-data";
+import { CardFold, type Card } from "./card-fold";
+import { useRemembered } from "./remembered";
+import { ValueBox } from "./text-box";
+
+type Holder = Thing | ThingKind;
+type View = "package" | "type";
+
+export function FeaturesSection({ data, holder, editing, save, card }: { data: AppData; holder: Holder; editing: boolean; save: (items: Item[]) => void; card: Card }) {
+  const [view, setView] = useRemembered<View>("features-view", "package");
+  const [picking, setPicking] = useState(false);
+  const reads = featuresOf(data.items, holder.key);
+  if (!editing && reads.length === 0) return null;
+  const tools: Tools = { data, holder, editing, save, view };
+  return (
+    <CardFold card={card} id="features" title={`Features${reads.length ? ` (${reads.filter((r) => !r.off).length})` : ""}`}>
+      <div className="features-head">
+        <ViewSwitch view={view} setView={setView} />
+        {editing && <button onClick={() => setPicking(true)}>+ Add a feature…</button>}
+      </div>
+      {reads.length === 0 && <p className="sub">None yet: add a feature, preset or package.</p>}
+      {view === "package" ? <ByPackage reads={reads} tools={tools} /> : <ByType reads={reads} depth={0} tools={tools} />}
+      {picking && <FeaturePicker data={data} holder={holder} view={view} setView={setView} save={save} onClose={() => setPicking(false)} />}
+    </CardFold>
+  );
+}
+
+type Tools = { data: AppData; holder: Holder; editing: boolean; save: (items: Item[]) => void; view: View };
+
+function ViewSwitch({ view, setView }: { view: View; setView: (v: View) => void }) {
+  return (
+    <nav className="segments small">
+      <button className={view === "package" ? "on" : ""} onClick={() => setView("package")}>By package</button>
+      <button className={view === "type" ? "on" : ""} onClick={() => setView("type")}>By type</button>
+    </nav>
+  );
+}
+
+const itemOf = (items: Item[], key: string) => items.find((i) => i.key === key);
+const isFeature = (i: Item | undefined): i is Feature => i?.kind === "feature";
+
+// --- By package: each activation its own box; features and presets added on their own together ----
+
+function ByPackage({ reads, tools }: { reads: FeatureRead[]; tools: Tools }) {
+  const tops = [...new Set(reads.map((r) => sectionOf(tools.data.items, r)))];
+  return (
+    <>
+      {tops.map((top) => {
+        const here = reads.filter((r) => sectionOf(tools.data.items, r) === top);
+        return <Section key={top} top={top} reads={here} tools={tools} />;
+      })}
+    </>
+  );
+}
+
+// The box a feature sits in: the kind it comes from (a template), the package activated here, or
+// "by hand" (a feature or preset activated on its own).
+function sectionOf(items: Item[], r: FeatureRead): string {
+  const top = itemOf(items, r.route[0]);
+  return isFeature(top) && top.form !== "package" ? "by hand" : r.route[0];
+}
+
+function Section({ top, reads, tools }: { top: string; reads: FeatureRead[]; tools: Tools }) {
+  const { data, holder, editing, save } = tools;
+  const item = itemOf(data.items, top);
+  const fromKind = item?.kind === "thing-kind";
+  const own = isFeature(item); // a package activated here
+  const title = top === "by hand" ? "Added by hand" : fromKind ? `From ${item!.name} (its kind)` : `📦 ${item?.name ?? "?"}`;
+  return (
+    <details className="fold feature-box" open>
+      <summary>
+        <span className="title">{title}</span>
+        {own && <span className="sub"> package · linked</span>}
+        {own && editing && (
+          <span className="feature-actions" onClick={(e) => e.preventDefault()}>
+            <button className="link" onClick={() => save(detachFeature(data.items, holder.key, top))}>Detach</button>
+            <button className="link" onClick={() => save(setFeatureOn(data.items, holder.key, top, false))}>Remove</button>
+          </span>
+        )}
+      </summary>
+      {reads.map((r) => <FeatureRow key={r.feature.key} r={r} tools={tools} />)}
+    </details>
+  );
+}
+
+// --- By type: group › sub-group, folding --------------------------------------------------------
+
+function ByType({ reads, depth, tools }: { reads: FeatureRead[]; depth: number; tools: Tools }) {
+  const loose = reads.filter((r) => !r.groups[depth]);
+  const groups = [...new Map(reads.filter((r) => r.groups[depth]).map((r) => [r.groups[depth].key, r.groups[depth]])).values()];
+  return (
+    <>
+      {groups.map((g) => (
+        <details key={g.key} className="fold feature-box" open>
+          <summary><span className="title">{g.name}</span></summary>
+          <ByType reads={reads.filter((r) => r.groups[depth]?.key === g.key)} depth={depth + 1} tools={tools} />
+        </details>
+      ))}
+      {loose.length > 0 && depth === 0 && groups.length > 0 ? (
+        <details className="fold feature-box" open>
+          <summary><span className="title">Not in a group</span></summary>
+          {loose.map((r) => <FeatureRow key={r.feature.key} r={r} tools={tools} />)}
+        </details>
+      ) : (
+        loose.map((r) => <FeatureRow key={r.feature.key} r={r} tools={tools} />)
+      )}
+    </>
+  );
+}
+
+// --- One feature: its name (and the preset it came by), its values, its buttons ------------------
+
+function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
+  const { data, holder, editing, save, view } = tools;
+  const top = r.route[0];
+  const topItem = itemOf(data.items, top);
+  const byHand = isFeature(topItem) && topItem.form !== "package"; // a feature or preset activated here on its own
+  const isThing = holder.kind === "thing";
+  const own = r.values.some((v) => v.own);
+  // By type, where it comes from goes after its name, as the box says it By package.
+  const from = view === "type" ? (byHand ? "by hand" : itemOf(data.items, top)?.name) : undefined;
+  const set = (field: string, value: string) => save(setFeatureValue(data.items, holder.key, r.feature.key, field, value));
+  return (
+    <div className={r.off ? "feature-row off" : "feature-row"}>
+      <div className="feature-name">
+        <b>{r.preset ? r.preset.name : r.feature.name}</b>
+        {r.preset && <span className="sub"> ({r.feature.name} preset)</span>}
+        {from && <span className="sub"> · {from}</span>}
+        {r.off && <span className="sub"> · <span className="diff-mark">◆</span> switched off</span>}
+        {editing && (
+          <span className="feature-actions">
+            {byHand ? (
+              <>
+                {r.preset && <button className="link" onClick={() => save(detachFeature(data.items, holder.key, top))}>Detach</button>}
+                <button className="link" onClick={() => save(setFeatureOn(data.items, holder.key, top, false))}>Remove</button>
+              </>
+            ) : (
+              <button className="link" onClick={() => save(setFeatureOn(data.items, holder.key, r.feature.key, r.off))}>{r.off ? "Switch on" : "Switch off"}</button>
+            )}
+            {own && <button className="link" onClick={() => save(revertFeature(data.items, holder.key, r.feature.key))}>Revert all</button>}
+          </span>
+        )}
+      </div>
+      {!r.off && r.values.map((v) => {
+        if (!editing && !v.value) return null;
+        const field = r.feature.fields?.find((f) => f.name === v.field);
+        return (
+          <div className="field" key={v.field}>
+            <span className="label">{v.own && <span className="diff-mark" title={`Differs: it follows "${v.inherited || "blank"}"`}>◆ </span>}{v.field}</span>
+            {editing && isThing ? <ValueBox value={v.value} choices={field?.choices} placeholder={field?.about ?? "—"} onSave={(x) => set(v.field, x)} /> : <span>{v.value || "—"}</span>}
+            {editing && v.own && <button className="link" onClick={() => save(revertFeature(data.items, holder.key, r.feature.key, v.field))}>Revert</button>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// --- The picker (the mock-up's side tab): packages, and features by group with presets folded ----
+
+function FeaturePicker({ data, holder, view, setView, save, onClose }: { data: AppData; holder: Holder; view: View; setView: (v: View) => void; save: (items: Item[]) => void; onClose: () => void }) {
+  const [find, setFind] = useState("");
+  const [clash, setClash] = useState<{ key: string; clashes: Clash[] } | null>(null);
+  const all = featuresIn(data.items, holder.world).filter((f) => (f.for ?? "items") === "items");
+  const matches = (f: Feature) => !find.trim() || f.name.toLowerCase().includes(find.trim().toLowerCase());
+  const nameOf = (key: string) => itemOf(data.items, key)?.name ?? "?";
+  const add = (key: string, choice?: "there" | "new") => {
+    const out = activateFeature(data.items, holder.key, key, choice);
+    if (out.clashes.length && !choice) return setClash({ key, clashes: out.clashes });
+    setClash(null);
+    save(out.items);
+  };
+  const on = (key: string) => (holder.features ?? []).includes(key);
+  const button = (key: string) => (on(key) ? <button disabled>On</button> : <button onClick={() => add(key)}>Add</button>);
+  const packages = all.filter((f) => f.form === "package" && matches(f));
+  const groups = all.filter((f) => f.form === "group");
+  const packageList = packages.length > 0 && (
+    <details className="fold" open={view === "package"}>
+      <summary className="sub field-group">Packages</summary>
+      <ul className="list picker-rows">
+        {packages.map((p) => (
+          <li key={p.key}>
+            <span><span className="title">📦 {p.name}</span><span className="sub">{(p.has ?? []).map(nameOf).join(" + ") || "nothing in it yet"}</span></span>
+            {button(p.key)}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+  const featureRows = (list: Feature[]) => (
+    <ul className="list picker-rows">
+      {list.map((f) => {
+        const presets = all.filter((p) => p.form === "preset" && p.of === f.key && (matches(p) || matches(f)));
+        return (
+          <li key={f.key} className="picker-feature">
+            <div className="picker-line">
+              <span><span className="title">• {f.name}</span><span className="sub">{(f.fields ?? []).map((x) => x.name).join(", ") || "no fields"}</span></span>
+              {button(f.key)}
+            </div>
+            {presets.length > 0 && (
+              <details className="fold">
+                <summary className="sub">{presets.length} preset{presets.length === 1 ? "" : "s"}</summary>
+                <ul className="list picker-rows">
+                  {presets.map((p) => (
+                    <li key={p.key}>
+                      <span><span className="title">◇ {p.name}</span><span className="sub">{(p.values ?? []).map((v) => `${v.field} ${v.value}`).join(", ")}</span></span>
+                      {button(p.key)}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+  const shows = (f: Feature) => matches(f) || all.some((p) => p.form === "preset" && p.of === f.key && matches(p));
+  const groupBox = (g: Feature | undefined, depth: number): ReactElement | null => {
+    const inside = all.filter((f) => f.form === "feature" && (g ? f.in === g.key : !f.in || !groups.some((x) => x.key === f.in)) && shows(f));
+    const subs = g ? groups.filter((x) => x.in === g.key) : groups.filter((x) => !x.in || !groups.some((y) => y.key === x.in));
+    const drawn = subs.map((s) => groupBox(s, depth + 1)).filter(Boolean);
+    if (inside.length === 0 && drawn.length === 0) return null;
+    if (!g) return <div key="top">{drawn}{inside.length > 0 && <>{groups.length > 0 && <div className="sub field-group">Not in a group</div>}{featureRows(inside)}</>}</div>;
+    return (
+      <details key={g.key} className="fold" open style={{ marginLeft: depth > 1 ? 12 : 0 }}>
+        <summary className={depth === 1 ? "sub field-group" : ""}>{g.name}</summary>
+        {drawn}
+        {featureRows(inside)}
+      </details>
+    );
+  };
+
+  return (
+    <div className="popup-back" onClick={onClose}>
+      <div className="popup feature-picker" onClick={(e) => e.stopPropagation()}>
+        <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
+        <h3>Add to {holder.name}</h3>
+        {clash ? (
+          <div className="clash">
+            <p>
+              <b>{nameOf(clash.key)}</b> brings {clash.clashes.map((c) => nameOf(c.feature)).join(", ")}, already on from {[...new Set(clash.clashes.map((c) => nameOf(c.there)))].join(", ")}. Which to keep?
+            </p>
+            <div className="buttons">
+              <button onClick={() => add(clash.key, "there")}>Keep the one there</button>
+              <button onClick={() => add(clash.key, "new")}>Take the new one</button>
+              <button className="link" onClick={() => setClash(null)}>Cancel</button>
+            </div>
+            <p className="sub">The one not kept is switched off here, as a difference.</p>
+          </div>
+        ) : (
+          <>
+            <ViewSwitch view={view} setView={setView} />
+            <input className="filter" placeholder="Find a feature or package" value={find} onChange={(e) => setFind(e.target.value)} />
+            {all.length === 0 && <p className="sub">No features in this world yet: make them in Kinds → Items → Features.</p>}
+            {view === "package" && packageList}
+            {groupBox(undefined, 0)}
+            {view === "type" && packageList}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

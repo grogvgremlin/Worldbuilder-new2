@@ -146,3 +146,18 @@ describe("removing", () => {
     expect((items.find((i) => i.key === w.walls) as { in?: string }).in).toBeUndefined();
   });
 });
+
+// F1b, the viewer (mock-up 5 Dec): a feature shows the preset it came by ("stone walls (walls
+// preset)"), and By type folds it under its group › sub-group.
+describe("what the viewer reads", () => {
+  it("a feature says which preset it came by, and which groups it sits in, from the top", () => {
+    const w = setUp();
+    const military = newFeature(w.items, W, "Military", "group");
+    let items = [...w.items, military].map((i) => (i.key === w.defences ? { ...i, in: military.key } : i)) as Item[];
+    items = activateFeature(items, w.town, w.fortified).items;
+    items = activateFeature(items, w.town, w.barracks).items;
+    const read = featuresOf(items, w.town);
+    expect(read.map((f) => f.preset?.name ?? "")).toEqual(["Stone walls", "", ""]);
+    expect(read.map((f) => f.groups.map((g) => g.name).join(" › "))).toEqual(["Military › Defences", "Military › Defences", ""]);
+  });
+});

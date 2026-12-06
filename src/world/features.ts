@@ -19,9 +19,10 @@ import { kindLine } from "./kinds";
 type Holder = Thing | ThingKind;
 
 // A feature as it reads on an item: by which route, whether it's off, and each field's value (its
-// own, or from the preset on the way), with what it would be without its own.
+// own, or from the preset on the way), with what it would be without its own. For the viewer: the
+// preset it came by, and the groups it sits in, from the top (By type folds it under them).
 export type ValueRead = { field: string; value: string; own: boolean; inherited?: string };
-export type FeatureRead = { feature: Feature; route: string[]; off: boolean; values: ValueRead[] };
+export type FeatureRead = { feature: Feature; route: string[]; off: boolean; values: ValueRead[]; preset?: Feature; groups: Feature[] };
 
 // A clash on activating (owner, 5 Dec: "a clash asks"): a feature the new one brings is already on,
 // brought by `there` (the activation it came by).
@@ -74,8 +75,15 @@ export function featuresOf(items: Item[], holderKey: string): FeatureRead[] {
     const all = routes.filter((r) => r.feature.key === key);
     const on = all.find((r) => !isOff(holder, r.top, key));
     const r = on ?? all[0];
-    return { feature: r.feature, route: r.route, off: !on, values: valuesOf(holder, r.feature, r.preset) };
+    return { feature: r.feature, route: r.route, off: !on, values: valuesOf(holder, r.feature, r.preset), preset: r.preset, groups: groupsOf(items, r.feature) };
   });
+}
+
+// The groups a feature sits in, from the top (a loop in the groups stops there).
+function groupsOf(items: Item[], feature: Feature): Feature[] {
+  const out: Feature[] = [];
+  for (let g = feature.in ? featureOf(items, feature.in) : undefined; g && !out.includes(g); g = g.in ? featureOf(items, g.in) : undefined) out.unshift(g);
+  return out;
 }
 
 function valuesOf(holder: Holder, feature: Feature, preset?: Feature): ValueRead[] {

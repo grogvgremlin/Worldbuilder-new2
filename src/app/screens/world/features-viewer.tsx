@@ -10,7 +10,8 @@
 // flavours, and so do a switch-off and its own values (owner, 6 Dec), ◆ with Revert as on an item.
 // Not here yet: the Connectors view (F4), "keep both" on a clash.
 import { useState, type ReactElement } from "react";
-import type { Feature, Item, Thing, ThingKind } from "../../../items/items";
+import type { Feature, Item, Link, Thing, ThingKind } from "../../../items/items";
+import { linkTitle } from "../../../world/links";
 import { activateFeature, detachFeature, featureMisfits, featuresOf, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
 import { featuresIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
@@ -18,7 +19,9 @@ import { CardFold, type Card } from "./card-fold";
 import { useRemembered } from "./remembered";
 import { ValueBox } from "./text-box";
 
-type Holder = Thing | ThingKind;
+type Holder = Thing | ThingKind | Link; // a connector too (F4)
+// A holder's name as a heading: a connector has none of its own, so its ends.
+const holderName = (items: Item[], h: Holder) => (h.kind === "link" ? linkTitle(items, h) : h.name);
 type View = "package" | "type";
 
 export function FeaturesSection({ data, holder, editing, save, card }: { data: AppData; holder: Holder; editing: boolean; save: (items: Item[]) => void; card: Card }) {
@@ -82,7 +85,9 @@ function Section({ top, reads, tools }: { top: string; reads: FeatureRead[]; too
   const item = itemOf(data.items, top);
   const fromKind = item?.kind === "thing-kind";
   const own = isFeature(item); // a package activated here
-  const title = top === "by hand" ? "Added by hand" : fromKind ? `From ${item!.name} (${holder.kind === "thing" ? "its item template" : "the template it's a flavour of"})` : `📦 ${item?.name ?? "?"}`;
+  // A connector's (F4): rolled across to the item standing for it, or the feature it joins here at.
+  const fromLink = item?.kind === "link" ? (item.asThing === holder.key ? `From its connector (${linkTitle(data.items, item)})` : `Where ${linkTitle(data.items, item)} joins`) : undefined;
+  const title = top === "by hand" ? (holder.kind === "link" ? "Chosen here" : "Added by hand") : fromLink ?? (fromKind ? `From ${item!.name} (${holder.kind === "thing" ? "its item template" : "the template it's a flavour of"})` : `📦 ${item?.name ?? "?"}`);
   return (
     <details className="fold feature-box" open>
       <summary>
@@ -181,7 +186,7 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
 function FeaturePicker({ data, holder, view, setView, save, onClose }: { data: AppData; holder: Holder; view: View; setView: (v: View) => void; save: (items: Item[]) => void; onClose: () => void }) {
   const [find, setFind] = useState("");
   const [clash, setClash] = useState<{ key: string; clashes: Clash[] } | null>(null);
-  const all = featuresIn(data.items, holder.world).filter((f) => (f.for ?? "items") === "items");
+  const all = featuresIn(data.items, holder.world).filter((f) => (f.for ?? "items") === (holder.kind === "link" ? "connectors" : "items"));
   const matches = (f: Feature) => !find.trim() || f.name.toLowerCase().includes(find.trim().toLowerCase());
   const nameOf = (key: string) => itemOf(data.items, key)?.name ?? "?";
   const add = (key: string, choice?: "there" | "new") => {
@@ -262,10 +267,10 @@ function FeaturePicker({ data, holder, view, setView, save, onClose }: { data: A
   return (
     // A side panel (owner, 6 Dec: "let's try side panel"): the card stays in view beside it, so what's
     // added shows as it's added. On a phone it covers the screen from the side.
-    <aside className="side-panel feature-picker" aria-label={`Add to ${holder.name}`}>
+    <aside className="side-panel feature-picker" aria-label={`Add to ${holderName(data.items, holder)}`}>
       <div>
         <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
-        <h3>Add to {holder.name}</h3>
+        <h3>Add to {holderName(data.items, holder)}</h3>
         {clash ? (
           <div className="clash">
             <p>

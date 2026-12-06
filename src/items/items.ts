@@ -707,6 +707,12 @@ export const LinkKind = z.strictObject({
   selectedLine: z.enum(["solid", "dashed", "dotted"]).optional(), // border style
   selectedFill: z.boolean().optional(), // filled with a tint of the colour (highlighted); absent: yes
   about: z.string().optional(),
+  // Connectors (F4; owner, 6 Dec: "the available options can be shown on the connector template, the
+  // specific ones are chosen on the connection itself"): the connector features, presets, packages or
+  // groups its connectors may take (absent: any); and the item features they may join an item at (a
+  // jetty, a wharf), with the one taken unless a connector chooses (absent: none).
+  connectorFeatures: z.array(z.string()).optional(),
+  joinsAt: z.strictObject({ features: z.array(z.string()), default: z.string().optional() }).optional(),
 });
 export type LinkKind = z.infer<typeof LinkKind>;
 
@@ -804,6 +810,14 @@ export const Link = z.strictObject({
   line: z.enum(["solid", "dashed", "dotted"]).optional(), // drawn with this line, not its link kind's
   ends: z.enum(["edge", "side"]).optional(), // as its link kind's, or its own
   curve: z.enum(["curved", "straight"]).optional(),
+  // Its features (F4): chosen here, from what its network type offers; switched off by route, and its
+  // own values (`of` the feature), as on an item. Rolled across to the world item that stands for it.
+  features: z.array(z.string()).optional(),
+  featuresOff: z.array(z.string()).optional(),
+  values: z.array(z.lazy(() => ThingField)).optional(),
+  // Where it joins each end (F4): an item feature key; "" for none; absent: its network type's default.
+  fromAt: z.string().optional(),
+  toAt: z.string().optional(),
 });
 export type Link = z.infer<typeof Link>;
 

@@ -14,10 +14,12 @@
 // sub-templates), then its own activations; each opened down to its features; a feature brought twice
 // is shown once, from the first route that has it on.
 
-import type { Feature, FeatureValue, Item, Thing, ThingField, ThingKind } from "../items/items";
-import { kindLine } from "./kinds";
+import type { Feature, FeatureValue, Item, Link, Thing, ThingField, ThingKind } from "../items/items";
+import { kindLine, linkKindLine } from "./kinds";
 
-type Holder = Thing | ThingKind;
+// What features sit on: an item, a template, or a connector (F4).
+type Holder = Thing | ThingKind | Link;
+const isHolder = (i: Item): i is Holder => i.kind === "thing" || i.kind === "thing-kind" || i.kind === "link";
 
 // A feature as it reads on an item: by which route, whether it's off, and each field's value (its
 // own, or from the preset on the way), with what it would be without its own. For the viewer: the
@@ -40,7 +42,7 @@ function featureOf(items: Item[], key: string): Feature | undefined {
 }
 
 function holderOf(items: Item[], key: string): Holder | undefined {
-  return items.find((i): i is Holder => (i.kind === "thing" || i.kind === "thing-kind") && i.key === key);
+  return items.find((i): i is Holder => isHolder(i) && i.key === key);
 }
 
 // What a feature, preset or package brings, each with its route below it and the preset on the way.
@@ -64,6 +66,8 @@ export function featuresUnder(items: Item[], key: string): Feature[] {
 // offs of that kind and the kinds below it, to the holder.
 type Activation = { top: string; key: string; kindOffs: string[] };
 function activations(items: Item[], holder: Holder): Activation[] {
+  const own = (holder.features ?? []).map((f) => ({ top: f, key: f, kindOffs: [] }));
+  if (holder.kind === "link") return own; // chosen on the connection; its network type only offers
   const kinds = holder.kind === "thing" ? holder.kinds : holder.flavourOf ? [holder.flavourOf] : [];
   const fromKinds = kinds.flatMap((k) => {
     const line = [...kindLine(items, holder.world, k)].reverse(); // from the top
@@ -72,8 +76,29 @@ function activations(items: Item[], holder: Holder): Activation[] {
       return (kind.features ?? []).map((f) => ({ top: kind.key, key: f, kindOffs }));
     });
   });
-  const own = (holder.features ?? []).map((f) => ({ top: f, key: f, kindOffs: [] }));
-  return [...fromKinds, ...own];
+  if (holder.kind === "thing-kind") return [...fromKinds, ...own];
+  // An item also has: the feature each connector joins it at (one wharf for many), and, standing for
+  // a connector, that connector's features (rolled across). Each comes by the connector's key.
+  const joins = links(items, holder.world).flatMap((l) => (["from", "to"] as const).filter((end) => l[end] === holder.key).flatMap((end) => {
+    const at = joinsAt(items, l.key, end);
+    return at ? [{ top: l.key, key: at, kindOffs: [] }] : [];
+  }));
+  const stood = links(items, holder.world).filter((l) => l.asThing === holder.key).flatMap((l) => (l.features ?? []).map((f) => ({ top: l.key, key: f, kindOffs: l.featuresOff ?? [] })));
+  return [...fromKinds, ...own, ...joins, ...stood];
+}
+
+function links(items: Item[], world: string): Link[] {
+  return items.filter((i): i is Link => i.kind === "link" && i.world === world);
+}
+
+// Where a connector joins one end (F4): its own choice ("" for none), else its network type's default
+// (a flavour reads its parent's).
+export function joinsAt(items: Item[], linkKey: string, end: "from" | "to"): string | undefined {
+  const link = items.find((i): i is Link => i.kind === "link" && i.key === linkKey);
+  if (!link) return undefined;
+  const chosen = end === "from" ? link.fromAt : link.toAt;
+  if (chosen !== undefined) return chosen || undefined;
+  return linkKindLine(items, link.linkKind).find((k) => k.joinsAt)?.joinsAt?.default || undefined;
 }
 
 // Off here, or off on a kind it comes through (as `route[1]`, the activation on that kind, brings it).
@@ -119,6 +144,7 @@ function ownValues(holder: Holder): ThingField[] {
 // The kinds a holder inherits values from, nearest first: an item's kinds and their lines; a kind's
 // parents (its flavour line above it).
 function kindsAbove(items: Item[], holder: Holder): ThingKind[] {
+  if (holder.kind === "link") return [];
   if (holder.kind === "thing") return holder.kinds.flatMap((k) => kindLine(items, holder.world, k));
   return holder.flavourOf ? kindLine(items, holder.world, holder.flavourOf) : [];
 }
@@ -127,15 +153,20 @@ function valuesOf(items: Item[], holder: Holder, feature: Feature, preset?: Feat
   const own = ownValues(holder).filter((f) => f.of === feature.key);
   const above = kindsAbove(items, holder);
   return (feature.fields ?? []).map((field) => {
-    const fromKind = above.flatMap((k) => k.values ?? []).find((v) => v.of === feature.key && v.field === field.name)?.value;
+    const fromKind = [...above.flatMap((k) => k.values ?? []), ...stoodValues(items, holder)].find((v) => v.of === feature.key && v.field === field.name)?.value;
     const inherited = fromKind ?? preset?.values?.find((v) => v.field === field.name)?.value ?? "";
     const mine = own.find((f) => f.field === field.name);
     return mine ? { field: field.name, value: mine.value, own: true, inherited } : { field: field.name, value: inherited, own: false };
   });
 }
 
+// An item standing for a connector reads the connector's own values (rolled across).
+function stoodValues(items: Item[], holder: Holder): ThingField[] {
+  return holder.kind === "thing" ? links(items, holder.world).filter((l) => l.asThing === holder.key).flatMap((l) => l.values ?? []) : [];
+}
+
 function changed(items: Item[], key: string, change: (h: Holder) => Holder): Item[] {
-  return items.map((i) => ((i.kind === "thing" || i.kind === "thing-kind") && i.key === key ? tidy(change(i)) : i));
+  return items.map((i) => (isHolder(i) && i.key === key ? tidy(change(i)) : i));
 }
 
 // Empty lists aren't kept.
@@ -169,7 +200,11 @@ export function activateFeature(items: Item[], holderKey: string, key: string, c
 // The groups a holder's kind allows, read from its nearest kind with a rule (a flavour without one
 // reads its parent's). An item of several kinds takes what any of them takes; one kind without a rule
 // means anything. `warn` if any rule is only a warning.
-function allowedFor(items: Item[], holder: Holder): { kinds: ThingKind[]; groups: string[]; warn: boolean } | undefined {
+function allowedFor(items: Item[], holder: Holder): { kinds: { name: string }[]; groups: string[]; warn: boolean } | undefined {
+  if (holder.kind === "link") {
+    const offers = linkKindLine(items, holder.linkKind).find((k) => k.connectorFeatures);
+    return offers ? { kinds: [offers], groups: offers.connectorFeatures!, warn: false } : undefined;
+  }
   const starts = holder.kind === "thing" ? holder.kinds : [holder.key];
   const rules = starts.map((k) => kindLine(items, holder.world, k).find((kind) => kind.featuresAllowed));
   if (rules.length === 0 || rules.some((r) => !r)) return undefined;
@@ -191,7 +226,8 @@ export function featureMisfits(items: Item[], holderKey: string, adding?: string
   const allowed = allowedFor(items, holder);
   if (allowed) {
     for (const r of all.filter((r) => !adding || r.fresh)) {
-      const marks = [r.feature.key, ...groupsOf(items, r.feature).map((g) => g.key)];
+      if (items.find((i) => i.key === r.route[0])?.kind === "link") continue; // a connector's, rolled across or joined at: its own rules
+      const marks = [...r.route, r.feature.key, ...groupsOf(items, r.feature).map((g) => g.key)];
       if (marks.some((m) => allowed.groups.includes(m))) continue;
       out.push({ feature: r.feature.key, strict: !allowed.warn, why: `${r.feature.name} isn't in what ${allowed.kinds.map((k) => k.name).join(" or ")} takes (${allowed.groups.map(nameOf).join(", ") || "nothing"})` });
     }
@@ -256,7 +292,7 @@ export function revertFeature(items: Item[], holderKey: string, feature: string,
 export function differencesFrom(items: Item[], key: string): { holder: string; features: string[] }[] {
   const under = featuresUnder(items, key).map((f) => f.key);
   return items
-    .filter((i): i is Holder => (i.kind === "thing" || i.kind === "thing-kind") && featuresOf(items, i.key).some((f) => f.route.includes(key)))
+    .filter((i): i is Holder => isHolder(i) && featuresOf(items, i.key).some((f) => f.route.includes(key)))
     .map((h) => ({ holder: h.key, features: under.filter((f) => hasDifference(h, f) || (!!(h.features ?? []).includes(f) && !!offAbove(items, h, f))) }))
     .filter((d) => d.features.length > 0);
 }
@@ -302,7 +338,7 @@ export function removeFeature(items: Item[], key: string): Item[] {
         const moved = i.in === key ? { ...i, in: gone.in } : i;
         return moved.has ? { ...moved, has: moved.has.filter(keep) } : moved;
       }
-      if (i.kind !== "thing" && i.kind !== "thing-kind") return i;
+      if (!isHolder(i)) return i;
       const lists = tidy({ ...i, features: i.features?.filter(keep), featuresOff: i.featuresOff?.filter(keep) } as Holder);
       if (lists.kind === "thing") return { ...lists, fields: lists.fields.map((f) => (f.of === key ? { field: f.field, value: f.value } : f)) };
       return tidy({ ...lists, values: lists.values?.filter((v) => v.of !== key) });

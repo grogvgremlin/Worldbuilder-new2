@@ -2,7 +2,9 @@
 // isn't in it, at the side, ready to be brought in.
 //   - grouped by kind, flavours under their kind, each group folding (Fold all / Open all);
 //   - tap to select (several at once), double-tap to open the item;
-//   - drag a row by its handle (and everything selected with it) onto the diagram: on a box, inside it (a tree) or
+//   - drag a row (and everything selected with it) onto the diagram, no tap first (owner, 6 Dec: "that
+//     should only be needed for several at once"): with a mouse at once; on a touch screen after a short
+//     hold, so a quick swipe still scrolls the list; or at once by its handle. On a box, inside it (a tree) or
 //     connected to it (a network); elsewhere, in scope at the top (a tree) or into the workspace (a
 //     network). A box dragged onto this panel goes out of scope;
 //   - or select and tap Bring in, which puts them at the top (a tree), in the workspace (a network), or
@@ -16,6 +18,8 @@ import { iconOf } from "../../../world/kinds";
 import type { AppData } from "../../app-data";
 import { useFoldAll } from "./fold-all";
 import { DOUBLE_TAP_MS } from "./gestures";
+
+const HOLD_MS = 350; // on a touch screen, a row held this long is picked up to drag
 
 // On a group view: the groups Bring in can put them in, and which.
 export type IntoChoice = { groups: { key: string; name: string }[]; value: string | null; onChange: (key: string) => void };
@@ -45,7 +49,7 @@ export function ScopePanel({ data, world, things, network, into, selected, onSel
   onSelect: (keys: string[]) => void;
   onOpen: (key: string) => void;
   onBringIn: (keys: string[]) => void;
-  onCarry: (keys: string[], e: ReactPointerEvent) => void; // a drag begins
+  onCarry: (keys: string[], e: ReactPointerEvent, holdMs?: number) => void; // a drag begins (after a hold, on touch)
 }) {
   const folds = useFoldAll();
   const lastTap = useRef<{ key: string; time: number } | null>(null);
@@ -82,7 +86,7 @@ export function ScopePanel({ data, world, things, network, into, selected, onSel
             {g.list.map((t) => (
               <li key={t.key}>
                 <div className="scope-line">
-                  <button className={"area-row scope-row" + (selected.includes(t.key) ? " on" : "")} onClick={() => tap(t.key)}>
+                  <button className={"area-row scope-row" + (selected.includes(t.key) ? " on" : "")} onClick={() => tap(t.key)} onPointerDown={(e) => onCarry(selected.includes(t.key) ? chosen : [t.key], e, e.pointerType === "mouse" ? 0 : HOLD_MS)}>
                     {iconOf(data.items, t)} {t.name}
                   </button>
                   {/* A handle to drag by, so the list still scrolls on a phone. */}

@@ -438,7 +438,7 @@ main:has(.diagram-wrap) { max-width: none; }
 
 /* The Out of scope panel and a carry from it (owner, 28 Nov). */
 .side-column { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.scope-line { display: flex; align-items: center; gap: 4px; } .scope-line .scope-row { flex: 1; }
+.scope-line { display: flex; align-items: center; gap: 4px; } .scope-line .scope-row { flex: 1; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .drag-handle { touch-action: none; user-select: none; cursor: grab; padding: 4px 8px; color: var(--muted); font-size: 1.1rem; }
 .side-column .scope-panel { max-height: 45dvh; overflow: auto; }
 .scope-panel .scope-row.on { background: var(--panel); outline: 2px solid var(--link); border-radius: 6px; }

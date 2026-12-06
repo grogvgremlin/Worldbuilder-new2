@@ -79,7 +79,9 @@ function labelOf(screen: Screen, data: AppData): string {
     case "place":
     case "thing-kind":
     case "link-kind":
+    case "feature":
       return nameOf(screen.key);
+    case "new-feature":
     case "new-kind":
     case "new-item":
       return "New";

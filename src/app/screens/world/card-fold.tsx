@@ -5,7 +5,7 @@
 import { useState, type ReactNode } from "react";
 import { recalled, rememberAll, useRemembered } from "./remembered";
 
-export type Card = "item" | "link" | "thing-kind" | "link-kind";
+export type Card = "item" | "link" | "thing-kind" | "link-kind" | "feature";
 
 // Fold all · Open all for one sort of card; `epoch` goes on the card's key so its sections redraw.
 export function useCardFolds(card: Card) {

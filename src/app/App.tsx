@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from "react";
 import { AppData, type Draft } from "./app-data";
-import type { LinkKind } from "../items/items";
+import type { Feature, LinkKind } from "../items/items";
 import type { TabId } from "../packages/package-sheets";
 import { LibraryScreen } from "./screens/LibraryScreen";
 import { GameScreen } from "./screens/GameScreen";
@@ -29,8 +29,9 @@ import { WorldsScreen } from "./screens/world/WorldsScreen";
 import { NewKindScreen, WorldScreen, type NewKindWhat } from "./screens/world/WorldScreen";
 import { PlaceScreen } from "./screens/world/PlaceScreen";
 import { LinkKindScreen, ThingKindScreen } from "./screens/world/KindScreens";
+import { FeatureScreen } from "./screens/world/FeatureScreen";
 import { LinkScreen } from "./screens/world/LinkScreen";
-import { worldOf } from "../world/world";
+import { newFeature, worldOf } from "../world/world";
 import { WorldBar } from "./screens/world/Trail";
 
 export type Screen =
@@ -56,6 +57,8 @@ export type Screen =
   | { name: "new-item"; world: string; kind?: string; token?: string; title?: string; only?: string[]; container?: "group"; copyOf?: string }
   | { name: "thing-kind"; key: string }
   | { name: "link-kind"; key: string }
+  | { name: "feature"; key: string }
+  | { name: "new-feature"; world: string; form: Feature["form"]; for?: "items" | "connectors"; of?: string; in?: string; token?: string }
   | { name: "link"; key: string }
   | { name: "new-kind"; world: string; what: NewKindWhat; token?: string; draft?: Partial<LinkKind> };
 
@@ -209,6 +212,10 @@ function render(screen: Screen, data: AppData, nav: Nav, draft: Draft | null, se
       return <LinkScreen key={screen.key} data={data} nav={nav} linkKey={screen.key} />;
     case "link-kind":
       return <LinkKindScreen key={screen.key} data={data} nav={nav} kindKey={screen.key} />;
+    case "feature":
+      return <FeatureScreen key={screen.key} data={data} nav={nav} featureKey={screen.key} />;
+    case "new-feature":
+      return <FeatureScreen key={`${screen.form}|${screen.of ?? ""}|${screen.in ?? ""}`} data={data} nav={nav} token={screen.token} draft={newFeature(data.items, screen.world, "", screen.form, { ...(screen.for === "connectors" ? { for: "connectors" } : {}), ...(screen.of ? { of: screen.of } : {}), ...(screen.in ? { in: screen.in } : {}) })} />;
     case "library":
       return <LibraryScreen data={data} nav={nav} onDraft={(d) => (setDraft(d), nav.open({ name: "draft" }))} />;
     case "game":

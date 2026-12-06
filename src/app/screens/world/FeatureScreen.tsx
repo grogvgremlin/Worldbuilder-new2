@@ -1,0 +1,260 @@
+// World → Kinds → Features: the list in the Features tabs, and one feature's card (a group, a
+// feature, a preset or a package), made and edited in the app (owner, 5 Dec: "where they're made:
+// Kinds"). Design: build log "5 Dec 2026: World — features design"; stored shape and core:
+// src/world/features.ts ("6 Dec 2026: World — F1a, the stored shape").
+// A feature's card: its group and fields, its presets; a preset's card: its values; a package's
+// card: what it has. Each lists where it's on, and the items that differ from it, to relink.
+import { useState } from "react";
+import type { Feature, Item } from "../../../items/items";
+import { featuresIn, newKey } from "../../../world/world";
+import { differencesFrom, featuresOf, relinkTo, removeFeature } from "../../../world/features";
+import type { AppData } from "../../app-data";
+import type { Nav } from "../../App";
+import { ChoicesBox, TextBox, ValueBox } from "./text-box";
+import { CardFold } from "./card-fold";
+import { settle } from "./pending";
+
+type For = "items" | "connectors";
+const FORM_WORDS: Record<Feature["form"], string> = { group: "group of features", feature: "feature", preset: "preset", package: "package" };
+const sameFor = (f: Feature, which: For) => (f.for ?? "items") === which;
+
+// --- The list (Kinds → Items → Features, Connectors → Connector features) ----------------------------
+
+export function FeatureList({ data, nav, world, which }: { data: AppData; nav: Nav; world: string; which: For }) {
+  const all = featuresIn(data.items, world).filter((f) => sameFor(f, which));
+  const groups = all.filter((f) => f.form === "group");
+  const add = (form: Feature["form"]) => nav.open({ name: "new-feature", world, form, for: which });
+  const top = (form: Feature["form"]) => all.filter((f) => f.form === form && (!f.in || !groups.some((g) => g.key === f.in)));
+  return (
+    <>
+      <p className="sub">What {which === "items" ? "an item" : "a connector"} has ({which === "items" ? "walls, barracks, a jetty" : "paved, a toll"}), with fields to fill in. A preset is a feature with values filled in; a package lists features and presets. They're activated on templates and items, not copied: a change here reaches everything they're on.</p>
+      {groups.filter((g) => !g.in || !groups.some((x) => x.key === g.in)).map((g) => <GroupRows key={g.key} data={data} nav={nav} all={all} group={g} depth={0} />)}
+      {top("feature").length > 0 && groups.length > 0 && <div className="sub field-group">Not in a group</div>}
+      <ul className="list kind-rows">{top("feature").map((f) => <FeatureRow key={f.key} data={data} nav={nav} all={all} feature={f} depth={0} />)}</ul>
+      {all.length === 0 && <p className="sub">None yet.</p>}
+      <div className="buttons">
+        <button onClick={() => add("feature")}>+ New feature</button>
+        <button onClick={() => add("group")}>+ New group</button>
+      </div>
+      <div className="sub field-group kinds-subhead">Packages</div>
+      <ul className="list kind-rows">
+        {all.filter((f) => f.form === "package").map((p) => (
+          <li key={p.key}>
+            <button onClick={() => nav.open({ name: "feature", key: p.key })}>
+              <span className="title">{p.name}</span>
+              <span className="sub">{(p.has ?? []).map((k) => all.find((f) => f.key === k)?.name ?? "?").join(", ") || "nothing in it yet"}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="buttons"><button onClick={() => add("package")}>+ New package</button></div>
+    </>
+  );
+}
+
+function GroupRows({ data, nav, all, group, depth }: { data: AppData; nav: Nav; all: Feature[]; group: Feature; depth: number }) {
+  const inside = all.filter((f) => f.in === group.key);
+  return (
+    <details className="fold feature-group" open style={{ marginLeft: depth * 16 }}>
+      <summary>
+        {group.name} <button className="link" onClick={(e) => (e.preventDefault(), nav.open({ name: "feature", key: group.key }))}>⚙</button>
+      </summary>
+      {inside.filter((f) => f.form === "group").map((g) => <GroupRows key={g.key} data={data} nav={nav} all={all} group={g} depth={depth + 1} />)}
+      <ul className="list kind-rows">{inside.filter((f) => f.form === "feature").map((f) => <FeatureRow key={f.key} data={data} nav={nav} all={all} feature={f} depth={0} />)}</ul>
+    </details>
+  );
+}
+
+// A feature, its presets folding under it (owner, 5 Dec: "presets sit under their feature, folded").
+function FeatureRow({ nav, all, feature, depth }: { data: AppData; nav: Nav; all: Feature[]; feature: Feature; depth: number }) {
+  const [open, setOpen] = useState(false);
+  const presets = all.filter((p) => p.form === "preset" && p.of === feature.key);
+  return (
+    <li>
+      <div className="ordered-row" style={{ paddingLeft: depth * 18 }}>
+        {presets.length > 0 ? <button className="twisty" aria-label={open ? "Fold" : "Unfold"} onClick={() => setOpen(!open)}>{open ? "▾" : "▸"}</button> : <span className="twisty-space" />}
+        <button onClick={() => nav.open({ name: "feature", key: feature.key })}>
+          <span className="title">{feature.name}</span>
+          <span className="sub">{[presets.length ? `${presets.length} preset${presets.length === 1 ? "" : "s"}` : "", (feature.fields ?? []).map((f) => f.name).join(", ")].filter(Boolean).join(" · ") || "no fields yet"}</span>
+        </button>
+      </div>
+      {open && (
+        <ul className="list kind-rows">
+          {presets.map((p) => (
+            <li key={p.key} className="ordered-row" style={{ paddingLeft: (depth + 1) * 18 }}>
+              <span className="twisty-space" />
+              <button onClick={() => nav.open({ name: "feature", key: p.key })}>
+                <span className="title">↳ {p.name}</span>
+                <span className="sub">{(p.values ?? []).map((v) => `${v.field} ${v.value}`).join(", ") || "no values yet"}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+// --- One feature's card --------------------------------------------------------------------------
+
+// A new one is its own card from the start, saved once it has a name (as kinds are: owner, 28 Nov).
+export function FeatureScreen({ data, nav, featureKey, draft, token }: { data: AppData; nav: Nav; featureKey?: string; draft?: Feature; token?: string }) {
+  const [, setChanged] = useState(0);
+  const [local, setLocal] = useState<Feature | undefined>(draft);
+  const [field, setField] = useState("");
+  const saved = featureKey ? data.items.find((i): i is Feature => i.kind === "feature" && i.key === featureKey) : undefined;
+  const feature = saved ?? local;
+  if (!feature) return <p className="hint">This feature isn't in the world any more.</p>;
+  const isDraft = !saved;
+  const save = async (items: Item[]) => (await data.setItems(items), setChanged((n) => n + 1));
+  const change = async (patch: Partial<Feature>) => {
+    const next = { ...feature, ...patch } as Feature;
+    if (saved) return save(data.items.map((i) => (i.key === saved.key ? next : i)));
+    if (!next.name.trim()) return setLocal(next);
+    const key = newKey(data.items, next.world, "feature", next.name);
+    await data.setItems(settle(token, [...data.items, { ...next, key, name: next.name.trim() }], key));
+    nav.back();
+    nav.open({ name: "feature", key });
+  };
+  const all = featuresIn(data.items, feature.world).filter((f) => sameFor(f, feature.for ?? "items"));
+  const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? "?";
+  const below = (g: string): string[] => all.filter((f) => f.form === "group" && f.in === g).flatMap((f) => [f.key, ...below(f.key)]);
+  const groupChoices = all.filter((f) => f.form === "group" && f.key !== feature.key && !below(feature.key).includes(f.key));
+  const of = feature.form === "preset" ? all.find((f) => f.key === feature.of) : undefined;
+  const fields = feature.fields ?? [];
+  const setFields = (next: Feature["fields"]) => change({ fields: next?.length ? next : undefined });
+  const remove = async () => {
+    const presets = all.filter((p) => p.of === feature.key).length;
+    if (!confirm(`Remove ${feature.name}?${presets ? ` Its ${presets} preset${presets === 1 ? "" : "s"} go too.` : ""} Items keep their own values, as fields of their own.`)) return;
+    await save(removeFeature(data.items, feature.key));
+    nav.back();
+  };
+
+  return (
+    <article className="card">
+      <p className="sub">{isDraft ? `A new ${FORM_WORDS[feature.form]}${of ? ` of ${of.name}` : ""}: nothing is saved until it has a name.` : `A ${FORM_WORDS[feature.form]}${feature.for === "connectors" ? ", for connectors" : ""}${of ? ` of ${of.name}` : ""}.`}</p>
+      <TextBox className="name-box" autoFocus={isDraft} value={feature.name} placeholder={`Its name (${feature.form === "preset" ? "stone walls" : feature.form === "package" ? "fortified town" : feature.form === "group" ? "defences" : "walls"})`} onSave={(v) => v && change({ name: v })} />
+      <TextBox className="filter" value={feature.about ?? ""} placeholder="What it means (one line)" onSave={(v) => change({ about: v || undefined })} />
+
+      {(feature.form === "feature" || feature.form === "group") && (
+        <div className="field">
+          <span className="label">{feature.form === "group" ? "Sits in" : "Group"}</span>
+          <select value={feature.in ?? ""} onChange={(e) => change({ in: e.target.value || undefined })}>
+            <option value="">(none)</option>
+            {groupChoices.map((g) => <option key={g.key} value={g.key}>{g.name}</option>)}
+          </select>
+        </div>
+      )}
+
+      {feature.form === "feature" && (
+        <CardFold card="feature" id="fields" title="Fields" startOpen>
+          <p className="sub">Filled in on each item it's on, or by a preset.</p>
+          {fields.map((f, n) => (
+            <div className="field kind-field" key={`${f.name}-${n}`}>
+              <TextBox className="field-box" value={f.name} onSave={(v) => v && setFields(fields.map((g, j) => (j === n ? { ...g, name: v } : g)))} />
+              <TextBox className="field-box" value={f.about ?? ""} placeholder="hint" onSave={(v) => setFields(fields.map((g, j) => (j === n ? { ...g, about: v || undefined } : g)))} />
+              <ChoicesBox choices={f.choices} onSave={(choices) => setFields(fields.map((g, j) => (j === n ? { ...g, choices } : g)))} />
+              <span className="row-buttons"><button className="link remove-x" onClick={() => setFields(fields.filter((_, j) => j !== n))} aria-label="Remove">✕</button></span>
+            </div>
+          ))}
+          <div className="inline-add">
+            <input className="filter" placeholder="New field (e.g. height)" value={field} onChange={(e) => setField(e.target.value)} onKeyDown={(e) => e.key === "Enter" && field.trim() && (setFields([...fields, { name: field.trim() }]), setField(""))} />
+            <button disabled={!field.trim()} onClick={() => (setFields([...fields, { name: field.trim() }]), setField(""))}>Add</button>
+          </div>
+        </CardFold>
+      )}
+
+      {feature.form === "feature" && !isDraft && (
+        <CardFold card="feature" id="presets" title={`Presets (${all.filter((p) => p.of === feature.key).length})`}>
+          <ul className="list">
+            {all.filter((p) => p.form === "preset" && p.of === feature.key).map((p) => (
+              <li key={p.key}><button onClick={() => nav.open({ name: "feature", key: p.key })}><span className="title">{p.name}</span><span className="sub">{(p.values ?? []).map((v) => `${v.field} ${v.value}`).join(", ") || "no values yet"}</span></button></li>
+            ))}
+          </ul>
+          <div className="buttons"><button onClick={() => nav.open({ name: "new-feature", world: feature.world, form: "preset", for: feature.for, of: feature.key })}>+ New preset</button></div>
+        </CardFold>
+      )}
+
+      {feature.form === "preset" && of && (
+        <CardFold card="feature" id="values" title="Values" startOpen>
+          <p className="sub">Filled in wherever it's on; an item can still set its own (a difference).</p>
+          {(of.fields ?? []).map((f) => {
+            const value = feature.values?.find((v) => v.field === f.name)?.value ?? "";
+            const rest = (feature.values ?? []).filter((v) => v.field !== f.name);
+            return (
+              <div className="field" key={f.name}>
+                <span className="label">{f.name}</span>
+                <ValueBox value={value} choices={f.choices} placeholder={f.about ?? ""} onSave={(v) => change({ values: v.trim() ? [...rest, { field: f.name, value: v }] : rest.length ? rest : undefined })} />
+              </div>
+            );
+          })}
+          {(of.fields ?? []).length === 0 && <p className="sub">{of.name} has no fields yet.</p>}
+          <button className="link" onClick={() => nav.open({ name: "feature", key: of.key })}>Open {of.name}</button>
+        </CardFold>
+      )}
+
+      {feature.form === "package" && (
+        <CardFold card="feature" id="has" title={`What it has (${(feature.has ?? []).length})`} startOpen>
+          <ul className="list">
+            {(feature.has ?? []).map((k, n) => (
+              <li key={k} className="ordered-row">
+                <button onClick={() => nav.open({ name: "feature", key: k })}><span className="title">{nameOf(k)}</span><span className="sub">{FORM_WORDS[all.find((f) => f.key === k)?.form ?? "feature"]}</span></button>
+                <button className="link remove-x" aria-label="Take out" onClick={() => change({ has: (feature.has ?? []).filter((_, j) => j !== n) })}>✕</button>
+              </li>
+            ))}
+          </ul>
+          <div className="inline-add">
+            <select value="" onChange={(e) => e.target.value && change({ has: [...(feature.has ?? []), e.target.value] })}>
+              <option value="">Add a feature or preset…</option>
+              {all.filter((f) => (f.form === "feature" || f.form === "preset") && !(feature.has ?? []).includes(f.key)).map((f) => <option key={f.key} value={f.key}>{f.form === "preset" ? `${f.name} (${nameOf(f.of ?? "")})` : f.name}</option>)}
+            </select>
+          </div>
+        </CardFold>
+      )}
+
+      {feature.form === "group" && !isDraft && (
+        <CardFold card="feature" id="inside" title="In this group" startOpen>
+          <ul className="list">
+            {all.filter((f) => f.in === feature.key).map((f) => <li key={f.key}><button onClick={() => nav.open({ name: "feature", key: f.key })}><span className="title">{f.name}</span><span className="sub">{FORM_WORDS[f.form]}</span></button></li>)}
+          </ul>
+          <div className="buttons"><button onClick={() => nav.open({ name: "new-feature", world: feature.world, form: "feature", for: feature.for, in: feature.key })}>+ New feature here</button></div>
+        </CardFold>
+      )}
+
+      {feature.form !== "group" && !isDraft && <WhereItsOn data={data} nav={nav} feature={feature} save={save} />}
+
+      {!isDraft && <div className="buttons"><button className="danger" onClick={remove}>Remove {feature.name}</button></div>}
+    </article>
+  );
+}
+
+// Where it's on, and who differs (owner, 5 Dec: editing "lists the items that differ and asks whether
+// to relink them").
+function WhereItsOn({ data, nav, feature, save }: { data: AppData; nav: Nav; feature: Feature; save: (items: Item[]) => Promise<void> }) {
+  const holders = data.items.filter((i) => (i.kind === "thing" || i.kind === "thing-kind") && i.world === feature.world && featuresOf(data.items, i.key).some((f) => f.route.includes(feature.key)));
+  const differ = differencesFrom(data.items, feature.key);
+  const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? "?";
+  return (
+    <CardFold card="feature" id="on" title={`Where it's on (${holders.length})`}>
+      {holders.length === 0 && <p className="sub">Not on any template or item yet.</p>}
+      <ul className="list">
+        {holders.map((h) => {
+          const d = differ.find((x) => x.holder === h.key);
+          return (
+            <li key={h.key}>
+              <button onClick={() => nav.open(h.kind === "thing" ? { name: "place", key: h.key } : { name: "thing-kind", key: h.key })}>
+                <span className="title">{h.name}{d ? " ◆" : ""}</span>
+                <span className="sub">{h.kind === "thing-kind" ? "item template" : "item"}{d ? ` · differs: ${d.features.map(nameOf).join(", ")}` : ""}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      {differ.length > 0 && (
+        <div className="buttons">
+          <button onClick={() => confirm(`Relink ${differ.length}: their own values and switches for ${feature.name} go, and they follow it again?`) && save(relinkTo(data.items, differ.map((d) => d.holder), feature.key))}>Relink the {differ.length} that differ</button>
+        </div>
+      )}
+    </CardFold>
+  );
+}

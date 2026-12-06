@@ -7,6 +7,7 @@
 import { useState } from "react";
 import type { Item, LinkKind, ThingKind } from "../../../items/items";
 import { LinkKindScreen, ThingKindScreen } from "./KindScreens";
+import { FeatureList } from "./FeatureScreen";
 import { linkKindsIn, linksIn, newLinkKind, newThingKind, removeThingKind, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
 import { SwipeRow } from "../../swipe";
 import type { AppData } from "../../app-data";
@@ -135,9 +136,8 @@ function Kinds({ data, nav, world, save }: Part) {
           {forConnectors.size ? templates("connectors") : <p className="sub">None yet: a network type's card sets its matching kind of item.</p>}
         </>
       )}
-      {(tab === "features" || tab === "connector-features") && (
-        <p className="sub">What {tab === "features" ? "an item" : "a connector"} has ({tab === "features" ? "walls, barracks, a jetty" : "paved, a toll"}), with fields; presets and packages of them. None yet.</p>
-      )}
+      {tab === "features" && <FeatureList data={data} nav={nav} world={world} which="items" />}
+      {tab === "connector-features" && <FeatureList data={data} nav={nav} world={world} which="connectors" />}
     </>
   );
 }

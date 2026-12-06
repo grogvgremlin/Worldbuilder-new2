@@ -587,6 +587,10 @@ export const ThingKind = z.strictObject({
   icon: z.string().optional(), // a symbol or emoji, shown on the Diagram and in lists
   fields: z.array(KindField), // the fields offered on a thing of this kind
   about: z.string().optional(),
+  // A kind is a template (owner, 5 Dec): features, presets and packages activated on it reach its
+  // items (and its flavours' items), linked; see Feature below.
+  features: z.array(z.string()).optional(), // feature, preset or package keys
+  featuresOff: z.array(z.string()).optional(), // a feature key, or "route>feature" (off only as that route brings it)
 });
 export type ThingKind = z.infer<typeof ThingKind>;
 
@@ -737,6 +741,10 @@ export const Thing = z.strictObject({
   fields: z.array(ThingField),
   otherNames: z.array(ThingName).optional(),
   tags: z.array(z.string()).optional(),
+  // Features activated here (owner, 5 Dec): linked, never copied. Its own values are in `fields`, with
+  // `of` the feature's key (a difference from what's inherited).
+  features: z.array(z.string()).optional(), // feature, preset or package keys
+  featuresOff: z.array(z.string()).optional(), // a feature key, or "route>feature" (off only as that route brings it)
 });
 export type Thing = z.infer<typeof Thing>;
 
@@ -782,8 +790,30 @@ export const Link = z.strictObject({
 });
 export type Link = z.infer<typeof Link>;
 
-export const WORLD_KINDS = ["thing-kind", "link-kind", "thing", "link"] as const;
+// A feature (owner, 4–5 Dec; build log "5 Dec 2026: World — features design" and "6 Dec 2026: World —
+// F1a, the stored shape"): what an item has (walls, barracks, a jetty), as a kind is what it is. One
+// sort, four forms: a group of features (and sub-groups); a feature with its fields; a preset, a
+// feature with values filled in (stone walls); a package, a list of features and presets. Activated
+// on kinds and items, never copied: linked all the way down.
+export const FeatureValue = z.strictObject({ field: z.string(), value: z.string() });
+export type FeatureValue = z.infer<typeof FeatureValue>;
+export const Feature = z.strictObject({
+  ...common,
+  kind: z.literal("feature"),
+  world: z.string(),
+  form: z.enum(["group", "feature", "preset", "package"]),
+  for: z.enum(["items", "connectors"]).optional(), // absent: items
+  in: z.string().optional(), // a group or feature: the group it sits in
+  fields: z.array(KindField).optional(), // a feature: its fields
+  of: z.string().optional(), // a preset: its feature
+  values: z.array(FeatureValue).optional(), // a preset: the values it fills in
+  has: z.array(z.string()).optional(), // a package: its features and presets
+  about: z.string().optional(),
+});
+export type Feature = z.infer<typeof Feature>;
 
-export const Item = z.discriminatedUnion("kind", [Game, Package, RaceProfile, Unit, Equipment, MagicItem, SpecialRule, Spell, Lore, SlotKind, ArmyList, CompositionRule, Patch, Source, SettingValue, Sandbox, Context, Roster, ThingKind, LinkKind, Thing, Link]);
+export const WORLD_KINDS = ["thing-kind", "link-kind", "feature", "thing", "link"] as const;
+
+export const Item = z.discriminatedUnion("kind", [Game, Package, RaceProfile, Unit, Equipment, MagicItem, SpecialRule, Spell, Lore, SlotKind, ArmyList, CompositionRule, Patch, Source, SettingValue, Sandbox, Context, Roster, ThingKind, LinkKind, Feature, Thing, Link]);
 export type Item = z.infer<typeof Item>;
 export type ItemKind = Item["kind"];

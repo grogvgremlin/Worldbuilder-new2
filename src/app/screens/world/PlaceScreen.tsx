@@ -194,7 +194,8 @@ function Fields({ data, thing, editing, change }: { data: AppData; thing: Thing;
   };
   const offered = new Set(kinds.flatMap((k) => k.fields.map((f) => `${k.key}|${f.name}`)));
   // Filled in under a kind the thing no longer has, or not offered by its kind: shown as they are.
-  const others = thing.fields.filter((f) => !f.of || !offered.has(`${f.of}|${f.field}`));
+  const isFeature = (of: string) => data.items.some((i) => i.kind === "feature" && i.key === of); // a feature's values: its own section (F1b)
+  const others = thing.fields.filter((f) => !f.of || (!offered.has(`${f.of}|${f.field}`) && !isFeature(f.of)));
   const groups = kinds.map((k) => ({ title: kinds.length > 1 ? k.name : "", of: k.key as string | undefined, fields: k.fields.map((f) => ({ name: f.name, about: f.about, choices: f.choices })) }));
   const rows = groups.map((g) => ({ ...g, fields: editing ? g.fields : g.fields.filter((f) => valueOf(g.of, f.name)) })).filter((g) => g.fields.length > 0);
   if (!editing && rows.length === 0 && others.length === 0) return null;

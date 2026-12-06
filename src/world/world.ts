@@ -5,7 +5,7 @@
 // content, never code).
 
 import { slug } from "../items/keys";
-import type { Item, Link, LinkKind, Sandbox, Thing, ThingKind, ThingName } from "../items/items";
+import type { Feature, Item, Link, LinkKind, Sandbox, Thing, ThingKind, ThingName } from "../items/items";
 import starter from "./starter-world.json";
 import sample from "./sample-world.json";
 
@@ -55,7 +55,7 @@ export function isWorldItem(item: Item): boolean {
 // A world item's key reads world.kind.name: "averland-borders.thing.averheim". The world keeps
 // two worlds' Averheims apart; the kind keeps a thing and a kind of the same name apart.
 
-const KIND_IN_KEY: Record<string, string> = { thing: "thing", "thing-kind": "kind", "link-kind": "link-kind", link: "link" };
+const KIND_IN_KEY: Record<string, string> = { thing: "thing", "thing-kind": "kind", "link-kind": "link-kind", link: "link", feature: "feature" };
 
 export function newKey(items: Item[], world: string, kind: keyof typeof KIND_IN_KEY | string, name: string): string {
   const base = `${world}.${KIND_IN_KEY[kind] ?? kind}.${slug(name) || "unnamed"}`;
@@ -149,6 +149,16 @@ export function newThing(items: Item[], world: string, name: string, kinds: stri
 export function newThingKind(items: Item[], world: string, name: string, extra: Partial<ThingKind> = {}): ThingKind {
   const key = name.trim() ? newKey(items, world, "thing-kind", name) : "";
   return { key, kind: "thing-kind", world, name: name.trim(), fields: [], ...extra };
+}
+
+// A feature, preset, package or group of features (owner, 5 Dec).
+export function newFeature(items: Item[], world: string, name: string, form: Feature["form"], extra: Partial<Feature> = {}): Feature {
+  const key = name.trim() ? newKey(items, world, "feature", name) : "";
+  return { key, kind: "feature", world, name: name.trim(), form, ...extra };
+}
+
+export function featuresIn(items: Item[], world: string, form?: Feature["form"]): Feature[] {
+  return items.filter((i): i is Feature => i.kind === "feature" && i.world === world && (!form || i.form === form));
 }
 
 // A link kind with what its sort starts with: a tree its (empty) list of items at the top; a link

@@ -31,7 +31,7 @@ import { itemsWithMisfits, flagsIn, refusal, takesText, tickWithFlavours, withLi
 import { containerOf } from "../../../world/containers";
 import { thingKindsIn, shownAs } from "../../../world/world";
 import type { AppData } from "../../app-data";
-import { FlagButtons, MisfitList } from "./misfit-list";
+import { FlagButtons, MisfitList, type FlagView } from "./misfit-list";
 import { iconOf } from "../../../world/kinds";
 import { linkKindsIn, removeThing, worldOf } from "../../../world/world";
 import { arrangedLayout, boxesThatMove, hasHandPlacing, LOOSE_BLOCK, moveBoxes, NODE_H, NODE_W, ROOT, setThumbOffset, thumbOffsets, tidyLayout, type Box, type Direction } from "../../../world/diagram";
@@ -1103,6 +1103,13 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     setDview(v);
   };
 
+  // A flag's view (owner, 6 Dec: the ⚠ offers "open the tree"): switched to, its items picked.
+  const showFlag = (v: FlagView) => {
+    changeView(v.type === "tree" ? { type: "tree", trees: [v.kind] } : v.type === "network" ? { type: "network", networks: [v.kind] } : { type: "group", groups: [v.kind] });
+    setSelected(v.type === "group" ? v.items.map((k) => `${v.kind}::${k}`) : v.items);
+    setMisfitsShown(false);
+  };
+
   // --- Delete and Backspace (owner, 1 Dec) -----------------------------------------------------------
   // On what's selected: Delete asks (out of scope, or delete completely); Shift+Delete deletes at once.
   // Undo brings it back. Ignored while typing in a box.
@@ -1371,7 +1378,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           <div className="popup" onClick={(e) => e.stopPropagation()}>
             <button className="link popup-close" aria-label="Close" onClick={() => setMisfitsShown(false)}>✕</button>
             <h2>Flagged</h2>
-            <MisfitList data={data} nav={nav} misfits={misfits} save={(items) => undo.apply(items)} />
+            <MisfitList data={data} nav={nav} misfits={misfits} save={(items) => undo.apply(items)} onShow={showFlag} />
           </div>
         </div>
       )}

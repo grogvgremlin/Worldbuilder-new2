@@ -8,6 +8,21 @@ import type { Level } from "../../../world/positions";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { SwipeRow } from "../../swipe";
+import { viewOfFlag } from "../../../world/views";
+import { remember } from "./remembered";
+
+export type FlagView = NonNullable<ReturnType<typeof viewOfFlag>>;
+
+// Shows a flag's view on the Diagram from elsewhere (a kind's card): the view is set as remembered,
+// then the Diagram opens. The Diagram itself passes its own, which also picks the items.
+function showFromElsewhere(nav: Nav, world: string, v: FlagView) {
+  remember(`${world}|view-type`, v.type);
+  if (v.type === "tree") (remember(`${world}|tree`, v.kind), remember(`${world}|view-trees`, [v.kind]));
+  if (v.type === "network") remember(`${world}|view-networks`, [v.kind]);
+  if (v.type === "group") remember(`${world}|view-groups`, [v.kind]);
+  remember(`${world}|tab`, "diagram");
+  nav.popTo(0);
+}
 
 export const LEVEL_WORDS: Record<Level, string> = { break: "Breaks things", warn: "Out of place", info: "Information" };
 
@@ -39,8 +54,9 @@ export function FlagButtons({ flags, onOpen }: { flags: Misfit[]; onOpen: () => 
 }
 
 // Each flag: its triangle, what it's about (both ends of a link, or the item), why; swipe a link away.
-export function MisfitList({ data, nav, misfits, save }: { data: AppData; nav: Nav; misfits: Misfit[]; save: (items: Item[]) => Promise<void> }) {
+export function MisfitList({ data, nav, misfits, save, onShow }: { data: AppData; nav: Nav; misfits: Misfit[]; save: (items: Item[]) => Promise<void>; onShow?: (v: FlagView) => void }) {
   const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? key;
+  const world = data.openWorld ?? "";
   if (misfits.length === 0) return <p className="sub">Nothing flagged.</p>;
   return (
     <>
@@ -48,6 +64,7 @@ export function MisfitList({ data, nav, misfits, save }: { data: AppData; nav: N
       <ul className="list">
         {misfits.map((m, n) => {
           const link = m.link;
+          const view = viewOfFlag(data.items, world, m);
           const row = (
             <div className="misfit-row">
               <span>
@@ -63,6 +80,11 @@ export function MisfitList({ data, nav, misfits, save }: { data: AppData; nav: N
                 ) : null}
               </span>
               <span className={`sub flag-why-${m.level}`}>{m.why}</span>
+              {/* What to do about it (owner, 6 Dec: "open the card, or open the tree"). */}
+              <span className="flag-offers">
+                <button className="link" onClick={() => nav.open(link ? { name: "link", key: link.key } : { name: "place", key: m.item! })}>Open card</button>
+                {view && <> · <button className="link" onClick={() => (onShow ? onShow(view) : showFromElsewhere(nav, world, view))}>Open the {view.type} ({nameOf(view.kind)})</button></>}
+              </span>
             </div>
           );
           return (

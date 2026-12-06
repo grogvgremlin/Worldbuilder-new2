@@ -16,6 +16,7 @@ import { fitsTree, linkKindsOf, misfit, refusal } from "./kinds";
 import { linkKindsIn, linksIn, thingsIn } from "./world";
 import { effectiveMembers } from "./groups";
 import { isInScope } from "./places";
+import type { Flag } from "./positions";
 
 // The Loose view (owner, 1 Dec: "a blank sandbox to build items in before I have any connectors or
 // groups"): every loose item (in no tree, group or network, holding no links), and new ones made there.
@@ -158,4 +159,22 @@ export function groupOfBox(boxKey: string): string | null {
 export function networkOfThing(items: Item[], world: string, kinds: string[], thing: string): string | undefined {
   const links = linksIn(items, world);
   return kinds.find((k) => links.some((l) => l.linkKind === k && (l.from === thing || l.to === thing))) ?? kinds[0];
+}
+
+// The Diagram view a flag opens on (owner, 6 Dec: the ⚠ "should offer: open the card, or open the
+// tree"), and the items to pick there: a link's own tree, network or group; an item's first tree it
+// sits in; else none (a link that is part of an item has no view of its own).
+export function viewOfFlag(items: Item[], world: string, flag: Flag): { type: "tree" | "network" | "group"; kind: string; items: string[] } | undefined {
+  const link = flag.link;
+  if (link) {
+    const kind = linkKindsIn(items, world).find((k) => k.key === link.linkKind);
+    const ends = [link.from, link.to];
+    if (kind?.hierarchy === "one parent") return { type: "tree", kind: kind.key, items: ends };
+    if (kind?.hierarchy === "none") return { type: "network", kind: kind.key, items: ends };
+    if (kind?.hierarchy === "several parents") return { type: "group", kind: link.to, items: [link.from] };
+    return undefined;
+  }
+  if (!flag.item) return undefined;
+  const tree = linkKindsOf(items, world, "one parent").find((t) => isInScope(items, world, flag.item!, t.key));
+  return tree ? { type: "tree", kind: tree.key, items: [flag.item] } : undefined;
 }

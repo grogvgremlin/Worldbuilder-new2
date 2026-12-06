@@ -543,3 +543,7 @@ main:has(.diagram-wrap) { max-width: none; }
 .quick-readback, .quick-problems { margin: 8px 0; padding-left: 18px; font-size: 0.9em; }
 .quick-readback li.new { font-weight: 600; }
 .quick-problems li { color: var(--warn); list-style: none; margin-left: -18px; }
+/* The pick bar keeps the same room whether or not anything is picked, so the rows never move under a second tap. */
+.pick-bar { flex-wrap: nowrap; overflow-x: auto; }
+.pick-bar button { flex: none; }
+.pick-bar.idle, .pick-bar .slot { visibility: hidden; }

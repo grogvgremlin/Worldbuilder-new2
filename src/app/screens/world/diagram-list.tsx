@@ -17,7 +17,7 @@ import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { useFoldAll } from "./fold-all";
 import { DOUBLE_TAP_MS } from "./gestures";
-import { BringInButton, type IntoChoice } from "./scope-panel";
+import { BringInButton, PickBar, type IntoChoice } from "./scope-panel";
 
 type Row = { key: string; thing: Thing; note?: string }; // key: what the view calls it (a group view: "group::member")
 
@@ -38,27 +38,23 @@ export function DiagramList({ data, nav, world, inScope, outOfScope, loose, conn
   const pickedIn = picked.filter((k) => inScope.some((r) => r.key === k));
   const pickedOut = picked.filter((k) => outOfScope.some((t) => t.key === k));
   const pickedLoose = pickedOut.filter((k) => loose.some((t) => t.key === k)); // loose and this view takes them
+  // A row key is the item's, or "group::item" in a group view.
+  const open = (key: string) => nav.open({ name: "place", key: key.includes("::") ? key.slice(key.indexOf("::") + 2) : key });
   const containers = linkContainersIn(data.items, world).filter((c) => connectors.some((l) => l.partOf?.includes(c.key)));
   return (
     <div className="diagram-list">
       <section>
         <h3>In scope ({inScope.length})</h3>
-        {pickedIn.length > 0 && (
-          <div className="buttons">
-            <button className="primary" onClick={() => (onTakeOut(pickedIn), setPicked([]))}>Take {pickedIn.length} out of scope</button>
-            <button onClick={() => setPicked([])}>Clear</button>
-          </div>
-        )}
+        <PickBar shown={pickedIn.length > 0} picked={pickedIn} onOpen={open} onClear={() => setPicked([])}>
+          <button className="primary" onClick={() => (onTakeOut(pickedIn), setPicked([]))}>Take {pickedIn.length} out of scope</button>
+        </PickBar>
         <Grouped data={data} world={world} rows={inScope} picked={picked} onPick={setPicked} onOpen={(k) => nav.open({ name: "place", key: k })} />
       </section>
       <section>
         <h3>Out of scope ({outOfScope.length})</h3>
-        {pickedOut.length > 0 && (
-          <div className="buttons">
-            <BringInButton count={pickedOut.length} network={network} into={into} onClick={() => (onBringIn(pickedOut), setPicked([]))} />
-            <button onClick={() => setPicked([])}>Clear</button>
-          </div>
-        )}
+        <PickBar shown={pickedOut.length > 0} picked={pickedOut} onOpen={open} onClear={() => setPicked([])}>
+          <BringInButton count={pickedOut.length} network={network} into={into} onClick={() => (onBringIn(pickedOut), setPicked([]))} />
+        </PickBar>
         <Grouped data={data} world={world} rows={outOfScope.map((t) => ({ key: t.key, thing: t }))} picked={picked} onPick={setPicked} onOpen={(k) => nav.open({ name: "place", key: k })} />
       </section>
       {network && (
@@ -91,12 +87,9 @@ export function DiagramList({ data, nav, world, inScope, outOfScope, loose, conn
       <section>
         <h3>Loose ({loose.length})</h3>
         <p className="sub">In no tree, no group and no network.</p>
-        {pickedLoose.length > 0 && (
-          <div className="buttons">
-            <BringInButton count={pickedLoose.length} network={network} into={into} onClick={() => (onBringIn(pickedLoose), setPicked([]))} />
-            <button onClick={() => setPicked([])}>Clear</button>
-          </div>
-        )}
+        <PickBar shown={pickedLoose.length > 0} picked={pickedLoose} onOpen={open} onClear={() => setPicked([])}>
+          <BringInButton count={pickedLoose.length} network={network} into={into} onClick={() => (onBringIn(pickedLoose), setPicked([]))} />
+        </PickBar>
         <Grouped data={data} world={world} rows={loose.map((t) => ({ key: t.key, thing: t, note: outOfScope.some((o) => o.key === t.key) ? undefined : "this view doesn't take it" }))} picked={picked} onPick={setPicked} onOpen={(k) => nav.open({ name: "place", key: k })} />
       </section>
     </div>

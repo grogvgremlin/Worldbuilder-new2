@@ -11,7 +11,7 @@
 //     in the group chosen beside it (groups: owner, 30 Nov "Bring in at the top for groups makes no sense").
 // Design: design/world-structure.md §3, §5 (views on the same structure). Core: places.ts (a tree's
 // scope), network.ts (a network's).
-import { useRef, type PointerEvent as ReactPointerEvent } from "react";
+import { useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { Thing } from "../../../items/items";
 import { kindTree } from "../../../world/kinds";
 import { iconOf } from "../../../world/kinds";
@@ -72,12 +72,9 @@ export function ScopePanel({ data, world, things, network, into, selected, onSel
     <aside className="area-list scope-panel">
       <div className="sub menu-heading">Out of scope ({things.length}) · drag onto the diagram, or select and Bring in</div>
       <div className="sub">{folds.controls}</div>
-      {chosen.length > 0 && (
-        <div className="buttons">
-          <BringInButton count={chosen.length} network={network} into={into} onClick={() => onBringIn(chosen)} />
-          <button onClick={() => onSelect([])}>Clear</button>
-        </div>
-      )}
+      <PickBar shown={chosen.length > 0} picked={chosen} onOpen={onOpen} onClear={() => onSelect([])}>
+        <BringInButton count={chosen.length} network={network} into={into} onClick={() => onBringIn(chosen)} />
+      </PickBar>
       {things.length === 0 && <p className="sub">Nothing: everything it would take is in scope. Drag a box here to take it out.</p>}
       {groups.map((g) => (
         <details key={`${g.id}|${folds.epoch}`} open={folds.openFor(true)} style={{ marginLeft: g.depth * 10 }}>
@@ -98,5 +95,18 @@ export function ScopePanel({ data, world, things, network, into, selected, onSel
         </details>
       ))}
     </aside>
+  );
+}
+
+// The buttons for what's picked in one list (owner, 6 Dec: "can't open an item by double tap or
+// click"): their room is kept while nothing is picked, so a first tap doesn't move the rows down under
+// the second; Open when one is picked.
+export function PickBar({ shown, picked, onOpen, onClear, children }: { shown: boolean; picked: string[]; onOpen: (key: string) => void; onClear: () => void; children: ReactNode }) {
+  return (
+    <div className={"buttons pick-bar" + (shown ? "" : " idle")} aria-hidden={!shown}>
+      <button className={picked.length === 1 ? "" : "slot"} onClick={() => picked.length === 1 && onOpen(picked[0])}>Open</button>
+      {children}
+      <button onClick={onClear}>Clear</button>
+    </div>
   );
 }

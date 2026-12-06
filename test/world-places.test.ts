@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { LinkKind, Item, Thing } from "../src/items/items";
 import { Item as ItemSchema } from "../src/items/items";
 import { linksIn, newKey, newWorld, removeThing, removeThingKind, thingsIn, worldOf } from "../src/world/world";
-import { flagsIn, linkKindsOf } from "../src/world/kinds";
+import { cloneLinkKind, flagsIn, linkKindsOf } from "../src/world/kinds";
 import { outOfScope } from "../src/world/views";
 import { bringIntoScope, childrenOf, firstTree, isInScope, looseItems, removeFromScope, upgradeScopes, parentOf, pathOf, setParent, topPlaces } from "../src/world/places";
 
@@ -177,6 +177,22 @@ describe("a tree's scope (owner, 28 Nov: loose is now out of scope)", () => {
     const out = removeFromScope(items, W, averland, tree);
     expect(isInScope(out, W, averland, tree)).toBe(false);
     expect(topPlaces(out, W).map((t) => t.name)).toEqual(expect.arrayContaining(["Averheim", "The Empire"]));
+  });
+
+  it("removed from the world, an item leaves no trace on any tree's lists (owner, 6 Dec)", () => {
+    // Removing Beta, brought in at the top and holding nothing, left its key in the tree's scope: a new
+    // item of the same name later got that key and came straight into the tree.
+    const { items, drifter, tree } = withDrifter();
+    const holding = cloneLinkKind(bringIntoScope(items, tree, drifter), W, tree, "holding", "all", true);
+    const marked = removeFromScope(bringIntoScope(holding.items, holding.key!, drifter), W, key(items, "Averland"), holding.key!);
+    const after = removeThing(marked, drifter);
+    const trees = after.filter((i): i is LinkKind => i.kind === "link-kind" && i.hierarchy === "one parent");
+    for (const t of trees) expect(t.inScope ?? []).not.toContain(drifter);
+    const averlandGone = removeThing(marked, key(items, "Averland"));
+    const held = averlandGone.find((i): i is LinkKind => i.key === holding.key)!;
+    expect(held.takenOut ?? []).not.toContain(key(items, "Averland"));
+    const again: Item = { key: drifter, kind: "thing", world: W, name: "Drifter", kinds: [items.find((i) => i.kind === "thing-kind")!.key], fields: [] };
+    expect(isInScope([...after, again], W, drifter, tree)).toBe(false);
   });
 
   it("earlier data: what a tree showed loose comes in at the top; what it hid stays out", () => {

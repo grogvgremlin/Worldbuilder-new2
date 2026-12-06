@@ -36,13 +36,28 @@ export class AppData {
 
   constructor(private store: Store) {}
 
+  // Told when the device refuses a save (owner, 6 Dec). The stored copy is left as it was (the store's
+  // save is all or nothing), so what's on screen is newer than what's kept until the next save works.
+  onSaveProblem: (message: string) => void = (message) => {
+    if (typeof alert === "function") alert(message);
+  };
+
+  private async persist(items: Item[]): Promise<void> {
+    try {
+      await this.store.replaceItems(items);
+    } catch (error) {
+      console.error("save refused", error);
+      this.onSaveProblem(`Not saved: the device refused this change (${error instanceof Error ? error.message : String(error)}). What was saved before is kept; Export from Settings → Data to keep what's on screen.`);
+    }
+  }
+
   // Reads what's kept, and makes the permanent Pick-up sandbox if it isn't there.
   async load(): Promise<void> {
     // Items stored by an older build are brought up to date (race cells as a profile: 24 Nov).
     this.items = upgradeScopes(upgradeItems(unitsToDifferences((await this.store.listItems()).map((i) => upgradeItem(i) as Item))));
     if (!this.items.some((i) => i.kind === "sandbox" && i.key === "pickup")) {
       this.items = [...this.items, pickupSandbox()];
-      await this.store.replaceItems(this.items);
+      await this.persist(this.items);
     }
     this.openWorld = (await this.store.getSetting("openWorld")) ?? null;
   }
@@ -64,23 +79,23 @@ export class AppData {
   }
 
   async accept(draft: Draft): Promise<void> {
-    await this.store.replaceItems(draft.plan.library);
+    await this.persist(draft.plan.library);
     this.items = draft.plan.library;
   }
 
   async moveItem(key: string, toPackage: string): Promise<void> {
     this.items = moveItem(this.items, key, toPackage);
-    await this.store.replaceItems(this.items);
+    await this.persist(this.items);
   }
 
   async removePackage(key: string): Promise<void> {
     this.items = removePackages(this.items, [key]);
-    await this.store.replaceItems(this.items);
+    await this.persist(this.items);
   }
 
   async removeGame(key: string): Promise<void> {
     this.items = removeGame(this.items, key);
-    await this.store.replaceItems(this.items);
+    await this.persist(this.items);
   }
 
   // Saves one item (a context, a roster), replacing any with the same key.
@@ -88,7 +103,7 @@ export class AppData {
   async setItems(items: Item[]): Promise<void> {
     this.history.record(this.items, items);
     this.items = items;
-    await this.store.replaceItems(this.items);
+    await this.persist(this.items);
     this.changed();
   }
 
@@ -97,7 +112,7 @@ export class AppData {
     const next = this.history.undo(this.items, world);
     if (!next) return false;
     this.items = next;
-    await this.store.replaceItems(this.items);
+    await this.persist(this.items);
     return true;
   }
 
@@ -105,7 +120,7 @@ export class AppData {
     const next = this.history.redo(this.items, world);
     if (!next) return false;
     this.items = next;
-    await this.store.replaceItems(this.items);
+    await this.persist(this.items);
     return true;
   }
 
@@ -113,7 +128,7 @@ export class AppData {
     const next = [...this.items.filter((i) => i.key !== item.key), item];
     this.history.record(this.items, next);
     this.items = next;
-    await this.store.replaceItems(this.items);
+    await this.persist(this.items);
   }
 
   // Removes items by key (a roster; a pick-up game with its rosters).
@@ -122,7 +137,7 @@ export class AppData {
     const next = this.items.filter((i) => !gone.has(i.key));
     this.history.record(this.items, next);
     this.items = next;
-    await this.store.replaceItems(this.items);
+    await this.persist(this.items);
   }
 
   // Everything on the device as one file (library, pick-up contexts, lists): a backup, or a move
@@ -138,19 +153,19 @@ export class AppData {
     if (read.items.length === 0) return ["the file holds nothing"];
     this.items = read.items;
     if (!this.items.some((i) => i.kind === "sandbox" && i.key === "pickup")) this.items.push(pickupSandbox());
-    await this.store.replaceItems(this.items);
+    await this.persist(this.items);
     return [];
   }
 
   // Removes the library (games, books, packages) but keeps pick-up contexts, lists and worlds.
   async wipeLibrary(): Promise<void> {
     this.items = this.items.filter((i) => i.kind === "context" || i.kind === "roster" || i.kind === "sandbox" || isWorldItem(i));
-    await this.store.replaceItems(this.items);
+    await this.persist(this.items);
   }
 
   // Removes everything on the device.
   async wipe(): Promise<void> {
     this.items = [pickupSandbox()];
-    await this.store.replaceItems(this.items);
+    await this.persist(this.items);
   }
 }

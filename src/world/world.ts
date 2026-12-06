@@ -186,18 +186,28 @@ export function newLink(items: Item[], world: string, from: string, linkKind: st
 
 // A thing goes with its links; what it held is left at the top of that tree, still in its
 // scope (owner, 28 Nov), one level up being a choice the owner makes. Links that were stretches of it,
-// or that it stood for, stay: they're just no longer part of it.
+// or that it stood for, stay: they're just no longer part of it. It comes off every tree's lists (in
+// scope, taken out), so a new item given the same name, and so the same key, doesn't inherit them
+// (owner, 6 Dec).
 export function removeThing(items: Item[], key: string): Item[] {
   const trees = new Set(items.filter((i) => i.kind === "link-kind" && i.hierarchy === "one parent").map((i) => i.key));
   const held = items.filter((i): i is Link => i.kind === "link" && i.to === key && trees.has(i.linkKind));
   const kept = items.map((i) => {
     if (i.kind !== "link-kind" || !trees.has(i.key)) return i;
     const up = held.filter((l) => l.linkKind === i.key).map((l) => l.from);
-    return up.length ? { ...i, inScope: [...new Set([...(i.inScope ?? []), ...up])].filter((k) => k !== key) } : i;
+    return withoutFromTree(up.length ? { ...i, inScope: [...new Set([...(i.inScope ?? []), ...up])] } : i, key);
   });
   return kept
     .filter((i) => i.key !== key && !(i.kind === "link" && (i.from === key || i.to === key)))
     .map((i) => (i.kind === "link" && (i.partOf?.includes(key) || i.asThing === key) ? withoutThing(i, key) : i));
+}
+
+// A tree with an item off its lists: in scope, and (a derived tree) taken out. Unchanged if on neither.
+function withoutFromTree(tree: LinkKind, key: string): LinkKind {
+  if (!(tree.inScope ?? []).includes(key) && !(tree.takenOut ?? []).includes(key)) return tree;
+  const { takenOut, ...rest } = tree;
+  const out = (takenOut ?? []).filter((k) => k !== key);
+  return { ...rest, ...(tree.inScope ? { inScope: tree.inScope.filter((k) => k !== key) } : {}), ...(out.length ? { takenOut: out } : {}) };
 }
 
 function withoutThing(link: Link, key: string): Link {

@@ -8,6 +8,7 @@ import type { Item, Link, Thing } from "../../../items/items";
 import { changeEnd, fieldsOfLink, linkValue, removeLinkField, setLinkValue, type LinkDirection, changeLink, changeLinkKind, copyLink, linkKindOf, linkKindStyle, linkStyle, removeLink, swapEnds } from "../../../world/links";
 import { isStrict, misfit, linkKindLine, linkKindsOf } from "../../../world/kinds";
 import { thingKindsIn, thingsIn } from "../../../world/world";
+import { usualJoin } from "../../../world/features";
 import { addPartOf, asThingKinds, canBePartOf, holderKindsFor, linkTitle, makeLinkAThing, partOfMisfit, removePartOf, splitLink, unlinkThing } from "../../../world/links";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
@@ -353,6 +354,7 @@ function SplitAt({ data, nav, link, things, save }: { data: AppData; nav: Nav; l
 function JoinsAtRows({ data, link, name, save }: { data: AppData; link: Link; name: (key: string) => string; save: (items: Item[]) => Promise<void> }) {
   const offer = linkKindLine(data.items, link.linkKind).find((k) => k.joinsAt)?.joinsAt;
   if (!offer || offer.features.length === 0) return null;
+  const usual = usualJoin(offer);
   const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? "?";
   const set = (end: "from" | "to", value: string) => {
     const field = end === "from" ? "fromAt" : "toAt";
@@ -372,9 +374,9 @@ function JoinsAtRows({ data, link, name, save }: { data: AppData; link: Link; na
           <div className="field" key={end}>
             <span className="label">Joins {name(link[end])} at</span>
             <select value={chosen === undefined ? "default" : chosen} onChange={(e) => set(end, e.target.value)}>
-              <option value="default">{offer.default ? `${nameOf(offer.default)} (the usual)` : "nothing (the usual)"}</option>
-              {offer.features.filter((f) => f !== offer.default).map((f) => <option key={f} value={f}>{nameOf(f)}</option>)}
-              {offer.default && <option value="">nothing</option>}
+              <option value="default">{usual ? `${nameOf(usual)} (the usual)` : "nothing (the usual)"}</option>
+              {offer.features.filter((f) => f !== usual).map((f) => <option key={f} value={f}>{nameOf(f)}</option>)}
+              {usual && <option value="">nothing</option>}
             </select>
           </div>
         );

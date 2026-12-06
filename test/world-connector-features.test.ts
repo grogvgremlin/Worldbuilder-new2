@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { Item, Link, LinkKind } from "../src/items/items";
 import { Item as ItemSchema } from "../src/items/items";
 import { newFeature, newLink, newLinkKind, newThing, newWorld, thingKindsIn } from "../src/world/world";
-import { activateFeature, featuresOf, joinsAt, joinsHere, setFeatureValue } from "../src/world/features";
+import { activateFeature, featuresOf, joinsAt, joinsHere, setFeatureValue, usualJoin } from "../src/world/features";
 
 const W = "mine";
 
@@ -88,5 +88,33 @@ describe("the viewer's Connectors view (F5)", () => {
     expect(joinsHere(items, w.town)).toEqual([{ feature: w.wharf, links: [w.north, w.south] }]);
     expect(joinsHere(items, w.village)).toEqual([{ feature: w.jetty, links: [w.north] }]);
     expect(joinsHere(withLink(items, w.north, { toAt: "" }), w.village)).toEqual([]);
+  });
+});
+
+// Owner, 6 Dec: ticking one feature a connector joins at should be enough for it to appear: with only
+// one ticked and no usual set, that one is the usual; "nothing" can still be chosen as the usual.
+describe("one feature to join at is the usual", () => {
+  const withJoins = (items: Item[], river: string, joins: LinkKind["joinsAt"]) => items.map((i) => (i.key === river ? ({ ...i, joinsAt: joins } as Item) : i));
+
+  it("one ticked, no usual set: a connector joins at it, and the item has it", () => {
+    const w = setUp();
+    const items = withJoins(w.items, w.river, { features: [w.wharf] });
+    expect(usualJoin({ features: [w.wharf] })).toBe(w.wharf);
+    expect(joinsAt(items, w.south, "to")).toBe(w.wharf);
+    expect(on(items, w.city)).toEqual(["Wharf"]);
+  });
+
+  it("nothing chosen as the usual: none, even with one ticked", () => {
+    const w = setUp();
+    const items = withJoins(w.items, w.river, { features: [w.wharf], default: "" });
+    expect(joinsAt(items, w.south, "to")).toBeUndefined();
+    expect(ItemSchema.safeParse(items.find((i) => i.key === w.river)).success).toBe(true);
+  });
+
+  it("two ticked and no usual set: none, until a connector chooses", () => {
+    const w = setUp();
+    const items = withJoins(w.items, w.river, { features: [w.jetty, w.wharf] });
+    expect(joinsAt(items, w.south, "to")).toBeUndefined();
+    expect(joinsAt(withLink(items, w.south, { toAt: w.wharf }), w.south, "to")).toBe(w.wharf);
   });
 });

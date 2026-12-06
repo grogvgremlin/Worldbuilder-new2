@@ -11,6 +11,7 @@ import { MisfitList } from "./misfit-list";
 import type { AppData } from "../../app-data";
 import { differencesOf, firstTree, revertDifference } from "../../../world/places";
 import { outOfScope } from "../../../world/views";
+import { usualJoin } from "../../../world/features";
 import { containerKindsFor, fieldSummary, linkKindStyle, linkTitle, withColoursKept } from "../../../world/links";
 import { linkContainersIn } from "./link-lines";
 import { SwipeRow } from "../../swipe";
@@ -735,7 +736,7 @@ function ConnectorFeaturesFold({ data, kind, change }: { data: AppData; kind: Li
   const joins = kind.joinsAt ?? above.find((k) => k.joinsAt)?.joinsAt;
   const word = (f: Feature) => (f.form === "group" ? `${f.name} (group)` : f.form === "feature" ? f.name : `${f.name} (${f.form})`);
   const toggle = (list: string[], key: string) => (list.includes(key) ? list.filter((k) => k !== key) : [...list, key]);
-  const setJoins = (next: { features: string[]; default?: string }) => change({ joinsAt: next.features.length ? { features: next.features, ...(next.default && next.features.includes(next.default) ? { default: next.default } : {}) } : undefined });
+  const setJoins = (next: { features: string[]; default?: string }) => change({ joinsAt: next.features.length ? { features: next.features, ...(next.default === "" || (next.default && next.features.includes(next.default)) ? { default: next.default } : {}) } : undefined });
   return (
     <CardFold card="link-kind" id="connector-features" title="Connectors' features">
       <div className="sub field-group">What its connectors may take</div>
@@ -752,7 +753,8 @@ function ConnectorFeaturesFold({ data, kind, change }: { data: AppData; kind: Li
       {joins && joins.features.length > 0 && (
         <div className="field">
           <span className="label">Usually</span>
-          <select value={joins.default ?? ""} onChange={(e) => setJoins({ features: joins.features, default: e.target.value || undefined })}>
+          {/* One ticked is the usual unless "nothing" is chosen (owner, 6 Dec). */}
+          <select value={usualJoin(joins) ?? ""} onChange={(e) => setJoins({ features: joins.features, default: joins.features.length === 1 && e.target.value ? undefined : e.target.value })}>
             <option value="">nothing</option>
             {joins.features.map((k) => <option key={k} value={k}>{features.find((f) => f.key === k)?.name ?? "?"}</option>)}
           </select>

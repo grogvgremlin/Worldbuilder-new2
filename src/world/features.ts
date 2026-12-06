@@ -52,28 +52,39 @@ export function featuresUnder(items: Item[], key: string): Feature[] {
   return [...new Map(opened(items, key).map((o) => [o.feature.key, o.feature])).values()];
 }
 
-// Where a holder's features come from, in order: its kinds' lines from the top, then itself.
-function activations(items: Item[], holder: Holder): { top: string; key: string }[] {
+// Where a holder's features come from, in order: its kinds' lines from the top, then itself. A kind's
+// switch-offs reach down its line (linked all the way down): an activation by a kind carries the
+// offs of that kind and the kinds below it, to the holder.
+type Activation = { top: string; key: string; kindOffs: string[] };
+function activations(items: Item[], holder: Holder): Activation[] {
   const kinds = holder.kind === "thing" ? holder.kinds : holder.flavourOf ? [holder.flavourOf] : [];
-  const fromKinds = kinds.flatMap((k) => [...kindLine(items, holder.world, k)].reverse()).flatMap((k) => (k.features ?? []).map((f) => ({ top: k.key, key: f })));
-  const own = (holder.features ?? []).map((f) => ({ top: f, key: f }));
+  const fromKinds = kinds.flatMap((k) => {
+    const line = [...kindLine(items, holder.world, k)].reverse(); // from the top
+    return line.flatMap((kind, n) => {
+      const kindOffs = line.slice(n).flatMap((below) => below.featuresOff ?? []);
+      return (kind.features ?? []).map((f) => ({ top: kind.key, key: f, kindOffs }));
+    });
+  });
+  const own = (holder.features ?? []).map((f) => ({ top: f, key: f, kindOffs: [] }));
   return [...fromKinds, ...own];
 }
 
-function isOff(holder: Holder, top: string, feature: string): boolean {
+// Off here, or off on a kind it comes through (as `route[1]`, the activation on that kind, brings it).
+function isOff(holder: Holder, top: string, feature: string, kindOffs: string[] = [], onKind?: string): boolean {
   const off = holder.featuresOff ?? [];
-  return off.includes(feature) || off.includes(`${top}>${feature}`);
+  if (off.includes(feature) || off.includes(`${top}>${feature}`)) return true;
+  return kindOffs.includes(feature) || (!!onKind && kindOffs.includes(`${onKind}>${feature}`));
 }
 
 // Every feature on a kind or item, once each, in the order first brought.
 export function featuresOf(items: Item[], holderKey: string): FeatureRead[] {
   const holder = holderOf(items, holderKey);
   if (!holder) return [];
-  const routes = activations(items, holder).flatMap((a) => opened(items, a.key).map((o) => ({ ...o, top: a.top, route: a.top === a.key ? o.route : [a.top, ...o.route] })));
+  const routes = activations(items, holder).flatMap((a) => opened(items, a.key).map((o) => ({ ...o, top: a.top, onKind: a.top === a.key ? undefined : a.key, kindOffs: a.kindOffs, route: a.top === a.key ? o.route : [a.top, ...o.route] })));
   const order = [...new Set(routes.map((r) => r.feature.key))];
   return order.map((key) => {
     const all = routes.filter((r) => r.feature.key === key);
-    const on = all.find((r) => !isOff(holder, r.top, key));
+    const on = all.find((r) => !isOff(holder, r.top, key, r.kindOffs, r.onKind));
     const r = on ?? all[0];
     return { feature: r.feature, route: r.route, off: !on, values: valuesOf(holder, r.feature, r.preset), preset: r.preset, groups: groupsOf(items, r.feature) };
   });

@@ -19,6 +19,7 @@ import { SELECTED_COLOUR } from "./selected-look";
 import { settle, whenMade } from "./pending";
 import { useFoldAll } from "./fold-all";
 import { CardFold, useCardFolds } from "./card-fold";
+import { FeaturesSection } from "./features-viewer";
 import { GroupLookFields } from "./group-look";
 
 // A kind being made is its own card from the start, held here and saved only once it has a name
@@ -127,6 +128,9 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token }: { data: Ap
         <button disabled={!field.trim()} onClick={() => (change({ fields: [...kind.fields, { name: field.trim() }] }), setField(""))}>Add</button>
       </div>
       </CardFold>
+      {/* A kind is a template (owner, 5 Dec): the same features viewer as an item's, its features
+          reaching its items and flavours. The kind card is always open for editing. */}
+      {!isDraft && <FeaturesSection data={data} holder={kind} editing save={save} card="thing-kind" />}
       <CardFold card="thing-kind" id="items" title={`Items of this kind (${used.length})`}>
       <p className="sub">{folds.controls}</p>
       {/* Split: this kind itself, then each flavour (any depth), each folding (owner, 26 Nov). */}

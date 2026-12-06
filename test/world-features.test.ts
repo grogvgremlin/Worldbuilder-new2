@@ -161,3 +161,26 @@ describe("what the viewer reads", () => {
     expect(read.map((f) => f.groups.map((g) => g.name).join(" › "))).toEqual(["Military › Defences", "Military › Defences", ""]);
   });
 });
+
+describe("the viewer on a kind's card", () => {
+  it("a flavour reads its parent kind's features, and can switch one off for itself and its items", () => {
+    const w = setUp();
+    let items = activateFeature(w.items, w.place, w.fortified).items;
+    const city = newThingKind(items, W, "City", { flavourOf: w.place }); items = [...items, city];
+    const nuln = newThing(items, W, "Nuln", [city.key]); items = [...items, nuln];
+    expect(featuresOf(items, city.key).map((f) => f.route[0])).toEqual([w.place, w.place]);
+    items = setFeatureOn(items, city.key, w.gate, false);
+    expect(shown(items, city.key)).toEqual(["Walls: material=stone, height=8"]);
+    expect(shown(items, nuln.key)).toEqual(["Walls: material=stone, height=8"]); // linked all the way down
+    expect(shown(items, w.town)).toEqual(["Walls: material=stone, height=8", "Gatehouse: guards="]); // a plain place keeps it
+  });
+
+  it("a kind's switch-off doesn't touch what an item adds by hand", () => {
+    const w = setUp();
+    let items = activateFeature(w.items, w.place, w.gate).items;
+    items = setFeatureOn(items, w.place, w.gate, false);
+    expect(shown(items, w.town)).toEqual([]);
+    items = activateFeature(items, w.town, w.gate).items;
+    expect(shown(items, w.town)).toEqual(["Gatehouse: guards="]);
+  });
+});

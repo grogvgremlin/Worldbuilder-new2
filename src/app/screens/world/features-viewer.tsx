@@ -6,6 +6,8 @@
 // Read: what's on, with values and ◆ where the item differs. Edit (owner, 6 Dec: "nothing changes on
 // a card unless Edit is pressed"): add from the picker, switch off and on, own values, Revert,
 // detach, remove.
+// On a kind's card (a kind is a template) the same viewer, its values read-only: what it brings
+// reaches its items and its flavours, and a switch-off on it reaches them too.
 // Not here yet: the Connectors view (F4), "keep both" on a clash, a template's own values.
 import { useState, type ReactElement } from "react";
 import type { Feature, Item, Thing, ThingKind } from "../../../items/items";
@@ -78,7 +80,7 @@ function Section({ top, reads, tools }: { top: string; reads: FeatureRead[]; too
   const item = itemOf(data.items, top);
   const fromKind = item?.kind === "thing-kind";
   const own = isFeature(item); // a package activated here
-  const title = top === "by hand" ? "Added by hand" : fromKind ? `From ${item!.name} (its kind)` : `📦 ${item?.name ?? "?"}`;
+  const title = top === "by hand" ? "Added by hand" : fromKind ? `From ${item!.name} (${holder.kind === "thing" ? "its kind" : "the kind it's a flavour of"})` : `📦 ${item?.name ?? "?"}`;
   return (
     <details className="fold feature-box" open>
       <summary>
@@ -131,7 +133,10 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
   const isThing = holder.kind === "thing";
   const own = r.values.some((v) => v.own);
   // By type, where it comes from goes after its name, as the box says it By package.
-  const from = view === "type" ? (byHand ? "by hand" : itemOf(data.items, top)?.name) : undefined;
+  // By package, a kind's box names the package a feature came by on that kind.
+  const viaKind = topItem?.kind === "thing-kind" ? itemOf(data.items, r.route[1]) : undefined;
+  const viaPackage = isFeature(viaKind) && viaKind.form === "package" ? `📦 ${viaKind.name}` : undefined;
+  const from = view === "type" ? (byHand ? "by hand" : topItem?.name) : viaPackage;
   const set = (field: string, value: string) => save(setFeatureValue(data.items, holder.key, r.feature.key, field, value));
   return (
     <div className={r.off ? "feature-row off" : "feature-row"}>

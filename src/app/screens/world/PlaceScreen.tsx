@@ -18,6 +18,7 @@ import { TextBox, ValueBox } from "./text-box";
 import { useChosenTree } from "./tree-picker";
 import { Breadcrumb, ContainerSection, DraftContainer, firstGroupKind, FormattingSection, NetworksSection, WhereItSits } from "./card-sections";
 import { CardFold, useCardFolds } from "./card-fold";
+import { FeaturesSection } from "./features-viewer";
 
 // A new item (owner, 30 Nov: "one step, not two"): this same card, open for editing, held here and saved
 // only once it has a name. What was waiting on it (put inside a box, connected, added to a group) runs
@@ -75,6 +76,7 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
       {folds.controls}
 
       <Kinds data={data} thing={thing} editing={editing} change={change} only={isDraft ? made?.only : undefined} />
+      {!isDraft && <FeaturesSection data={data} holder={thing} editing={editing} save={save} card="item" />}
 
       {/* The owner's layout (26 Nov mock-up): two folding groups, each section folding inside. */}
       <CardFold card="item" id="wiki" title="Wiki entry" big>

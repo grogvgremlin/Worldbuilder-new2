@@ -552,3 +552,26 @@ main:has(.diagram-wrap) { max-width: none; }
 .pick-bar { flex-wrap: nowrap; overflow-x: auto; }
 .pick-bar button { flex: none; }
 .pick-bar.idle, .pick-bar .slot { visibility: hidden; }
+/* Features on a card (F1b, the viewer) */
+.features-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.features-head .segments { margin: 4px 0; }
+.feature-box { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); margin: 8px 0; padding: 0 10px 6px; }
+.feature-box > summary { padding: 8px 0; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.feature-box > summary .title { font-weight: 600; }
+.feature-box .feature-box { margin-left: 4px; }
+.feature-row { border-top: 1px dashed var(--line); padding: 8px 0 4px; }
+.feature-row.off { opacity: .55; }
+.feature-name { display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
+.feature-actions { margin-left: auto; display: inline-flex; gap: 12px; }
+.feature-row .field { display: flex; align-items: center; gap: 8px; }
+.diff-mark { color: var(--accent, #9a5b13); }
+.feature-picker { max-height: 85vh; overflow-y: auto; }
+.picker-rows li, .picker-line { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.picker-rows li.picker-feature { display: block; }
+.picker-line { border-bottom: 0; }
+.picker-rows .title { display: block; }
+.picker-rows .sub { display: block; font-size: .85rem; }
+.clash p { margin: 6px 0; }
+.feature-picker .list li button { width: auto; flex: none; display: inline-block; padding: 6px 14px; border-radius: 999px; }
+.picker-rows li > span, .picker-line > span { flex: 1; min-width: 0; }
+.feature-picker .fold { border: 0; padding: 0; margin: 4px 0; background: none; }

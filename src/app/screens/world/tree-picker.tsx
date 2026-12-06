@@ -2,7 +2,7 @@
 // terrain …): the one chosen last, remembered while the app is open, else the main tree.
 // Design: design/world-structure.md §3 ("different views are different link kinds").
 import type { AppData } from "../../app-data";
-import { groupsViewKey, LOOSE, networksViewKey, treesViewKey } from "../../../world/views";
+import { firstNetwork, groupsViewKey, LOOSE, networksViewKey, treesViewKey } from "../../../world/views";
 import { groupsIn } from "../../../world/groups";
 import { useState } from "react";
 import { useRemembered } from "./remembered";
@@ -26,7 +26,8 @@ export function useDiagramView(data: AppData, world: string): [DiagramView, (v: 
   const [tree, setTree] = useChosenTree(data, world);
   const networks = linkKindsOf(data.items, world, "none");
   const [type, setType] = useRemembered<ViewType>(`${world}|view-type`, "tree");
-  const [nets, setNets] = useRemembered<string[]>(`${world}|view-networks`, networks[0] ? [networks[0].key] : []);
+  const first = firstNetwork(data.items, world); // the first with connectors (owner, 6 Dec)
+  const [nets, setNets] = useRemembered<string[]>(`${world}|view-networks`, first ? [first] : []);
   const [grps, setGrps] = useRemembered<string[]>(`${world}|view-groups`, groupsIn(data.items, world)[0] ? [groupsIn(data.items, world)[0].key] : []);
   const groups = groupsIn(data.items, world);
   const allTrees = linkKindsOf(data.items, world, "one parent");
@@ -46,7 +47,7 @@ export function useDiagramView(data: AppData, world: string): [DiagramView, (v: 
   const set = (v: Partial<DiagramView>) => {
     const shownNets = nets.filter((k) => networks.some((n) => n.key === k));
     const shownGroups = grps.filter((k) => groups.some((g) => g.key === k));
-    if (v.type === "network" && v.type !== type && !v.networks && shownNets.length === 0 && networks[0]) setNets([networks[0].key]);
+    if (v.type === "network" && v.type !== type && !v.networks && shownNets.length === 0 && first) setNets([first]);
     if (v.type === "group" && v.type !== type && !v.groups && shownGroups.length === 0 && groups[0]) setGrps([groups[0].key]);
     if (v.type) setType(v.type);
     if (v.tree) (setTree(v.tree), setTrs([v.tree]));
@@ -78,7 +79,7 @@ export function ViewPicker({ data, world, view, onChange, onOpen }: { data: AppD
     if (view.type === "tree") return next.length && onChange({ trees: trees.map((t) => t.key).filter((k) => next.includes(k)) }); // one tree always shown, in the world's order
     onChange(view.type === "network" ? { networks: tickWithFlavours(data.items, world, chosen, key) } : { groups: next });
   };
-  const summary = chosen.length === 0 ? "choose…" : chosen.length === 1 ? list.find((c) => c.key === chosen[0])?.name ?? "1" : `${chosen.length} shown`;
+  const summary = chosen.length === 0 ? "choose…" : chosen.length === 1 ? (list.find((c) => c.key === chosen[0])?.name ?? "1").replace(/^[\u00a0 ]*↳ /, "") : `${chosen.length} shown`;
   return (
     <span className="tree-picker">
       <select value={view.type} onChange={(e) => onChange({ type: e.target.value as ViewType })}>

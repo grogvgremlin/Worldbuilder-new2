@@ -103,3 +103,18 @@ describe("the view a flag opens on", () => {
     expect(viewOfFlag(items, W, { level: "warn", why: "x", item: key("lonely") })).toBeUndefined();
   });
 });
+
+// The network view's first choice (owner, 6 Dec: it opened on Airway, "not sure whether that's
+// alphabetical"): the first network type with connectors, in the Kinds order (parents before their
+// flavours); none has any, the first.
+describe("the network a view starts on", () => {
+  it("the first in the Kinds order that has connectors; else the first", async () => {
+    const { firstNetwork } = await import("../src/world/views");
+    const { newLinkKind } = await import("../src/world/world");
+    const { items, road } = setUp();
+    const airway = newLinkKind(items, W, "abyssal way", "none"); // first by name
+    const withAir = [...items, airway];
+    expect(firstNetwork(withAir, W)).toBe(road); // airway comes first by name, but has no connectors
+    expect(firstNetwork([...setUp().items.filter((i) => i.kind !== "link"), airway], W)).toBe(airway.key);
+  });
+});

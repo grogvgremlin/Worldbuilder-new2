@@ -12,7 +12,7 @@
 
 import { withLinkFlavours } from "./kinds";
 import type { Item, Thing } from "../items/items";
-import { fitsTree, linkKindsOf, misfit, refusal } from "./kinds";
+import { fitsTree, linkKindsOf, linkKindTree, misfit, refusal } from "./kinds";
 import { linkKindsIn, linksIn, thingsIn } from "./world";
 import { effectiveMembers } from "./groups";
 import { isInScope } from "./places";
@@ -177,4 +177,13 @@ export function viewOfFlag(items: Item[], world: string, flag: Flag): { type: "t
   if (!flag.item) return undefined;
   const tree = linkKindsOf(items, world, "one parent").find((t) => isInScope(items, world, flag.item!, t.key));
   return tree ? { type: "tree", kind: tree.key, items: [flag.item] } : undefined;
+}
+
+// The network type a network view starts on when none is chosen (owner, 6 Dec: it opened on an
+// empty Airway): the first, in the Kinds order with parents before their flavours, that has
+// connectors; none has any, the first.
+export function firstNetwork(items: Item[], world: string): string | undefined {
+  const types = linkKindTree(items, world, "none").map((t) => t.kind.key);
+  const used = new Set(linksIn(items, world).map((l) => l.linkKind));
+  return types.find((k) => used.has(k)) ?? types[0];
 }

@@ -4,6 +4,7 @@
 // Design: design/world-structure.md §1 (one kind of node: a thing, here a "world item": owner,
 // 25 Nov), §2 (kinds as world content), §3 (several trees: "different views are different link
 // kinds"), §4 (containment; groups as area things); spec/session-20-notes-3.md §0.1.
+import { differencesOf } from "../../../world/places";
 import { useState } from "react";
 import type { Item, LinkKind, ThingKind } from "../../../items/items";
 import { LinkKindScreen, ThingKindScreen } from "./KindScreens";
@@ -161,12 +162,12 @@ function ItemKindRow({ data, nav, world, save, kind: k, siblings, depth, onRemov
   const [open, setOpen] = useRemembered(`${world}|kind-open|${k.key}`, true);
   const flavours = thingKindsIn(data.items, world).filter((f) => f.flavourOf === k.key);
   return (
-    <li>
+    <li className={k.flavourOf ? "derived" : undefined}>
       <div className="ordered-row" style={{ paddingLeft: depth * 18 }}>
         {flavours.length > 0 ? <button className="twisty" aria-label={open ? "Fold" : "Unfold"} onClick={() => setOpen(!open)}>{open ? "▾" : "▸"}</button> : <span className="twisty-space" />}
         <SwipeRow action="Remove" onAction={() => onRemove(k.key, k.name)}>
           <button onClick={() => nav.open({ name: "thing-kind", key: k.key })}>
-            <span className="title"><span className="kind-lead">{k.icon ?? "•"}</span>{depth > 0 ? "↳ " : ""}{k.name}</span>
+            <span className="title"><span className="kind-lead">{k.icon ?? "•"}</span>{depth > 0 ? "↳ " : ""}{k.name}{k.flavourOf && <FromMark name={data.items.find((i) => i.key === k.flavourOf)?.name} />}</span>
             <span className="sub">{[flavours.length ? `${flavours.length} flavour${flavours.length === 1 ? "" : "s"}` : "", k.about, k.fields.map((f) => f.name).join(", ")].filter(Boolean).join(" · ") || (depth > 0 ? "its parent's fields" : "no fields yet")}</span>
           </button>
         </SwipeRow>
@@ -200,12 +201,12 @@ function LinkKindList({ data, nav, world, save, kinds, onRemove }: Part & { kind
   return (
     <ul className="list kind-rows">
       {ordered.map((k) => (
-        <li key={k.key} className="ordered-row" style={{ paddingLeft: (depthOf.get(k.key) ?? 0) * 18 }}>
+        <li key={k.key} className={"ordered-row" + (k.flavourOf || k.basedOn ? " derived" : "")} style={{ paddingLeft: (depthOf.get(k.key) ?? 0) * 18 }}>
           <span className="twisty-space" />
           <SwipeRow action="Remove" onAction={() => onRemove(k.key, k.name)}>
             <button onClick={() => nav.open({ name: "link-kind", key: k.key })}>
-              <span className="title"><span className="kind-lead"><span className={`kind-line ${linkKindStyle(data.items, world, k).line}`} style={{ color: k.hierarchy === "none" ? linkKindStyle(data.items, world, k).colour : k.colour ?? "var(--muted)" }} /></span>{(depthOf.get(k.key) ?? 0) > 0 ? "↳ " : ""}{k.name}{k.reverseName ? ` / ${k.reverseName}` : ""}</span>
-              <span className="sub">{[k.flavourOf ? `flavour of ${data.items.find((i) => i.key === k.flavourOf)?.name ?? "?"}` : "", k.hierarchy === "none" ? k.direction : "", k.strictness === "warn" ? "warn only" : "", k.about].filter(Boolean).join(" · ") || "no description yet"}</span>
+              <span className="title"><span className="kind-lead"><span className={`kind-line ${linkKindStyle(data.items, world, k).line}`} style={{ color: k.hierarchy === "none" ? linkKindStyle(data.items, world, k).colour : k.colour ?? "var(--muted)" }} /></span>{(depthOf.get(k.key) ?? 0) > 0 ? "↳ " : ""}{k.name}{k.reverseName ? ` / ${k.reverseName}` : ""}{(k.flavourOf || k.basedOn) && <FromMark name={data.items.find((i) => i.key === (k.flavourOf ?? k.basedOn))?.name} />}</span>
+              <span className="sub">{[k.flavourOf ? `flavour of ${data.items.find((i) => i.key === k.flavourOf)?.name ?? "?"}` : "", k.basedOn ? `derived: follows ${data.items.find((i) => i.key === k.basedOn)?.name ?? "?"}, ${differencesOf(data.items, world, k.key).length} difference(s)` : "", k.hierarchy === "none" ? k.direction : "", k.strictness === "warn" ? "warn only" : "", k.about].filter(Boolean).join(" · ") || "no description yet"}</span>
             </button>
           </SwipeRow>
           <OrderArrows onMove={(by) => save(moveInOrder(data.items, world, siblingsOf(k), k.key, by))} />
@@ -213,4 +214,10 @@ function LinkKindList({ data, nav, world, save, kinds, onRemove }: Part & { kind
       ))}
     </ul>
   );
+}
+
+// Where a flavour or a derived tree comes from (owner, 6 Dec: "the derived nature should be much more
+// visible … one treatment and style"): the same mark on both, beside the name.
+function FromMark({ name }: { name: string | undefined }) {
+  return <span className="from-mark">from {name ?? "?"}</span>;
 }

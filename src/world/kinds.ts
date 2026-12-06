@@ -164,7 +164,9 @@ export function linkKindTree(items: Item[], world: string, sort: LinkKind["hiera
   const keys = new Set(all.map((k) => k.key));
   const out: { kind: LinkKind; depth: number }[] = [];
   const walk = (parent: string | undefined, depth: number) => {
-    for (const k of all.filter((x) => (parent ? x.flavourOf === parent : !x.flavourOf || !keys.has(x.flavourOf)))) {
+    // A derived tree comes under the tree it follows, as a flavour under its type (owner, 6 Dec).
+    const above = (x: LinkKind) => x.flavourOf ?? x.basedOn;
+    for (const k of all.filter((x) => (parent ? above(x) === parent : !above(x) || !keys.has(above(x)!)))) {
       if (out.some((o) => o.kind.key === k.key)) continue;
       out.push({ kind: k, depth });
       walk(k.key, depth + 1);

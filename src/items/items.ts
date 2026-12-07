@@ -874,7 +874,12 @@ export const Feature = z.strictObject({
   kind: z.literal("feature"),
   world: z.string(),
   form: z.enum(["group", "feature", "preset", "package"]),
-  for: z.enum(["items", "connectors"]).optional(), // absent: items
+  // Where it can go (owner, 7 Dec: "remove the distinction between connector and item feature … tick
+  // boxes"): on items, on connectors (as a whole), either or both; a preset follows its feature. Read with
+  // appliesTo (features.ts). `for` is the earlier shape (one or the other; absent: items), read when
+  // `on` isn't set.
+  on: z.array(z.enum(["items", "connectors"])).optional(),
+  for: z.enum(["items", "connectors"]).optional(),
   in: z.string().optional(), // a group or feature: the group it sits in
   fields: z.array(KindField).optional(), // a feature: its fields
   otherNames: z.array(z.string()).optional(), // also called (owner, 6 Dec): Quick add takes any of them

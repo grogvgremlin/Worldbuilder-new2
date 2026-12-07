@@ -11,7 +11,7 @@ import { MisfitList } from "./misfit-list";
 import type { AppData } from "../../app-data";
 import { differencesOf, firstTree, revertDifference } from "../../../world/places";
 import { outOfScope } from "../../../world/views";
-import { usualJoin } from "../../../world/features";
+import { appliesTo, usualJoin } from "../../../world/features";
 import { containerKindsFor, fieldSummary, linkKindStyle, linkTitle, withColoursKept } from "../../../world/links";
 import { linkContainersIn } from "./link-lines";
 import { SwipeRow } from "../../swipe";
@@ -688,7 +688,7 @@ const LOOK = ["colour", "line", "ends", "curve"] as const;
 // the feature groups (a sub-group comes with its group), and whether one outside is refused or flagged.
 // A flavour with none of its own reads its parent's.
 function TakesFold({ data, kind, change, editing }: { data: AppData; kind: ThingKind; change: (patch: Partial<ThingKind>) => void; editing: boolean }) {
-  const groups = featuresIn(data.items, kind.world, "group").filter((g) => (g.for ?? "items") === "items");
+  const groups = featuresIn(data.items, kind.world, "group").filter((g) => appliesTo(data.items, g, "items"));
   const fromAbove = kind.featuresAllowed ? undefined : kindLine(data.items, kind.world, kind.key).find((k) => k.featuresAllowed);
   const rule = kind.featuresAllowed;
   const depthOf = (g: Feature, seen: string[] = []): number => (g.in && !seen.includes(g.in) && groups.some((x) => x.key === g.in) ? 1 + depthOf(groups.find((x) => x.key === g.in)!, [...seen, g.key]) : 0);
@@ -731,8 +731,8 @@ function TakesFold({ data, kind, change, editing }: { data: AppData; kind: Thing
 // A flavour with none of its own reads its parent's.
 function ConnectorFeaturesFold({ data, kind, change }: { data: AppData; kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void> }) {
   const features = featuresIn(data.items, kind.world);
-  const forConnectors = features.filter((f) => f.for === "connectors");
-  const forItems = features.filter((f) => (f.for ?? "items") === "items" && (f.form === "feature" || f.form === "preset"));
+  const forConnectors = features.filter((f) => appliesTo(data.items, f, "connectors"));
+  const forItems = features.filter((f) => appliesTo(data.items, f, "items") && (f.form === "feature" || f.form === "preset"));
   const above = linkKindLine(data.items, kind.key).slice(1);
   const offers = kind.connectorFeatures ?? above.find((k) => k.connectorFeatures)?.connectorFeatures ?? [];
   const joins = kind.joinsAt ?? above.find((k) => k.joinsAt)?.joinsAt;

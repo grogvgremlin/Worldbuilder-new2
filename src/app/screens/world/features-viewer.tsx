@@ -12,7 +12,7 @@
 import { useState, type ReactElement } from "react";
 import type { Feature, Item, Link, Thing, ThingKind } from "../../../items/items";
 import { linkTitle } from "../../../world/links";
-import { activateFeature, detachFeature, addCopy, featureMisfits, featuresOf, joinsHere, nameCopy, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
+import { activateFeature, appliesTo, detachFeature, addCopy, featureMisfits, featuresOf, joinsHere, nameCopy, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
 import { featuresIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
 import { CardFold, type Card } from "./card-fold";
@@ -222,7 +222,7 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
 function FeaturePicker({ data, holder, view, setView, save, onClose }: { data: AppData; holder: Holder; view: View; setView: (v: View) => void; save: (items: Item[]) => void; onClose: () => void }) {
   const [find, setFind] = useState("");
   const [clash, setClash] = useState<{ key: string; clashes: Clash[] } | null>(null);
-  const all = featuresIn(data.items, holder.world).filter((f) => (f.for ?? "items") === (holder.kind === "link" ? "connectors" : "items"));
+  const all = featuresIn(data.items, holder.world).filter((f) => appliesTo(data.items, f, holder.kind === "link" ? "connectors" : "items"));
   const matches = (f: Feature) => !find.trim() || f.name.toLowerCase().includes(find.trim().toLowerCase());
   const nameOf = (key: string) => itemOf(data.items, key)?.name ?? "?";
   const [names, setNames] = useState<Record<string, string>>({});

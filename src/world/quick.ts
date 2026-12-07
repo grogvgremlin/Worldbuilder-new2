@@ -30,7 +30,7 @@
 
 import type { Feature, Item, KindField, Link, LinkKind, Thing, ThingField, ThingKind } from "../items/items";
 import { featuresIn, linkKindsIn, newThing, newThingKind, thingKindsIn, thingsIn, worldOf } from "./world";
-import { activateFeature, featuresOf } from "./features";
+import { activateFeature, appliesTo, featuresOf } from "./features";
 import { setParent } from "./places";
 import { hasKind } from "./kinds";
 import { join } from "./links";
@@ -185,7 +185,7 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
   // +name: a feature, preset or package on the item (F1). Quick add can't ask which to keep on a clash,
   // so a clash is a problem, sent to the card.
   const addFeature = (thing: string, name: string, n: number) => {
-    const found = featuresIn(items, world).filter((f) => f.form !== "group" && (f.for ?? "items") === "items" && named(f, name));
+    const found = featuresIn(items, world).filter((f) => f.form !== "group" && appliesTo(items, f, "items") && named(f, name));
     if (found.length !== 1) return void problems.push(`line ${n}: ${found.length ? `${found.length} features called "${name}"` : `no feature, preset or package called "${name}"`}`);
     const label = featureLabel(found[0]);
     const holder = items.find((i) => i.key === thing) as Thing;
@@ -329,7 +329,7 @@ export function quickSuggestions(items: Item[], world: string, text: string, cur
   const aliases = (list: { name: string; otherNames?: string[] }[], end: string) => list.flatMap((x) => (x.otherNames ?? []).filter(starts).map((o) => offer(`${o} (${x.name})`, o + end)));
   if (word.symbol === ":" || word.symbol === "<") return [...kindsWithFlavours(items, world, starts).map((k) => offer(k.label, k.name + (word.symbol === ":" ? " " : ""))), ...aliases(thingKindsIn(items, world), word.symbol === ":" ? " " : "")];
   if (word.symbol === "+") {
-    const features = featuresIn(items, world).filter((f) => f.form !== "group" && (f.for ?? "items") === "items");
+    const features = featuresIn(items, world).filter((f) => f.form !== "group" && appliesTo(items, f, "items"));
     return [...features.filter((f) => starts(f.name)).map((f) => offer(featureLabel(f), f.name + " ")), ...aliases(features, " ")];
   }
   if (word.symbol === "{") return [...new Set(thingKindsIn(items, world).flatMap((k) => k.fields.map((f) => f.name)))].filter(starts).map((f) => offer(f, f + ": "));

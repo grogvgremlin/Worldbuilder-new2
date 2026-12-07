@@ -742,7 +742,7 @@ function ConnectorFeaturesFold({ data, kind, change }: { data: AppData; kind: Li
   return (
     <CardFold card="link-kind" id="connector-features" title="Connectors' features">
       <div className="sub field-group">What its connectors may take</div>
-      <p className="sub">Each connector chooses its own from these (a ford, a bridge){offers.length ? "" : "; none ticked: any"}.{!kind.connectorFeatures && above.some((k) => k.connectorFeatures) ? " From its parent: tick to set its own." : ""}</p>
+      <p className="sub">Each connector chooses its own from these (paved, navigable){offers.length ? "" : "; none ticked: any"}.{!kind.connectorFeatures && above.some((k) => k.connectorFeatures) ? " From its parent: tick to set its own." : ""}</p>
       {forConnectors.length === 0 && <p className="sub">No connector features yet: make them in Kinds → Connectors → Features.</p>}
       {forConnectors.map((f) => (
         <label key={f.key} className="choice"><input type="checkbox" checked={offers.includes(f.key)} onChange={() => { const next = toggle(offers, f.key); change({ connectorFeatures: next.length ? next : undefined }); }} /> {word(f)}</label>

@@ -619,6 +619,10 @@ export const LinkField = z.strictObject({
   about: z.string().optional(),
   byDirection: z.boolean().optional(), // true: a value from → to and one to → from
   choices: z.array(z.string()).optional(), // allowed values: a dropdown (owner, 27 Nov: "paved vs mud")
+  // A position along it is measured by this field (owner, 7 Dec: "configurable … able to affect more
+  // than one field … half way up elevation"). Any number; none ticked on a type: any field kept the
+  // same both ways, as before (1 Dec).
+  measures: z.boolean().optional(),
 });
 export type LinkField = z.infer<typeof LinkField>;
 

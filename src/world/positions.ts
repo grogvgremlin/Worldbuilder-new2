@@ -28,6 +28,7 @@ import type { Item, Link, Thing } from "../items/items";
 import { alongLinks, linkValue, makeLinkAThing, type Run } from "./links";
 import { linksIn } from "./world";
 import { alongHolder, alongKey, alongName, alongOf, isAlongKey } from "./along";
+import { linkKindAsRead } from "./kinds";
 
 export type Level = "break" | "warn" | "info";
 export type Flag = { level: Level; why: string; link?: Link; item?: string; similar?: string[] }; // similar: identical items, all of them
@@ -89,6 +90,8 @@ function thingOf(items: Item[], key: string): Thing | undefined {
 
 function nameOf(items: Item[], key: string): string {
   if (isAlongKey(key)) return alongName(items, key);
+  const link = items.find((i): i is Link => i.kind === "link" && i.key === key);
+  if (link) return titleOf(items, link); // a single connection as a whole (owner's screenshot, 7 Dec)
   return thingOf(items, key)?.name ?? key;
 }
 
@@ -128,13 +131,26 @@ export function sitsOn(items: Item[], world: string, place: string): Link[] {
   return linksIn(items, world).filter((l) => l.from === place && l.measuredFrom !== undefined);
 }
 
-// The fields measured along an item: both-ways fields on its stretches and on what sits on it,
-// in the order first met.
+// The fields measured along an item: those its stretches' network types tick as measuring a position
+// (owner, 7 Dec), in order; with none ticked, any field kept the same both ways on its stretches and on
+// what sits on it, in the order first met (1 Dec).
 export function fieldsAlong(items: Item[], world: string, whole: string): string[] {
   const stretches = stretchesOf(items, world, whole);
+  const ticked = measuringFields(items, stretches);
+  if (ticked.length) return ticked;
   const sitting = [...sittingLinks(items, world, whole), ...stretches.flatMap((l) => (l.asThing ? sittingLinks(items, world, l.asThing) : []))];
   const names: string[] = [];
   for (const l of [...stretches, ...sitting]) for (const f of l.fields ?? []) if (!f.direction && !names.includes(f.field)) names.push(f.field);
+  return names;
+}
+
+// The fields ticked "measures position" on the network types of these stretches (flavours read their
+// parents'), each once.
+function measuringFields(items: Item[], stretches: Link[]): string[] {
+  const names: string[] = [];
+  for (const kind of new Set(stretches.map((l) => l.linkKind))) {
+    for (const f of linkKindAsRead(items, kind)?.fields ?? []) if (f.measures && !f.byDirection && !names.includes(f.name)) names.push(f.name);
+  }
   return names;
 }
 
@@ -276,7 +292,10 @@ function sittingAlong(items: Item[], world: string, whole: string, field: string
       else if (link.towards && !isOn(link.towards)) s.flag = { level: "warn", link, why: `${who} is measured towards ${nameOf(items, link.towards)}, which isn't on ${nameOf(items, whole)}` };
       else if (s.share !== undefined) {
         if (base !== undefined && target !== undefined) s.at = base + s.share * (target - base);
-        else s.flag = { level: "info", link, why: `${who} can't be placed on ${nameOf(items, whole)} by ${field}: lengths are missing between ${nameOf(items, ref)} and ${nameOf(items, toward ?? "")}` };
+        else if (shareOnOneStretch(s, ref, toward, runs)) {
+          // between the two ends of one stretch: on it, that share of the way, whatever its length
+          // (owner, 1 Dec: "halfway … is halfway, whatever the miles"; 7 Dec: 35% with no length)
+        } else s.flag = { level: "info", link, why: `${who} can't be placed on ${nameOf(items, whole)} by ${field}: lengths are missing between ${nameOf(items, ref)} and ${nameOf(items, toward ?? "")}` };
       } else if (base === undefined) s.flag = { level: "info", link, why: `${who} can't be placed on ${nameOf(items, whole)}: ${field} is missing before it` };
       else s.at = base + (ahead ? s.value! : -s.value!);
     }
@@ -305,6 +324,21 @@ function sittingAlong(items: Item[], world: string, whole: string, field: string
     });
   }
   return [...out.values(), ...stretchSitters];
+}
+
+// A share of the way between the two ends of one stretch, with no lengths known: on that stretch, its
+// ends in reading order. True when it is.
+function shareOnOneStretch(s: Sitting, ref: string, toward: string | undefined, runs: Run[]): boolean {
+  for (const run of runs) {
+    for (let i = 0; i < run.links.length; i++) {
+      const [a, b] = [run.points[i], run.points[i + 1]];
+      if ((ref === a && toward === b) || (ref === b && toward === a)) {
+        Object.assign(s, { stretch: run.links[i], start: a, finish: b });
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 // Which stretch a position falls on (where two meet: the earlier, at its end), and how far in.
@@ -388,7 +422,9 @@ export function sittersOnStretch(items: Item[], world: string, stretch: Link): {
         if (s.stretch?.key !== stretch.key) continue;
         const len = m.lengths.get(stretch.key)?.value;
         const fromStart = s.into;
-        const share = len && fromStart !== undefined ? (s.start === stretch.from ? fromStart / len : 1 - fromStart / len) : undefined;
+        const byLength = len && fromStart !== undefined ? (s.start === stretch.from ? fromStart / len : 1 - fromStart / len) : undefined;
+        const byShare = fromStart === undefined && s.share !== undefined ? (s.link.measuredFrom === stretch.from ? s.share : 1 - s.share) : undefined;
+        const share = byLength ?? byShare;
         const had = found.get(s.link.key);
         if (!had || (had.share === undefined && share !== undefined)) found.set(s.link.key, { place: s.place, share, link: s.link });
       }

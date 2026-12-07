@@ -79,6 +79,7 @@ async function offerStretch(items: Item[], world: string, link: Link, save: Save
 export function derivedWords(items: Item[], s: Sitting): string {
   if (!s.stretch) return "";
   const stretch = `${nameIn(items, s.start)} – ${nameIn(items, s.finish)}`;
+  if (s.into === undefined && s.share !== undefined) return `on ${stretch}: ${num(s.share * 100)}% of the way from ${nameIn(items, s.link.measuredFrom)} (no ${s.field} known)`;
   if (s.left !== undefined && s.left < 1e-9) return `on ${stretch}: at its end, ${s.field} ${num(s.into ?? 0)} from ${nameIn(items, s.start)} (derived)`;
   const left = s.left !== undefined ? `, ${num(s.left)} to ${nameIn(items, s.finish)}` : "";
   return `on ${stretch}: ${s.field} ${num(s.into ?? 0)} in${left} (derived)`;

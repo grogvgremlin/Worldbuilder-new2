@@ -471,13 +471,14 @@ function LinkFields({ kind, change, isDraft }: { kind: LinkKind; change: (patch:
   // name, hint and allowed values on each row, open on a new card.
   return (
     <CardFold card="link-kind" id="carries" title="What its connectors carry" startOpen={isDraft}>
-      {fields.length === 0 && <p className="sub">Nothing yet. Add a field (distance, loyalty, toll); tick "each way" for one that differs by direction (speed uphill and down). A matching item template gets these, with their hints and allowed values.</p>}
+      {fields.length === 0 && <p className="sub">Nothing yet. Add a field (distance, loyalty, toll); tick "each way" for one that differs by direction (speed uphill and down), and "measures position" for those a place along it is measured by (length, elevation: any number; none ticked: any field kept the same both ways). A matching item template gets these, with their hints and allowed values.</p>}
       {fields.map((f, n) => (
         <div className="field kind-field" key={`${f.name}-${n}`}>
           <TextBox className="field-box" value={f.name} onSave={(v) => v && set(fields.map((g, i) => (i === n ? { ...g, name: v } : g)))} />
           <TextBox className="field-box" value={f.about ?? ""} placeholder="hint" onSave={(v) => set(fields.map((g, i) => (i === n ? { ...g, about: v || undefined } : g)))} />
           <ChoicesBox choices={f.choices} onSave={(choices) => set(fields.map((g, i) => (i === n ? { ...g, choices } : g)))} />
-          <label className="choice"><input type="checkbox" checked={!!f.byDirection} onChange={() => set(fields.map((g, i) => (i === n ? { ...g, byDirection: g.byDirection ? undefined : true } : g)))} /> each way</label>
+          <label className="choice"><input type="checkbox" checked={!!f.byDirection} onChange={() => set(fields.map((g, i) => (i === n ? { ...g, byDirection: g.byDirection ? undefined : true, measures: undefined } : g)))} /> each way</label>
+          {!f.byDirection && <label className="choice"><input type="checkbox" checked={!!f.measures} onChange={() => set(fields.map((g, i) => (i === n ? { ...g, measures: g.measures ? undefined : true } : g)))} /> measures position</label>}
           <span className="row-buttons">
             <button className="link" disabled={n === 0} onClick={() => move(n, -1)} aria-label="Up">↑</button>
             <button className="link" disabled={n === fields.length - 1} onClick={() => move(n, 1)} aria-label="Down">↓</button>
@@ -485,6 +486,7 @@ function LinkFields({ kind, change, isDraft }: { kind: LinkKind; change: (patch:
           </span>
         </div>
       ))}
+      {fields.length > 0 && <p className="sub">"measures position": a place along it is measured by these (length, elevation; any number). None ticked: any field kept the same both ways.</p>}
       <div className="inline-add">
         <input className="filter" placeholder="New field (e.g. distance)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
         <button disabled={!name.trim()} onClick={add}>Add</button>

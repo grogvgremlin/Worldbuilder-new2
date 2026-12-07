@@ -4,7 +4,9 @@
 import { describe, expect, it } from "vitest";
 import type { Item, Thing } from "../src/items/items";
 import { Item as ItemSchema } from "../src/items/items";
-import { addStubFeature, removeStubFeature, stubFeatureToItem, stubFeaturesOf } from "../src/world/stub-features";
+import { addStubFeature, othersWithStub, removeStubFeature, stubFeatureToFeature, stubFeatureToItem, stubFeaturesOf } from "../src/world/stub-features";
+import { featuresOf } from "../src/world/features";
+import { featuresIn, newFeature } from "../src/world/world";
 import { flagsIn } from "../src/world/kinds";
 import { parentOf } from "../src/world/places";
 import { newWorld, thingsIn } from "../src/world/world";
@@ -37,5 +39,30 @@ describe("stub features on items", () => {
     expect(parentOf(done.items, W, well.key)).toBeNull(); // no template: no tree takes it yet
     expect(stubFeaturesOf(done.items, w.town)).toEqual([]);
     expect(stubFeaturesOf(done.items, w.village)).toEqual(["Old well"]);
+  });
+
+  it("made a feature: a new feature on the item, and on the other items only when asked", () => {
+    const w = setUp();
+    let items = addStubFeature(w.items, w.town, "Temp").items;
+    items = addStubFeature(items, w.village, "temp").items;
+    expect(othersWithStub(items, W, w.town, "Temp").map((t) => t.key)).toEqual([w.village]);
+    const one = stubFeatureToFeature(items, W, w.town, "Temp");
+    expect(one.made).toBe(true);
+    expect(featuresOf(one.items, w.town).map((f) => f.feature.name)).toEqual(["Temp"]);
+    expect(stubFeaturesOf(one.items, w.town)).toEqual([]);
+    expect(stubFeaturesOf(one.items, w.village)).toEqual(["temp"]);
+    const both = stubFeatureToFeature(items, W, w.town, "Temp", [w.village]);
+    expect(featuresOf(both.items, w.village).map((f) => f.feature.key)).toEqual([both.feature]);
+    expect(stubFeaturesOf(both.items, w.village)).toEqual([]);
+    expect(featuresIn(both.items, W, "feature").filter((f) => f.name === "Temp")).toHaveLength(1);
+    for (const i of both.items) expect(ItemSchema.safeParse(i).success).toBe(true);
+  });
+
+  it("a feature of that name already: that one is used, not a second", () => {
+    const w = setUp();
+    const well = newFeature(w.items, W, "Old well", "feature", { fields: [{ name: "depth" }] });
+    const items = addStubFeature([...w.items, well], w.town, "old well").items;
+    const done = stubFeatureToFeature(items, W, w.town, "old well");
+    expect([done.feature, done.made]).toEqual([well.key, false]);
   });
 });

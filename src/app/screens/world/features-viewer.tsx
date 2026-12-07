@@ -12,7 +12,7 @@
 import { useState, type ReactElement } from "react";
 import type { Feature, Item, Link, Thing, ThingKind } from "../../../items/items";
 import { linkTitle } from "../../../world/links";
-import { addStubFeature, removeStubFeature, stubFeatureToItem, stubFeaturesOf } from "../../../world/stub-features";
+import { addStubFeature, othersWithStub, removeStubFeature, stubFeatureToFeature, stubFeatureToItem, stubFeaturesOf } from "../../../world/stub-features";
 import type { Nav } from "../../App";
 import { activateFeature, appliesTo, detachFeature, addCopy, setFeatureName, featureMisfits, featuresOf, joinsHere, nameCopy, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
 import { featuresIn } from "../../../world/world";
@@ -50,14 +50,24 @@ export function FeaturesSection({ data, nav, holder, editing, save, card }: { da
   );
 }
 
-// Stub features (owner, 7 Dec): names only, on an item. Editing: Make it an item (that one only; its
-// card opens), or Remove.
+// Stub features (owner, 7 Dec): names only, on an item. Editing: Make it a feature (asking whether
+// other items' stubs of that name go too; a new feature's card opens for its fields), Make it an item
+// (that one only; its card opens), or Remove.
 function StubFeatures({ data, nav, holder, stubs, editing, save }: { data: AppData; nav?: Nav; holder: Holder; stubs: string[]; editing: boolean; save: (items: Item[]) => void }) {
   const promote = async (name: string) => {
     const done = stubFeatureToItem(data.items, holder.world, holder.key, name);
     if (done.problem) return alert(done.problem);
     await save(done.items);
     if (done.thing && nav) nav.open({ name: "place", key: done.thing });
+  };
+  const toFeature = async (name: string) => {
+    const others = othersWithStub(data.items, holder.world, holder.key, name);
+    const also = others.length > 0 && confirm(`${others.length} other item${others.length === 1 ? " has" : "s have"} ${name} as a stub (${others.map((t) => t.name).join(", ")}). Make ${others.length === 1 ? "that" : "those"} the feature too?`);
+    const done = stubFeatureToFeature(data.items, holder.world, holder.key, name, also ? others.map((t) => t.key) : []);
+    if (!done.feature) return alert(done.problems.join("\n"));
+    await save(done.items);
+    if (done.problems.length) alert(done.problems.join("\n"));
+    if (done.made && nav) nav.open({ name: "feature", key: done.feature, edit: true });
   };
   return (
     <div className="feature-box">
@@ -68,6 +78,7 @@ function StubFeatures({ data, nav, holder, stubs, editing, save }: { data: AppDa
             <b>{name}</b> <span className="sub">· a stub</span>
             {editing && (
               <span className="feature-actions">
+                <button className="link" onClick={() => toFeature(name)}>Make it a feature</button>
                 <button className="link" onClick={() => promote(name)}>Make it an item</button>
                 <button className="link" onClick={() => save(removeStubFeature(data.items, holder.key, name))}>Remove</button>
               </span>

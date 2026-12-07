@@ -258,16 +258,21 @@ describe("Quick add: +feature", () => {
     expect(r.readBack).toContain("Grenzstadt2: + 📦 market town");
   });
 
-  it("a change line on an existing item; a name that isn't a feature, and a clash, are problems", () => {
+  it("a change line on an existing item; a name that isn't a feature is a stub; a clash is a problem", () => {
     const items = withFeatures();
     expect(quickAdd(items, W, "@Averheim\n  +market +stone walls").problems).toEqual([]);
-    expect(quickAdd(items, W, "@Averheim +barbican").problems).toEqual(['line 1: no feature, preset or package called "barbican"']);
+    const stub = quickAdd(items, W, "@Averheim +Old well");
+    expect(stub.problems).toEqual([]);
+    expect(stub.readBack).toContain("Averheim: + Old well (a stub)");
+    expect((stub.items.find((i) => i.kind === "thing" && i.name === "Averheim") as { stubFeatures?: string[] }).stubFeatures).toEqual(["Old well"]);
+    expect(quickAdd(stub.items, W, "@Averheim +old well").readBack).toContain("Averheim: + old well (a stub, already)");
     const once = quickAdd(items, W, "@Averheim +market town").items;
     expect(quickAdd(once, W, "@Averheim +wooden walls").problems[0]).toMatch(/^line 1: wooden walls brings walls, already on from market town/);
     expect(quickAdd(once, W, "@Averheim +market town").readBack).toContain("Averheim: + 📦 market town (already)");
   });
 
   it("the strip offers features after +", () => {
-    expect(quickSuggestions(withFeatures(), W, "@Averheim +mar", 14).map((s) => s.label)).toEqual(["market", "📦 market town"]);
+    expect(quickSuggestions(withFeatures(), W, "@Averheim +mar", 14).map((s) => s.label)).toEqual(["market", "📦 market town", "mar (a stub: a name only)"]);
+    expect(quickSuggestions(withFeatures(), W, "@Averheim +market", 17).map((s) => s.label)).toEqual(["market", "📦 market town"]);
   });
 });

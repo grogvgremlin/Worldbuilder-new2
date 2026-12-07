@@ -7,7 +7,7 @@
 // link whose `from` is the entry's own key, `along:<holder>:<id>`. Nothing derived is stored.
 // Build log "7 Dec 2026: World — sits on, along a connector".
 
-import type { AlongEntry, Item, Link, LinkValue, Thing } from "../items/items";
+import type { AlongEntry, Feature, Item, Link, LinkValue, Thing } from "../items/items";
 
 const PREFIX = "along:";
 
@@ -50,9 +50,55 @@ export function alongEntryOf(items: Item[], key: string): AlongEntry | undefined
   return parts ? holderOf(items, parts.holder)?.along?.find((e) => e.id === parts.id) : undefined;
 }
 
-// What an entry is called: its description.
+// What an entry is called: its description; with a feature, its name and the feature's ("Fergie's
+// (Toll house)"), or the feature's alone.
 export function alongName(items: Item[], key: string): string {
-  return alongEntryOf(items, key)?.text || "(something along it)";
+  const entry = alongEntryOf(items, key);
+  const feature = entry?.feature ? featureOf(items, entry.feature) : undefined;
+  if (feature) return entry?.text ? `${entry.text} (${feature.name})` : feature.name;
+  return entry?.text || "(something along it)";
+}
+
+function featureOf(items: Item[], key: string): Feature | undefined {
+  return items.find((i): i is Feature => i.kind === "feature" && i.key === key);
+}
+
+// Whether a feature or preset can sit along a connector (a preset follows its feature).
+export function canSitAlong(items: Item[], key: string): boolean {
+  const f = featureOf(items, key);
+  if (!f) return false;
+  if (f.form === "preset") return !!(f.of && featureOf(items, f.of)?.sitsOn);
+  return f.form === "feature" && !!f.sitsOn;
+}
+
+// The features and presets that can sit along a connector, in a world.
+export function sitsAlongFeatures(items: Item[], world: string): Feature[] {
+  return items.filter((i): i is Feature => i.kind === "feature" && i.world === world && canSitAlong(items, i.key));
+}
+
+// An entry's feature values, one per field of its feature: its own, else its preset's.
+export function alongFeatureValues(items: Item[], entry: AlongEntry): { field: string; value: string; own: boolean }[] {
+  const chosen = entry.feature ? featureOf(items, entry.feature) : undefined;
+  if (!chosen) return [];
+  const base = chosen.form === "preset" && chosen.of ? featureOf(items, chosen.of) : chosen;
+  return (base?.fields ?? []).map((f) => {
+    const own = entry.values?.find((v) => v.field === f.name)?.value;
+    const preset = chosen.form === "preset" ? chosen.values?.find((v) => v.field === f.name)?.value : undefined;
+    return { field: f.name, value: own ?? preset ?? "", own: own !== undefined };
+  });
+}
+
+// Sets one of an entry's feature values; blank removes it (back to its preset's).
+export function setAlongFeatureValue(items: Item[], key: string, field: string, value: string): Item[] {
+  const parts = alongParts(key);
+  if (!parts) return items;
+  return withEntries(items, parts.holder, (list) =>
+    list.map((e) => {
+      if (e.id !== parts.id) return e;
+      const kept = (e.values ?? []).filter((v) => v.field !== field);
+      return clean({ ...e, values: value.trim() ? [...kept, { field, value: value.trim() }] : kept });
+    }),
+  );
 }
 
 function withEntries(items: Item[], holder: string, change: (list: AlongEntry[]) => AlongEntry[]): Item[] {
@@ -66,7 +112,8 @@ function withEntries(items: Item[], holder: string, change: (list: AlongEntry[])
 }
 
 // Adds an entry along a connector, road or stretch item; its key back.
-export function addAlong(items: Item[], key: string, entry: Omit<AlongEntry, "id">): { items: Item[]; key: string } {
+export function addAlong(items: Item[], key: string, entry: Omit<AlongEntry, "id">): { items: Item[]; key: string; problem?: string } {
+  if (entry.feature && !canSitAlong(items, entry.feature)) return { items, key: "", problem: "that feature can't sit along a connector (tick Sits along on it)" };
   const holder = alongHolder(items, key);
   const taken = new Set(alongOf(items, key).map((e) => e.id));
   let n = taken.size + 1;
@@ -75,11 +122,15 @@ export function addAlong(items: Item[], key: string, entry: Omit<AlongEntry, "id
   return { items: withEntries(items, holder, (list) => [...list, clean({ ...entry, id })]), key: alongKey(holder, id) };
 }
 
-// Changes an entry: its description or position (fields with setAlongValue).
+// Changes an entry: its description, feature or position (fields with setAlongValue). A feature that
+// can't sit along a connector is refused (left as it was).
 export function changeAlong(items: Item[], key: string, patch: Partial<Omit<AlongEntry, "id" | "fields">>): Item[] {
+  if (patch.feature && !canSitAlong(items, patch.feature)) return items;
   const parts = alongParts(key);
   if (!parts) return items;
-  return withEntries(items, parts.holder, (list) => list.map((e) => (e.id === parts.id ? clean({ ...e, ...patch }) : e)));
+  // Another feature: the old one's values go with it.
+  const values = (e: AlongEntry) => ("feature" in patch && patch.feature !== e.feature ? { values: undefined } : {});
+  return withEntries(items, parts.holder, (list) => list.map((e) => (e.id === parts.id ? clean({ ...e, ...patch, ...values(e) }) : e)));
 }
 
 // Sets one of an entry's position values ("distance", "10"); blank removes it.

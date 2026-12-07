@@ -639,7 +639,11 @@ export type LinkValue = z.infer<typeof LinkValue>;
 // distance. Build log "7 Dec 2026: World — sits on, along a connector".
 export const AlongEntry = z.strictObject({
   id: z.string(), // unique on its holder
-  text: z.string().optional(), // a description
+  text: z.string().optional(), // a description; with a feature, its name ("Fergie's")
+  // Or a feature that can sit along a connector (its `sitsOn`), with its values here (owner, 7 Dec:
+  // "feature: {toll house: {name: Fergies}}"). Feature or preset key.
+  feature: z.string().optional(),
+  values: z.array(z.strictObject({ field: z.string(), value: z.string() })).optional(),
   measuredFrom: z.string().optional(), // thing key, or another entry on it (along:…)
   towards: z.string().optional(),
   fraction: z.boolean().optional(),
@@ -876,6 +880,10 @@ export const Feature = z.strictObject({
   // A feature that rules out others (owner, 5 Dec: "precludes"): each a feature, preset, package or group
   // that can't be on with it; refused, or with `warn`, flagged. Either way round.
   precludes: z.array(z.strictObject({ feature: z.string(), warn: z.boolean().optional() })).optional(),
+  // It can sit along a connector at a position, before it's an item (owner, 7 Dec: "features should
+  // have the option of 'sits on' … they would get distance values"). A preset follows its feature.
+  // Without it a feature can still be on a connector as a whole; it just has no place along it.
+  sitsOn: z.boolean().optional(),
   about: z.string().optional(),
 });
 export type Feature = z.infer<typeof Feature>;

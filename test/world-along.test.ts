@@ -3,11 +3,11 @@
 // connection, a road or a stretch: a description and, if given, a position, placed as an item sitting
 // there would be. Build log "7 Dec 2026: World — sits on, along a connector".
 import { describe, expect, it } from "vitest";
-import type { Item, LinkKind, Thing } from "../src/items/items";
+import type { Feature, Item, LinkKind, Thing } from "../src/items/items";
 import { Item as ItemSchema } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { addPartOf, join, makeLinkAThing, setLinkValue } from "../src/world/links";
-import { addAlong, alongName, alongOf, changeAlong, removeAlong, setAlongValue } from "../src/world/along";
+import { addAlong, alongFeatureValues, alongName, alongOf, changeAlong, removeAlong, setAlongFeatureValue, setAlongValue, sitsAlongFeatures } from "../src/world/along";
 import { measuresAlong, sittersOnStretch } from "../src/world/positions";
 import { flagsIn } from "../src/world/kinds";
 
@@ -102,5 +102,48 @@ describe("something along a road or a stretch", () => {
     expect(alongOf(stood.items, stood.thing!).map((e) => e.text)).toEqual(["Ford"]);
     const added = addAlong(stood.items, stood.thing!, { text: "Ferry" });
     expect(alongOf(added.items, w.first).map((e) => e.text)).toEqual(["Ford", "Ferry"]);
+  });
+});
+
+// Owner, 7 Dec: "'Fergies toll house' (desc) or feature: {toll house: {name: Fergies}} should both be
+// viable … Features should have the option of 'sits on' … they would get distance values". One without
+// it can still be on a connector as a whole; it just has no place along it.
+describe("a feature sitting along a connector", () => {
+  function withFeatures() {
+    const w = world();
+    const toll: Feature = { key: `${W}.feature.toll`, kind: "feature", world: W, form: "feature", name: "Toll house", sitsOn: true, fields: [{ name: "toll" }, { name: "keeper" }] };
+    const cheap: Feature = { key: `${W}.feature.cheap`, kind: "feature", world: W, form: "preset", name: "Cheap toll house", of: toll.key, values: [{ field: "toll", value: "1d" }] };
+    const ford: Feature = { key: `${W}.feature.ford`, kind: "feature", world: W, form: "feature", name: "Ford", for: "connectors" };
+    return { ...w, items: [...w.items, toll, cheap, ford], toll: toll.key, cheap: cheap.key, ford: ford.key };
+  }
+
+  it("a feature with Sits along, its name and values, and a position", () => {
+    const w = withFeatures();
+    expect(sitsAlongFeatures(w.items, W).map((f) => f.name)).toEqual(["Toll house", "Cheap toll house"]);
+    const made = addAlong(w.items, w.first, { feature: w.toll, text: "Fergie's", measuredFrom: key("kleindorf") });
+    let items = setAlongFeatureValue(made.items, made.key, "keeper", "Fergie");
+    items = setAlongValue(items, made.key, "distance", "3");
+    expect(alongName(items, made.key)).toBe("Fergie's (Toll house)");
+    expect(alongFeatureValues(items, alongOf(items, w.first)[0])).toEqual([{ field: "toll", value: "", own: false }, { field: "keeper", value: "Fergie", own: true }]);
+    expect(distance(items, w.first).sitting.find((s) => s.place === made.key)?.at).toBe(3);
+    for (const i of items.filter((i) => i.kind === "link")) expect(ItemSchema.safeParse(i).success).toBe(true);
+  });
+
+  it("a preset brings its values; one of its own wins; another feature drops them", () => {
+    const w = withFeatures();
+    const made = addAlong(w.items, w.first, { feature: w.cheap });
+    expect(alongName(made.items, made.key)).toBe("Cheap toll house");
+    expect(alongFeatureValues(made.items, alongOf(made.items, w.first)[0])[0]).toEqual({ field: "toll", value: "1d", own: false });
+    let items = setAlongFeatureValue(made.items, made.key, "toll", "2d");
+    expect(alongFeatureValues(items, alongOf(items, w.first)[0])[0]).toEqual({ field: "toll", value: "2d", own: true });
+    items = changeAlong(items, made.key, { feature: w.toll });
+    expect(alongOf(items, w.first)[0].values).toBeUndefined();
+  });
+
+  it("a feature without Sits along can't sit along it (it can still be on the connector as a whole)", () => {
+    const w = withFeatures();
+    expect(addAlong(w.items, w.first, { feature: w.ford }).problem).toMatch(/can't sit along/);
+    const made = addAlong(w.items, w.first, { text: "Crossing" });
+    expect(changeAlong(made.items, made.key, { feature: w.ford })).toBe(made.items);
   });
 });

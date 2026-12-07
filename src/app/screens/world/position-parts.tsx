@@ -9,9 +9,9 @@
 //     and, if given, a position (along.ts), added and changed on the card it sits along.
 // Design: design/world-structure.md §4 (measured positions). Core: src/world/positions.ts.
 import { useState } from "react";
-import type { Item, Link, Thing } from "../../../items/items";
+import type { AlongEntry, Item, Link, Thing } from "../../../items/items";
 import { changeLink, joinPairs, linkValue, offersFor, setLinkValue } from "../../../world/links";
-import { addAlong, alongOf, changeAlong, isAlongKey, alongName, alongKey, alongHolder, removeAlong, setAlongValue } from "../../../world/along";
+import { addAlong, alongFeatureValues, setAlongFeatureValue, sitsAlongFeatures, alongOf, changeAlong, isAlongKey, alongName, alongKey, alongHolder, removeAlong, setAlongValue } from "../../../world/along";
 import { SwipeRow } from "../../swipe";
 import { TextBox } from "./text-box";
 import { sittingLinks, canSitOn, fieldsAlong, measuresAlong, measuringPoints, moveToStretch, defaultTowards, placedLink, readsFrom, stretchFor, type Measure, type Sitting } from "../../../world/positions";
@@ -313,12 +313,15 @@ export function AlongEntries({ data, whole, editing, save }: { data: AppData; wh
   const standIns = new Map(sittingLinks(data.items, world, whole).map((l) => [l.key, l]));
   const placed = new Map(measuresAlong(data.items, world, whole).flatMap((m) => m.sitting).filter((s) => isAlongKey(s.place)).map((s) => [`${s.place}|${s.field}`, s]));
   const fields = fieldsAlong(data.items, world, whole);
-  const add = async (text: string) => {
-    if (!text) return;
-    const made = addAlong(data.items, whole, { text });
+  const add = async (entry: { text?: string; feature?: string }) => {
+    if (!entry.text && !entry.feature) return;
+    const made = addAlong(data.items, whole, entry);
+    if (made.problem) return alert(made.problem);
     await save(made.items);
     setOpen(made.key);
   };
+  const sitting = sitsAlongFeatures(data.items, world);
+  const valueWords = (e: AlongEntry) => alongFeatureValues(data.items, e).filter((v) => v.value).map((v) => `${v.field} ${v.value}`).join(", ");
   if (!entries.length && !editing) return <p className="sub">Nothing along it yet that isn't an item.</p>;
   return (
     <div className="holds-block along-entries">
@@ -329,7 +332,7 @@ export function AlongEntries({ data, whole, editing, save }: { data: AppData; wh
           const lines = fields.map((f) => placed.get(`${key}|${f}`)).filter((x): x is Sitting => !!x && (!!x.stretch || !!x.flag));
           const row = (
             <div className="along-sitter">
-              <span>· <em>{e.text || "(no description)"}</em></span>
+              <span>· <em>{alongName(data.items, key)}</em>{valueWords(e) ? <span className="sub"> · {valueWords(e)}</span> : null}</span>
               <span className="sub">
                 {link ? storedWords(data.items, link) : ""}
                 {lines.map((x) => <span key={x.field} className="position-line">{x.flag ? <><FlagIcon level={x.flag.level} /> {x.flag.why}</> : derivedWords(data.items, x)}</span>)}
@@ -345,7 +348,13 @@ export function AlongEntries({ data, whole, editing, save }: { data: AppData; wh
           );
         })}
       </ul>
-      {editing && <TextBox className="filter" value="" placeholder="+ Something along it (Fergie's toll house)" onSave={add} />}
+      {editing && <TextBox className="filter" value="" placeholder="+ Something along it (Fergie's toll house)" onSave={(text) => add({ text })} />}
+      {editing && sitting.length > 0 && (
+        <select className="tree-select" value="" onChange={(e) => add({ feature: e.target.value })}>
+          <option value="">+ A feature along it…</option>
+          {sitting.map((f) => <option key={f.key} value={f.key}>{f.name}</option>)}
+        </select>
+      )}
     </div>
   );
 }
@@ -359,10 +368,29 @@ function AlongEditor({ data, whole, entryKey, save }: { data: AppData; whole: st
   const points = measuringPoints(data.items, world, whole).filter((k) => k !== entryKey);
   const from = entry.measuredFrom ?? points[0] ?? "";
   const fields = fieldsAlong(data.items, world, whole);
+  const sitting = sitsAlongFeatures(data.items, world);
   const value = (f: string) => entry.fields?.find((v) => v.field === f && !v.direction)?.value ?? "";
   return (
     <div className="holds-block along-editor">
-      <TextBox className="field-box" value={entry.text ?? ""} placeholder="What it is (Fergie's toll house)" onSave={(v) => save(changeAlong(data.items, entryKey, { text: v || undefined }))} />
+      {sitting.length > 0 && (
+        <div className="field">
+          <span className="label">Is</span>
+          <select value={entry.feature ?? ""} onChange={(e) => save(changeAlong(data.items, entryKey, { feature: e.target.value || undefined }))}>
+            <option value="">(a description only)</option>
+            {sitting.map((f) => <option key={f.key} value={f.key}>{f.name}</option>)}
+          </select>
+        </div>
+      )}
+      <div className="field">
+        <span className="label">{entry.feature ? "Name" : "Description"}</span>
+        <TextBox className="field-box" value={entry.text ?? ""} placeholder={entry.feature ? "Its name (Fergie's)" : "What it is (Fergie's toll house)"} onSave={(v) => save(changeAlong(data.items, entryKey, { text: v || undefined }))} />
+      </div>
+      {alongFeatureValues(data.items, entry).map((v) => (
+        <div key={v.field} className="field">
+          <span className="label">{v.field}{!v.own && v.value ? <span className="sub"> (preset)</span> : null}</span>
+          <ValueBox value={v.value} onSave={(x) => save(setAlongFeatureValue(data.items, entryKey, v.field, x))} />
+        </div>
+      ))}
       <div className="field">
         <span className="label">Measured from</span>
         <select value={from} onChange={(e) => save(changeAlong(data.items, entryKey, { measuredFrom: e.target.value || undefined }))}>

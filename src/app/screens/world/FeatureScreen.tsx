@@ -178,6 +178,10 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
         </div>
       )}
 
+      {/* Sits along (owner, 7 Dec): placed along a connector at a distance, before it's an item. */}
+      {feature.form === "feature" && (
+        <label className="choice"><input type="checkbox" checked={!!feature.sitsOn} onChange={() => change({ sitsOn: feature.sitsOn ? undefined : true })} /> Sits along connectors: can be placed along a connection or road at a distance (a toll house, a shrine), before it's an item</label>
+      )}
       </Locked>
 
       {feature.form === "feature" && (

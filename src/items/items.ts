@@ -801,6 +801,9 @@ export const Thing = z.strictObject({
   // and being kept"): the names given to extra copies here, each by the activation it comes by
   // (`from`) and which of that activation's copies it is (`nth`, absent: the first).
   copies: z.array(z.strictObject({ feature: z.string(), from: z.string(), nth: z.number().optional(), name: z.string() })).optional(),
+  // A feature's own name on this one (owner, 7 Dec: "naming the feature on the instance"): Toll house,
+  // called Fergie's here. The first of it; a second copy is named in `copies`. Feature key.
+  featureNames: z.array(z.strictObject({ feature: z.string(), name: z.string() })).optional(),
   fieldsHidden: z.array(z.string()).optional(), // its templates' fields hidden here, as "of|field" (owner, 6 Dec)
   along: z.array(AlongEntry).optional(), // a road's item: what sits along it, not an item (owner, 7 Dec)
   kindNames: z.array(z.strictObject({ kind: z.string(), name: z.string() })).optional(), // a template shown by another of its names here
@@ -854,6 +857,9 @@ export const Link = z.strictObject({
   // and being kept"): the names given to extra copies here, each by the activation it comes by
   // (`from`) and which of that activation's copies it is (`nth`, absent: the first).
   copies: z.array(z.strictObject({ feature: z.string(), from: z.string(), nth: z.number().optional(), name: z.string() })).optional(),
+  // A feature's own name on this one (owner, 7 Dec: "naming the feature on the instance"): Toll house,
+  // called Fergie's here. The first of it; a second copy is named in `copies`. Feature key.
+  featureNames: z.array(z.strictObject({ feature: z.string(), name: z.string() })).optional(),
   values: z.array(z.lazy(() => ThingField)).optional(),
   // Where it joins each end (F4): an item feature key; "" for none; absent: its network type's default.
   fromAt: z.string().optional(),

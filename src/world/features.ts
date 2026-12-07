@@ -44,7 +44,7 @@ export type ValueRead = { field: string; value: string; own: boolean; inherited?
 // `backOn`: switched off on a template above (its key) and back on here by hand: a difference.
 // A second copy of a feature (owner, 6 Dec) reads on its own: `copy`, its name here, or `needsName`;
 // `nth`, which of its activation's copies it is. `id` tells reads apart (the feature key, or key#name).
-export type FeatureRead = { feature: Feature; route: string[]; off: boolean; values: ValueRead[]; preset?: Feature; groups: Feature[]; backOn?: string; copy?: string; needsName?: boolean; nth?: number; id: string };
+export type FeatureRead = { feature: Feature; route: string[]; off: boolean; values: ValueRead[]; preset?: Feature; groups: Feature[]; backOn?: string; copy?: string; needsName?: boolean; nth?: number; id: string; name?: string };
 type Copy = { feature: string; from: string; nth?: number; name: string };
 
 // A clash on activating (owner, 5 Dec: "a clash asks"): a feature the new one brings is already on,
@@ -184,7 +184,8 @@ export function featuresOf(items: Item[], holderKey: string): FeatureRead[] {
     const on = all.find((r) => !isOff(holder, r.top, key, r.kindOffs, r.onKind));
     const r = on ?? all[0];
     const backOn = on && r.route.length === 1 ? offAbove(items, holder, key) : undefined;
-    return { feature: r.feature, route: r.route, off: !on, values: valuesOf(items, holder, r.feature, r.preset), preset: r.preset, groups: groupsOf(items, r.feature), nth: 1, id, ...(backOn ? { backOn } : {}) };
+    const name = "featureNames" in holder ? holder.featureNames?.find((n) => n.feature === key)?.name : undefined;
+    return { feature: r.feature, route: r.route, off: !on, values: valuesOf(items, holder, r.feature, r.preset), preset: r.preset, groups: groupsOf(items, r.feature), nth: 1, id, ...(backOn ? { backOn } : {}), ...(name ? { name } : {}) };
   });
 }
 
@@ -199,6 +200,16 @@ export function nameCopy(items: Item[], holderKey: string, read: FeatureRead, na
   if (!clean) return items;
   const at = (c: Copy) => c.feature === read.feature.key && c.from === read.route[0] && (c.nth ?? 1) === (read.nth ?? 1);
   return changed(items, holderKey, (h) => ({ ...h, copies: [...(h.copies ?? []).filter((c) => !at(c)), { feature: read.feature.key, from: read.route[0], ...((read.nth ?? 1) > 1 ? { nth: read.nth } : {}), name: clean }] }));
+}
+
+// A feature's own name on an item or connector (owner, 7 Dec: "naming the feature on the instance"):
+// the first of it; blank takes the name away. A second copy is named with nameCopy.
+export function setFeatureName(items: Item[], holderKey: string, feature: string, name: string): Item[] {
+  return changed(items, holderKey, (h) => {
+    if (h.kind === "thing-kind") return h;
+    const rest = (h.featureNames ?? []).filter((n) => n.feature !== feature);
+    return { ...h, featureNames: name.trim() ? [...rest, { feature, name: name.trim() }] : rest };
+  });
 }
 
 // One more of a feature or preset here, by hand, named (+ Another).
@@ -259,7 +270,7 @@ function changed(items: Item[], key: string, change: (h: Holder) => Holder): Ite
 // Empty lists aren't kept.
 function tidy(h: Holder): Holder {
   const out = { ...h } as Record<string, unknown>;
-  for (const f of ["features", "featuresOff", "values", "copies"]) if (Array.isArray(out[f]) && (out[f] as unknown[]).length === 0) delete out[f];
+  for (const f of ["features", "featuresOff", "values", "copies", "featureNames"]) if (Array.isArray(out[f]) && (out[f] as unknown[]).length === 0) delete out[f];
   return out as Holder;
 }
 

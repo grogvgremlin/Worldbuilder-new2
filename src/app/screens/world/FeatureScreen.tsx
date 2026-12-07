@@ -17,16 +17,15 @@ import { settle } from "./pending";
 import { SwipeRow } from "../../swipe";
 import { Locked, NavLink, rememberBeforeMade, useCardEdit } from "./card-edit";
 
-type For = "items" | "connectors";
 const FORM_WORDS: Record<Feature["form"], string> = { group: "type of feature", feature: "feature", preset: "preset", package: "package" };
 
-// --- The list (Kinds → Items → Features, Connectors → Connector features) ----------------------------
+// --- The list (Kinds → Features): one list for items and connectors (owner, 7 Dec) ---------------------
 
 // Two tabs (owner, 6 Dec: "I didn't see packages anywhere"): features with their types, and packages.
-export function FeatureList({ data, nav, world, which, show = "features" }: { data: AppData; nav: Nav; world: string; which: For; show?: "features" | "packages" }) {
-  const all = featuresIn(data.items, world).filter((f) => appliesTo(data.items, f, which));
+export function FeatureList({ data, nav, world, show = "features" }: { data: AppData; nav: Nav; world: string; show?: "features" | "packages" }) {
+  const all = featuresIn(data.items, world);
   const groups = all.filter((f) => f.form === "group");
-  const add = (form: Feature["form"]) => nav.open({ name: "new-feature", world, form, for: which });
+  const add = (form: Feature["form"]) => nav.open({ name: "new-feature", world, form });
   const remove = useRemoveFeature(data);
   const top = (form: Feature["form"]) => all.filter((f) => f.form === form && (!f.in || !groups.some((g) => g.key === f.in)));
   if (show === "packages")
@@ -39,7 +38,7 @@ export function FeatureList({ data, nav, world, which, show = "features" }: { da
               <SwipeRow action="Remove" onAction={() => remove(p)}>
                 <button onClick={() => nav.open({ name: "feature", key: p.key })}>
                   <span className="title">{p.name}</span>
-                  <span className="sub">{(p.has ?? []).map((k) => all.find((f) => f.key === k)?.name ?? "?").join(", ") || "nothing in it yet"}</span>
+                  <span className="sub">{[(p.has ?? []).map((k) => all.find((f) => f.key === k)?.name ?? "?").join(", ") || "nothing in it yet", whereItGoes(data.items, p)].join(" · ")}</span>
                 </button>
               </SwipeRow>
             </li>
@@ -51,7 +50,7 @@ export function FeatureList({ data, nav, world, which, show = "features" }: { da
     );
   return (
     <>
-      <p className="sub">What {which === "items" ? "an item" : "a connector"} has ({which === "items" ? "walls, barracks, a jetty" : "paved, a toll"}), with fields to fill in, sorted by type (defences, faith). A preset is a feature with values filled in; packages (their own tab) put several on at once. They're activated on templates and items, not copied: a change here reaches everything they're on.</p>
+      <p className="sub">What an item or a connector has (walls, a jetty; paved, a ford), with fields to fill in, sorted by type (defences, faith). Each says where it can go: on items, on connectors, or both, and whether it can sit along a connector. A preset is a feature with values filled in; packages (their own tab) put several on at once. They're activated, not copied: a change here reaches everything they're on.</p>
       {groups.filter((g) => !g.in || !groups.some((x) => x.key === g.in)).map((g) => <GroupRows key={g.key} data={data} nav={nav} all={all} group={g} depth={0} />)}
       {top("feature").length > 0 && groups.length > 0 && <div className="sub field-group">No type</div>}
       <ul className="list kind-rows">{top("feature").map((f) => <FeatureRow key={f.key} data={data} nav={nav} all={all} feature={f} depth={0} />)}</ul>
@@ -62,6 +61,13 @@ export function FeatureList({ data, nav, world, which, show = "features" }: { da
       </div>
     </>
   );
+}
+
+// Where a feature can go, for its row: "on items", "on items and connectors", "sits along".
+function whereItGoes(items: Item[], f: Feature): string {
+  const on = (["items", "connectors"] as const).filter((w) => appliesTo(items, f, w));
+  const words = [on.length ? `on ${on.join(" and ")}` : "", f.sitsOn ? "sits along" : ""].filter(Boolean);
+  return words.join(", ") || "nowhere yet";
 }
 
 function GroupRows({ data, nav, all, group, depth }: { data: AppData; nav: Nav; all: Feature[]; group: Feature; depth: number }) {
@@ -98,7 +104,7 @@ function FeatureRow({ data, nav, all, feature, depth }: { data: AppData; nav: Na
         <SwipeRow action="Remove" onAction={() => remove(feature)}>
           <button onClick={() => nav.open({ name: "feature", key: feature.key })}>
             <span className="title">{feature.name}</span>
-            <span className="sub">{[presets.length ? `${presets.length} preset${presets.length === 1 ? "" : "s"}` : "", (feature.fields ?? []).map((f) => f.name).join(", ")].filter(Boolean).join(" · ") || "no fields yet"}</span>
+            <span className="sub">{[presets.length ? `${presets.length} preset${presets.length === 1 ? "" : "s"}` : "", (feature.fields ?? []).map((f) => f.name).join(", ") || "no fields yet", whereItGoes(data.items, feature)].filter(Boolean).join(" · ")}</span>
           </button>
         </SwipeRow>
       </div>
@@ -181,7 +187,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
       {/* Where it can go (owner, 7 Dec: "tick boxes … item applicable / connector applicable"): either
           or both. A preset follows its feature. */}
       {feature.form !== "preset" && (["items", "connectors"] as const).map((w) => (
-        <label key={w} className="choice"><input type="checkbox" checked={appliesTo(data.items, feature, w)} onChange={() => change(withAppliesTo(data.items, feature, w, !appliesTo(data.items, feature, w)))} /> {w === "items" ? "On items" : "On connectors (as a whole: a ford, a bridge)"}</label>
+        <label key={w} className="choice"><input type="checkbox" checked={appliesTo(data.items, feature, w)} onChange={() => change(withAppliesTo(data.items, feature, w, !appliesTo(data.items, feature, w)))} /> {w === "items" ? "On items" : "On connectors: the connector itself has it (paved, a ford)"}</label>
       ))}
       {/* Sits along (owner, 7 Dec): placed along a connector at a distance, before it's an item. */}
       {feature.form === "feature" && (

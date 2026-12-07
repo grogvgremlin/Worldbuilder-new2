@@ -56,16 +56,25 @@ function OrderArrows({ onMove }: { onMove: (by: number) => void }) {
 //   - Items: Item templates (kinds of item: a kind is a template, with flavours folding under it; those
 //     made for connectors grouped apart) · Containers (trees and group kinds) · Features;
 //   - Connectors: Network types (and link containers, the containers of connectors) · Connector item
-//     templates (the matching kinds of item: Road for road) · Connector features.
+//     templates (the matching kinds of item: Road for road);
+//   - Features: one list for items and connectors both, and packages (owner, 7 Dec: "why is there still
+//     separate feature sections?"): each feature says where it goes.
 // Each kind opens its card; Add goes straight to a new card, saved once it has a name.
-type KindsTab = "templates" | "containers" | "features" | "packages" | "networks" | "connector-templates" | "connector-features" | "connector-packages";
-const ITEM_TABS: [KindsTab, string][] = [["templates", "Item templates"], ["containers", "Containers"], ["features", "Features"], ["packages", "Packages"]];
-const CONNECTOR_TABS: [KindsTab, string][] = [["networks", "Network types"], ["connector-templates", "Connector item templates"], ["connector-features", "Connector features"], ["connector-packages", "Connector packages"]];
+type KindsTab = "templates" | "containers" | "features" | "packages" | "networks" | "connector-templates";
+type Side = "items" | "connectors" | "features";
+const TABS: Record<Side, [KindsTab, string][]> = {
+  items: [["templates", "Item templates"], ["containers", "Containers"]],
+  connectors: [["networks", "Network types"], ["connector-templates", "Connector item templates"]],
+  features: [["features", "Features"], ["packages", "Packages"]],
+};
+// The old connector feature tabs (remembered from before 7 Dec) open the one list.
+const OLD_TABS: Record<string, KindsTab> = { "connector-features": "features", "connector-packages": "packages" };
 
 function Kinds({ data, nav, world, save }: Part) {
-  const [tab, setTab] = useRemembered<KindsTab>(`${world}|kinds-tab`, "templates");
-  const side = CONNECTOR_TABS.some(([t]) => t === tab) ? "connectors" : "items";
-  const tabs = side === "items" ? ITEM_TABS : CONNECTOR_TABS;
+  const [remembered, setTab] = useRemembered<KindsTab>(`${world}|kinds-tab`, "templates");
+  const tab = OLD_TABS[remembered] ?? remembered;
+  const side = (Object.keys(TABS) as Side[]).find((s) => TABS[s].some(([t]) => t === tab)) ?? "items";
+  const tabs = TABS[side];
   const linkKinds = inOrder(data.items, world, linkKindsIn(data.items, world)); // the owner's display order
   const of = (h: LinkKind["hierarchy"]) => linkKinds.filter((k) => k.hierarchy === h);
   // Item templates made for connectors (a network type's matching kind of item: Road for road).
@@ -91,6 +100,7 @@ function Kinds({ data, nav, world, save }: Part) {
       <nav className="segments">
         <button className={side === "items" ? "on" : ""} onClick={() => setTab("templates")}>Items</button>
         <button className={side === "connectors" ? "on" : ""} onClick={() => setTab("networks")}>Connectors</button>
+        <button className={side === "features" ? "on" : ""} onClick={() => setTab("features")}>Features</button>
       </nav>
       <nav className="segments small kinds-tabs">
         {tabs.map(([t, label]) => <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{label}</button>)}
@@ -137,10 +147,8 @@ function Kinds({ data, nav, world, save }: Part) {
           {forConnectors.size ? templates("connectors") : <p className="sub">None yet: a network type's card sets its matching item template.</p>}
         </>
       )}
-      {tab === "features" && <FeatureList data={data} nav={nav} world={world} which="items" />}
-      {tab === "connector-features" && <FeatureList data={data} nav={nav} world={world} which="connectors" />}
-      {tab === "packages" && <FeatureList data={data} nav={nav} world={world} which="items" show="packages" />}
-      {tab === "connector-packages" && <FeatureList data={data} nav={nav} world={world} which="connectors" show="packages" />}
+      {tab === "features" && <FeatureList data={data} nav={nav} world={world} />}
+      {tab === "packages" && <FeatureList data={data} nav={nav} world={world} show="packages" />}
     </>
   );
 }

@@ -12,7 +12,7 @@
 import { useState, type ReactElement } from "react";
 import type { Feature, Item, Link, Thing, ThingKind } from "../../../items/items";
 import { linkTitle } from "../../../world/links";
-import { activateFeature, appliesTo, detachFeature, addCopy, featureMisfits, featuresOf, joinsHere, nameCopy, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
+import { activateFeature, appliesTo, detachFeature, addCopy, setFeatureName, featureMisfits, featuresOf, joinsHere, nameCopy, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
 import { featuresIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
 import { CardFold, type Card } from "./card-fold";
@@ -179,6 +179,10 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
       <div className="feature-name">
         <b>{r.preset ? r.preset.name : r.feature.name}</b>
         {r.copy && <b> · {r.copy}</b>}
+        {/* Its own name here (owner, 7 Dec): any one, not only a second. */}
+        {!isCopy && holder.kind !== "thing-kind" && (editing ? (
+          <TextBox className="field-box copy-name" value={r.name ?? ""} placeholder={`its name here (optional: Fergie's)`} onSave={(v) => save(setFeatureName(data.items, holder.key, r.feature.key, v))} />
+        ) : r.name ? <b> · {r.name}</b> : null)}
         {r.needsName && (editing ? (
           <TextBox className="field-box copy-name" value="" placeholder={`name this ${r.feature.name.toLowerCase()} (South gate)`} onSave={(v) => v.trim() && save(nameCopy(data.items, holder.key, r, v))} />
         ) : <span className="sub warn"> · a second one: needs a name</span>)}

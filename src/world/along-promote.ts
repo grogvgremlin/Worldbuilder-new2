@@ -10,7 +10,7 @@
 
 import type { Item, Link, Thing } from "../items/items";
 import { alongEntryOf, alongParts } from "./along";
-import { activateFeature, setFeatureValue } from "./features";
+import { activateFeature, setFeatureName, setFeatureValue } from "./features";
 import { asThingKinds, changeLink, join, makeLinkAThing, setLinkValue } from "./links";
 import { readsFrom } from "./positions";
 import { newThing, thingKindsIn } from "./world";
@@ -49,6 +49,7 @@ export function promoteAlong(items: Item[], world: string, entryKey: string, lin
     if (on.refused.length) return { items, problem: on.refused.map((m) => m.why).join("; ") };
     out = on.items;
     for (const v of entry.values ?? []) out = setFeatureValue(out, thing.key, entry.feature, v.field, v.value);
+    if (entry.text) out = setFeatureName(out, thing.key, entry.feature, entry.text); // Fergie's, as named along it
   }
   const sat = join(out, world, thing.key, linkKind, whole!);
   const sitting = sat.items.find((i): i is Link => i.kind === "link" && i.key === sat.link);

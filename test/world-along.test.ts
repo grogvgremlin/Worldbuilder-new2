@@ -189,6 +189,7 @@ describe("something along a connector made an item", () => {
     expect(place.kinds).toEqual([placeKindOf(done.items, W)]);
     expect(featuresOf(done.items, place.key).map((f) => [f.feature.name, f.values.map((v) => v.value)])).toEqual([["Toll house", ["Fergie"]]]);
     expect(sitsOn(done.items, W, place.key).map((l) => l.to)).toEqual([key("aver")]);
+    expect(featuresOf(done.items, place.key)[0].name).toBe("Fergie's"); // named on the instance (7 Dec)
   });
 
   it("on a single connection: sat on through its world item (made first); others measured from it follow it", () => {

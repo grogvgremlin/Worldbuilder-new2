@@ -12,6 +12,8 @@
 import { useState, type ReactElement } from "react";
 import type { Feature, Item, Link, Thing, ThingKind } from "../../../items/items";
 import { linkTitle } from "../../../world/links";
+import { addStubFeature, removeStubFeature, stubFeatureToItem, stubFeaturesOf } from "../../../world/stub-features";
+import type { Nav } from "../../App";
 import { activateFeature, appliesTo, detachFeature, addCopy, setFeatureName, featureMisfits, featuresOf, joinsHere, nameCopy, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
 import { featuresIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
@@ -24,12 +26,13 @@ type Holder = Thing | ThingKind | Link; // a connector too (F4)
 const holderName = (items: Item[], h: Holder) => (h.kind === "link" ? linkTitle(items, h) : h.name);
 type View = "package" | "type" | "connectors"; // Connectors (F5): an item's only
 
-export function FeaturesSection({ data, holder, editing, save, card }: { data: AppData; holder: Holder; editing: boolean; save: (items: Item[]) => void; card: Card }) {
+export function FeaturesSection({ data, nav, holder, editing, save, card }: { data: AppData; nav?: Nav; holder: Holder; editing: boolean; save: (items: Item[]) => void; card: Card }) {
   const [kept, setView] = useRemembered<View>("features-view", "package");
   const view: View = kept === "connectors" && holder.kind !== "thing" ? "package" : kept;
   const [picking, setPicking] = useState(false);
   const reads = featuresOf(data.items, holder.key);
-  if (!editing && reads.length === 0) return null;
+  const stubs = holder.kind === "thing" ? stubFeaturesOf(data.items, holder.key) : [];
+  if (!editing && reads.length === 0 && stubs.length === 0) return null;
   const tools: Tools = { data, holder, editing, save, view };
   return (
     <CardFold card={card} id="features" title={`Features${reads.length ? ` (${reads.filter((r) => !r.off).length})` : ""}`}>
@@ -37,12 +40,42 @@ export function FeaturesSection({ data, holder, editing, save, card }: { data: A
         <ViewSwitch view={view} setView={setView} connectors={holder.kind === "thing"} />
         {editing && <button onClick={() => setPicking(true)}>+ Add a feature…</button>}
       </div>
-      {reads.length === 0 && <p className="sub">None yet: add a feature, preset or package.</p>}
+      {reads.length === 0 && stubs.length === 0 && <p className="sub">None yet: add a feature, preset or package.</p>}
       {/* What it may not take, on here all the same (F2): a warn rule, or a strict one set after. */}
       {featureMisfits(data.items, holder.key).map((m) => <p key={`${m.feature}|${m.why}`} className="sub feature-misfit">{m.strict ? "⛔" : "⚠"} {m.why}</p>)}
       {view === "package" ? <ByPackage reads={reads} tools={tools} /> : view === "type" ? <ByType reads={reads} depth={0} tools={tools} /> : <ByConnector reads={reads} tools={tools} />}
+      {stubs.length > 0 && <StubFeatures data={data} nav={nav} holder={holder} stubs={stubs} editing={editing} save={save} />}
       {picking && <FeaturePicker data={data} holder={holder} view={view} setView={setView} save={save} onClose={() => setPicking(false)} />}
     </CardFold>
+  );
+}
+
+// Stub features (owner, 7 Dec): names only, on an item. Editing: Make it an item (that one only; its
+// card opens), or Remove.
+function StubFeatures({ data, nav, holder, stubs, editing, save }: { data: AppData; nav?: Nav; holder: Holder; stubs: string[]; editing: boolean; save: (items: Item[]) => void }) {
+  const promote = async (name: string) => {
+    const done = stubFeatureToItem(data.items, holder.world, holder.key, name);
+    if (done.problem) return alert(done.problem);
+    await save(done.items);
+    if (done.thing && nav) nav.open({ name: "place", key: done.thing });
+  };
+  return (
+    <div className="feature-box">
+      <div className="feature-box-head sub">Stub features (names only)</div>
+      {stubs.map((name) => (
+        <div key={name} className="feature-row">
+          <div className="feature-name">
+            <b>{name}</b> <span className="sub">· a stub</span>
+            {editing && (
+              <span className="feature-actions">
+                <button className="link" onClick={() => promote(name)}>Make it an item</button>
+                <button className="link" onClick={() => save(removeStubFeature(data.items, holder.key, name))}>Remove</button>
+              </span>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -344,6 +377,14 @@ function FeaturePicker({ data, holder, view, setView, save, onClose }: { data: A
           <>
             <ViewSwitch view={view === "connectors" ? "type" : view} setView={setView} />
             <input className="filter" placeholder="Find a feature or package" value={find} onChange={(e) => setFind(e.target.value)} />
+            {holder.kind === "thing" && find.trim() && (
+              <button className="link" onClick={() => {
+                const done = addStubFeature(data.items, holder.key, find.trim());
+                if (done.problem) return alert(done.problem);
+                save(done.items);
+                onClose();
+              }}>+ “{find.trim()}” as a stub (a name only)</button>
+            )}
             {all.length === 0 && <p className="sub">No features in this world yet: make them in Kinds → Items → Features.</p>}
             {view === "package" && packageList}
             {groupBox(undefined, 0)}

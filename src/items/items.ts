@@ -806,6 +806,9 @@ export const Thing = z.strictObject({
   featureNames: z.array(z.strictObject({ feature: z.string(), name: z.string() })).optional(),
   fieldsHidden: z.array(z.string()).optional(), // its templates' fields hidden here, as "of|field" (owner, 6 Dec)
   along: z.array(AlongEntry).optional(), // a road's item: what sits along it, not an item (owner, 7 Dec)
+  // Stub features (owner, 7 Dec: "'Stub Features' by name also works for items"): a feature by its name
+  // only ("Old well"), with no fields or values ("what's the point"); flagged until made an item.
+  stubFeatures: z.array(z.string()).optional(),
   kindNames: z.array(z.strictObject({ kind: z.string(), name: z.string() })).optional(), // a template shown by another of its names here
 });
 export type Thing = z.infer<typeof Thing>;

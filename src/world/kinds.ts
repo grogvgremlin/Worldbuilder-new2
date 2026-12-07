@@ -328,6 +328,7 @@ export function flagsIn(items: Item[], world: string, level?: Level): Flag[] {
   // A stub (owner, 7 Dec: something along a connector made an item from its description): no item
   // template yet. Information, until it has one.
   for (const t of thingsIn(items, world)) if (t.kinds.length === 0) out.push({ level: "info", item: t.key, why: `${t.name} is a stub: give it an item template` });
+  for (const t of thingsIn(items, world)) for (const f of t.stubFeatures ?? []) out.push({ level: "info", item: t.key, why: `${t.name}: ${f} is a stub feature (a name only)` });
   const sorted = out.sort((a, b) => LEVEL_ORDER.indexOf(a.level) - LEVEL_ORDER.indexOf(b.level));
   return level ? sorted.filter((f) => f.level === level) : sorted;
 }

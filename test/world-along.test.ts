@@ -8,7 +8,7 @@ import { Item as ItemSchema } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { addPartOf, join, makeLinkAThing, setLinkValue } from "../src/world/links";
 import { addAlong, alongFeatureValues, alongName, alongOf, changeAlong, removeAlong, setAlongFeatureValue, setAlongValue, sitsAlongFeatures } from "../src/world/along";
-import { measuresAlong, sittersOnStretch, sitsOn } from "../src/world/positions";
+import { fieldsAlong, measuresAlong, sittersOnStretch, sitsOn } from "../src/world/positions";
 import { placeKindOf, promoteAlong } from "../src/world/along-promote";
 import { featuresOf } from "../src/world/features";
 import { flagsIn } from "../src/world/kinds";
@@ -214,5 +214,49 @@ describe("something along a connector made an item", () => {
     const done = promoteAlong(made.items, W, made.key, route);
     expect(done.problem).toBeTruthy();
     expect(done.items).toBe(made.items);
+  });
+});
+
+// Owner, 7 Dec (screenshot: "Length 35% of the way from Kleindorf … can't be placed on
+// new-world.link.kleindorf-road-2-averheim … lengths are missing"): the fields a position is measured
+// by are ticked on the network type, any number of them ("wacky geometry, or just half way up
+// elevation"); a share of one connection's way needs no length; and the connection is named.
+describe("what a position is measured by", () => {
+  const ticked = (w: ReturnType<typeof world>, fields: { name: string; measures?: boolean }[]) =>
+    w.items.map((i) => (i.kind === "link-kind" && i.key === w.adjacent ? ({ ...i, fields } as Item) : i));
+
+  it("the fields ticked on the network type, even with no values yet; others aren't", () => {
+    const w = world();
+    expect(fieldsAlong(w.items, W, w.first)).toEqual(["distance"]); // none ticked: as before
+    const items = ticked(w, [{ name: "distance", measures: true }, { name: "elevation", measures: true }, { name: "toll" }]);
+    expect(fieldsAlong(items, W, w.first)).toEqual(["distance", "elevation"]);
+  });
+
+  it("each ticked field places it by its own value: 4 miles in, halfway up", () => {
+    const w = world();
+    let items = ticked(w, [{ name: "distance", measures: true }, { name: "elevation", measures: true }]);
+    items = setLinkValue(items, w.first, "elevation", "300");
+    const made = addAlong(items, w.first, { text: "Shrine" });
+    items = setAlongValue(made.items, made.key, "distance", "4");
+    items = setAlongValue(items, made.key, "elevation", "1/2");
+    const at = (field: string) => measuresAlong(items, W, w.first).find((m) => m.field === field)!.sitting.find((s) => s.place === made.key)!.at;
+    expect([at("distance"), at("elevation")]).toEqual([4, 150]);
+  });
+
+  it("a share of one connection's way is placed with no length known", () => {
+    const w = world();
+    const items0 = w.items.map((i) => (i.key === w.first ? { ...i, fields: [] } : i)) as Item[];
+    const made = addAlong(ticked({ ...w, items: items0 }, [{ name: "Length", measures: true }]), w.first, { text: "Georgie's", measuredFrom: key("kleindorf") });
+    const items = setAlongValue(made.items, made.key, "Length", "35%");
+    const s = measuresAlong(items, W, w.first)[0].sitting.find((x) => x.place === made.key)!;
+    expect([s.flag, s.stretch?.key, s.share]).toEqual([undefined, w.first, 0.35]);
+    expect(sittersOnStretch(items, W, items.find((i) => i.key === w.first) as never)[0].share).toBe(0.35);
+  });
+
+  it("a flag names the connection, not its key", () => {
+    const w = world();
+    const made = addAlong(w.items, w.first, { text: "Old mill" });
+    const items = setAlongValue(made.items, made.key, "distance", "15");
+    expect(flagsIn(items, W).find((f) => f.why.startsWith("Old mill"))!.why).toContain("past the end of kleindorf – heideck: distance 15 from kleindorf");
   });
 });

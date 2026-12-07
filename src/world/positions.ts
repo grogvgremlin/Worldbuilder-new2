@@ -17,6 +17,9 @@
 // Flags (levels as `flagsIn`, kinds.ts): past the end, or lengths that disagree (yellow); a position
 // that can't be placed for want of lengths, or a value that isn't a number (information).
 // Each-way fields (speed up and down) aren't used here yet (owner, 1 Dec).
+// What sits along a connector without being an item (along.ts; owner, 7 Dec) is read here as a stand-in
+// sitting link, so it's placed, flagged and drawn as an item sitting there would be. A single connection
+// can be sat on too: its whole is the link's own key, one stretch long.
 // Design: design/world-structure.md §4 (measured positions; linear referencing; non-specific over
 // distance). The fair-share rule for missing lengths (order.md §4.5) is a stand-in for calculations,
 // never a derived length (owner, 1 Dec).
@@ -24,6 +27,7 @@
 import type { Item, Link, Thing } from "../items/items";
 import { alongLinks, linkValue, makeLinkAThing, type Run } from "./links";
 import { linksIn } from "./world";
+import { alongHolder, alongKey, alongName, alongOf, isAlongKey } from "./along";
 
 export type Level = "break" | "warn" | "info";
 export type Flag = { level: Level; why: string; link?: Link; item?: string; similar?: string[] }; // similar: identical items, all of them
@@ -84,6 +88,7 @@ function thingOf(items: Item[], key: string): Thing | undefined {
 }
 
 function nameOf(items: Item[], key: string): string {
+  if (isAlongKey(key)) return alongName(items, key);
   return thingOf(items, key)?.name ?? key;
 }
 
@@ -93,7 +98,29 @@ function thingValue(items: Item[], key: string, field: string): string {
 
 // The links sitting on an item: links to it with `measuredFrom` set.
 export function sittingLinks(items: Item[], world: string, whole: string): Link[] {
-  return linksIn(items, world).filter((l) => l.to === whole && l.measuredFrom !== undefined);
+  return [...linksIn(items, world).filter((l) => l.to === whole && l.measuredFrom !== undefined), ...standIns(items, world, whole)];
+}
+
+// The entries along a whole, each as a sitting link from its own key (along.ts). One with no point to
+// measure from is measured from where the whole reads from.
+function standIns(items: Item[], world: string, whole: string): Link[] {
+  const entries = alongOf(items, whole);
+  if (!entries.length) return [];
+  const holder = alongHolder(items, whole);
+  const start = runsOf(items, world, whole).runs[0]?.points[0];
+  return entries.map((e) => {
+    const key = alongKey(holder, e.id);
+    const link = { key, kind: "link", world, linkKind: "", from: key, to: whole, measuredFrom: e.measuredFrom ?? start ?? "" } as Link;
+    if (e.towards) link.towards = e.towards;
+    if (e.fraction) link.fraction = true;
+    if (e.fields?.length) link.fields = e.fields;
+    return link;
+  });
+}
+
+// A single connection as a whole (owner, 7 Dec): its own key.
+function linkWhole(items: Item[], world: string, whole: string): Link | undefined {
+  return linksIn(items, world).find((l) => l.key === whole);
 }
 
 // The links an item is sitting on from (place → road or stretch).
@@ -115,6 +142,8 @@ export function fieldsAlong(items: Item[], world: string, whole: string): string
 
 // The stretches of a road, or the one link a stretch's item stands for.
 function stretchesOf(items: Item[], world: string, whole: string): Link[] {
+  const single = linkWhole(items, world, whole);
+  if (single) return [single];
   const parts = linksIn(items, world).filter((l) => !!l.partOf?.includes(whole));
   if (parts.length) return parts;
   const stood = linksIn(items, world).find((l) => l.asThing === whole);
@@ -124,6 +153,8 @@ function stretchesOf(items: Item[], world: string, whole: string): Link[] {
 // Its runs, walked from where it reads: a road's pieces (only the first piece if there's a gap); a
 // stretch's item: the stretch from its from end.
 function runsOf(items: Item[], world: string, whole: string): { runs: Run[]; gap: boolean } {
+  const single = linkWhole(items, world, whole);
+  if (single) return { runs: [{ links: [single], points: [single.from, single.to] }], gap: false };
   const parts = linksIn(items, world).filter((l) => !!l.partOf?.includes(whole));
   if (parts.length) {
     const along = alongLinks(items, world, whole);
@@ -240,7 +271,7 @@ function sittingAlong(items: Item[], world: string, whole: string, field: string
       // Which way: towards the item; with numbers unknown, by the order of the points.
       const ahead = toward === undefined || toward === ref ? !back : target !== undefined && base !== undefined ? target >= base : order.indexOf(toward) >= order.indexOf(ref);
       const who = nameOf(items, link.from);
-      if (!thingOf(items, ref)) s.flag = { level: "break", link, why: `${who} is measured from an item that isn't there` };
+      if (!thingOf(items, ref) && !isAlongKey(ref)) s.flag = { level: "break", link, why: `${who} is measured from an item that isn't there` };
       else if (!isOn(ref)) s.flag = { level: "warn", link, why: `${who} is measured from ${nameOf(items, ref)}, which isn't on ${nameOf(items, whole)}` };
       else if (link.towards && !isOn(link.towards)) s.flag = { level: "warn", link, why: `${who} is measured towards ${nameOf(items, link.towards)}, which isn't on ${nameOf(items, whole)}` };
       else if (s.share !== undefined) {
@@ -259,8 +290,10 @@ function sittingAlong(items: Item[], world: string, whole: string, field: string
   const stretchSitters: Sitting[] = [];
   for (const run of runs) {
     run.links.forEach((l, i) => {
-      if (!l.asThing || l.asThing === whole) return;
-      const local = measureOne(items, world, l.asThing, field);
+      // a stretch's item, or a plain stretch with things along it (owner, 7 Dec)
+      const sub = l.asThing ?? (alongOf(items, l.key).length ? l.key : undefined);
+      if (!sub || sub === whole || l.key === whole) return;
+      const local = measureOne(items, world, sub, field);
       for (const s of local.sitting) {
         const startAt = m.points.get(run.points[i]);
         const forwards = run.points[i] === l.from;
@@ -315,6 +348,8 @@ function wholesIn(items: Item[], world: string): string[] {
   const links = linksIn(items, world);
   const roads = new Set(links.flatMap((l) => l.partOf ?? []));
   for (const l of links) if (l.measuredFrom !== undefined) roads.add(l.to);
+  for (const l of links) if (l.along?.length) roads.add(l.asThing ?? l.key);
+  for (const i of items) if (i.kind === "thing" && i.world === world && i.along?.length) roads.add(i.key);
   return [...roads].filter((k) => canSitOn(items, world, k));
 }
 
@@ -344,7 +379,8 @@ export function positionFlags(items: Item[], world: string): Flag[] {
 // For the Diagram: items sitting on a stretch, each with its share of the way from the stretch's
 // from end (0–1), or undefined when that can't be derived. Read from the first field that places it.
 export function sittersOnStretch(items: Item[], world: string, stretch: Link): { place: string; share?: number; link: Link }[] {
-  const wholes = [...(stretch.partOf ?? []), ...(stretch.asThing ? [stretch.asThing] : [])];
+  const own = stretch.asThing ?? (stretch.along?.length ? stretch.key : undefined); // its item, or itself with things along it
+  const wholes = [...(stretch.partOf ?? []), ...(own ? [own] : [])];
   const found = new Map<string, { place: string; share?: number; link: Link }>();
   for (const whole of wholes) {
     for (const m of measuresAlong(items, world, whole)) {
@@ -366,7 +402,7 @@ export function sittersOnStretch(items: Item[], world: string, stretch: Link): {
       }
     }
     // On a stretch's own item with no position derived: still on this stretch.
-    if (whole === stretch.asThing) for (const l of sittingLinks(items, world, whole)) if (!found.has(l.key)) found.set(l.key, { place: l.from, link: l });
+    if (whole === own) for (const l of sittingLinks(items, world, whole)) if (!found.has(l.key)) found.set(l.key, { place: l.from, link: l });
   }
   return [...found.values()];
 }

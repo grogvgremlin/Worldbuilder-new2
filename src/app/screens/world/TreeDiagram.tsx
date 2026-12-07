@@ -47,6 +47,7 @@ import { ContainerBands, containerBands, containerRowId, LINK_CONTAINERS_SET, li
 import { alongLinks, linkStyle, linkTitle, plainLinks } from "../../../world/links";
 import { isLoose, isNetwork } from "../../../world/views";
 import { sittersOffStretch, sittersOnStretch } from "../../../world/positions";
+import { alongName, alongParts, isAlongKey } from "../../../world/along";
 
 const SITTERS_SET = "sitters";
 const THUMBS_SET = "sitter-thumbs";
@@ -64,7 +65,7 @@ function explodeFactor(items: Item[], world: string, boxes: Box[], sitters: bool
     const b = at.get(l.to);
     if (!a || !b) continue;
     const have = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-    const dots = sitters && (l.partOf?.length || l.asThing) ? sittersOnStretch(items, world, l).length : 0;
+    const dots = sitters && (l.partOf?.length || l.asThing || l.along?.length) ? sittersOnStretch(items, world, l).length : 0;
     factor = Math.max(factor, (NODE_W + 40 + dots * 90) / have);
   }
   return Math.min(factor, 5);
@@ -306,7 +307,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const linksOn = outlinesAll && linksShown;
   outlineSets.push(linkSet(data.items, world, linksShown, (kind) => !hiddenOutlines.includes(linkRowId(kind))));
   outlineSets.push(linkContainerSet(data.items, world, containersShown, (c) => !hiddenOutlines.includes(containerRowId(c))));
-  const anySitters = data.items.some((i) => i.kind === "link" && i.world === world && i.measuredFrom !== undefined);
+  const anySitters = data.items.some((i) => (i.kind === "link" && i.world === world && (i.measuredFrom !== undefined || !!i.along?.length)) || (i.kind === "thing" && i.world === world && !!i.along?.length));
   if (anySitters) outlineSets.push({ id: SITTERS_SET, title: "Places along roads", on: sittersShown, rows: [] });
   if (anySitters) outlineSets.push({ id: THUMBS_SET, title: "Along roads as thumbnails", on: !!thumbsByView[tree ?? ""], rows: [] });
   // Trees whose layers are switched off: their boxes stay; no links, containers or outlines are drawn in them.
@@ -649,6 +650,15 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // One tap selects or unselects; a second on the same box soon after opens it.
   const tapBox = (key: string) => {
     const before = lastTap.current;
+    if (isAlongKey(key)) {
+      // Something along a connector that isn't an item (owner, 7 Dec): a double tap opens the card it's
+      // kept on; it can't be selected.
+      lastTap.current = { key, time: Date.now(), before: selected };
+      const holder = alongParts(key)?.holder ?? "";
+      const onLink = data.items.some((i) => i.kind === "link" && i.key === holder);
+      if (before && before.key === key && Date.now() - before.time < DOUBLE_TAP_MS) (swallowNextClick(), nav.open(onLink ? { name: "link", key: holder } : { name: "place", key: holder }));
+      return;
+    }
     if (isRoot(key)) {
       // A tree's box: a double tap opens the tree's card; a tap alone selects nothing.
       lastTap.current = { key, time: Date.now(), before: selected };
@@ -1123,6 +1133,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const marks = new Map<string, Mark[]>();
   const markLabel = (key: string, thumb: boolean) => {
     const t = data.items.find((i): i is Thing => i.kind === "thing" && i.key === key);
+    if (isAlongKey(key)) return clip(alongName(data.items, key), 14);
     return thumb && t ? clip(`${iconOf(data.items, t)} ${t.name}`, 15) : clip(nameOfKey(key), 14);
   };
   const addMark = (link: string, key: string, share: number | undefined, hollow: boolean) => {
@@ -1133,7 +1144,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   if (sittersShown && anySitters) {
     const drawn = new Set(lines.map((l) => l.link.key));
     for (const l of lines) {
-      if (!l.link.partOf?.length && !l.link.asThing) continue;
+      if (!l.link.partOf?.length && !l.link.asThing && !l.link.along?.length) continue;
       for (const x of sittersOnStretch(data.items, world, l.link)) addMark(l.link.key, x.place, x.share, x.share === undefined);
     }
     for (const road of new Set(lines.flatMap((l) => l.link.partOf ?? []))) {

@@ -18,7 +18,8 @@ import { whenMade } from "./pending";
 import { CardFold, useCardFolds } from "./card-fold";
 import { Locked, NavLink, useCardEdit } from "./card-edit";
 import { FeaturesSection } from "./features-viewer";
-import { PositionFold } from "./position-parts";
+import { AlongEntries, PositionFold } from "./position-parts";
+import { alongOf } from "../../../world/along";
 
 export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; linkKey: string }) {
   const [, setChanged] = useState(0);
@@ -80,6 +81,13 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
 
       </CardFold>
       <FeaturesSection data={data} holder={link} editing={editing} save={save} card="link" />
+      {/* What sits along a connection without being an item (owner, 7 Dec). A road's stretch keeps its
+          own; the road's card shows them all in order. */}
+      {kind?.hierarchy === "none" && (
+        <CardFold card="link" id="along" title={`Sits along it${alongOf(data.items, link.key).length ? ` · ${alongOf(data.items, link.key).length}` : ""}`}>
+          <AlongEntries data={data} whole={link.key} editing={editing} save={save} />
+        </CardFold>
+      )}
       <Locked editing={editing}>
         <Carries data={data} link={link} name={name} save={save} />
         <PositionFold data={data} link={link} save={save} />

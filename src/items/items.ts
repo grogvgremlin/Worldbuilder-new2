@@ -631,6 +631,22 @@ export const LinkValue = z.strictObject({
 });
 export type LinkValue = z.infer<typeof LinkValue>;
 
+// Something sitting along a connector (owner, 7 Dec: "qualitative, potentially give a distance, until
+// they were nominated as an item"): on a connection, a road (its item) or a stretch (on the link it
+// stands for), not an item of its own. A description ("Fergie's toll house"); later, or a feature with
+// its values. Its position is as a sitting link's: measured from a point or another thing on it, towards
+// another, with distances or shares in `fields` matched by name to the stretches' fields; none: no
+// distance. Build log "7 Dec 2026: World — sits on, along a connector".
+export const AlongEntry = z.strictObject({
+  id: z.string(), // unique on its holder
+  text: z.string().optional(), // a description
+  measuredFrom: z.string().optional(), // thing key, or another entry on it (along:…)
+  towards: z.string().optional(),
+  fraction: z.boolean().optional(),
+  fields: z.array(LinkValue).optional(),
+});
+export type AlongEntry = z.infer<typeof AlongEntry>;
+
 // A kind of link, declared once (§3): which way it runs, whether it makes a tree, what it expects.
 export const LinkKind = z.strictObject({
   ...common,
@@ -778,6 +794,7 @@ export const Thing = z.strictObject({
   // (`from`) and which of that activation's copies it is (`nth`, absent: the first).
   copies: z.array(z.strictObject({ feature: z.string(), from: z.string(), nth: z.number().optional(), name: z.string() })).optional(),
   fieldsHidden: z.array(z.string()).optional(), // its templates' fields hidden here, as "of|field" (owner, 6 Dec)
+  along: z.array(AlongEntry).optional(), // a road's item: what sits along it, not an item (owner, 7 Dec)
   kindNames: z.array(z.strictObject({ kind: z.string(), name: z.string() })).optional(), // a template shown by another of its names here
 });
 export type Thing = z.infer<typeof Thing>;
@@ -833,6 +850,7 @@ export const Link = z.strictObject({
   // Where it joins each end (F4): an item feature key; "" for none; absent: its network type's default.
   fromAt: z.string().optional(),
   toAt: z.string().optional(),
+  along: z.array(AlongEntry).optional(), // what sits along it, not an item (owner, 7 Dec)
 });
 export type Link = z.infer<typeof Link>;
 

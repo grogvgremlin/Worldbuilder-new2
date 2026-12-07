@@ -4,12 +4,17 @@
 //   - Sit on a road or stretch… on an item's card: the road or stretch, the link kind, the item it's
 //     measured from, and the fields its stretches carry, suggested by name so names stay the same;
 //   - Position on a link's card: measured from, the suggested fields, and where it is (derived);
-//   - Along it with values: each point's place along the road per field, with what sits between.
+//   - Along it with values: each point's place along the road per field, with what sits between;
+//   - What sits along a connection, road or stretch without being an item (owner, 7 Dec): a description
+//     and, if given, a position (along.ts), added and changed on the card it sits along.
 // Design: design/world-structure.md §4 (measured positions). Core: src/world/positions.ts.
 import { useState } from "react";
 import type { Item, Link, Thing } from "../../../items/items";
 import { changeLink, joinPairs, linkValue, offersFor, setLinkValue } from "../../../world/links";
-import { canSitOn, fieldsAlong, measuresAlong, measuringPoints, moveToStretch, defaultTowards, placedLink, readsFrom, stretchFor, type Measure, type Sitting } from "../../../world/positions";
+import { addAlong, alongOf, changeAlong, isAlongKey, alongName, alongKey, alongHolder, removeAlong, setAlongValue } from "../../../world/along";
+import { SwipeRow } from "../../swipe";
+import { TextBox } from "./text-box";
+import { sittingLinks, canSitOn, fieldsAlong, measuresAlong, measuringPoints, moveToStretch, defaultTowards, placedLink, readsFrom, stretchFor, type Measure, type Sitting } from "../../../world/positions";
 import { thingsIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
@@ -23,6 +28,7 @@ const num = (n: number) => String(Math.round(n * 1000) / 1000);
 
 function nameIn(items: Item[], key: string | undefined): string {
   if (!key) return "?";
+  if (isAlongKey(key)) return alongName(items, key);
   return items.find((i) => i.key === key)?.name ?? "(not there)";
 }
 
@@ -36,7 +42,7 @@ export function storedWords(items: Item[], link: Link, field?: string): string {
 
 // Towards (owner, 1 Dec): the items on it other than where it's measured from; blank: the default way.
 function TowardsField({ items, whole, from, value, defaultEnd, onChange, exclude }: { items: Item[]; whole: string; from: string; value: string; defaultEnd?: string; onChange: (v: string) => void; exclude?: string }) {
-  const world = items.find((i): i is Thing => i.kind === "thing" && i.key === whole)?.world ?? "";
+  const world = worldOfKey(items, whole);
   const points = measuringPoints(items, world, whole).filter((k) => k !== from && k !== exclude);
   return (
     <div className="field">
@@ -47,6 +53,12 @@ function TowardsField({ items, whole, from, value, defaultEnd, onChange, exclude
       </select>
     </div>
   );
+}
+
+// The world a whole (a road's or stretch's item, or a connection) is in.
+function worldOfKey(items: Item[], key: string): string {
+  const found = items.find((i) => i.key === key);
+  return found && "world" in found && typeof found.world === "string" ? found.world : "";
 }
 
 // Asks whether a position that falls on one stretch should sit on that stretch rather than the road
@@ -201,11 +213,11 @@ export function PositionFold({ data, link, save }: { data: AppData; link: Link; 
 // Along it, with values (a road's card, or a stretch's item's): each point and what sits after it, in
 // order, with each field's place along it; the whole's length per field; what sits on it unplaced.
 export function MeasuredAlong({ data, nav, whole }: { data: AppData; nav: Nav; whole: string }) {
-  const world = data.items.find((i): i is Thing => i.kind === "thing" && i.key === whole)?.world ?? "";
+  const world = worldOfKey(data.items, whole);
   const measures = measuresAlong(data.items, world, whole);
   const name = (k: string | undefined) => nameIn(data.items, k);
   if (measures.length === 0) {
-    const sitters = data.items.filter((i): i is Link => i.kind === "link" && i.world === world && i.to === whole && i.measuredFrom !== undefined);
+    const sitters = sittingLinks(data.items, world, whole);
     if (!sitters.length) return null;
     return (
       <div className="holds-block measured-along">
@@ -213,8 +225,8 @@ export function MeasuredAlong({ data, nav, whole }: { data: AppData; nav: Nav; w
         <ul className="along-list">
           {sitters.map((l) => (
             <li key={l.key} className="along-sitter">
-              <span>· <button className="link" onClick={() => nav.open({ name: "place", key: l.from })}>{name(l.from)}</button></span>
-              <button className="link sub" onClick={() => nav.open({ name: "link", key: l.key })}>{storedWords(data.items, l)}</button>
+              <span>· <SitterName data={data} nav={nav} place={l.from} /></span>
+              <SitterWords data={data} nav={nav} link={l} />
             </li>
           ))}
         </ul>
@@ -244,9 +256,9 @@ export function MeasuredAlong({ data, nav, whole }: { data: AppData; nav: Nav; w
             </div>
             {after(p).map((s) => (
               <div key={s.link.key} className="along-sitter">
-                <span>· <button className="link" onClick={() => nav.open({ name: "place", key: s.place })}>{name(s.place)}</button></span>
+                <span>· <SitterName data={data} nav={nav} place={s.place} /></span>
                 <span className="sub">
-                  <button className="link sub" onClick={() => nav.open({ name: "link", key: s.link.key })}>{storedWords(data.items, s.link, s.link.to === whole ? undefined : s.field)}</button>
+                  <SitterWords data={data} nav={nav} link={s.link} field={s.link.to === whole ? undefined : s.field} />
                   {s.left !== undefined && s.left < 1e-9 ? " (at its end)" : ""}
                 </span>
               </div>
@@ -260,9 +272,9 @@ export function MeasuredAlong({ data, nav, whole }: { data: AppData; nav: Nav; w
           <ul className="along-list">
             {[...unplaced, ...unplacedAll].map((s) => (
               <li key={s.link.key} className="along-sitter">
-                <span>· <button className="link" onClick={() => nav.open({ name: "place", key: s.place })}>{name(s.place)}</button></span>
+                <span>· <SitterName data={data} nav={nav} place={s.place} /></span>
                 <span className="sub">
-                  <button className="link sub" onClick={() => nav.open({ name: "link", key: s.link.key })}>{storedWords(data.items, s.link)}</button>
+                  <SitterWords data={data} nav={nav} link={s.link} />
                   {s.flag && <> · <FlagIcon level={s.flag.level} /> {s.flag.why}</>}
                 </span>
               </li>
@@ -276,5 +288,96 @@ export function MeasuredAlong({ data, nav, whole }: { data: AppData; nav: Nav; w
 
 // For the road's card: what sits on it, even with no fields measured yet.
 export function hasSitters(items: Item[], world: string, whole: string): boolean {
-  return items.some((i) => i.kind === "link" && i.world === world && i.to === whole && i.measuredFrom !== undefined);
+  return sittingLinks(items, world, whole).length > 0;
+}
+
+// An item sitting along: its card; something along it that isn't an item: its description, in italics.
+function SitterName({ data, nav, place }: { data: AppData; nav: Nav; place: string }) {
+  if (isAlongKey(place)) return <em>{nameIn(data.items, place)}</em>;
+  return <button className="link" onClick={() => nav.open({ name: "place", key: place })}>{nameIn(data.items, place)}</button>;
+}
+
+function SitterWords({ data, nav, link, field }: { data: AppData; nav: Nav; link: Link; field?: string }) {
+  if (isAlongKey(link.key)) return <span className="sub">{storedWords(data.items, link, field)}</span>;
+  return <button className="link sub" onClick={() => nav.open({ name: "link", key: link.key })}>{storedWords(data.items, link, field)}</button>;
+}
+
+// What sits along a connection, a road or a stretch without being an item (owner, 7 Dec): each with its
+// description and position, as stored and derived; editing, add one by its description, then place it
+// (measured from, towards, the fields its stretches carry), change or remove it (swipe left).
+export function AlongEntries({ data, whole, editing, save }: { data: AppData; whole: string; editing: boolean; save: Save }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const world = worldOfKey(data.items, whole);
+  const holder = alongHolder(data.items, whole);
+  const entries = alongOf(data.items, whole);
+  const standIns = new Map(sittingLinks(data.items, world, whole).map((l) => [l.key, l]));
+  const placed = new Map(measuresAlong(data.items, world, whole).flatMap((m) => m.sitting).filter((s) => isAlongKey(s.place)).map((s) => [`${s.place}|${s.field}`, s]));
+  const fields = fieldsAlong(data.items, world, whole);
+  const add = async (text: string) => {
+    if (!text) return;
+    const made = addAlong(data.items, whole, { text });
+    await save(made.items);
+    setOpen(made.key);
+  };
+  if (!entries.length && !editing) return <p className="sub">Nothing along it yet that isn't an item.</p>;
+  return (
+    <div className="holds-block along-entries">
+      <ul className="along-list">
+        {entries.map((e) => {
+          const key = alongKey(holder, e.id);
+          const link = standIns.get(key);
+          const lines = fields.map((f) => placed.get(`${key}|${f}`)).filter((x): x is Sitting => !!x && (!!x.stretch || !!x.flag));
+          const row = (
+            <div className="along-sitter">
+              <span>· <em>{e.text || "(no description)"}</em></span>
+              <span className="sub">
+                {link ? storedWords(data.items, link) : ""}
+                {lines.map((x) => <span key={x.field} className="position-line">{x.flag ? <><FlagIcon level={x.flag.level} /> {x.flag.why}</> : derivedWords(data.items, x)}</span>)}
+              </span>
+              {editing && <button className="link" onClick={() => setOpen(open === key ? null : key)}>{open === key ? "Done" : "Change"}</button>}
+            </div>
+          );
+          return (
+            <li key={key}>
+              {editing ? <SwipeRow action="Remove" onAction={() => save(removeAlong(data.items, key))}>{row}</SwipeRow> : row}
+              {editing && open === key && <AlongEditor data={data} whole={whole} entryKey={key} save={save} />}
+            </li>
+          );
+        })}
+      </ul>
+      {editing && <TextBox className="filter" value="" placeholder="+ Something along it (Fergie's toll house)" onSave={add} />}
+    </div>
+  );
+}
+
+// One entry's description and position.
+function AlongEditor({ data, whole, entryKey, save }: { data: AppData; whole: string; entryKey: string; save: Save }) {
+  const world = worldOfKey(data.items, whole);
+  const holder = alongHolder(data.items, whole);
+  const entry = alongOf(data.items, whole).find((e) => alongKey(holder, e.id) === entryKey);
+  if (!entry) return null;
+  const points = measuringPoints(data.items, world, whole).filter((k) => k !== entryKey);
+  const from = entry.measuredFrom ?? points[0] ?? "";
+  const fields = fieldsAlong(data.items, world, whole);
+  const value = (f: string) => entry.fields?.find((v) => v.field === f && !v.direction)?.value ?? "";
+  return (
+    <div className="holds-block along-editor">
+      <TextBox className="field-box" value={entry.text ?? ""} placeholder="What it is (Fergie's toll house)" onSave={(v) => save(changeAlong(data.items, entryKey, { text: v || undefined }))} />
+      <div className="field">
+        <span className="label">Measured from</span>
+        <select value={from} onChange={(e) => save(changeAlong(data.items, entryKey, { measuredFrom: e.target.value || undefined }))}>
+          {points.map((k) => <option key={k} value={k}>{nameIn(data.items, k)}</option>)}
+        </select>
+      </div>
+      <TowardsField items={data.items} whole={whole} from={from} value={entry.towards ?? ""} defaultEnd={defaultTowards(data.items, world, whole, from)} onChange={(v) => save(changeAlong(data.items, entryKey, { towards: v || undefined }))} exclude={entryKey} />
+      {fields.map((f) => (
+        <div key={f} className="field">
+          <span className="label">{f}</span>
+          <ValueBox value={value(f)} placeholder="blank: no distance; e.g. 11, 50%, 1/2" onSave={(v) => save(setAlongValue(data.items, entryKey, f, v))} />
+        </div>
+      ))}
+      {fields.length > 0 && <label className="choice"><input type="checkbox" checked={!!entry.fraction} onChange={() => save(changeAlong(data.items, entryKey, { fraction: entry.fraction ? undefined : true }))} /> Fraction of the way (0.5 = half; 50% and 1/2 always are)</label>}
+      {fields.length === 0 && <p className="sub">No distance: it carries no fields to measure by yet (a distance field on the connector gives one).</p>}
+    </div>
+  );
 }

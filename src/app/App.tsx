@@ -215,7 +215,7 @@ function render(screen: Screen, data: AppData, nav: Nav, draft: Draft | null, se
     case "feature":
       return <FeatureScreen key={screen.key} data={data} nav={nav} featureKey={screen.key} startEditing={screen.edit} />;
     case "new-feature":
-      return <FeatureScreen key={`${screen.form}|${screen.of ?? ""}|${screen.in ?? ""}`} data={data} nav={nav} token={screen.token} draft={newFeature(data.items, screen.world, "", screen.form, { ...(screen.for === "connectors" ? { for: "connectors" } : {}), ...(screen.of ? { of: screen.of } : {}), ...(screen.in ? { in: screen.in } : {}) })} />;
+      return <FeatureScreen key={`${screen.form}|${screen.of ?? ""}|${screen.in ?? ""}`} data={data} nav={nav} token={screen.token} draft={newFeature(data.items, screen.world, "", screen.form, { ...(screen.form === "preset" ? {} : { on: [screen.for ?? "items"] }), ...(screen.of ? { of: screen.of } : {}), ...(screen.in ? { in: screen.in } : {}) })} />;
     case "library":
       return <LibraryScreen data={data} nav={nav} onDraft={(d) => (setDraft(d), nav.open({ name: "draft" }))} />;
     case "game":

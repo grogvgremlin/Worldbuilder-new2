@@ -17,6 +17,22 @@
 import type { Feature, FeatureValue, Item, Link, Thing, ThingField, ThingKind } from "../items/items";
 import { kindLine, linkKindLine } from "./kinds";
 
+// Where a feature can go (owner, 7 Dec: tick boxes, either or both): its `on`, else the earlier `for`
+// (absent: items). A preset follows its feature.
+export type FeatureFor = "items" | "connectors";
+export function appliesTo(items: Item[], feature: Feature, which: FeatureFor): boolean {
+  const base = feature.form === "preset" && feature.of ? (items.find((i): i is Feature => i.kind === "feature" && i.key === feature.of) ?? feature) : feature;
+  if (base.on) return base.on.includes(which);
+  return (base.for ?? "items") === which;
+}
+
+// The change that ticks or unticks one place a feature can go.
+export function withAppliesTo(items: Item[], feature: Feature, which: FeatureFor, on: boolean): Partial<Feature> {
+  const now = (["items", "connectors"] as const).filter((w) => appliesTo(items, feature, w));
+  const next = on ? [...new Set([...now, which])] : now.filter((w) => w !== which);
+  return { on: (["items", "connectors"] as const).filter((w) => next.includes(w)), for: undefined };
+}
+
 // What features sit on: an item, a template, or a connector (F4).
 type Holder = Thing | ThingKind | Link;
 const isHolder = (i: Item): i is Holder => i.kind === "thing" || i.kind === "thing-kind" || i.kind === "link";

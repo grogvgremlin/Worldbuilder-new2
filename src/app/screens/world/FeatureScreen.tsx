@@ -8,7 +8,7 @@ import { ChildCards } from "./child-cards";
 import { useState } from "react";
 import type { Feature, Item } from "../../../items/items";
 import { featuresIn, newKey } from "../../../world/world";
-import { differencesFrom, featuresOf, relinkTo, removeFeature } from "../../../world/features";
+import { appliesTo, differencesFrom, featuresOf, relinkTo, removeFeature, withAppliesTo } from "../../../world/features";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { ChoicesBox, TextBox, ValueBox, asList } from "./text-box";
@@ -19,13 +19,12 @@ import { Locked, NavLink, rememberBeforeMade, useCardEdit } from "./card-edit";
 
 type For = "items" | "connectors";
 const FORM_WORDS: Record<Feature["form"], string> = { group: "type of feature", feature: "feature", preset: "preset", package: "package" };
-const sameFor = (f: Feature, which: For) => (f.for ?? "items") === which;
 
 // --- The list (Kinds → Items → Features, Connectors → Connector features) ----------------------------
 
 // Two tabs (owner, 6 Dec: "I didn't see packages anywhere"): features with their types, and packages.
 export function FeatureList({ data, nav, world, which, show = "features" }: { data: AppData; nav: Nav; world: string; which: For; show?: "features" | "packages" }) {
-  const all = featuresIn(data.items, world).filter((f) => sameFor(f, which));
+  const all = featuresIn(data.items, world).filter((f) => appliesTo(data.items, f, which));
   const groups = all.filter((f) => f.form === "group");
   const add = (form: Feature["form"]) => nav.open({ name: "new-feature", world, form, for: which });
   const remove = useRemoveFeature(data);
@@ -145,7 +144,8 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
     nav.back();
     nav.open({ name: "feature", key, edit: true });
   };
-  const all = featuresIn(data.items, feature.world).filter((f) => sameFor(f, feature.for ?? "items"));
+  // One sort of feature (owner, 7 Dec): types, rules and presets from all of them, whatever they're on.
+  const all = featuresIn(data.items, feature.world);
   const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? "?";
   const below = (g: string): string[] => all.filter((f) => f.form === "group" && f.in === g).flatMap((f) => [f.key, ...below(f.key)]);
   const groupChoices = all.filter((f) => f.form === "group" && f.key !== feature.key && !below(feature.key).includes(f.key));
@@ -161,7 +161,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
 
   return (
     <article className="card">
-      <p className="sub">{isDraft ? `A new ${FORM_WORDS[feature.form]}${of ? ` of ${of.name}` : ""}: nothing is saved until it has a name.` : `A ${FORM_WORDS[feature.form]}${feature.for === "connectors" ? ", for connectors" : ""}${of ? ` of ${of.name}` : ""}.`}</p>
+      <p className="sub">{isDraft ? `A new ${FORM_WORDS[feature.form]}${of ? ` of ${of.name}` : ""}: nothing is saved until it has a name.` : `A ${FORM_WORDS[feature.form]}${of ? ` of ${of.name}` : ""}.`}</p>
       {bar}
       <Locked editing={editing}>
       <TextBox className="name-box" autoFocus={isDraft} value={feature.name} placeholder={`Its name (${feature.form === "preset" ? "stone walls" : feature.form === "package" ? "fortified town" : feature.form === "group" ? "defences" : "walls"})`} onSave={(v) => v && change({ name: v })} />
@@ -178,6 +178,11 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
         </div>
       )}
 
+      {/* Where it can go (owner, 7 Dec: "tick boxes … item applicable / connector applicable"): either
+          or both. A preset follows its feature. */}
+      {feature.form !== "preset" && (["items", "connectors"] as const).map((w) => (
+        <label key={w} className="choice"><input type="checkbox" checked={appliesTo(data.items, feature, w)} onChange={() => change(withAppliesTo(data.items, feature, w, !appliesTo(data.items, feature, w)))} /> {w === "items" ? "On items" : "On connectors (as a whole: a ford, a bridge)"}</label>
+      ))}
       {/* Sits along (owner, 7 Dec): placed along a connector at a distance, before it's an item. */}
       {feature.form === "feature" && (
         <label className="choice"><input type="checkbox" checked={!!feature.sitsOn} onChange={() => change({ sitsOn: feature.sitsOn ? undefined : true })} /> Sits along connectors: can be placed along a connection or road at a distance (a toll house, a shrine), before it's an item</label>
@@ -213,7 +218,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
               <li key={p.key}><button onClick={() => nav.open({ name: "feature", key: p.key })}><span className="title">{p.name}</span><span className="sub">{(p.values ?? []).map((v) => `${v.field} ${v.value}`).join(", ") || "no values yet"}</span></button></li>
             ))}
           </ul>
-          <div className="buttons"><button onClick={() => nav.open({ name: "new-feature", world: feature.world, form: "preset", for: feature.for, of: feature.key })}>+ New preset</button></div>
+          <div className="buttons"><button onClick={() => nav.open({ name: "new-feature", world: feature.world, form: "preset", of: feature.key })}>+ New preset</button></div>
         </CardFold>
       )}
 
@@ -268,7 +273,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
               </select>
             </div>
           )}
-          <div className="buttons"><button onClick={() => nav.open({ name: "new-feature", world: feature.world, form: "feature", for: feature.for, in: feature.key })}>+ New feature of this type</button></div>
+          <div className="buttons"><button onClick={() => nav.open({ name: "new-feature", world: feature.world, form: "feature", in: feature.key })}>+ New feature of this type</button></div>
         </CardFold>
       )}
 

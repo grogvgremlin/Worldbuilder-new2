@@ -26,11 +26,13 @@
 //
 // One meaning per symbol: @ an item, : a kind of item, ~ a link kind (or its other-way name),
 // { } fields, # tags, < > a new kind (a flavour of the kind before the colon, with these fields),
-// + a feature, preset or package (so an item's name can't have a + in it).
+// + a feature, preset or package (so an item's name can't have a + in it); a name that isn't one is a
+//   stub feature, a name only (owner, 7 Dec: "+name in quick add should add a stub").
 
 import type { Feature, Item, KindField, Link, LinkKind, Thing, ThingField, ThingKind } from "../items/items";
 import { featuresIn, linkKindsIn, newThing, newThingKind, thingKindsIn, thingsIn, worldOf } from "./world";
 import { activateFeature, appliesTo, featuresOf } from "./features";
+import { addStubFeature } from "./stub-features";
 import { setParent } from "./places";
 import { hasKind } from "./kinds";
 import { join } from "./links";
@@ -182,19 +184,27 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
     return key;
   };
 
-  // +name: a feature, preset or package on the item (F1). Quick add can't ask which to keep on a clash,
-  // so a clash is a problem, sent to the card.
+  // +name: a feature, preset or package on the item (F1); a name that's none of these, a stub feature.
+  // Quick add can't ask which to keep on a clash, so a clash is a problem, sent to the card.
   const addFeature = (thing: string, name: string, n: number) => {
     const found = featuresIn(items, world).filter((f) => f.form !== "group" && appliesTo(items, f, "items") && named(f, name));
-    if (found.length !== 1) return void problems.push(`line ${n}: ${found.length ? `${found.length} features called "${name}"` : `no feature, preset or package called "${name}"`}`);
-    const label = featureLabel(found[0]);
     const holder = items.find((i) => i.key === thing) as Thing;
+    if (found.length === 0) return addStub(holder, name);
+    if (found.length > 1) return void problems.push(`line ${n}: ${found.length} features called "${name}"`);
+    const label = featureLabel(found[0]);
     if ((holder.features ?? []).includes(found[0].key)) return void readBack.push(`${holder.name}: + ${label} (already)`);
     const done = activateFeature(items, thing, found[0].key);
     if (done.refused.length) return void problems.push(`line ${n}: ${holder.name} can't take ${found[0].name}: ${done.refused.map((m) => m.why).join("; ")}`);
     if (done.clashes.length) return void problems.push(`line ${n}: ${found[0].name} brings ${done.clashes.map((c) => nameOf(c.feature)).join(", ")}, already on from ${[...new Set(done.clashes.map((c) => nameOf(c.there)))].join(", ")}: add it from ${holder.name}'s card to choose which to keep`);
     items = done.items;
     readBack.push(`${holder.name}: + ${label}`);
+  };
+
+  const addStub = (holder: Thing, name: string) => {
+    const done = addStubFeature(items, holder.key, name);
+    if (done.problem) return void readBack.push(`${holder.name}: + ${name} (a stub, already)`);
+    items = done.items;
+    readBack.push(`${holder.name}: + ${name} (a stub)`);
   };
 
   const linkKindFor = (name: string, sort: string | undefined, n: number): { key: string; reversed: boolean } | null => {
@@ -330,7 +340,9 @@ export function quickSuggestions(items: Item[], world: string, text: string, cur
   if (word.symbol === ":" || word.symbol === "<") return [...kindsWithFlavours(items, world, starts).map((k) => offer(k.label, k.name + (word.symbol === ":" ? " " : ""))), ...aliases(thingKindsIn(items, world), word.symbol === ":" ? " " : "")];
   if (word.symbol === "+") {
     const features = featuresIn(items, world).filter((f) => f.form !== "group" && appliesTo(items, f, "items"));
-    return [...features.filter((f) => starts(f.name)).map((f) => offer(featureLabel(f), f.name + " ")), ...aliases(features, " ")];
+    const found = [...features.filter((f) => starts(f.name)).map((f) => offer(featureLabel(f), f.name + " ")), ...aliases(features, " ")];
+    const exact = features.some((f) => named(f, word.typed));
+    return exact ? found : [...found, offer(`${word.typed.trim()} (a stub: a name only)`, word.typed.trim() + " ")];
   }
   if (word.symbol === "{") return [...new Set(thingKindsIn(items, world).flatMap((k) => k.fields.map((f) => f.name)))].filter(starts).map((f) => offer(f, f + ": "));
   const kinds = linkKindsIn(items, world);

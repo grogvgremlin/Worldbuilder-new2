@@ -85,7 +85,7 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
           own; the road's card shows them all in order. */}
       {kind?.hierarchy === "none" && (
         <CardFold card="link" id="along" title={`Sits along it${alongOf(data.items, link.key).length ? ` · ${alongOf(data.items, link.key).length}` : ""}`}>
-          <AlongEntries data={data} whole={link.key} editing={editing} save={save} />
+          <AlongEntries data={data} nav={nav} whole={link.key} editing={editing} save={save} />
         </CardFold>
       )}
       <Locked editing={editing}>

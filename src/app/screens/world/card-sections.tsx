@@ -436,7 +436,7 @@ function LinksHolds({ data, nav, thing, editing, save }: Part) {
       {parts.length > 0 && along.pieces.length === 1 && (
         <>
           <div className="sub field-group">Sits along it, not items</div>
-          <AlongEntries data={data} whole={thing.key} editing={editing} save={save} />
+          <AlongEntries data={data} nav={nav} whole={thing.key} editing={editing} save={save} />
         </>
       )}
       {parts.length > 0 && !measured && <div className="sub field-group">Along it</div>}
@@ -503,7 +503,7 @@ export function WhereItSits({ data, nav, thing, editing, save }: Part) {
       {stood && (
         <>
           <div className="sub field-group">Sits along it, not items</div>
-          <AlongEntries data={data} whole={thing.key} editing={editing} save={save} />
+          <AlongEntries data={data} nav={nav} whole={thing.key} editing={editing} save={save} />
         </>
       )}
       {inTrees.map((k) => <InTree key={k.key} data={data} nav={nav} thing={thing} editing={editing} save={save} display={display} tree={k.key} />)}

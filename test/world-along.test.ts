@@ -8,7 +8,9 @@ import { Item as ItemSchema } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { addPartOf, join, makeLinkAThing, setLinkValue } from "../src/world/links";
 import { addAlong, alongFeatureValues, alongName, alongOf, changeAlong, removeAlong, setAlongFeatureValue, setAlongValue, sitsAlongFeatures } from "../src/world/along";
-import { measuresAlong, sittersOnStretch } from "../src/world/positions";
+import { measuresAlong, sittersOnStretch, sitsOn } from "../src/world/positions";
+import { placeKindOf, promoteAlong } from "../src/world/along-promote";
+import { featuresOf } from "../src/world/features";
 import { flagsIn } from "../src/world/kinds";
 
 const W = "mine";
@@ -98,7 +100,8 @@ describe("something along a road or a stretch", () => {
   it("a stretch made an item: the link and its item share the same entries", () => {
     const w = world();
     const made = addAlong(w.items, w.first, { text: "Ford" });
-    const stood = makeLinkAThing(made.items, W, w.first, []);
+    const stood = makeLinkAThing(made.items, W, w.first, [`${W}.kind.road`]);
+    expect(stood.problem).toBeUndefined();
     expect(alongOf(stood.items, stood.thing!).map((e) => e.text)).toEqual(["Ford"]);
     const added = addAlong(stood.items, stood.thing!, { text: "Ferry" });
     expect(alongOf(added.items, w.first).map((e) => e.text)).toEqual(["Ford", "Ferry"]);
@@ -145,5 +148,71 @@ describe("a feature sitting along a connector", () => {
     expect(addAlong(w.items, w.first, { feature: w.ford }).problem).toMatch(/can't sit along/);
     const made = addAlong(w.items, w.first, { text: "Crossing" });
     expect(changeAlong(made.items, made.key, { feature: w.ford })).toBe(made.items);
+  });
+});
+
+// Owner, 7 Dec: "If promoted to an item, the default would be a stub for the first and 'place' for the
+// second." It then sits on what it sat along, at the same position, and the entry goes.
+describe("something along a connector made an item", () => {
+  function withSits() {
+    const w = world();
+    const sits: LinkKind = { key: `${W}.link-kind.sits`, kind: "link-kind", world: W, name: "sits on", direction: "one-way", hierarchy: "none", strictness: "warn" };
+    const toll: Feature = { key: `${W}.feature.toll`, kind: "feature", world: W, form: "feature", name: "Toll house", sitsOn: true, fields: [{ name: "keeper" }] };
+    let items: Item[] = [...w.items, sits, toll];
+    items = addPartOf(items, w.first, key("aver")).items;
+    items = addPartOf(items, w.second, key("aver")).items;
+    return { ...w, items, sits: sits.key, toll: toll.key };
+  }
+  const thingNamed = (items: Item[], name: string) => items.find((i): i is Thing => i.kind === "thing" && i.name === name)!;
+
+  it("a description on a road: a stub, sitting at the same place, flagged until it has a template", () => {
+    const w = withSits();
+    const made = addAlong(w.items, key("aver"), { text: "Fergie's toll house", measuredFrom: key("kleindorf") });
+    const before = setAlongValue(made.items, made.key, "distance", "15");
+    const done = promoteAlong(before, W, made.key, w.sits);
+    expect(done.problem).toBeUndefined();
+    const stub = thingNamed(done.items, "Fergie's toll house");
+    expect(stub.kinds).toEqual([]);
+    expect(alongOf(done.items, key("aver"))).toEqual([]);
+    const s = distance(done.items, key("aver")).sitting.find((x) => x.place === stub.key)!;
+    expect([s.at, s.stretch?.key]).toEqual([7, w.second]);
+    expect(flagsIn(done.items, W).some((f) => f.level === "info" && f.why === "Fergie's toll house is a stub: give it an item template")).toBe(true);
+    for (const i of done.items) expect(ItemSchema.safeParse(i).success).toBe(true);
+  });
+
+  it("a feature: a place with the feature and its values", () => {
+    const w = withSits();
+    const made = addAlong(w.items, key("aver"), { feature: w.toll, text: "Fergie's" });
+    const before = setAlongFeatureValue(made.items, made.key, "keeper", "Fergie");
+    const done = promoteAlong(before, W, made.key, w.sits);
+    const place = thingNamed(done.items, "Fergie's");
+    expect(place.kinds).toEqual([placeKindOf(done.items, W)]);
+    expect(featuresOf(done.items, place.key).map((f) => [f.feature.name, f.values.map((v) => v.value)])).toEqual([["Toll house", ["Fergie"]]]);
+    expect(sitsOn(done.items, W, place.key).map((l) => l.to)).toEqual([key("aver")]);
+  });
+
+  it("on a single connection: sat on through its world item (made first); others measured from it follow it", () => {
+    const w = withSits();
+    const items0 = w.items.map((i) => (i.key === w.first ? { ...i, partOf: undefined } : i)) as Item[];
+    const a = addAlong(items0, w.first, { text: "Mill" });
+    const b = addAlong(a.items, w.first, { text: "Well", measuredFrom: a.key });
+    // its network type has no usual item template: it has to be made a world item first
+    expect(promoteAlong(b.items, W, a.key, w.sits).problem).toMatch(/make the connection a world item first/);
+    const asItem = makeLinkAThing(b.items, W, w.first, [`${W}.kind.road`]).items;
+    const done = promoteAlong(asItem, W, a.key, w.sits);
+    expect(done.problem).toBeUndefined();
+    const stood = (done.items.find((i) => i.key === w.first) as { asThing?: string }).asThing!;
+    expect(stood).toBeTruthy();
+    expect(sitsOn(done.items, W, done.thing!).map((l) => l.to)).toEqual([stood]);
+    expect(alongOf(done.items, w.first)).toEqual([{ id: "2", text: "Well", measuredFrom: done.thing }]);
+  });
+
+  it("a link kind that doesn't run from it to the road is refused, and nothing changes", () => {
+    const w = withSits();
+    const made = addAlong(w.items, key("aver"), { text: "Shrine" });
+    const route = `${W}.link-kind.route`;
+    const done = promoteAlong(made.items, W, made.key, route);
+    expect(done.problem).toBeTruthy();
+    expect(done.items).toBe(made.items);
   });
 });

@@ -15,7 +15,8 @@ import { addAlong, alongFeatureValues, setAlongFeatureValue, sitsAlongFeatures, 
 import { SwipeRow } from "../../swipe";
 import { TextBox } from "./text-box";
 import { sittingLinks, canSitOn, fieldsAlong, measuresAlong, measuringPoints, moveToStretch, defaultTowards, placedLink, readsFrom, stretchFor, type Measure, type Sitting } from "../../../world/positions";
-import { thingsIn } from "../../../world/world";
+import { linkKindsIn, thingsIn } from "../../../world/world";
+import { placeKindOf, promoteAlong, promotedWhole } from "../../../world/along-promote";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { CardFold } from "./card-fold";
@@ -305,7 +306,7 @@ function SitterWords({ data, nav, link, field }: { data: AppData; nav: Nav; link
 // What sits along a connection, a road or a stretch without being an item (owner, 7 Dec): each with its
 // description and position, as stored and derived; editing, add one by its description, then place it
 // (measured from, towards, the fields its stretches carry), change or remove it (swipe left).
-export function AlongEntries({ data, whole, editing, save }: { data: AppData; whole: string; editing: boolean; save: Save }) {
+export function AlongEntries({ data, nav, whole, editing, save }: { data: AppData; nav: Nav; whole: string; editing: boolean; save: Save }) {
   const [open, setOpen] = useState<string | null>(null);
   const world = worldOfKey(data.items, whole);
   const holder = alongHolder(data.items, whole);
@@ -343,7 +344,7 @@ export function AlongEntries({ data, whole, editing, save }: { data: AppData; wh
           return (
             <li key={key}>
               {editing ? <SwipeRow action="Remove" onAction={() => save(removeAlong(data.items, key))}>{row}</SwipeRow> : row}
-              {editing && open === key && <AlongEditor data={data} whole={whole} entryKey={key} save={save} />}
+              {editing && open === key && <AlongEditor data={data} nav={nav} whole={whole} entryKey={key} save={save} />}
             </li>
           );
         })}
@@ -360,7 +361,7 @@ export function AlongEntries({ data, whole, editing, save }: { data: AppData; wh
 }
 
 // One entry's description and position.
-function AlongEditor({ data, whole, entryKey, save }: { data: AppData; whole: string; entryKey: string; save: Save }) {
+function AlongEditor({ data, nav, whole, entryKey, save }: { data: AppData; nav: Nav; whole: string; entryKey: string; save: Save }) {
   const world = worldOfKey(data.items, whole);
   const holder = alongHolder(data.items, whole);
   const entry = alongOf(data.items, whole).find((e) => alongKey(holder, e.id) === entryKey);
@@ -406,6 +407,36 @@ function AlongEditor({ data, whole, entryKey, save }: { data: AppData; whole: st
       ))}
       {fields.length > 0 && <label className="choice"><input type="checkbox" checked={!!entry.fraction} onChange={() => save(changeAlong(data.items, entryKey, { fraction: entry.fraction ? undefined : true }))} /> Fraction of the way (0.5 = half; 50% and 1/2 always are)</label>}
       {fields.length === 0 && <p className="sub">No distance: it carries no fields to measure by yet (a distance field on the connector gives one).</p>}
+      <MakeItAnItem data={data} nav={nav} entryKey={entryKey} feature={!!entry.feature} save={save} />
+    </div>
+  );
+}
+
+// Make it an item (owner, 7 Dec: "nominated as an item … a stub for the first and 'place' for the
+// second"): by a connection type, sitting at the same position; then its card opens.
+function MakeItAnItem({ data, nav, entryKey, feature, save }: { data: AppData; nav: Nav; entryKey: string; feature: boolean; save: Save }) {
+  const world = worldOfKey(data.items, promotedWhole(data.items, entryKey).holder);
+  const kinds = linkKindsIn(data.items, world).filter((k) => k.hierarchy === "none");
+  const usual = kinds.find((k) => k.name.trim().toLowerCase() === "sits on") ?? kinds[0];
+  const [kind, setKind] = useState(usual?.key ?? "");
+  const as = feature && placeKindOf(data.items, world) ? "a Place, with this feature and its values" : "a stub (no item template yet)";
+  const make = async () => {
+    const done = promoteAlong(data.items, world, entryKey, kind);
+    if (done.problem) return alert(done.problem);
+    await save(done.items);
+    if (done.thing) nav.open({ name: "place", key: done.thing });
+  };
+  return (
+    <div className="holds-block">
+      <div className="sub field-group">Make it an item</div>
+      <p className="sub">It becomes {as}, sitting here at the same position.</p>
+      <div className="field">
+        <span className="label">Sits on by</span>
+        <select value={kind} onChange={(e) => setKind(e.target.value)}>
+          {kinds.map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
+        </select>
+      </div>
+      <div className="buttons"><button disabled={!kind} onClick={make}>Make it an item</button></div>
     </div>
   );
 }

@@ -42,6 +42,33 @@ describe("copying a tree", () => {
     expect(parentOf(after, W, top.key, copy.key)).toBeNull();
   });
 
+  // Owner, 8 Dec: "Copy branch needs to also give the option to independently duplicate the objects".
+  it("a branch with its items duplicated: new items, same names and values, same shape; the originals untouched", () => {
+    const items = sample();
+    const { tree, top } = branchTop(items);
+    const under = descendantsOf(items, W, top.key, tree);
+    const copy = cloneLinkKind(items, W, tree, "holding", { branch: top.key, duplicate: true });
+    expect(copy.problem).toBeUndefined();
+    const after = copy.items;
+    expect(thingsIn(after, W)).toHaveLength(thingsIn(items, W).length + under.length + 1);
+    const [newTop] = topPlaces(after, W, copy.key);
+    expect(newTop.key).not.toBe(top.key);
+    expect(newTop.name).toBe(top.name);
+    expect(newTop.fields).toEqual(top.fields);
+    const newUnder = descendantsOf(after, W, newTop.key, copy.key);
+    expect(newUnder.map((t) => t.name).sort()).toEqual(under.map((t) => t.name).sort());
+    expect(newUnder.some((t) => under.some((u) => u.key === t.key))).toBe(false);
+    // Each copy sits under the copy of its parent.
+    for (const t of newUnder) {
+      const was = under.find((u) => u.name === t.name)!;
+      expect(after.find((i) => i.key === parentOf(after, W, t.key, copy.key))?.name).toBe(items.find((i) => i.key === parentOf(items, W, was.key, tree))?.name);
+    }
+    // The originals: still in the first tree, not in the new one.
+    expect(descendantsOf(after, W, top.key, tree).map((t) => t.key).sort()).toEqual(under.map((t) => t.key).sort());
+    expect(parentOf(after, W, under[0].key, copy.key)).toBeNull();
+    for (const item of after) expect(ItemSchema.safeParse(item).success).toBe(true);
+  });
+
   it("the copy is independent: a move in one tree leaves the other", () => {
     const items = sample();
     const { tree, top } = branchTop(items);

@@ -27,7 +27,7 @@ import { ScopePanel } from "./scope-panel";
 import { groupOutlines, treeOutlines, type Outline } from "../../../world/outlines";
 import { colourOf } from "./area-colours";
 import { OverlayList, OverlayMenu, type OverlayRow, type OverlaySet } from "./overlays";
-import { itemsWithMisfits, flagsIn, refusal, takesText, tickWithFlavours, withLinkFlavours } from "../../../world/kinds";
+import { itemsWithMisfits, flagsIn, knownAs, refusal, takesText, tickWithFlavours, withLinkFlavours } from "../../../world/kinds";
 import { containerOf } from "../../../world/containers";
 import { thingKindsIn, shownAs } from "../../../world/world";
 import type { AppData } from "../../app-data";
@@ -1539,7 +1539,15 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
                 return (
                   <g key={b.key} data-node={b.key} transform={`translate(${p.x} ${p.y})`} className={classes.join(" ")} style={network ? lookIn(b.key) : undefined}>
                     <rect width={NODE_W} height={NODE_H} rx={8} />
-                    <text x={10} y={NODE_H / 2 + 5}>{clip(label(b), 17)}</text>
+                    {/* The template name it goes by under its name (owner, 8 Dec: "on thumbnails … show the 'known as'"). */}
+                    {b.thing && !isRoot(b.key) && knownAs(data.items, b.thing).length > 0 ? (
+                      <>
+                        <text x={10} y={NODE_H / 2 - 1}>{clip(label(b), 17)}</text>
+                        <text className="box-known-as" x={10} y={NODE_H - 5}>{clip(knownAs(data.items, b.thing).join(", "), 22)}</text>
+                      </>
+                    ) : (
+                      <text x={10} y={NODE_H / 2 + 5}>{clip(label(b), 17)}</text>
+                    )}
                     {network && collapsed.includes(b.key) && <text className="collapsed-count" x={NODE_W - 8} y={NODE_H / 2 + 5}>+{collapsedCount.get(b.key)}</text>}
                     {(looseEnds.get(b.key) ?? []).slice(0, 8).map((l, i) => (
                       <circle key={l.key} className="loose-end" cx={12 + i * 10} cy={NODE_H} r={4} style={{ fill: linkStyle(data.items, world, l).colour }} onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => (e.stopPropagation(), setLooseEnd({ box: b.key, link: l.key }))}><title>{linkTitle(data.items, l)}</title></circle>

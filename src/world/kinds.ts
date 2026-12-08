@@ -64,6 +64,12 @@ export function kindNameFor(items: Item[], thing: Thing, kind: string): string {
   return own ?? (items.find((i) => i.key === kind) as ThingKind | undefined)?.name ?? kind;
 }
 
+// The template names an item goes by, where it was given one (owner, 8 Dec: "on thumbnails and in
+// lists show the 'known as'"): Baroness, for a Noble shown as Baroness. In the order of its templates.
+export function knownAs(items: Item[], thing: Thing): string[] {
+  return thing.kinds.map((k) => thing.kindNames?.find((n) => n.kind === k)?.name).filter((n): n is string => !!n);
+}
+
 // Makes `kind` a flavour of `parent` (or of nothing). Refused if that would make a loop.
 export function setFlavourOf(items: Item[], world: string, kind: string, parent: string | null): { items: Item[]; problem?: string } {
   if (parent === kind) return { items, problem: "an item template can't be a flavour of itself" };

@@ -40,7 +40,9 @@ const isHolder = (i: Item): i is Holder => i.kind === "thing" || i.kind === "thi
 // A feature as it reads on an item: by which route, whether it's off, and each field's value (its
 // own, or from the preset on the way), with what it would be without its own. For the viewer: the
 // preset it came by, and the groups it sits in, from the top (By type folds it under them).
-export type ValueRead = { field: string; value: string; own: boolean; inherited?: string };
+// `extra`: a field this holder added to the feature for itself (owner, 8 Dec: "add fields to the instance
+// … specific to the card"), not one of the feature's own.
+export type ValueRead = { field: string; value: string; own: boolean; inherited?: string; extra?: boolean };
 // `backOn`: switched off on a template above (its key) and back on here by hand: a difference.
 // A second copy of a feature (owner, 6 Dec) reads on its own: `copy`, its name here, or `needsName`;
 // `nth`, which of its activation's copies it is. `id` tells reads apart (the feature key, or key#name).
@@ -56,7 +58,7 @@ export type Clash = { feature: string; there: string };
 // activating; the rest go on and are flagged.
 export type Misfit = { feature: string; why: string; strict: boolean; by?: string };
 
-function featureOf(items: Item[], key: string): Feature | undefined {
+export function featureOf(items: Item[], key: string): Feature | undefined {
   return items.find((i): i is Feature => i.kind === "feature" && i.key === key);
 }
 
@@ -271,7 +273,7 @@ function valuesOf(items: Item[], holder: Holder, feature: Feature, preset?: Feat
     const inherited = fromKind ?? preset?.values?.find((v) => v.field === field.name)?.value ?? "";
     const mine = own.find((f) => f.field === field.name);
     return mine ? { field: field.name, value: mine.value, own: true, inherited } : { field: field.name, value: inherited, own: false };
-  });
+  }).concat(own.filter((f) => !(feature.fields ?? []).some((x) => x.name === f.field)).map((f) => ({ field: f.field, value: f.value, own: true, extra: true })));
 }
 
 // An item standing for a connector reads the connector's own values (rolled across).

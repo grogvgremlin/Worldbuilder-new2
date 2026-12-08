@@ -1,0 +1,67 @@
+// A feature on one item with fields of its own, and promoting it (owner, 8 Dec: "add fields to the
+// instance … specific to the card, and to be able to promote that to a feature of its own (likewise
+// promoting presets)"; which promote: "Choose from the 3").
+import { describe, expect, it } from "vitest";
+import type { Feature, Item } from "../src/items/items";
+import { Item as ItemSchema } from "../src/items/items";
+import { activateFeature, featuresOf, setFeatureName, setFeatureValue } from "../src/world/features";
+import { addInstanceField, fieldToFeature, instanceToFeature, instanceToPreset } from "../src/world/feature-instance";
+import { newWorld, newThing, thingKindsIn } from "../src/world/world";
+
+const W = "mine";
+function setUp() {
+  let items: Item[] = newWorld([], "Mine", "starter");
+  const place = thingKindsIn(items, W)[0].key;
+  const port: Feature = { key: `${W}.feature.port`, kind: "feature", world: W, form: "feature", name: "Port", on: ["items"], fields: [{ name: "depth" }] };
+  const town = newThing(items, W, "Grenzstadt", [place]);
+  const other = newThing(items, W, "Hafen", [place]);
+  items = [...items, port, town, other];
+  items = activateFeature(items, town.key, port.key).items;
+  items = activateFeature(items, other.key, port.key).items;
+  items = setFeatureValue(items, town.key, port.key, "depth", "3");
+  return { items, town: town.key, other: other.key, port: port.key };
+}
+const first = (items: Item[], key: string) => featuresOf(items, key).filter((f) => !f.off)[0];
+const read = (items: Item[], key: string) => featuresOf(items, key).filter((f) => !f.off).map((f) => `${f.name ?? f.feature.name}: ${f.values.map((v) => `${v.extra ? "+" : ""}${v.field}=${v.value}`).join(", ")}`);
+
+describe("fields on one item's feature", () => {
+  it("added here only, read back marked extra; a field it has already, or no value, is refused", () => {
+    const w = setUp();
+    const done = addInstanceField(w.items, w.town, first(w.items, w.town), "berths", "6");
+    expect(read(done.items, w.town)).toEqual(["Port: depth=3, +berths=6"]);
+    expect(read(done.items, w.other)).toEqual(["Port: depth="]);
+    expect(addInstanceField(done.items, w.town, first(done.items, w.town), "Depth", "1").problem).toMatch(/already has/);
+    expect(addInstanceField(done.items, w.town, first(done.items, w.town), "cranes", "").problem).toMatch(/needs a value/);
+  });
+
+  it("a field added here, added to the feature: everything it's on has it; the value here stays", () => {
+    const w = setUp();
+    let items = addInstanceField(w.items, w.town, first(w.items, w.town), "berths", "6").items;
+    items = fieldToFeature(items, w.port, "berths");
+    expect(read(items, w.town)).toEqual(["Port: depth=3, berths=6"]);
+    expect(read(items, w.other)).toEqual(["Port: depth=, berths="]);
+  });
+
+  it("made a feature of its own: its fields and the ones added here, with its values and name", () => {
+    const w = setUp();
+    let items = addInstanceField(w.items, w.town, first(w.items, w.town), "berths", "6").items;
+    items = setFeatureName(items, w.town, w.port, "Jelly Wharf");
+    const done = instanceToFeature(items, w.town, first(items, w.town), "Harbour");
+    expect(done.problem).toBeUndefined();
+    expect(read(done.items, w.town)).toEqual(["Jelly Wharf: depth=3, berths=6"]);
+    expect(first(done.items, w.town).feature.name).toBe("Harbour");
+    expect(read(done.items, w.other)).toEqual(["Port: depth="]);
+    expect(instanceToFeature(items, w.town, first(items, w.town), "port").problem).toMatch(/already/);
+    for (const i of done.items) expect(ItemSchema.safeParse(i).success).toBe(true);
+  });
+
+  it("its values made a preset: by hand, it's that preset now; a field added here stays here", () => {
+    const w = setUp();
+    const items = addInstanceField(w.items, w.town, first(w.items, w.town), "berths", "6").items;
+    const done = instanceToPreset(items, w.town, first(items, w.town), "Deep port");
+    expect(done.problem).toBeUndefined();
+    const r = first(done.items, w.town);
+    expect([r.preset?.name, r.values.map((v) => `${v.field}=${v.value}${v.own ? "◆" : ""}`)]).toEqual(["Deep port", ["depth=3", "berths=6◆"]]);
+    expect(instanceToPreset(w.items, w.other, first(w.items, w.other), "Empty").problem).toMatch(/no values/);
+  });
+});

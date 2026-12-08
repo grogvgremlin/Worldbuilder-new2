@@ -33,7 +33,7 @@ export function FeaturesSection({ data, nav, holder, editing, save, card }: { da
   const reads = featuresOf(data.items, holder.key);
   const stubs = holder.kind === "thing" ? stubFeaturesOf(data.items, holder.key) : [];
   if (!editing && reads.length === 0 && stubs.length === 0) return null;
-  const tools: Tools = { data, holder, editing, save, view };
+  const tools: Tools = { data, nav, holder, editing, save, view };
   return (
     <CardFold card={card} id="features" title={`Features${reads.length ? ` (${reads.filter((r) => !r.off).length})` : ""}`}>
       <div className="features-head">
@@ -90,7 +90,7 @@ function StubFeatures({ data, nav, holder, stubs, editing, save }: { data: AppDa
   );
 }
 
-type Tools = { data: AppData; holder: Holder; editing: boolean; save: (items: Item[]) => void; view: View };
+type Tools = { data: AppData; nav?: Nav; holder: Holder; editing: boolean; save: (items: Item[]) => void; view: View };
 
 function ViewSwitch({ view, setView, connectors }: { view: View; setView: (v: View) => void; connectors?: boolean }) {
   return (
@@ -206,7 +206,7 @@ function ByType({ reads, depth, tools }: { reads: FeatureRead[]; depth: number; 
 // --- One feature: its name (and the preset it came by), its values, its buttons ------------------
 
 function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
-  const { data, holder, editing, save, view } = tools;
+  const { data, nav, holder, editing, save, view } = tools;
   const top = r.route[0];
   const topItem = itemOf(data.items, top);
   const byHand = isFeature(topItem) && topItem.form !== "package"; // a feature or preset activated here on its own
@@ -256,6 +256,8 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
               <button className="link" onClick={() => save(setFeatureOn(data.items, holder.key, r.feature.key, r.off))}>{r.off ? "Switch on" : "Switch off"}</button>
             )}
             {own && <button className="link" onClick={() => save(revertFeature(data.items, holder.key, r.feature.key, undefined, r.copy))}>Revert all</button>}
+            {/* Straight to the feature's (or preset's) own card, in Edit (owner, 8 Dec). */}
+            {nav && <button className="link" onClick={() => nav.open({ name: "feature", key: r.preset?.key ?? r.feature.key, edit: true })}>Edit {r.preset ? "preset" : "feature"}</button>}
           </span>
         )}
       </div>

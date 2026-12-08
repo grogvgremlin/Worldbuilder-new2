@@ -149,7 +149,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
       </CardFold>
       {/* A kind is a template (owner, 5 Dec): the same features viewer as an item's, its features
           reaching its items and flavours. The kind card is always open for editing. */}
-      {!isDraft && <FeaturesSection data={data} holder={kind} editing={editing} save={save} card="thing-kind" />}
+      {!isDraft && <FeaturesSection data={data} nav={nav} holder={kind} editing={editing} save={save} card="thing-kind" />}
       {!isDraft && <TakesFold data={data} kind={kind} change={change} editing={editing} />}
       <CardFold card="thing-kind" id="items" title={`Items from this template (${used.length})`}>
       <p className="sub">{folds.controls}</p>

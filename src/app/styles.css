@@ -563,6 +563,8 @@ main:has(.diagram-wrap) { max-width: none; }
 .feature-row.off { opacity: .55; }
 .feature-name { display: flex; align-items: baseline; gap: 4px; flex-wrap: wrap; }
 .feature-actions { margin-left: auto; display: inline-flex; gap: 12px; }
+.feature-name .copy-name { flex: 1 1 9em; min-width: 9em; }
+.feature-actions { flex-wrap: wrap; }
 .feature-row .field { display: flex; align-items: center; gap: 8px; }
 .diff-mark { color: var(--accent, #9a5b13); }
 .feature-picker { max-height: 85vh; overflow-y: auto; }

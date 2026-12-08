@@ -56,7 +56,7 @@ export function FlagButtons({ flags, onOpen }: { flags: Misfit[]; onOpen: () => 
 }
 
 // Each flag: its triangle, what it's about (both ends of a link, or the item), why; swipe a link away.
-export function MisfitList({ data, nav, misfits, save, onShow }: { data: AppData; nav: Nav; misfits: Misfit[]; save: (items: Item[]) => Promise<void>; onShow?: (v: FlagView) => void }) {
+export function MisfitList({ data, nav, misfits, save, onShow, onZoom }: { data: AppData; nav: Nav; misfits: Misfit[]; save: (items: Item[]) => Promise<void>; onShow?: (v: FlagView) => void; onZoom?: (key: string, v: FlagView | undefined) => void }) {
   const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? key;
   const world = data.openWorld ?? "";
   // A flag on a template (what it takes, F2) opens the template's card; one on an item, the item's.
@@ -88,6 +88,8 @@ export function MisfitList({ data, nav, misfits, save, onShow }: { data: AppData
               <span className="flag-offers">
                 <button className="link" onClick={() => nav.open(link ? { name: "link", key: link.key } : cardOf(m.item!))}>Open card</button>
                 {view && <> · <button className="link" onClick={() => (onShow ? onShow(view) : showFromElsewhere(nav, world, view))}>Open the {view.type} ({nameOf(view.kind)})</button></>}
+                {/* On the Diagram: centred on it (owner, 8 Dec). A link's flag goes to the end it's from. */}
+                {onZoom && (link || m.item) && data.items.find((i) => i.key === (link ? link.from : m.item))?.kind === "thing" && <> · <button className="link" onClick={() => onZoom(link ? link.from : m.item!, view)}>Zoom to</button></>}
               </span>
               {m.similar && <SimilarItems data={data} nav={nav} keys={m.similar} />}
             </div>

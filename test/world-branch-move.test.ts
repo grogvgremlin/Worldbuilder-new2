@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { Item, LinkKind, Thing } from "../src/items/items";
 import { newWorld, thingKindsIn } from "../src/world/world";
-import { firstTree, parentOf, setParent, setParentWithBranch } from "../src/world/places";
+import { firstTree, holdersOf, parentOf, setParent, setParentWithBranch } from "../src/world/places";
 
 const W = "mine";
 function world() {
@@ -46,5 +46,15 @@ describe("into another tree with its branch", () => {
     const out = setParentWithBranch(w.items, W, w.key("averland"), w.key("averland"), w.tree, w.other);
     expect(out.problem).toMatch(/inside itself/);
     expect(out.items).toBe(w.items);
+  });
+});
+
+// A flag's highlight running up the tree (owner, 8 Dec): what holds a flagged item, at every level.
+describe("what holds an item, up the tree", () => {
+  it("every container above, in that tree only, not the item itself", () => {
+    const w = world();
+    expect([...holdersOf(w.items, W, [w.key("inn")], w.tree)].sort()).toEqual([w.key("averheim"), w.key("averland"), w.key("empire")]);
+    expect([...holdersOf(w.items, W, [w.key("inn")], w.other)]).toEqual([]);
+    expect([...holdersOf(w.items, W, [w.key("inn"), w.key("heideck")], w.tree)].sort()).toEqual([w.key("averheim"), w.key("averland"), w.key("empire")]);
   });
 });

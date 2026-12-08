@@ -249,6 +249,20 @@ export function setParent(items: Item[], world: string, thing: string, parent: s
   return { items: [...dropFromScopeList(placed, kind, thing), newLink(placed, world, thing, kind, parent)] };
 }
 
+// What holds these items, at every level up one tree (owner, 8 Dec: "can the highlighting of an error
+// run up the tree"): the containers above each, not the items themselves. A loop from an upload stops.
+export function holdersOf(items: Item[], world: string, keys: Iterable<string>, tree?: string): Set<string> {
+  const out = new Set<string>();
+  for (const key of keys) {
+    let up = parentOf(items, world, key, tree);
+    while (up && !out.has(up)) {
+      out.add(up);
+      up = parentOf(items, world, up, tree);
+    }
+  }
+  return out;
+}
+
 // Into another tree with the rest of its branch (owner, 8 Dec: "take the rest of the branch with"):
 // the item goes inside `parent` in `toTree`, and everything it holds in `fromTree` follows in the same
 // shape. Anything already in `toTree` stays where it is there and is listed in `left` (what it holds

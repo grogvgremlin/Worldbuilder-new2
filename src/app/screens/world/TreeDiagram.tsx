@@ -16,7 +16,7 @@
 // canvas as another view on the same structure). Layout: src/world/diagram.ts.
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from "react";
 import type { Item, Link, LinkKind, Thing } from "../../../items/items";
-import { bringIntoScope, descendantsOf, differencesOf, isInScope, looseItems, pathOf, removeFromScope, setParent, setParentWithBranch } from "../../../world/places";
+import { bringIntoScope, descendantsOf, differencesOf, holdersOf, isInScope, looseItems, pathOf, removeFromScope, setParent, setParentWithBranch } from "../../../world/places";
 import { groupOfBox, kindsOfView, memberOfBox, networkOfThing, outOfScope, treesOfView } from "../../../world/views";
 import { addToGroup, membersOf, broughtByGroupIn, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupsOf, removeFromGroup, type Brings, type Membership } from "../../../world/groups";
 import { cloneLinkKind, kindsForNewItems, linkKindsOf } from "../../../world/kinds";
@@ -174,6 +174,17 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // Every link in the world that doesn't fit (owner, 30 Nov: kept from Items): a ⚠ button, a pop-up list.
   const misfits = flagsIn(data.items, world);
   const [misfitsShown, setMisfitsShown] = useState(false);
+  // A setting (owner, 8 Dec: "can the highlighting of an error run up the tree (as a setting)"): every
+  // box holding a flagged item, at any level, is marked too, so a folded branch shows where to look.
+  const [flagsUp, setFlagsUp] = useKept("diagram-flags-up", false);
+  const flaggedAnywhere = itemsWithMisfits(data.items, world);
+  const holdersByTree = new Map<string, Set<string>>();
+  const holdsFlagged = (boxKey: string): boolean => {
+    const t = treeOfBox(boxKey);
+    if (!flagsUp || !t || network || groupView || isRoot(boxKey)) return false;
+    if (!holdersByTree.has(t)) holdersByTree.set(t, holdersOf(data.items, world, flaggedAnywhere, t));
+    return holdersByTree.get(t)!.has(itemOf(boxKey));
+  };
   // Scope (owner, 28 Nov): a network's workspace holds items brought in to be connected (for now,
   // not stored); the Out of scope panel shows what the view would take but isn't in it.
   const [workspaces, setWorkspaces] = useRemembered<Record<string, string[]>>(`${world}|workspaces`, {});
@@ -1262,6 +1273,26 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     setSelected(v.type === "group" ? v.items.map((k) => `${v.kind}::${k}`) : v.items);
     setMisfitsShown(false);
   };
+  // Zoom to (owner, 8 Dec: "a 'zoom to' to centre the screen on the offending item (if not already on
+  // it)"): its view, if this isn't it, then centred on its box unless the box is in sight already.
+  const [zoomTo, setZoomTo] = useState<{ key: string; switched: boolean } | null>(null);
+  const zoomToFlag = (key: string, v: FlagView | undefined) => {
+    const shown = !v || (v.type === dview.type && (v.type === "tree" ? dview.trees : v.type === "network" ? dview.networks : dview.groups).includes(v.kind));
+    if (!shown && v) showFlag(v);
+    else (setSelected(boxes.filter((b) => !isRoot(b.key) && itemOf(b.key) === key).map((b) => b.key)), setMisfitsShown(false));
+    setZoomTo({ key, switched: !shown });
+  };
+  useEffect(() => {
+    if (!zoomTo || !size || !view) return;
+    setZoomTo(null);
+    const b = boxes.find((x) => !isRoot(x.key) && itemOf(x.key) === zoomTo.key);
+    if (!b) return alert(`${nameOfKey(zoomTo.key)} isn't drawn here: folded away, hidden or out of scope.`);
+    const k = view.k < 0.5 ? 1 : view.k;
+    const [x, y] = [b.x * view.k + view.tx, b.y * view.k + view.ty];
+    const inSight = x >= 0 && y >= 0 && x + NODE_W * view.k <= size.w && y + NODE_H * view.k <= size.h;
+    if (zoomTo.switched || !inSight) setView({ k, tx: size.w / 2 - (b.x + NODE_W / 2) * k, ty: size.h / 2 - (b.y + NODE_H / 2) * k });
+    wrap.current?.scrollIntoView({ block: "nearest" }); // the Diagram itself in sight, on a phone
+  }, [zoomTo, boxes.length, size]);
 
   // --- Delete and Backspace (owner, 1 Dec) -----------------------------------------------------------
   // On what's selected: Delete asks (out of scope, or delete completely); Shift+Delete deletes at once.
@@ -1489,7 +1520,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
               <LinkLines lines={lines} k={1} picked={pickedLinks} gap={14} bulge={bulge} />
               {boxes.map((b) => {
                 const p = drawnAt(b);
-                const classes = ["diagram-node", isRoot(b.key) ? "root" : "", flagged.has(b.key) ? "misfit" : "", selected.includes(b.key) ? "selected" : "", drag?.moving.includes(b.key) ? "moving" : "", drag?.over === b.key ? "target" : "", drag?.refused === b.key ? "refused" : ""];
+                const classes = ["diagram-node", isRoot(b.key) ? "root" : "", flagged.has(b.key) ? "misfit" : holdsFlagged(b.key) ? "misfit-above" : "", selected.includes(b.key) ? "selected" : "", drag?.moving.includes(b.key) ? "moving" : "", drag?.over === b.key ? "target" : "", drag?.refused === b.key ? "refused" : ""];
                 return (
                   <g key={b.key} data-node={b.key} transform={`translate(${p.x} ${p.y})`} className={classes.join(" ")} style={network ? lookIn(b.key) : undefined}>
                     <rect width={NODE_W} height={NODE_H} rx={8} />
@@ -1594,7 +1625,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           <div className="popup" onClick={(e) => e.stopPropagation()}>
             <button className="link popup-close" aria-label="Close" onClick={() => setMisfitsShown(false)}>✕</button>
             <h2>Flagged</h2>
-            <MisfitList data={data} nav={nav} misfits={misfits} save={(items) => undo.apply(items)} onShow={showFlag} />
+            <label className="choice"><input type="checkbox" checked={flagsUp} onChange={() => setFlagsUp(!flagsUp)} /> Mark what holds them, up the tree</label>
+            <MisfitList data={data} nav={nav} misfits={misfits} save={(items) => undo.apply(items)} onShow={showFlag} onZoom={zoomToFlag} />
           </div>
         </div>
       )}

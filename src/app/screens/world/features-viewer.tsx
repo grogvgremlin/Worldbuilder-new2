@@ -14,7 +14,7 @@ import type { Feature, Item, Link, Thing, ThingKind } from "../../../items/items
 import { linkTitle } from "../../../world/links";
 import { addStubFeature, othersWithStub, removeStubFeature, stubFeatureToFeature, stubFeatureToItem, stubFeaturesOf } from "../../../world/stub-features";
 import type { Nav } from "../../App";
-import { activateFeature, appliesTo, detachFeature, addCopy, setFeatureName, featureMisfits, featuresOf, joinsHere, nameCopy, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
+import { activateFeature, appliesTo, detachFeature, addCopy, setFeatureAlias, setFeatureName, featureMisfits, featuresOf, joinsHere, nameCopy, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
 import { featuresIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
 import { CardFold, type Card } from "./card-fold";
@@ -218,19 +218,28 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
   const from = view === "type" ? (byHand ? "by hand" : topItem?.name) : viaPackage;
   const set = (field: string, value: string) => save(setFeatureValue(data.items, holder.key, r.feature.key, field, value, r.copy));
   const isCopy = r.id !== r.feature.key; // a second one (owner, 6 Dec): named here, its own values
+  const ownName = r.preset ? r.preset.name : r.feature.name;
+  const aliases = r.feature.otherNames ?? [];
+  const calledAs = r.as ?? ownName;
   return (
     <div className={r.off ? "feature-row off" : "feature-row"}>
       <div className="feature-name">
-        <b>{r.preset ? r.preset.name : r.feature.name}</b>
+        {/* Its name here first, then what it's called here (owner, 8 Dec: "jelly wharf · Jetty not
+            port · jelly wharf"); in Edit, which of the feature's names it goes by. */}
+        {!editing && r.name ? <><b>{r.name}</b> · {calledAs}</> : !editing || !aliases.length || isCopy || holder.kind === "thing-kind" ? <b>{calledAs}</b> : (
+          <select className="alias-pick" value={calledAs} aria-label="Goes by" onChange={(e) => save(setFeatureAlias(data.items, holder.key, r.feature.key, e.target.value === ownName ? "" : e.target.value))}>
+            {[ownName, ...aliases].map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+        )}
         {r.copy && <b> · {r.copy}</b>}
         {/* Its own name here (owner, 7 Dec): any one, not only a second. */}
-        {!isCopy && holder.kind !== "thing-kind" && (editing ? (
+        {!isCopy && holder.kind !== "thing-kind" && editing && (
           <TextBox className="field-box copy-name" value={r.name ?? ""} placeholder={`its name here (optional: Fergie's)`} onSave={(v) => save(setFeatureName(data.items, holder.key, r.feature.key, v))} />
-        ) : r.name ? <b> · {r.name}</b> : null)}
+        )}
         {r.needsName && (editing ? (
           <TextBox className="field-box copy-name" value="" placeholder={`name this ${r.feature.name.toLowerCase()} (South gate)`} onSave={(v) => v.trim() && save(nameCopy(data.items, holder.key, r, v))} />
         ) : <span className="sub warn"> · a second one: needs a name</span>)}
-        {r.preset && <span className="sub"> ({r.feature.name} preset)</span>}
+        {r.preset && <span className="sub"> ({r.as ?? r.feature.name} preset)</span>}
         {from && <span className="sub"> · {from}</span>}
         {r.off && <span className="sub"> · <span className="diff-mark">◆</span> switched off</span>}
         {r.backOn && <span className="sub"> · <span className="diff-mark">◆</span> on here, off on {itemOf(data.items, r.backOn)?.name ?? "its template"}</span>}
@@ -269,16 +278,19 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
 
 function FeaturePicker({ data, holder, view, setView, save, onClose }: { data: AppData; holder: Holder; view: View; setView: (v: View) => void; save: (items: Item[]) => void; onClose: () => void }) {
   const [find, setFind] = useState("");
-  const [clash, setClash] = useState<{ key: string; clashes: Clash[] } | null>(null);
+  const [clash, setClash] = useState<{ key: string; clashes: Clash[]; as?: string } | null>(null);
   const all = featuresIn(data.items, holder.world).filter((f) => appliesTo(data.items, f, holder.kind === "link" ? "connectors" : "items"));
-  const matches = (f: Feature) => !find.trim() || f.name.toLowerCase().includes(find.trim().toLowerCase());
+  const matches = (f: Feature) => !find.trim() || [f.name, ...(f.otherNames ?? [])].some((n) => n.toLowerCase().includes(find.trim().toLowerCase()));
   const nameOf = (key: string) => itemOf(data.items, key)?.name ?? "?";
   const [names, setNames] = useState<Record<string, string>>({});
-  const add = (key: string, choice?: "there" | "new" | "both") => {
+  // `as`: added by one of its other names (owner, 8 Dec: "the aliases to pick from when it's attached").
+  const add = (key: string, choice?: "there" | "new" | "both", as?: string) => {
     const out = activateFeature(data.items, holder.key, key, choice, names);
-    if (out.clashes.length && !choice) return setClash({ key, clashes: out.clashes });
+    if (out.clashes.length && !choice) return setClash({ key, clashes: out.clashes, as });
     setClash(null);
-    save(out.items);
+    const f = itemOf(data.items, key);
+    const base = isFeature(f) && f.form === "preset" && f.of ? f.of : key;
+    save(as ? setFeatureAlias(out.items, holder.key, base, as) : out.items);
   };
   const on = (key: string) => (holder.features ?? []).includes(key);
   // One more of a feature already on (owner, 6 Dec: two gatehouses), named as it's added.
@@ -321,9 +333,12 @@ function FeaturePicker({ data, holder, view, setView, save, onClose }: { data: A
         return (
           <li key={f.key} className="picker-feature">
             <div className="picker-line">
-              <span><span className="title">• {f.name}</span><span className="sub">{(f.fields ?? []).map((x) => x.name).join(", ") || "no fields"}</span></span>
+              <span><span className="title">• {f.name}</span><span className="sub">{[(f.otherNames ?? []).length ? `also ${f.otherNames!.join(", ")}` : "", (f.fields ?? []).map((x) => x.name).join(", ") || "no fields"].filter(Boolean).join(" · ")}</span></span>
               {button(f.key)}
             </div>
+            {!on(f.key) && !featuresOf(data.items, holder.key).some((x) => x.feature.key === f.key && !x.off) && (f.otherNames ?? []).length > 0 && (
+              <div className="picker-aliases">{f.otherNames!.map((a) => <button key={a} className="link" onClick={() => add(f.key, undefined, a)}>Add as {a}</button>)}</div>
+            )}
             {presets.length > 0 && (
               <details className="fold">
                 <summary className="sub">{presets.length} preset{presets.length === 1 ? "" : "s"}</summary>
@@ -371,8 +386,8 @@ function FeaturePicker({ data, holder, view, setView, save, onClose }: { data: A
               <b>{nameOf(clash.key)}</b> brings {clash.clashes.map((c) => nameOf(c.feature)).join(", ")}, already on from {[...new Set(clash.clashes.map((c) => nameOf(c.there)))].join(", ")}. Which to keep?
             </p>
             <div className="buttons">
-              <button onClick={() => add(clash.key, "there")}>Keep the one there</button>
-              <button onClick={() => add(clash.key, "new")}>Take the new one</button>
+              <button onClick={() => add(clash.key, "there", clash.as)}>Keep the one there</button>
+              <button onClick={() => add(clash.key, "new", clash.as)}>Take the new one</button>
               <button className="link" onClick={() => setClash(null)}>Cancel</button>
             </div>
             <p className="sub">The one not kept is switched off here, as a difference. Or keep both: name the new one.</p>
@@ -382,7 +397,7 @@ function FeaturePicker({ data, holder, view, setView, save, onClose }: { data: A
                 <input className="field-box" placeholder="its name (North gate)" value={names[c.feature] ?? ""} onChange={(e) => setNames({ ...names, [c.feature]: e.target.value })} />
               </div>
             ))}
-            <div className="buttons"><button disabled={clash.clashes.some((c) => !names[c.feature]?.trim())} onClick={() => add(clash.key, "both")}>Keep both</button></div>
+            <div className="buttons"><button disabled={clash.clashes.some((c) => !names[c.feature]?.trim())} onClick={() => add(clash.key, "both", clash.as)}>Keep both</button></div>
           </div>
         ) : (
           <>

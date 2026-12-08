@@ -634,3 +634,5 @@ fieldset.locked:disabled button.on { opacity: 1; }
 .field-rows .field-row-open { flex: 1; text-align: left; display: flex; flex-direction: column; background: none; border: 0; padding: 6px 0; }
 .field-rows .field-row-open:disabled { color: inherit; opacity: 1; }
 .value-actions { display: flex; justify-content: flex-end; gap: 12px; }
+/* What holds a flagged item, up the tree (a Diagram setting, owner 8 Dec). */
+.diagram-node.misfit-above rect { stroke: var(--warn); stroke-width: 1.5; stroke-dasharray: 2 3; }

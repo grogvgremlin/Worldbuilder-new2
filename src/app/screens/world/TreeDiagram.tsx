@@ -16,7 +16,7 @@
 // canvas as another view on the same structure). Layout: src/world/diagram.ts.
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from "react";
 import type { Item, Link, LinkKind, Thing } from "../../../items/items";
-import { bringIntoScope, descendantsOf, differencesOf, holdersOf, isInScope, looseItems, pathOf, removeFromScope, setParent, setParentWithBranch } from "../../../world/places";
+import { bringIntoScope, descendantsOf, differencesOf, holdersOf, isInScope, looseItems, pathOf, removeBranchFromScope, removeFromScope, setParent, setParentWithBranch } from "../../../world/places";
 import { groupOfBox, kindsOfView, memberOfBox, networkOfThing, outOfScope, treesOfView } from "../../../world/views";
 import { addToGroup, membersOf, broughtByGroupIn, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupsOf, removeFromGroup, type Brings, type Membership } from "../../../world/groups";
 import { cloneLinkKind, kindsForNewItems, linkKindsOf } from "../../../world/kinds";
@@ -887,12 +887,19 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // brings it back), in a tree, several trees, or a group (out of that group).
   const quickRemoves = (key: string) => !!tree && !network && !looseView && !isRoot(key) && !isFrame(key) && !isLooseBox(key);
 
-  const takeOutOfScope = async (keys: string[]) => {
+  // `branch`: what they hold goes too (owner, 8 Dec: "the option should be given to take all branch
+  // items out of scope"). Not given, in a tree, with something under one of them: asked first.
+  const [outAsk, setOutAsk] = useState<string[] | null>(null);
+  const underIn = (keys: string[]) => new Set(keys.filter((k) => !isRoot(k) && !isLooseBox(k)).flatMap((k) => descendantsOf(data.items, world, itemOf(k), treeOfBox(k)).map((d) => `${treeOfBox(k)}|${d.key}`))).size;
+  const takeOutOfScope = async (keys: string[], branch?: boolean) => {
     if (!tree) return;
+    const fromTree = !network && !groupView && !looseView;
+    if (fromTree && branch === undefined && underIn(keys) > 0) return setOutAsk(keys);
+    const out = (items: Item[], key: string, t: string | undefined) => (branch ? removeBranchFromScope(items, world, key, t) : removeFromScope(items, world, key, t));
     if (multi) {
       // Off the loose row, or out of the box's own tree.
       let items = data.items;
-      for (const k of keys.filter((x) => !isRoot(x))) if (!isLooseBox(k)) items = removeFromScope(items, world, itemOf(k), treeOfBox(k));
+      for (const k of keys.filter((x) => !isRoot(x))) if (!isLooseBox(k)) items = out(items, itemOf(k), treeOfBox(k));
       setWorkspace(workspace.filter((w) => !keys.some((k) => isLooseBox(k) && itemOf(k) === w)));
       await undo.apply(items);
       return setSelected([]);
@@ -928,7 +935,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       await undo.apply(items);
     } else {
       let items = data.items;
-      for (const key of keys) items = removeFromScope(items, world, key, tree);
+      for (const key of keys) items = out(items, key, tree);
       await undo.apply(items);
     }
     setSelected([]);
@@ -1588,6 +1595,20 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
               <button className="primary" onClick={() => nav.open({ name: "place", key: itemOf(boxMenu) })}>Open card</button>
             </div>
             {selectionButtons()}
+          </div>
+        </div>
+      )}
+      {outAsk && (
+        <div className="popup-back" onClick={() => setOutAsk(null)}>
+          <div className="popup" onClick={(e) => e.stopPropagation()}>
+            <button className="link popup-close" aria-label="Close" onClick={() => setOutAsk(null)}>✕</button>
+            <h2>Take {outAsk.length === 1 ? nameOfKey(itemOf(outAsk[0])) : `${outAsk.length} items`} out of scope</h2>
+            <p className="sub">{underIn(outAsk)} more {underIn(outAsk) === 1 ? "item sits" : "items sit"} under {outAsk.length === 1 ? "it" : "them"} here.</p>
+            <div className="buttons">
+              <button className="primary" onClick={() => (setOutAsk(null), takeOutOfScope(outAsk, true))}>With everything under {outAsk.length === 1 ? "it" : "them"}</button>
+              <button onClick={() => (setOutAsk(null), takeOutOfScope(outAsk, false))}>Just {outAsk.length === 1 ? "it" : "these"}: what {outAsk.length === 1 ? "it holds" : "they hold"} moves up</button>
+              <button onClick={() => setOutAsk(null)}>Cancel</button>
+            </div>
           </div>
         </div>
       )}

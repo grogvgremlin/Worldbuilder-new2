@@ -210,6 +210,16 @@ export function removeFromScope(items: Item[], world: string, thing: string, tre
   return dropFromScopeList(out, kind, thing);
 }
 
+// Out of scope with everything under it (owner, 8 Dec: "if I take an item out of scope the option
+// should be given to take all branch items out of scope"): the deepest first, then the item.
+export function removeBranchFromScope(items: Item[], world: string, thing: string, tree?: string): Item[] {
+  const kind = treeOrMain(items, world, tree);
+  if (!kind) return items;
+  let out = items;
+  for (const d of descendantsOf(items, world, thing, kind).reverse()) out = removeFromScope(out, world, d.key, kind);
+  return removeFromScope(out, world, thing, kind);
+}
+
 // Earlier (before 28 Nov) a tree showed its loose items unless it hid them (all, or chosen ones). On
 // first reading, those it showed are brought into scope at the top (owner, 28 Nov: "keep them in
 // scope"), and the old settings go.

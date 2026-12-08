@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Item, LinkKind, Thing } from "../src/items/items";
 import { newWorld, thingKindsIn } from "../src/world/world";
 import { boxesThatMove } from "../src/world/diagram";
-import { treesViewKey } from "../src/world/views";
+import { stepsAround, treesViewKey, viewOrder } from "../src/world/views";
 import { firstTree, holdersOf, isInScope, parentOf, removeBranchFromScope, setParent, setParentWithBranch } from "../src/world/places";
 import { cloneLinkKind } from "../src/world/kinds";
 
@@ -90,5 +90,22 @@ describe("out of scope with everything under it", () => {
     for (const k of ["averland", "averheim", "heideck", "inn"]) expect(isInScope(items, W, w.key(k), copy.key)).toBe(false);
     expect(isInScope(items, W, w.key("empire"), copy.key)).toBe(true);
     expect(isInScope(items, W, w.key("inn"), w.tree)).toBe(true);
+  });
+});
+
+// Previous / Next on an item's card (owner, 8 Dec: "a 'next item' … which cycles through the view").
+describe("stepping through a view", () => {
+  it("a tree top down, contents after their container, by name; round the ends", () => {
+    const w = world();
+    const order = viewOrder(w.items, W, { type: "tree", trees: [w.tree], networks: [], groups: [] });
+    expect(order).toEqual(["empire", "averland", "averheim", "inn", "heideck"].map(w.key));
+    expect(stepsAround(order, w.key("heideck"))).toEqual({ before: w.key("inn"), after: w.key("empire"), at: 4 });
+    expect(stepsAround(order, w.key("kingdom")).after).toBeUndefined();
+  });
+  it("several trees: each in turn, an item once", () => {
+    const w = world();
+    const items = setParent(w.items, W, w.key("averland"), w.key("kingdom"), w.other).items;
+    const order = viewOrder(items, W, { type: "tree", trees: [w.tree, w.other], networks: [], groups: [] });
+    expect(order).toEqual(["empire", "averland", "averheim", "inn", "heideck", "kingdom", "elsewhere"].map(w.key));
   });
 });

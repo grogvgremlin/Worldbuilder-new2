@@ -44,7 +44,7 @@ export type ValueRead = { field: string; value: string; own: boolean; inherited?
 // `backOn`: switched off on a template above (its key) and back on here by hand: a difference.
 // A second copy of a feature (owner, 6 Dec) reads on its own: `copy`, its name here, or `needsName`;
 // `nth`, which of its activation's copies it is. `id` tells reads apart (the feature key, or key#name).
-export type FeatureRead = { feature: Feature; route: string[]; off: boolean; values: ValueRead[]; preset?: Feature; groups: Feature[]; backOn?: string; copy?: string; needsName?: boolean; nth?: number; id: string; name?: string };
+export type FeatureRead = { feature: Feature; route: string[]; off: boolean; values: ValueRead[]; preset?: Feature; groups: Feature[]; backOn?: string; copy?: string; needsName?: boolean; nth?: number; id: string; name?: string; as?: string };
 type Copy = { feature: string; from: string; nth?: number; name: string };
 
 // A clash on activating (owner, 5 Dec: "a clash asks"): a feature the new one brings is already on,
@@ -184,8 +184,8 @@ export function featuresOf(items: Item[], holderKey: string): FeatureRead[] {
     const on = all.find((r) => !isOff(holder, r.top, key, r.kindOffs, r.onKind));
     const r = on ?? all[0];
     const backOn = on && r.route.length === 1 ? offAbove(items, holder, key) : undefined;
-    const name = "featureNames" in holder ? holder.featureNames?.find((n) => n.feature === key)?.name : undefined;
-    return { feature: r.feature, route: r.route, off: !on, values: valuesOf(items, holder, r.feature, r.preset), preset: r.preset, groups: groupsOf(items, r.feature), nth: 1, id, ...(backOn ? { backOn } : {}), ...(name ? { name } : {}) };
+    const named = "featureNames" in holder ? holder.featureNames?.find((n) => n.feature === key) : undefined;
+    return { feature: r.feature, route: r.route, off: !on, values: valuesOf(items, holder, r.feature, r.preset), preset: r.preset, groups: groupsOf(items, r.feature), nth: 1, id, ...(backOn ? { backOn } : {}), ...(named?.name ? { name: named.name } : {}), ...(named?.as ? { as: named.as } : {}) };
   });
 }
 
@@ -205,10 +205,26 @@ export function nameCopy(items: Item[], holderKey: string, read: FeatureRead, na
 // A feature's own name on an item or connector (owner, 7 Dec: "naming the feature on the instance"):
 // the first of it; blank takes the name away. A second copy is named with nameCopy.
 export function setFeatureName(items: Item[], holderKey: string, feature: string, name: string): Item[] {
+  return withFeatureName(items, holderKey, feature, (n) => ({ ...n, name: name.trim() }));
+}
+
+// Which of the feature's names it goes by here (owner, 8 Dec: "if something … is known by an alias,
+// that's what should be shown on the card … the aliases to pick from when it's attached"). Its own
+// name, or blank, goes back to that.
+export function setFeatureAlias(items: Item[], holderKey: string, feature: string, alias: string): Item[] {
+  const f = featureOf(items, feature);
+  const as = alias.trim() && f && alias.trim() !== f.name ? alias.trim() : undefined;
+  return withFeatureName(items, holderKey, feature, (n) => (as ? { ...n, as } : { feature: n.feature, name: n.name }));
+}
+
+type FeatureName = { feature: string; name: string; as?: string };
+function withFeatureName(items: Item[], holderKey: string, feature: string, change: (n: FeatureName) => FeatureName): Item[] {
   return changed(items, holderKey, (h) => {
     if (h.kind === "thing-kind") return h;
+    const was = (h.featureNames ?? []).find((n) => n.feature === feature) ?? { feature, name: "" };
+    const now = change(was);
     const rest = (h.featureNames ?? []).filter((n) => n.feature !== feature);
-    return { ...h, featureNames: name.trim() ? [...rest, { feature, name: name.trim() }] : rest };
+    return { ...h, featureNames: now.name || now.as ? [...rest, now] : rest };
   });
 }
 

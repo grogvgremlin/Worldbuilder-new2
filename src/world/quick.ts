@@ -35,7 +35,7 @@
 
 import type { Feature, Item, KindField, Link, LinkKind, Thing, ThingField, ThingKind } from "../items/items";
 import { featuresIn, linkKindsIn, newFeature, newThing, newThingKind, thingKindsIn, thingsIn, worldOf } from "./world";
-import { activateFeature, appliesTo, featuresOf, setFeatureName } from "./features";
+import { activateFeature, appliesTo, featuresOf, setFeatureAlias, setFeatureName } from "./features";
 import { addStubFeature } from "./stub-features";
 import { setParent } from "./places";
 import { hasKind } from "./kinds";
@@ -215,8 +215,13 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
     const it = found[0];
     if (spec.label && it.form === "package") return void problems.push(`line ${n}: ${it.name} is a package: name its features on ${holder.name}'s card`);
     const label = `${featureLabel(it)}${spec.label ? ` "${spec.label}"` : ""}`;
+    // Its name here, and the name it was given by when that's one of its other names (+jetty: a Port that
+    // goes by Jetty here; owner, 8 Dec).
+    const base = it.form === "preset" && it.of ? it.of : it.key;
+    const alias = !same(it.name, spec.name) && it.form !== "package" ? (it.otherNames ?? []).find((o) => same(o, spec.name)) : undefined;
     const nameIt = () => {
-      if (spec.label) items = setFeatureName(items, thing, it.form === "preset" && it.of ? it.of : it.key, spec.label);
+      if (spec.label) items = setFeatureName(items, thing, base, spec.label);
+      if (alias) items = setFeatureAlias(items, thing, base, alias);
     };
     if ((holder.features ?? []).includes(it.key)) return void (nameIt(), readBack.push(`${holder.name}: + ${label} (already)`));
     const done = activateFeature(items, thing, it.key);

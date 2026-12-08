@@ -15,6 +15,7 @@ import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { useRemembered } from "./remembered";
 import { TreeDiagram } from "./TreeDiagram";
+import { BulkScreen } from "./BulkScreen";
 import { linkKindStyle } from "../../../world/links";
 import { worldTab } from "./Trail";
 import { directionOf, inOrder, linkKindTree, moveInOrder, removeLinkKind } from "../../../world/kinds";
@@ -33,6 +34,7 @@ export function WorldScreen({ data, nav, worldKey }: { data: AppData; nav: Nav; 
       {world.description && <p className="sub">{world.description}</p>}
       {tab === "diagram" && <TreeDiagram data={data} nav={nav} world={worldKey} save={save} />}
       {tab === "kinds" && <Kinds data={data} nav={nav} world={worldKey} save={save} />}
+      {tab === "bulk" && <BulkScreen data={data} world={worldKey} save={save} />}
     </section>
   );
 }

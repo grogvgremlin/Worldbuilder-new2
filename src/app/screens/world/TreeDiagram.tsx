@@ -141,6 +141,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
+  // Kept while the app is open, for World → Bulk (owner, 8 Dec: "all could be a selection").
+  useEffect(() => remember(`${world}|selected`, [...new Set(selected.map((k) => (k.includes("::") ? k.slice(k.lastIndexOf("::") + 2) : k)))]), [selected, world]);
   const [grouping, setGrouping] = useState(false);
   const [quick, setQuick] = useState(false);
   const [joining, setJoining] = useState<[string | string[], string] | null>(null); // items to join to one, in order (owner, 27 & 30 Nov)

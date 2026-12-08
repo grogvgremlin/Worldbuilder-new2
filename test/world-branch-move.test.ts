@@ -3,6 +3,8 @@
 import { describe, expect, it } from "vitest";
 import type { Item, LinkKind, Thing } from "../src/items/items";
 import { newWorld, thingKindsIn } from "../src/world/world";
+import { boxesThatMove } from "../src/world/diagram";
+import { treesViewKey } from "../src/world/views";
 import { firstTree, holdersOf, parentOf, setParent, setParentWithBranch } from "../src/world/places";
 
 const W = "mine";
@@ -56,5 +58,16 @@ describe("what holds an item, up the tree", () => {
     expect([...holdersOf(w.items, W, [w.key("inn")], w.tree)].sort()).toEqual([w.key("averheim"), w.key("averland"), w.key("empire")]);
     expect([...holdersOf(w.items, W, [w.key("inn")], w.other)]).toEqual([]);
     expect([...holdersOf(w.items, W, [w.key("inn"), w.key("heideck")], w.tree)].sort()).toEqual([w.key("averheim"), w.key("averland"), w.key("empire")]);
+  });
+});
+
+// Branch follows with several trees shown (owner, 8 Dec: "Branch follows ticked with two branches on
+// screen and branches aren't following"): the boxes are "tree::item", and their branch is in that tree.
+describe("branch follows, several trees", () => {
+  it("a box's branch in its own tree moves with it", () => {
+    const w = world();
+    const view = treesViewKey([w.tree, w.other]);
+    expect(boxesThatMove(w.items, W, view, `${w.tree}::${w.key("averland")}`, true).sort()).toEqual([`${w.tree}::${w.key("averheim")}`, `${w.tree}::${w.key("averland")}`, `${w.tree}::${w.key("heideck")}`, `${w.tree}::${w.key("inn")}`]);
+    expect(boxesThatMove(w.items, W, view, `${w.tree}::${w.key("averland")}`, false)).toEqual([`${w.tree}::${w.key("averland")}`]);
   });
 });

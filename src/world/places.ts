@@ -158,14 +158,16 @@ export function isInScope(items: Item[], world: string, thing: string, tree?: st
   return treeLinks(items, world, kind).some((l) => l.from === thing || l.to === thing) || scopeList(items, kind).includes(thing);
 }
 
-// The items at the top of the tree: in scope, with nothing above them.
+// The items at the top of the tree: in scope, with nothing above them. One the tree doesn't take is
+// left out unless it holds something here: then it's drawn, flagged, so what it holds and its flags
+// can be reached (owner, 8 Dec: errors shown for items "never visible" in the tree).
 export function topPlaces(items: Item[], world: string, tree?: string): Thing[] {
   const kind = treeOrMain(items, world, tree);
   const links = treeLinks(items, world, kind);
   const hasParent = new Set(links.map((l) => l.from));
   const holds = new Set(links.map((l) => l.to));
   const top = new Set(scopeList(items, kind));
-  return byName(thingsIn(items, world).filter((t) => !hasParent.has(t.key) && (holds.has(t.key) || top.has(t.key)) && fitsTree(items, world, kind, t.key)));
+  return byName(thingsIn(items, world).filter((t) => !hasParent.has(t.key) && (holds.has(t.key) || (top.has(t.key) && fitsTree(items, world, kind, t.key)))));
 }
 
 // Brings an item into a tree's scope at the top (or keeps it there).

@@ -249,6 +249,27 @@ export function setParent(items: Item[], world: string, thing: string, parent: s
   return { items: [...dropFromScopeList(placed, kind, thing), newLink(placed, world, thing, kind, parent)] };
 }
 
+// Into another tree with the rest of its branch (owner, 8 Dec: "take the rest of the branch with"):
+// the item goes inside `parent` in `toTree`, and everything it holds in `fromTree` follows in the same
+// shape. Anything already in `toTree` stays where it is there and is listed in `left` (what it holds
+// still follows, under it). Refused as setParent refuses, for the item itself.
+export function setParentWithBranch(items: Item[], world: string, thing: string, parent: string | null, fromTree: string, toTree: string): { items: Item[]; problem?: string; left: string[] } {
+  const first = setParent(items, world, thing, parent, toTree);
+  if (first.problem) return { items, problem: first.problem, left: [] };
+  let out = first.items;
+  const left: string[] = [];
+  for (const d of descendantsOf(items, world, thing, fromTree)) {
+    if (isInScope(items, world, d.key, toTree)) {
+      left.push(d.key);
+      continue;
+    }
+    const moved = setParent(out, world, d.key, parentOf(items, world, d.key, fromTree), toTree);
+    if (moved.problem) left.push(d.key);
+    else out = moved.items;
+  }
+  return { items: out, left };
+}
+
 function byName(things: Thing[]): Thing[] {
   return [...things].sort((a, b) => a.name.localeCompare(b.name));
 }

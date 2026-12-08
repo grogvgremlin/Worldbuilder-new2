@@ -4,8 +4,8 @@
 import { describe, expect, it } from "vitest";
 import type { Feature, Item } from "../src/items/items";
 import { Item as ItemSchema } from "../src/items/items";
-import { activateFeature, featuresOf, setFeatureName, setFeatureValue } from "../src/world/features";
-import { addInstanceField, fieldToFeature, instanceToFeature, instanceToPreset } from "../src/world/feature-instance";
+import { activateFeature, addCopy, featuresOf, setFeatureName, setFeatureValue } from "../src/world/features";
+import { addInstanceField, fieldToFeature, instanceToFeature, instanceToPreset, matchingPreset, usePreset } from "../src/world/feature-instance";
 import { newWorld, newThing, thingKindsIn } from "../src/world/world";
 
 const W = "mine";
@@ -63,5 +63,41 @@ describe("fields on one item's feature", () => {
     const r = first(done.items, w.town);
     expect([r.preset?.name, r.values.map((v) => `${v.field}=${v.value}${v.own ? "◆" : ""}`)]).toEqual(["Deep port", ["depth=3", "berths=6◆"]]);
     expect(instanceToPreset(w.items, w.other, first(w.items, w.other), "Empty").problem).toMatch(/no values/);
+  });
+
+  // Owner (8 Dec): "They should be" (on a second copy and on templates); "if it matches a preset the
+  // link should be offered".
+  it("a second named copy made a feature: the first stays the old one", () => {
+    const w = setUp();
+    let items = addCopy(w.items, w.town, w.port, "South quay");
+    const copy = featuresOf(items, w.town).find((f) => f.copy === "South quay")!;
+    items = setFeatureValue(items, w.town, w.port, "depth", "8", "South quay");
+    const done = instanceToFeature(items, w.town, featuresOf(items, w.town).find((f) => f.id === copy.id)!, "Dock");
+    expect(done.problem).toBeUndefined();
+    expect(read(done.items, w.town)).toEqual(["Port: depth=3", "South quay: depth=8"]);
+    expect(featuresOf(done.items, w.town)[1].feature.name).toBe("Dock");
+  });
+
+  it("on an item template: made a preset, which the template then has", () => {
+    const w = setUp();
+    const kind = (w.items.find((i) => i.key === w.town) as { kinds: string[] }).kinds[0];
+    let items = activateFeature(w.items, kind, w.port).items;
+    items = setFeatureValue(items, kind, w.port, "depth", "5");
+    const done = instanceToPreset(items, kind, first(items, kind), "Kind port");
+    expect(done.problem).toBeUndefined();
+    expect(first(done.items, kind).preset?.name).toBe("Kind port");
+  });
+
+  it("values matching a preset: offered, and used, keeping its name", () => {
+    const w = setUp();
+    const deep: Feature = { key: `${W}.feature.deep`, kind: "feature", world: W, form: "preset", name: "Deep port", of: w.port, values: [{ field: "depth", value: "3" }] };
+    let items: Item[] = [...setFeatureName(w.items, w.town, w.port, "Jelly Wharf"), deep];
+    const r = first(items, w.town);
+    expect(matchingPreset(items, r)?.name).toBe("Deep port");
+    expect(matchingPreset(items, first(items, w.other))).toBeUndefined();
+    items = usePreset(items, w.town, r, deep.key);
+    const now = first(items, w.town);
+    expect([now.preset?.name, now.name, now.values.map((v) => `${v.field}=${v.value}${v.own ? "◆" : ""}`)]).toEqual(["Deep port", "Jelly Wharf", ["depth=3"]]);
+    expect(matchingPreset(items, now)).toBeUndefined();
   });
 });

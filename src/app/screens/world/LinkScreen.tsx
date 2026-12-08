@@ -80,7 +80,7 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
       <p className="sub"><NavLink onClick={() => nav.open({ name: "link-kind", key: link.linkKind })}>Open "{kind?.name ?? link.linkKind}"</NavLink>: what it takes, what it carries, how its links are drawn.</p>
 
       </CardFold>
-      <FeaturesSection data={data} holder={link} editing={editing} save={save} card="link" />
+      <FeaturesSection data={data} nav={nav} holder={link} editing={editing} save={save} card="link" />
       {/* What sits along a connection without being an item (owner, 7 Dec). A road's stretch keeps its
           own; the road's card shows them all in order. */}
       {kind?.hierarchy === "none" && (

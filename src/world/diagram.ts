@@ -132,6 +132,14 @@ function looseLayout(items: Item[], world: string, direction: Direction, keys: s
 // network has no branches: the box alone).
 export function boxesThatMove(items: Item[], world: string, tree: string | undefined, key: string, withBranch: boolean): string[] {
   if (!withBranch || isNetwork(items, world, tree) || isLoose(tree) || tree?.startsWith(GROUPS)) return [key];
+  // Several trees (owner, 8 Dec: branches weren't following): a box is "tree::item"; its branch is in
+  // its own tree, keyed the same way. A loose box has none.
+  if (tree?.startsWith(TREES)) {
+    const at = key.indexOf("::");
+    const [own, item] = [key.slice(0, at), key.slice(at + 2)];
+    if (at < 0 || own === LOOSE_BLOCK) return [key];
+    return [key, ...descendantsOf(items, world, item, own).map((t) => `${own}::${t.key}`)];
+  }
   return [key, ...descendantsOf(items, world, key, tree).map((t) => t.key)];
 }
 

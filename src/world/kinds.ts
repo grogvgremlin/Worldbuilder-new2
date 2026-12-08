@@ -6,7 +6,7 @@
 // the build log, 26 Nov, "Questions for design".
 
 import type { Item, KindField, Link, LinkKind, Thing, ThingField, ThingKind } from "../items/items";
-import { linkKindsIn, newKey, newThingKind, shownAs, thingKindsIn, thingsIn, worldOf } from "./world";
+import { copyOfThing, linkKindsIn, newKey, newThingKind, shownAs, thingKindsIn, thingsIn, worldOf } from "./world";
 import { containerOf, containerTypeOf, CONTAINER_WORDS } from "./containers";
 import { positionFlags, type Flag, type Level } from "./positions";
 import { featureMisfits, featuresOf } from "./features";
@@ -445,7 +445,9 @@ export function moveInOrder(items: Item[], world: string, list: { key: string; n
 // asked, its links between the same items (owner, 2 Dec: copy a tree, or "half way down a branch into a
 // new tree"; items are never duplicated). `links`: "none" (the default), "all", or { branch: an item }:
 // that item and everything under it in this tree, the item at the new tree's top.
-export type CopyLinks = "none" | "all" | { branch: string };
+// `duplicate` (a branch; owner, 8 Dec: "independently duplicate the objects"): new items, copies of
+// the branch's, in the new tree in the same shape; the originals stay where they are.
+export type CopyLinks = "none" | "all" | { branch: string; duplicate?: boolean };
 
 // `derive` (a tree; owner, 2 Dec): the copy follows this tree (the branch, if one is given), storing
 // only where it differs; no links are copied.
@@ -462,6 +464,7 @@ export function cloneLinkKind(items: Item[], world: string, key: string, name: s
   }
   if (links === "none") return { items: [...items, copy], key: copy.key };
   const own = items.filter((i): i is Link => i.kind === "link" && i.world === world && i.linkKind === key);
+  if (links !== "all" && links.duplicate) return duplicateBranch(items, world, copy, branchLinks(own, links.branch), links.branch);
   const taken = links === "all" ? own : branchLinks(own, links.branch);
   if (links !== "all") copy.inScope = [links.branch];
   let out: Item[] = [...items, copy];
@@ -470,6 +473,28 @@ export function cloneLinkKind(items: Item[], world: string, key: string, name: s
     out = [...out, made];
   }
   return { items: out, key: copy.key };
+}
+
+// The new tree with new items: each item of the branch copied (copyOfThing, its name kept), linked to
+// the copy of its container; the top's copy at the new tree's top.
+function duplicateBranch(items: Item[], world: string, kind: LinkKind, taken: Link[], top: string): { items: Item[]; key: string } {
+  let out: Item[] = [...items, kind];
+  const made = new Map<string, string>();
+  for (const old of [top, ...taken.map((l) => l.from)]) {
+    const source = items.find((i): i is Thing => i.kind === "thing" && i.key === old);
+    const content = copyOfThing(items, old);
+    if (!source || !content) continue;
+    const thing: Thing = { ...content, key: newKey(out, world, "thing", source.name), name: source.name };
+    made.set(old, thing.key);
+    out = [...out, thing];
+  }
+  for (const l of taken) {
+    const [from, to] = [made.get(l.from), made.get(l.to)];
+    if (!from || !to) continue;
+    out = [...out, { ...l, key: newKey(out, world, "link", `${from.split(".").pop()}-${kind.key.split(".").pop()}-${to.split(".").pop()}`), from, to, linkKind: kind.key }];
+  }
+  out = out.map((i) => (i.key === kind.key ? { ...kind, inScope: [made.get(top) ?? top] } : i));
+  return { items: out, key: kind.key };
 }
 
 // The links under an item in one tree: from its contents to their containers, at every depth.

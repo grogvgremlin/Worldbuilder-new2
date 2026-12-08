@@ -843,8 +843,16 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (!tree) return;
     const name = prompt(`Name for the new tree, starting at ${nameOfKey(top)}:`, `${linkKindsOf(data.items, world, "one parent").find((k) => k.key === tree)?.name ?? "tree"} (${nameOfKey(top)})`);
     if (!name) return;
-    const derive = confirm(`Derive it: it follows this tree from ${nameOfKey(top)} down, and changes made in it stay in it? (Cancel: an independent copy.)`);
-    const copy = cloneLinkKind(data.items, world, tree, name, { branch: top }, derive);
+    setCopyHow({ top, tree, name });
+  };
+  // How (owner, 2 Dec; 8 Dec: "also give the option to independently duplicate the objects"): derived,
+  // a copy of the tree with the same items, or a copy with new items, duplicates of these.
+  const [copyHow, setCopyHow] = useState<{ top: string; tree: string; name: string } | null>(null);
+  const finishCopy = async (how: "derive" | "same" | "duplicate") => {
+    if (!copyHow) return;
+    const { top, tree, name } = copyHow;
+    setCopyHow(null);
+    const copy = cloneLinkKind(data.items, world, tree, name, { branch: top, duplicate: how === "duplicate" }, how === "derive");
     if (copy.problem) return alert(copy.problem);
     await undo.apply(copy.items);
     setSelected([]);
@@ -1623,6 +1631,19 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
               <button onClick={() => dropIntoTree(false)}>Just {branchDrop.dragged.length === 1 ? nameOfKey(itemOf(branchDrop.dragged[0])) : `these ${branchDrop.dragged.length}`}</button>
               <button onClick={() => setBranchDrop(null)}>Cancel</button>
             </div>
+          </div>
+        </div>
+      )}
+      {copyHow && (
+        <div className="popup-back" onClick={() => setCopyHow(null)}>
+          <div className="popup" onClick={(e) => e.stopPropagation()}>
+            <button className="link popup-close" aria-label="Close" onClick={() => setCopyHow(null)}>✕</button>
+            <h2>{copyHow.name}: from {nameOfKey(copyHow.top)} down</h2>
+            <ul className="copy-how">
+              <li><button className="primary" onClick={() => finishCopy("derive")}>Derive it</button> <span className="sub">It follows this tree; changes made in it stay in it.</span></li>
+              <li><button onClick={() => finishCopy("same")}>Copy, the same items</button> <span className="sub">Its own shape from now on; the items are shared with this tree.</span></li>
+              <li><button onClick={() => finishCopy("duplicate")}>Copy, new items</button> <span className="sub">{descendantsOf(data.items, world, copyHow.top, copyHow.tree).length + 1} new items, duplicates of these, with their values; changing one leaves the original.</span></li>
+            </ul>
           </div>
         </div>
       )}

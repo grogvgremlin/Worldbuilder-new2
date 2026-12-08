@@ -12,6 +12,7 @@
 import { useState, type ReactElement } from "react";
 import type { Feature, Item, Link, Thing, ThingKind } from "../../../items/items";
 import { linkTitle } from "../../../world/links";
+import { addInstanceField, fieldToFeature, instanceToFeature, instanceToPreset } from "../../../world/feature-instance";
 import { addStubFeature, othersWithStub, removeStubFeature, stubFeatureToFeature, stubFeatureToItem, stubFeaturesOf } from "../../../world/stub-features";
 import type { Nav } from "../../App";
 import { activateFeature, appliesTo, detachFeature, addCopy, setFeatureAlias, setFeatureName, featureMisfits, featuresOf, joinsHere, nameCopy, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
@@ -265,13 +266,66 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
         if (!editing && !v.value) return null;
         const field = r.feature.fields?.find((f) => f.name === v.field);
         return (
-          <div className="field" key={v.field}>
-            <span className="label">{v.own && <span className="diff-mark" title={`Differs: it follows "${v.inherited || "blank"}"`}>◆ </span>}{v.field}</span>
+          <div className={v.extra && editing ? "field extra" : "field"} key={v.field}>
+            <span className="label">{v.own && !v.extra && <span className="diff-mark" title={`Differs: it follows "${v.inherited || "blank"}"`}>◆ </span>}{v.field}{v.extra && <span className="sub"> (here only)</span>}</span>
             {editing ? <ValueBox value={v.value} choices={field?.choices} placeholder={field?.about ?? "—"} onSave={(x) => set(v.field, x)} /> : <span>{v.value || "—"}</span>}
-            {editing && v.own && <button className="link" onClick={() => save(revertFeature(data.items, holder.key, r.feature.key, v.field, r.copy))}>Revert</button>}
+            {editing && v.own && !v.extra && <button className="link" onClick={() => save(revertFeature(data.items, holder.key, r.feature.key, v.field, r.copy))}>Revert</button>}
+            {editing && v.extra && (
+              <span className="value-actions">
+                <button className="link" onClick={() => confirm(`Add ${v.field} to ${r.feature.name}, for everything it's on?`) && save(fieldToFeature(data.items, r.feature.key, v.field))}>Add to {r.feature.name}</button>
+                <button className="link" onClick={() => save(revertFeature(data.items, holder.key, r.feature.key, v.field, r.copy))}>Remove</button>
+              </span>
+            )}
           </div>
         );
       })}
+      {editing && !r.off && holder.kind !== "thing-kind" && <InstanceTools r={r} tools={tools} />}
+    </div>
+  );
+}
+
+// On one item's feature, in Edit (owner, 8 Dec): a field for this one only, and promoting this one to a
+// feature of its own or its values to a preset ("Choose from the 3": the third, a field added here to
+// the feature, is on the field's row).
+function InstanceTools({ r, tools }: { r: FeatureRead; tools: Tools }) {
+  const { data, nav, holder, save } = tools;
+  const [field, setField] = useState("");
+  const [value, setValue] = useState("");
+  const addField = () => {
+    const done = addInstanceField(data.items, holder.key, r, field, value);
+    if (done.problem) return alert(done.problem);
+    save(done.items);
+    setField("");
+    setValue("");
+  };
+  const toFeature = async () => {
+    const name = prompt(`A new feature from this ${r.feature.name}, with its fields and the ones added here: its name`, r.name ?? "");
+    if (!name?.trim()) return;
+    const done = instanceToFeature(data.items, holder.key, r, name);
+    if (done.problem) return alert(done.problem);
+    await save(done.items);
+    if (done.feature && nav) nav.open({ name: "feature", key: done.feature, edit: true });
+  };
+  const toPreset = () => {
+    const name = prompt(`A new preset of ${r.feature.name} with these values: its name`);
+    if (!name?.trim()) return;
+    const done = instanceToPreset(data.items, holder.key, r, name);
+    if (done.problem) return alert(done.problem);
+    save(done.items);
+  };
+  return (
+    <div className="instance-tools">
+      <div className="field instance-field">
+        <input className="field-box" placeholder="a field here only" value={field} onChange={(e) => setField(e.target.value)} />
+        <input className="field-box" placeholder="its value" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addField()} />
+        <button className="link" disabled={!field.trim() || !value.trim()} onClick={addField}>Add</button>
+      </div>
+      {!r.copy && (
+        <div className="feature-actions">
+          <button className="link" onClick={toFeature}>Make it a feature…</button>
+          <button className="link" onClick={toPreset}>Make a preset…</button>
+        </div>
+      )}
     </div>
   );
 }

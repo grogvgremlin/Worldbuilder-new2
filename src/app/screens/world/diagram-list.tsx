@@ -10,7 +10,7 @@
 import { useRef, useState } from "react";
 import type { Link, Thing } from "../../../items/items";
 import { kindTree } from "../../../world/kinds";
-import { iconOf } from "../../../world/kinds";
+import { iconOf, knownAs } from "../../../world/kinds";
 import { linkContainersIn } from "./link-lines";
 import { fieldSummary, linkTitle } from "../../../world/links";
 import type { AppData } from "../../app-data";
@@ -48,14 +48,14 @@ export function DiagramList({ data, nav, world, inScope, outOfScope, loose, conn
         <PickBar shown={pickedIn.length > 0} picked={pickedIn} onOpen={open} onClear={() => setPicked([])}>
           <button className="primary" onClick={() => (onTakeOut(pickedIn), setPicked([]))}>Take {pickedIn.length} out of scope</button>
         </PickBar>
-        <Grouped data={data} world={world} rows={inScope} picked={picked} onPick={setPicked} onOpen={(k) => nav.open({ name: "place", key: k })} />
+        <Grouped data={data} world={world} rows={inScope} picked={picked} onPick={setPicked} onOpen={(k) => nav.open({ name: "place", key: k })} onEdit={(k) => nav.open({ name: "place", key: k, edit: true })} />
       </section>
       <section>
         <h3>Out of scope ({outOfScope.length})</h3>
         <PickBar shown={pickedOut.length > 0} picked={pickedOut} onOpen={open} onClear={() => setPicked([])}>
           <BringInButton count={pickedOut.length} network={network} into={into} onClick={() => (onBringIn(pickedOut), setPicked([]))} />
         </PickBar>
-        <Grouped data={data} world={world} rows={outOfScope.map((t) => ({ key: t.key, thing: t }))} picked={picked} onPick={setPicked} onOpen={(k) => nav.open({ name: "place", key: k })} />
+        <Grouped data={data} world={world} rows={outOfScope.map((t) => ({ key: t.key, thing: t }))} picked={picked} onPick={setPicked} onOpen={(k) => nav.open({ name: "place", key: k })} onEdit={(k) => nav.open({ name: "place", key: k, edit: true })} />
       </section>
       {network && (
         <section>
@@ -90,14 +90,14 @@ export function DiagramList({ data, nav, world, inScope, outOfScope, loose, conn
         <PickBar shown={pickedLoose.length > 0} picked={pickedLoose} onOpen={open} onClear={() => setPicked([])}>
           <BringInButton count={pickedLoose.length} network={network} into={into} onClick={() => (onBringIn(pickedLoose), setPicked([]))} />
         </PickBar>
-        <Grouped data={data} world={world} rows={loose.map((t) => ({ key: t.key, thing: t, note: outOfScope.some((o) => o.key === t.key) ? undefined : "this view doesn't take it" }))} picked={picked} onPick={setPicked} onOpen={(k) => nav.open({ name: "place", key: k })} />
+        <Grouped data={data} world={world} rows={loose.map((t) => ({ key: t.key, thing: t, note: outOfScope.some((o) => o.key === t.key) ? undefined : "this view doesn't take it" }))} picked={picked} onPick={setPicked} onOpen={(k) => nav.open({ name: "place", key: k })} onEdit={(k) => nav.open({ name: "place", key: k, edit: true })} />
       </section>
     </div>
   );
 }
 
 // Rows grouped by their item's first kind, flavours under their kind, each folding.
-function Grouped({ data, world, rows, picked, onPick, onOpen }: { data: AppData; world: string; rows: Row[]; picked: string[]; onPick: (keys: string[]) => void; onOpen: (thing: string) => void }) {
+function Grouped({ data, world, rows, picked, onPick, onOpen, onEdit }: { data: AppData; world: string; rows: Row[]; picked: string[]; onPick: (keys: string[]) => void; onOpen: (thing: string) => void; onEdit: (thing: string) => void }) {
   const folds = useFoldAll();
   const lastTap = useRef<{ key: string; time: number } | null>(null);
   const groups = kindTree(data.items, world)
@@ -122,10 +122,15 @@ function Grouped({ data, world, rows, picked, onPick, onOpen }: { data: AppData;
           <summary>{g.title} ({g.list.length})</summary>
           <ul className="plain">
             {g.list.map((r) => (
-              <li key={r.key}>
+              <li key={r.key} className="scope-line">
+                {/* Its name, and the template name it goes by (owner, 8 Dec: "in lists show the 'known as'"). */}
                 <button className={"area-row scope-row" + (picked.includes(r.key) ? " on" : "")} onClick={() => tap(r)}>
-                  {iconOf(data.items, r.thing)} {r.thing.name}{r.note ? <span className="sub"> · {r.note}</span> : null}
+                  {iconOf(data.items, r.thing)} {r.thing.name}
+                  {knownAs(data.items, r.thing).length > 0 && <span className="sub known-as"> · {knownAs(data.items, r.thing).join(", ")}</span>}
+                  {r.note ? <span className="sub"> · {r.note}</span> : null}
                 </button>
+                {/* Straight to its card, editing (owner, 8 Dec: "go directly to edit"). */}
+                <button className="link row-edit" onClick={() => onEdit(r.thing.key)}>Edit</button>
               </li>
             ))}
           </ul>

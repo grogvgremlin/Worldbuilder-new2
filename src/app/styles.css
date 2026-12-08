@@ -536,7 +536,7 @@ main:has(.diagram-wrap) { max-width: none; }
 .row-links button.link { display: inline; width: auto; padding: 0; border: 0; background: none; margin: 0; }
 
 /* Several trees on one Diagram: each block's name above it (owner, 2 Dec). */
-.tree-block-name { font-size: 13px; font-weight: 600; fill: var(--muted, #6b6459); }
+.tree-block-name { font-size: 13px; font-weight: 600; fill: var(--muted); }
 .differs-mark { font-size: 12px; fill: var(--accent, #9a5b13); pointer-events: auto; }
 
 /* Quick add (owner, 3 Dec): text box, the suggestion strip above it, the read-back. */
@@ -639,3 +639,6 @@ fieldset.locked:disabled button.on { opacity: 1; }
 /* Copy branch: how (owner, 8 Dec). */
 .copy-how { list-style: none; padding: 0; margin: 8px 0; }
 .copy-how li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 12px; }
+/* Known as (owner, 8 Dec): on a box, and a List view row's Edit. */
+.diagram-node text.box-known-as { font-size: 9px; font-weight: normal; fill: var(--muted); }
+.scope-line .row-edit { flex: 0 0 auto; font-size: .85em; padding: 4px 6px; }

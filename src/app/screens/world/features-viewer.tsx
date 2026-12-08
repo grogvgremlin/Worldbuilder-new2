@@ -12,7 +12,7 @@
 import { useState, type ReactElement } from "react";
 import type { Feature, Item, Link, Thing, ThingKind } from "../../../items/items";
 import { linkTitle } from "../../../world/links";
-import { addInstanceField, fieldToFeature, instanceToFeature, instanceToPreset } from "../../../world/feature-instance";
+import { addInstanceField, byHand, fieldToFeature, instanceToFeature, instanceToPreset, matchingPreset, usePreset } from "../../../world/feature-instance";
 import { addStubFeature, othersWithStub, removeStubFeature, stubFeatureToFeature, stubFeatureToItem, stubFeaturesOf } from "../../../world/stub-features";
 import type { Nav } from "../../App";
 import { activateFeature, appliesTo, detachFeature, addCopy, setFeatureAlias, setFeatureName, featureMisfits, featuresOf, joinsHere, nameCopy, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
@@ -279,7 +279,7 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
           </div>
         );
       })}
-      {editing && !r.off && holder.kind !== "thing-kind" && <InstanceTools r={r} tools={tools} />}
+      {editing && !r.off && <InstanceTools r={r} tools={tools} />}
     </div>
   );
 }
@@ -291,6 +291,8 @@ function InstanceTools({ r, tools }: { r: FeatureRead; tools: Tools }) {
   const { data, nav, holder, save } = tools;
   const [field, setField] = useState("");
   const [value, setValue] = useState("");
+  // Values the same as a preset's (owner, 8 Dec): offered when it was added by hand, so it can become it.
+  const match = byHand(data.items, holder.key, r) ? matchingPreset(data.items, r) : undefined;
   const addField = () => {
     const done = addInstanceField(data.items, holder.key, r, field, value);
     if (done.problem) return alert(done.problem);
@@ -299,7 +301,7 @@ function InstanceTools({ r, tools }: { r: FeatureRead; tools: Tools }) {
     setValue("");
   };
   const toFeature = async () => {
-    const name = prompt(`A new feature from this ${r.feature.name}, with its fields and the ones added here: its name`, r.name ?? "");
+    const name = prompt(`A new feature from this ${r.feature.name}, with its fields and the ones added here: its name`, r.name ?? r.copy ?? "");
     if (!name?.trim()) return;
     const done = instanceToFeature(data.items, holder.key, r, name);
     if (done.problem) return alert(done.problem);
@@ -320,12 +322,11 @@ function InstanceTools({ r, tools }: { r: FeatureRead; tools: Tools }) {
         <input className="field-box" placeholder="its value" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addField()} />
         <button className="link" disabled={!field.trim() || !value.trim()} onClick={addField}>Add</button>
       </div>
-      {!r.copy && (
-        <div className="feature-actions">
-          <button className="link" onClick={toFeature}>Make it a feature…</button>
-          <button className="link" onClick={toPreset}>Make a preset…</button>
-        </div>
-      )}
+      <div className="feature-actions">
+        {match && <button className="link" onClick={() => save(usePreset(data.items, holder.key, r, match.key))}>Same as preset {match.name}: use it</button>}
+        <button className="link" onClick={toFeature}>Make it a feature…</button>
+        <button className="link" onClick={toPreset}>Make a preset…</button>
+      </div>
     </div>
   );
 }

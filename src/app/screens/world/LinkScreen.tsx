@@ -13,6 +13,8 @@ import { addPartOf, asThingKinds, canBePartOf, holderKindsFor, linkTitle, makeLi
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { TextBox, ValueBox } from "./text-box";
+import { FieldPopup, type FieldShape } from "./field-popup";
+import { setOwnField } from "../../../world/own-fields";
 import { SwipeRow } from "../../swipe";
 import { whenMade } from "./pending";
 import { CardFold, useCardFolds } from "./card-fold";
@@ -165,23 +167,20 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
 // What it carries: its link kind's fields, then any of its own. A field kept each way has a value for
 // each direction, named by its ends ("Nuln → Wurtbad"). Swipe one of its own fields left to remove it.
 function Carries({ data, link, name, save }: { data: AppData; link: Link; name: (key: string) => string; save: (items: Item[]) => Promise<void> }) {
-  const [own, setOwn] = useState("");
-  const [ownEachWay, setOwnEachWay] = useState(false);
-  // Fields of its own just added: shown until they have a value (a link keeps only filled-in fields).
-  const [pending, setPending] = useState<{ name: string; byDirection: boolean; offered: boolean; choices?: string[] }[]>([]);
-  const stored = fieldsOfLink(data.items, link);
-  const fields = [...stored, ...pending.filter((p) => !stored.some((f) => f.name === p.name))];
+  // A field of its own, made or changed in the one field pop-up (owner, 8 Dec): "new", or its name. Its
+  // definition is kept on the link, so it stays before it has a value.
+  const [open, setOpen] = useState<string | null>(null);
+  const fields = fieldsOfLink(data.items, link);
   const ways: { direction: LinkDirection; label: string }[] = [
     { direction: "from to", label: `${name(link.from)} → ${name(link.to)}` },
     { direction: "to from", label: `${name(link.to)} → ${name(link.from)}` },
   ];
-  const addOwn = async () => {
-    const n = own.trim();
-    if (!n || fields.some((f) => f.name.toLowerCase() === n.toLowerCase())) return;
-    setPending([...pending, { name: n, byDirection: ownEachWay, offered: false }]);
-    setOwn("");
-    setOwnEachWay(false);
+  const saveOwn = async (f: FieldShape, value: string | undefined, was?: string): Promise<string | void> => {
+    const done = setOwnField(data.items, link.key, { ...f }, was, fields.map((x) => x.name));
+    if (done.problem) return done.problem;
+    await save(value ? setLinkValue(done.items, link.key, f.name, value) : done.items);
   };
+  const opened = open && open !== "new" ? fields.find((f) => f.name === open && !f.offered) : undefined;
   const box = (field: string, direction?: LinkDirection) => (
     <ValueBox value={linkValue(link, field, direction)} choices={fields.find((f) => f.name === field)?.choices} placeholder="e.g. 40 miles, +2" onSave={(v) => save(setLinkValue(data.items, link.key, field, v, direction))} />
   );
@@ -203,16 +202,17 @@ function Carries({ data, link, name, save }: { data: AppData; link: Link; name: 
           </div>
         );
         return f.offered ? <div key={f.name}>{rows}</div> : (
-          <SwipeRow key={f.name} action="Remove" onAction={() => (setPending(pending.filter((p) => p.name !== f.name)), save(removeLinkField(data.items, link.key, f.name)))}>
-            <div>{rows}</div>
+          <SwipeRow key={f.name} action="Remove" onAction={() => save(removeLinkField(data.items, link.key, f.name))}>
+            <div>{rows}<div className="value-actions"><button className="link" onClick={() => setOpen(f.name)}>Change {f.name}…</button></div></div>
           </SwipeRow>
         );
       })}
-      <div className="inline-add">
-        <input className="filter" placeholder="A field just for this link" value={own} onChange={(e) => setOwn(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addOwn()} />
-        <button onClick={addOwn}>Add</button>
-      </div>
-      <label className="choice"><input type="checkbox" checked={ownEachWay} onChange={() => setOwnEachWay(!ownEachWay)} /> each way</label>
+      <div className="buttons"><button onClick={() => setOpen("new")}>+ A field just for this connector…</button></div>
+      {open === "new" && <FieldPopup title="A field just for this connector" asks={{ value: true, eachWay: true }} onClose={() => setOpen(null)} onSave={(f, value) => saveOwn(f, value)} />}
+      {opened && (
+        <FieldPopup title={`${opened.name}, on this connector only`} start={{ ...(opened.def ?? { name: opened.name }), byDirection: opened.byDirection }} value={opened.byDirection ? undefined : linkValue(link, opened.name)} asks={{ value: true, eachWay: true }} onClose={() => setOpen(null)}
+          onSave={(f, value) => saveOwn(f, value, opened.name)} onRemove={() => save(removeLinkField(data.items, link.key, opened.name))} />
+      )}
     </CardFold>
   );
 }

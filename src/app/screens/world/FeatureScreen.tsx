@@ -11,7 +11,8 @@ import { featuresIn, newKey } from "../../../world/world";
 import { appliesTo, differencesFrom, featuresOf, relinkTo, removeFeature, withAppliesTo } from "../../../world/features";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
-import { ChoicesBox, TextBox, ValueBox, asList } from "./text-box";
+import { FieldRows } from "./field-popup";
+import { TextBox, ValueBox, asList } from "./text-box";
 import { CardFold } from "./card-fold";
 import { settle } from "./pending";
 import { SwipeRow } from "../../swipe";
@@ -133,7 +134,6 @@ function FeatureRow({ data, nav, all, feature, depth }: { data: AppData; nav: Na
 export function FeatureScreen({ data, nav, featureKey, draft, token, startEditing }: { data: AppData; nav: Nav; featureKey?: string; draft?: Feature; token?: string; startEditing?: boolean }) {
   const [, setChanged] = useState(0);
   const [local, setLocal] = useState<Feature | undefined>(draft);
-  const [field, setField] = useState("");
   const saved = featureKey ? data.items.find((i): i is Feature => i.kind === "feature" && i.key === featureKey) : undefined;
   const feature = saved ?? local;
   const { editing, bar } = useCardEdit(data, !saved, startEditing, featureKey, () => nav.back());
@@ -198,20 +198,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
       {feature.form === "feature" && (
         <CardFold card="feature" id="fields" title="Fields" startOpen locked={!editing}>
           <p className="sub">Filled in on each item it's on, or by a preset.</p>
-          {fields.map((f, n) => (
-            <div className="field kind-field" key={`${f.name}-${n}`}>
-              <TextBox className="field-box" value={f.name} onSave={(v) => v && setFields(fields.map((g, j) => (j === n ? { ...g, name: v } : g)))} />
-              <TextBox className="field-box" value={f.about ?? ""} placeholder="hint" onSave={(v) => setFields(fields.map((g, j) => (j === n ? { ...g, about: v || undefined } : g)))} />
-              <TextBox className="field-box" value={(f.otherNames ?? []).join(", ")} placeholder="also called" onSave={(v) => setFields(fields.map((g, j) => (j === n ? { ...g, otherNames: asList(v) } : g)))} />
-              <TextBox className="field-box" value={(f.words ?? []).join(", ")} placeholder="words (near, far)" onSave={(v) => setFields(fields.map((g, j) => (j === n ? { ...g, words: asList(v) } : g)))} />
-              <ChoicesBox choices={f.choices} onSave={(choices) => setFields(fields.map((g, j) => (j === n ? { ...g, choices } : g)))} />
-              <span className="row-buttons"><button className="link remove-x" onClick={() => setFields(fields.filter((_, j) => j !== n))} aria-label="Remove">✕</button></span>
-            </div>
-          ))}
-          <div className="inline-add">
-            <input className="filter" placeholder="New field (e.g. height)" value={field} onChange={(e) => setField(e.target.value)} onKeyDown={(e) => e.key === "Enter" && field.trim() && (setFields([...fields, { name: field.trim() }]), setField(""))} />
-            <button disabled={!field.trim()} onClick={() => (setFields([...fields, { name: field.trim() }]), setField(""))}>Add</button>
-          </div>
+          <FieldRows fields={fields} set={(next) => setFields(next)} asks={{}} what={feature.name || "this feature"} locked={!editing} />
         </CardFold>
       )}
 

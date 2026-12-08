@@ -13,6 +13,10 @@
 //     {population: 500} #capital                      only kinds, fields, tags: change the item above
 //   @Grenzstadt :place +market town {height: 4}       +feature, preset or package, after the kinds (F1);
 //                                                     a field one of its features has goes to that feature
+//   @Averheim +port "Jelly Wharf" {walls.height: 10}  (8 Dec) "a name" for the feature on this item;
+//                                                     feature.field when two of its features share a field
+//   @Averheim +toll house<defences: keeper, toll>     a new feature (of a type, with fields); <keeper> for
+//                                                     fields only
 //
 // From an item's card (owner, 6 Dec: "it spams items everywhere … won't change an item"), the lines at
 // the left edge are about that item: ~link lines come from it, and a line of only :kind {fields} #tags
@@ -30,8 +34,8 @@
 //   stub feature, a name only (owner, 7 Dec: "+name in quick add should add a stub").
 
 import type { Feature, Item, KindField, Link, LinkKind, Thing, ThingField, ThingKind } from "../items/items";
-import { featuresIn, linkKindsIn, newThing, newThingKind, thingKindsIn, thingsIn, worldOf } from "./world";
-import { activateFeature, appliesTo, featuresOf } from "./features";
+import { featuresIn, linkKindsIn, newFeature, newThing, newThingKind, thingKindsIn, thingsIn, worldOf } from "./world";
+import { activateFeature, appliesTo, featuresOf, setFeatureName } from "./features";
 import { addStubFeature } from "./stub-features";
 import { setParent } from "./places";
 import { hasKind } from "./kinds";
@@ -40,7 +44,9 @@ import { join } from "./links";
 export type QuickResult = { items: Item[]; readBack: string[]; problems: string[] };
 
 type KindSpec = { name: string; newKind?: { parent?: string; fields: string[] } };
-type ItemSpec = { name: string; kinds: KindSpec[]; features: string[]; fields: [string, string][]; tags: string[] };
+// A +feature: its name, "the name it has on this item", and <type: fields> when it's new.
+type FeatureSpec = { name: string; label?: string; newFeature?: { type?: string; fields: string[] } };
+type ItemSpec = { name: string; kinds: KindSpec[]; features: FeatureSpec[]; fields: [string, string][]; tags: string[] };
 // `changes`: only kinds, fields and tags, for the item above; `kindsOnly`: only new kinds (:Region<>).
 type Line = { n: number; indent: number; link?: { name: string; sort?: string; fields: [string, string][] }; item?: ItemSpec; changes?: boolean; kindsOnly?: boolean };
 
@@ -88,8 +94,19 @@ function readItem(text: string, n: number, problems: string[]): ItemSpec {
     return { name: text.trim(), kinds: [], features: [], fields: [], tags: [] };
   }
   const kinds = [...m[2].matchAll(/:\s*([^:<]+?)\s*(?:<([^>]*)>)?\s*(?=:|$)/g)].map((k) => readKind(k[1], k[2]));
-  const features = m[3].split("+").map((f) => f.trim()).filter(Boolean);
+  const features = m[3].split("+").map((f) => f.trim()).filter(Boolean).map((f) => readFeature(f, n, problems));
   return { name: m[1].trim(), kinds, features, fields: m[4] ? readFields(m[4], n, problems) : [], tags: (m[5] ?? "").split("#").map((t) => t.trim()).filter(Boolean) };
+}
+
+// toll house<defences: keeper, toll> "Fergie's": a name, a new feature's <type: fields> (no colon: fields
+// only), then the name it has here in quotes (straight or curly).
+function readFeature(text: string, n: number, problems: string[]): FeatureSpec {
+  const m = text.match(/^(.+?)\s*(?:<([^>]*)>)?\s*(?:["“”]([^"“”]*)["“”])?$/);
+  if (!m) return (problems.push(`line ${n}: can't read "+${text}" (write +feature "its name here")`), { name: text });
+  const label = m[3]?.trim() || undefined;
+  if (m[2] === undefined) return { name: m[1].trim(), label };
+  const [type, fields] = m[2].includes(":") ? [m[2].slice(0, m[2].indexOf(":")), m[2].slice(m[2].indexOf(":") + 1)] : ["", m[2]];
+  return { name: m[1].trim(), label, newFeature: { type: type.trim() || undefined, fields: fields.split(",").map((f) => f.trim()).filter(Boolean) } };
 }
 
 function readKind(name: string, made: string | undefined): KindSpec {
@@ -176,28 +193,50 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
     // A template given by another of its names: the item shows that name for it (owner, 6 Dec).
     const said = spec.kinds.filter((k) => !k.newKind).map((k, i) => ({ kind: kinds[i] as string, name: k.name.trim() })).filter((k) => !same(nameOf(k.kind), k.name));
     if (said.length) items = items.map((i) => (i.key === key && i.kind === "thing" ? { ...i, kindNames: [...(i.kindNames ?? []).filter((x) => !said.some((y) => y.kind === x.kind)), ...said] } : i));
-    for (const name of spec.features) addFeature(key, name, n);
+    for (const f of spec.features) addFeature(key, f, n);
     if (spec.fields.length || spec.tags.length) {
-      items = items.map((i) => (i.key === key && i.kind === "thing" ? withFields(items, world, i, spec) : i));
-      readBack.push(`${nameOf(key)}: ${[...spec.fields.map(([f, v]) => `${f} ${v}`), ...spec.tags.map((t) => `#${t}`)].join("; ")}`);
+      const done = withFields(items, world, items.find((i) => i.key === key) as Thing, spec);
+      for (const p of done.problems) problems.push(`line ${n}: ${p}`);
+      items = items.map((i) => (i.key === key ? done.thing : i));
+      readBack.push(`${nameOf(key)}: ${[...done.said, ...spec.tags.map((t) => `#${t}`)].join("; ")}`);
     }
     return key;
   };
 
-  // +name: a feature, preset or package on the item (F1); a name that's none of these, a stub feature.
-  // Quick add can't ask which to keep on a clash, so a clash is a problem, sent to the card.
-  const addFeature = (thing: string, name: string, n: number) => {
-    const found = featuresIn(items, world).filter((f) => f.form !== "group" && appliesTo(items, f, "items") && named(f, name));
+  // +name: a feature, preset or package on the item (F1); a name that's none of these, a stub feature;
+  // with <type: fields>, a new feature (8 Dec); with "a name", that name on this item. Quick add can't
+  // ask which to keep on a clash, so a clash is a problem, sent to the card.
+  const addFeature = (thing: string, spec: FeatureSpec, n: number) => {
     const holder = items.find((i) => i.key === thing) as Thing;
-    if (found.length === 0) return addStub(holder, name);
-    if (found.length > 1) return void problems.push(`line ${n}: ${found.length} features called "${name}"`);
-    const label = featureLabel(found[0]);
-    if ((holder.features ?? []).includes(found[0].key)) return void readBack.push(`${holder.name}: + ${label} (already)`);
-    const done = activateFeature(items, thing, found[0].key);
-    if (done.refused.length) return void problems.push(`line ${n}: ${holder.name} can't take ${found[0].name}: ${done.refused.map((m) => m.why).join("; ")}`);
-    if (done.clashes.length) return void problems.push(`line ${n}: ${found[0].name} brings ${done.clashes.map((c) => nameOf(c.feature)).join(", ")}, already on from ${[...new Set(done.clashes.map((c) => nameOf(c.there)))].join(", ")}: add it from ${holder.name}'s card to choose which to keep`);
+    if (spec.newFeature && !makeFeature(spec.name, spec.newFeature, n)) return;
+    const found = featuresIn(items, world).filter((f) => f.form !== "group" && appliesTo(items, f, "items") && named(f, spec.name));
+    if (found.length === 0) return spec.label ? void problems.push(`line ${n}: ${spec.name} isn't a feature, so it can't have a name here: drop "${spec.label}", or make it with +${spec.name}<fields>`) : addStub(holder, spec.name);
+    if (found.length > 1) return void problems.push(`line ${n}: ${found.length} features called "${spec.name}"`);
+    const it = found[0];
+    if (spec.label && it.form === "package") return void problems.push(`line ${n}: ${it.name} is a package: name its features on ${holder.name}'s card`);
+    const label = `${featureLabel(it)}${spec.label ? ` "${spec.label}"` : ""}`;
+    const nameIt = () => {
+      if (spec.label) items = setFeatureName(items, thing, it.form === "preset" && it.of ? it.of : it.key, spec.label);
+    };
+    if ((holder.features ?? []).includes(it.key)) return void (nameIt(), readBack.push(`${holder.name}: + ${label} (already)`));
+    const done = activateFeature(items, thing, it.key);
+    if (done.refused.length) return void problems.push(`line ${n}: ${holder.name} can't take ${it.name}: ${done.refused.map((m) => m.why).join("; ")}`);
+    if (done.clashes.length) return void problems.push(`line ${n}: ${it.name} brings ${done.clashes.map((c) => nameOf(c.feature)).join(", ")}, already on from ${[...new Set(done.clashes.map((c) => nameOf(c.there)))].join(", ")}: add it from ${holder.name}'s card to choose which to keep`);
     items = done.items;
+    nameIt();
     readBack.push(`${holder.name}: + ${label}`);
+  };
+
+  // A new feature from +name<type: fields>, on items, as a new item template is from :name<parent: fields>.
+  // Made once: a second line using it leaves the < > out.
+  const makeFeature = (name: string, spec: NonNullable<FeatureSpec["newFeature"]>, n: number): boolean => {
+    if (featuresIn(items, world).some((f) => f.form !== "group" && named(f, name))) return (problems.push(`line ${n}: there's a feature called "${name}" already: drop the < >`), false);
+    const types = spec.type ? featuresIn(items, world, "group").filter((g) => named(g, spec.type!)) : [];
+    if (spec.type && types.length !== 1) return (problems.push(`line ${n}: ${types.length ? `${types.length} types` : "no type of feature"} called "${spec.type}"`), false);
+    const made = newFeature(items, world, name, "feature", { on: ["items"], fields: spec.fields.map((f) => ({ name: f })), ...(types.length ? { in: types[0].key } : {}) });
+    items = [...items, made];
+    readBack.push(`NEW feature ${made.name}${spec.type || spec.fields.length ? ` (${[types[0]?.name, spec.fields.join(", ")].filter(Boolean).join(": ")})` : ""}`);
+    return true;
   };
 
   const addStub = (holder: Thing, name: string) => {
@@ -278,26 +317,40 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
 
 // Fields filled under the kind that offers them (its own kinds, their parents), else a feature it has
 // on, else as its own.
-function withFields(items: Item[], world: string, thing: Thing, spec: ItemSpec): Thing {
+// Fields onto an item: its templates' first, then its features'. A field two of its features have (and
+// no template) is a problem unless named with its feature: {walls.height: 10} (owner, 8 Dec: "I can't
+// populate values for features in quick add?"). `said` is the read-back: "walls height 10".
+function withFields(items: Item[], world: string, thing: Thing, spec: ItemSpec): { thing: Thing; said: string[]; problems: string[] } {
   const kinds = thingKindsIn(items, world);
   const onFeatures = featuresOf(items, thing.key).filter((f) => !f.off).map((f) => f.feature);
+  const problems: string[] = [];
   // A field by its name or another of its names, filled under its own name.
   const offers = (fields: KindField[] | undefined, field: string) => (fields ?? []).find((f) => named(f, field));
-  const offering = (field: string): { of: string; field: KindField } | undefined => {
+  const offering = (field: string): { of: string; field: KindField; feature?: string } | undefined => {
+    const dot = field.indexOf(".");
+    if (dot > 0) {
+      const feature = onFeatures.find((f) => named(f, field.slice(0, dot)) && offers(f.fields, field.slice(dot + 1)));
+      if (feature) return { of: feature.key, field: offers(feature.fields, field.slice(dot + 1))!, feature: feature.name };
+      problems.push(`${thing.name} has no feature ${field.slice(0, dot).trim()} with a field ${field.slice(dot + 1).trim()}`);
+      return undefined;
+    }
     const kind = thing.kinds.flatMap((k) => lineOf(kinds, k)).find((k) => offers(k.fields, field));
     if (kind) return { of: kind.key, field: offers(kind.fields, field)! };
-    const feature = onFeatures.find((f) => offers(f.fields, field));
-    return feature ? { of: feature.key, field: offers(feature.fields, field)! } : undefined;
+    const features = onFeatures.filter((f) => offers(f.fields, field));
+    if (features.length > 1) problems.push(`${features.map((f) => f.name).join(" and ")} both have ${field}: say which (${features.map((f) => `${f.name}.${field}`).join(" or ")})`);
+    return features.length ? { of: features[0].key, field: offers(features[0].fields, field)!, feature: features[0].name } : undefined;
   };
   // One of the field's words is kept as the word (owner, 6 Dec); anything else is the exact value.
+  const said: string[] = [];
   const filled: ThingField[] = spec.fields.map(([field, value]) => {
     const at = offering(field);
-    if (!at) return { field, value };
+    if (!at) return (said.push(`${field} ${value}`), { field, value });
+    said.push(`${at.feature ? `${at.feature} ` : ""}${at.field.name} ${value}`);
     const word = (at.field.words ?? []).find((w) => same(w, value));
     return word ? { of: at.of, field: at.field.name, value: "", word } : { of: at.of, field: at.field.name, value };
   });
-  const kept = thing.fields.filter((f) => !filled.some((g) => same(g.field, f.field)));
-  return { ...thing, fields: [...kept, ...filled], ...(spec.tags.length ? { tags: [...new Set([...(thing.tags ?? []), ...spec.tags])] } : {}) };
+  const kept = thing.fields.filter((f) => !filled.some((g) => same(g.field, f.field) && g.of === f.of));
+  return { thing: { ...thing, fields: [...kept, ...filled], ...(spec.tags.length ? { tags: [...new Set([...(thing.tags ?? []), ...spec.tags])] } : {}) }, said, problems };
 }
 
 function lineOf(kinds: ThingKind[], key: string): ThingKind[] {
@@ -337,6 +390,13 @@ export function quickSuggestions(items: Item[], world: string, text: string, cur
   }
   // Other names offered too, with the name they stand for (owner, 6 Dec).
   const aliases = (list: { name: string; otherNames?: string[] }[], end: string) => list.flatMap((x) => (x.otherNames ?? []).filter(starts).map((o) => offer(`${o} (${x.name})`, o + end)));
+  // Inside a new feature's < > (+toll house<defences: …>): its type, from the types of feature.
+  const line = text.slice(text.lastIndexOf("\n", cursor - 1) + 1, cursor);
+  const open = line.lastIndexOf("<");
+  if (open > line.lastIndexOf(">") && line.lastIndexOf("+") > line.lastIndexOf(":", open)) {
+    if (word.symbol !== "<") return [];
+    return featuresIn(items, world, "group").filter((g) => starts(g.name)).map((g) => offer(`${g.name} (a type of feature)`, g.name + ": "));
+  }
   if (word.symbol === ":" || word.symbol === "<") return [...kindsWithFlavours(items, world, starts).map((k) => offer(k.label, k.name + (word.symbol === ":" ? " " : ""))), ...aliases(thingKindsIn(items, world), word.symbol === ":" ? " " : "")];
   if (word.symbol === "+") {
     const features = featuresIn(items, world).filter((f) => f.form !== "group" && appliesTo(items, f, "items"));
@@ -344,7 +404,12 @@ export function quickSuggestions(items: Item[], world: string, text: string, cur
     const exact = features.some((f) => named(f, word.typed));
     return exact ? found : [...found, offer(`${word.typed.trim()} (a stub: a name only)`, word.typed.trim() + " ")];
   }
-  if (word.symbol === "{") return [...new Set(thingKindsIn(items, world).flatMap((k) => k.fields.map((f) => f.name)))].filter(starts).map((f) => offer(f, f + ": "));
+  if (word.symbol === "{") {
+    // Templates' fields, then features' (owner, 8 Dec), each with its feature: "height (walls)".
+    const own = [...new Set(thingKindsIn(items, world).flatMap((k) => k.fields.map((f) => f.name)))].filter(starts).map((f) => offer(f, f + ": "));
+    const ofFeatures = featuresIn(items, world, "feature").filter((f) => appliesTo(items, f, "items")).flatMap((f) => (f.fields ?? []).filter((x) => starts(x.name)).map((x) => offer(`${x.name} (${f.name})`, `${f.name}.${x.name}: `)));
+    return [...own, ...ofFeatures];
+  }
   const kinds = linkKindsIn(items, world);
   const clash = (name: string) => kinds.filter((k) => same(k.name, name) || (k.reverseName && same(k.reverseName, name))).length > 1;
   return kinds.flatMap((k) => [k.name, ...(k.reverseName ? [k.reverseName] : [])].filter(starts).map((name) => offer(`${name} (${SORT_NAME[k.hierarchy] ?? k.hierarchy})`, clash(name) ? `${name}[${SORT_NAME[k.hierarchy]}] ` : name + " ")));

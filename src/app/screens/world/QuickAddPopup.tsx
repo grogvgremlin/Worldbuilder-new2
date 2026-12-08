@@ -42,7 +42,7 @@ export function QuickAddPopup({ data, world, start, apply, onClose }: { data: Ap
         <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
         <h3>Quick add{startName ? ` from ${startName}` : ""}</h3>
         <p className="sub">
-          <code>@item</code> <code>:template</code> <code>+feature</code> <code>~link</code> <code>{"{field: value}"}</code> <code>#tag</code>. A new item template: <code>:market&lt;place: goods&gt;</code>. Indent a <code>~link</code> line under the item it comes from; a line of only <code>:template</code> <code>{"{fields}"}</code> <code>#tags</code> changes the item above.{startName ? <> Here, lines at the left edge are about {startName}: <code>~link @item</code> from it, or <code>{"{field: value}"}</code> to change it.</> : null}
+          <code>@item</code> <code>:template</code> <code>+feature</code> <code>~link</code> <code>{"{field: value}"}</code> <code>#tag</code>. A new item template: <code>:market&lt;place: goods&gt;</code>; a new feature: <code>+toll house&lt;defences: keeper&gt;</code>; its name here: <code>+port "Jelly Wharf"</code>; a field two features share: <code>{"{walls.height: 10}"}</code>. Indent a <code>~link</code> line under the item it comes from; a line of only <code>:template</code> <code>{"{fields}"}</code> <code>#tags</code> changes the item above.{startName ? <> Here, lines at the left edge are about {startName}: <code>~link @item</code> from it, or <code>{"{field: value}"}</code> to change it.</> : null}
         </p>
         <div className="quick-strip" aria-label="Suggestions">
           {offered.map((s) => <button key={s.label} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(s.insert)}>{s.label}</button>)}

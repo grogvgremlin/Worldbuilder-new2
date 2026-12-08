@@ -1,0 +1,50 @@
+// Dragging an item into a second tree can take the rest of its branch (owner, 8 Dec: "when dragging an
+// item into a second tree in diagrams can I have the option to take the rest of the branch with").
+import { describe, expect, it } from "vitest";
+import type { Item, LinkKind, Thing } from "../src/items/items";
+import { newWorld, thingKindsIn } from "../src/world/world";
+import { firstTree, parentOf, setParent, setParentWithBranch } from "../src/world/places";
+
+const W = "mine";
+function world() {
+  let items: Item[] = newWorld([], "Mine", "starter");
+  const place = thingKindsIn(items, W)[0].key;
+  const thing = (k: string): Thing => ({ key: `${W}.${k}`, kind: "thing", world: W, name: k, kinds: [place], fields: [] });
+  const other: LinkKind = { key: `${W}.link-kind.other`, kind: "link-kind", world: W, name: "other", direction: "one-way", hierarchy: "one parent", inScope: [] };
+  items = [...items, ...["empire", "averland", "averheim", "heideck", "inn", "kingdom", "elsewhere"].map(thing), other];
+  const tree = firstTree(items, W)!;
+  const key = (k: string) => `${W}.${k}`;
+  for (const [c, p] of [["averland", "empire"], ["averheim", "averland"], ["heideck", "averland"], ["inn", "averheim"]]) items = setParent(items, W, key(c), key(p), tree).items;
+  items = setParent(items, W, key("elsewhere"), key("kingdom"), other.key).items;
+  return { items, tree, other: other.key, key };
+}
+
+describe("into another tree with its branch", () => {
+  it("the item goes in, and what it holds in its own tree follows, in the same shape", () => {
+    const w = world();
+    const out = setParentWithBranch(w.items, W, w.key("averland"), w.key("kingdom"), w.tree, w.other);
+    expect(out.problem).toBeUndefined();
+    expect(parentOf(out.items, W, w.key("averland"), w.other)).toBe(w.key("kingdom"));
+    expect(parentOf(out.items, W, w.key("averheim"), w.other)).toBe(w.key("averland"));
+    expect(parentOf(out.items, W, w.key("heideck"), w.other)).toBe(w.key("averland"));
+    expect(parentOf(out.items, W, w.key("inn"), w.other)).toBe(w.key("averheim"));
+    // The first tree is untouched.
+    expect(parentOf(out.items, W, w.key("averland"), w.tree)).toBe(w.key("empire"));
+  });
+
+  it("what's in the other tree already stays where it is there, and is named", () => {
+    const w = world();
+    const items = setParent(w.items, W, w.key("heideck"), w.key("elsewhere"), w.other).items;
+    const out = setParentWithBranch(items, W, w.key("averland"), w.key("kingdom"), w.tree, w.other);
+    expect(parentOf(out.items, W, w.key("heideck"), w.other)).toBe(w.key("elsewhere"));
+    expect(out.left).toEqual([w.key("heideck")]);
+    expect(parentOf(out.items, W, w.key("inn"), w.other)).toBe(w.key("averheim"));
+  });
+
+  it("refused as setParent refuses: nothing changes", () => {
+    const w = world();
+    const out = setParentWithBranch(w.items, W, w.key("averland"), w.key("averland"), w.tree, w.other);
+    expect(out.problem).toMatch(/inside itself/);
+    expect(out.items).toBe(w.items);
+  });
+});

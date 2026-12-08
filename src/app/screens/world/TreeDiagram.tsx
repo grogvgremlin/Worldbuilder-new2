@@ -16,7 +16,7 @@
 // canvas as another view on the same structure). Layout: src/world/diagram.ts.
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from "react";
 import type { Item, Link, LinkKind, Thing } from "../../../items/items";
-import { bringIntoScope, descendantsOf, differencesOf, isInScope, looseItems, pathOf, removeFromScope, setParent } from "../../../world/places";
+import { bringIntoScope, descendantsOf, differencesOf, isInScope, looseItems, pathOf, removeFromScope, setParent, setParentWithBranch } from "../../../world/places";
 import { groupOfBox, kindsOfView, memberOfBox, networkOfThing, outOfScope, treesOfView } from "../../../world/views";
 import { addToGroup, membersOf, broughtByGroupIn, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupsOf, removeFromGroup, type Brings, type Membership } from "../../../world/groups";
 import { cloneLinkKind, kindsForNewItems, linkKindsOf } from "../../../world/kinds";
@@ -572,6 +572,13 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (done.over && network && tree && kindsOfView(tree).length === 1) return connectByDrop(froms, done.over, kindsOfView(tree)[0]);
     if (done.over && (mode === "join" || network)) return froms.length && setJoining([froms, itemOf(done.over)]); // back where they were; choose how
     if (groupView) return dropInGroups(done, view ? toDiagram(local(e), view) : null);
+    // Several trees: a box dropped into another tree that holds things in its own asks whether its
+    // branch comes too (owner, 8 Dec).
+    if (done.over && multi) {
+      const into = treeOfBox(done.over);
+      const withBranch = done.dragged.filter((k) => !isRoot(k) && !isLooseBox(k) && treeOfBox(k) && treeOfBox(k) !== into && descendantsOf(data.items, world, itemOf(k), treeOfBox(k)).length > 0);
+      if (withBranch.length) return setBranchDrop({ dragged: done.dragged, over: done.over });
+    }
     if (done.over) {
       let items = data.items;
       for (const key of done.dragged) items = setParent(items, world, itemOf(key), isRoot(done.over) ? null : itemOf(done.over), treeOfBox(done.over)).items;
@@ -581,6 +588,29 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     await undo.apply(moveBoxes(data.items, world, tree, direction, done.moving, done.dx / factor, done.dy / factor, workspace));
     setSelected([]); // a move is done: start afresh (owner, 26 Nov)
   };
+
+  // Into another tree: just the boxes dropped, or each with the rest of its branch from its own tree.
+  const [branchDrop, setBranchDrop] = useState<{ dragged: string[]; over: string } | null>(null);
+  const dropIntoTree = async (withBranch: boolean) => {
+    if (!branchDrop) return;
+    const { dragged, over } = branchDrop;
+    const [parent, into] = [isRoot(over) ? null : itemOf(over), treeOfBox(over)];
+    let items = data.items;
+    const problems: string[] = [];
+    const left: string[] = [];
+    for (const key of dragged) {
+      const from = treeOfBox(key);
+      const result = withBranch && from && from !== into && into ? setParentWithBranch(items, world, itemOf(key), parent, from, into) : { ...setParent(items, world, itemOf(key), parent, into), left: [] };
+      if (result.problem) problems.push(`${nameOfKey(itemOf(key))}: ${result.problem}`);
+      else (items = result.items, left.push(...result.left));
+    }
+    setBranchDrop(null);
+    await undo.apply(items);
+    setSelected([]);
+    if (problems.length) alert(`Not moved:\n${problems.join("\n")}`);
+    if (left.length) alert(`Already in that tree, left where they are: ${left.map(nameOfKey).join(", ")}`);
+  };
+  const branchCount = branchDrop ? new Set(branchDrop.dragged.filter((k) => !isRoot(k) && !isLooseBox(k) && treeOfBox(k) && treeOfBox(k) !== treeOfBox(branchDrop.over)).flatMap((k) => descendantsOf(data.items, world, itemOf(k), treeOfBox(k)).map((d) => d.key))).size : 0;
 
   // Dropped on another box in a network showing one type: connected by it straight away.
   const connectByDrop = async (froms: string[], to: string, linkKind: string) => {
@@ -1527,6 +1557,20 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
               <button className="primary" onClick={() => nav.open({ name: "place", key: itemOf(boxMenu) })}>Open card</button>
             </div>
             {selectionButtons()}
+          </div>
+        </div>
+      )}
+      {branchDrop && (
+        <div className="popup-back" onClick={() => setBranchDrop(null)}>
+          <div className="popup" onClick={(e) => e.stopPropagation()}>
+            <button className="link popup-close" aria-label="Close" onClick={() => setBranchDrop(null)}>✕</button>
+            <h2>Into {treeName(treeOfBox(branchDrop.over))}{isRoot(branchDrop.over) ? "" : `, inside ${nameOfKey(itemOf(branchDrop.over))}`}</h2>
+            <p className="sub">{branchCount} more {branchCount === 1 ? "item sits" : "items sit"} under it in its own tree.</p>
+            <div className="buttons">
+              <button className="primary" onClick={() => dropIntoTree(true)}>With its branch</button>
+              <button onClick={() => dropIntoTree(false)}>Just {branchDrop.dragged.length === 1 ? nameOfKey(itemOf(branchDrop.dragged[0])) : `these ${branchDrop.dragged.length}`}</button>
+              <button onClick={() => setBranchDrop(null)}>Cancel</button>
+            </div>
           </div>
         </div>
       )}

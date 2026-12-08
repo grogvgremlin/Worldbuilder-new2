@@ -642,3 +642,6 @@ fieldset.locked:disabled button.on { opacity: 1; }
 /* Known as (owner, 8 Dec): on a box, and a List view row's Edit. */
 .diagram-node text.box-known-as { font-size: 9px; font-weight: normal; fill: var(--muted); }
 .scope-line .row-edit { flex: 0 0 auto; font-size: .85em; padding: 4px 6px; }
+/* Previous / Next on an item's card (owner, 8 Dec). */
+.card-steps { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 2px 0 8px; }
+.card-steps button { max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

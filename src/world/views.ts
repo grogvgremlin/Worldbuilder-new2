@@ -14,8 +14,8 @@ import { withLinkFlavours } from "./kinds";
 import type { Item, Thing } from "../items/items";
 import { fitsTree, linkKindsOf, linkKindTree, misfit, refusal } from "./kinds";
 import { linkKindsIn, linksIn, thingsIn } from "./world";
-import { effectiveMembers } from "./groups";
-import { isInScope } from "./places";
+import { effectiveMembers, isOnlyAGroup } from "./groups";
+import { childrenOf, isInScope, looseItems, topPlaces } from "./places";
 import type { Flag } from "./positions";
 
 // The Loose view (owner, 1 Dec: "a blank sandbox to build items in before I have any connectors or
@@ -186,4 +186,41 @@ export function firstNetwork(items: Item[], world: string): string | undefined {
   const types = linkKindTree(items, world, "none").map((t) => t.kind.key);
   const used = new Set(linksIn(items, world).map((l) => l.linkKind));
   return types.find((k) => used.has(k)) ?? types[0];
+}
+
+// --- Stepping through a view (owner, 8 Dec: "a 'next item' to each item which cycles through the view") --
+
+// The items of a Diagram view in order: each tree shown, top down (an item's contents after it, by
+// name), an item once; the networks shown: the items their connectors join, by name; the groups shown:
+// each group's members in turn; the Loose view: its items, by name.
+export type ViewSpec = { type: "tree" | "network" | "group" | "loose"; trees: string[]; networks: string[]; groups: string[] };
+
+export function viewOrder(items: Item[], world: string, view: ViewSpec): string[] {
+  const out: string[] = [];
+  const add = (key: string) => !out.includes(key) && out.push(key);
+  const byName = (keys: string[]) => keys.map((k) => thingsIn(items, world).find((t) => t.key === k)).filter((t): t is Thing => !!t).sort((a, b) => a.name.localeCompare(b.name)).map((t) => t.key);
+  if (view.type === "tree") {
+    for (const tree of view.trees) {
+      const walk = (key: string, seen: Set<string>) => {
+        if (seen.has(key)) return; // a loop from an upload
+        seen.add(key);
+        add(key);
+        for (const c of childrenOf(items, world, key, tree)) walk(c.key, seen);
+      };
+      for (const top of topPlaces(items, world, tree).filter((t) => !isOnlyAGroup(items, world, t.key))) walk(top.key, new Set()); // as drawn
+    }
+  } else if (view.type === "network") {
+    const kinds = new Set(withLinkFlavours(items, world, view.networks));
+    byName([...new Set(linksIn(items, world).filter((l) => kinds.has(l.linkKind)).flatMap((l) => [l.from, l.to]))]).forEach(add);
+  } else if (view.type === "group") {
+    for (const g of view.groups) byName(effectiveMembers(items, world, g).map((m) => m.thing.key)).forEach(add);
+  } else looseItems(items, world).forEach((t) => add(t.key));
+  return out;
+}
+
+// The one before and after an item in that order, round the ends; none when it isn't in the view.
+export function stepsAround(order: string[], key: string): { before?: string; after?: string; at: number } {
+  const at = order.indexOf(key);
+  if (at < 0 || order.length < 2) return { at };
+  return { before: order[(at - 1 + order.length) % order.length], after: order[(at + 1) % order.length], at };
 }

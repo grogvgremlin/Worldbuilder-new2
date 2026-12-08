@@ -18,7 +18,8 @@ import { settle } from "./pending";
 import { TextBox, ValueBox } from "./text-box";
 import { FieldPopup, type FieldShape } from "./field-popup";
 import { removeOwnField, setOwnField } from "../../../world/own-fields";
-import { useChosenTree } from "./tree-picker";
+import { useChosenTree, useDiagramView } from "./tree-picker";
+import { stepsAround, viewOrder, type ViewSpec } from "../../../world/views";
 import { Breadcrumb, ContainerSection, DraftContainer, firstGroupKind, FormattingSection, NetworksSection, WhereItSits } from "./card-sections";
 import { CardFold, useCardFolds } from "./card-fold";
 import { FeaturesSection } from "./features-viewer";
@@ -41,6 +42,7 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
   const saved = thingKey ? data.items.find((i): i is Thing => i.kind === "thing" && i.key === thingKey) : undefined;
   const thing = saved ?? draft;
   const [viewed] = useChosenTree(data, thing?.world ?? "");
+  const [dview] = useDiagramView(data, thing?.world ?? "");
   if (!thing) return <p className="hint">This item isn't in the world any more.</p>;
   const world = thing.world;
   const isDraft = !saved;
@@ -88,6 +90,7 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
         )}
       </div>
       {isDraft && <p className="sub">{made?.title ?? "A new item"} · nothing is saved until it has a name.</p>}
+      {!editing && <Steps data={data} nav={nav} thing={thing} view={dview} />}
       {/* Editing: where it is, a labelled row per tree, full width (owner, 26 Nov). */}
       {folds.controls}
 
@@ -369,4 +372,21 @@ function OtherNames({ data, thing, editing, change }: { data: AppData; thing: Th
 function splitList(text: string): string[] | undefined {
   const parts = text.split(",").map((t) => t.trim()).filter(Boolean);
   return parts.length ? parts : undefined;
+}
+
+// Previous and Next (owner, 8 Dec: "a 'next item' to each item which cycles through the view"): the
+// items of the Diagram's view in order (a tree top down), round the ends. Each step takes this card's
+// place, so Back goes to where you came from. Not shown for an item that isn't in the view.
+function Steps({ data, nav, thing, view }: { data: AppData; nav: Nav; thing: Thing; view: ViewSpec }) {
+  const order = viewOrder(data.items, thing.world, view);
+  const { before, after, at } = stepsAround(order, thing.key);
+  if (!before || !after) return null;
+  const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? "";
+  return (
+    <nav className="card-steps">
+      <button className="link" onClick={() => nav.replace({ name: "place", key: before })}>‹ {nameOf(before)}</button>
+      <span className="sub">{at + 1} of {order.length}</span>
+      <button className="link" onClick={() => nav.replace({ name: "place", key: after })}>{nameOf(after)} ›</button>
+    </nav>
+  );
 }

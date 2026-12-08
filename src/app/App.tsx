@@ -62,7 +62,8 @@ export type Screen =
   | { name: "link"; key: string }
   | { name: "new-kind"; world: string; what: NewKindWhat; token?: string; draft?: Partial<LinkKind> };
 
-export type Nav = { open: (s: Screen) => void; back: () => void; home: () => void; popTo: (index: number) => void };
+// `replace`: this screen swapped for another, so Back skips it (stepping through a view's items: owner, 8 Dec).
+export type Nav = { open: (s: Screen) => void; back: () => void; home: () => void; popTo: (index: number) => void; replace: (s: Screen) => void };
 
 // A screen can stop you leaving it (a unit with a required choice not made: owner, 24 Nov).
 // The guard says why, and whether you may leave anyway after a warning.
@@ -121,6 +122,7 @@ export function App({ data }: { data: AppData }) {
     back: () => mayLeave() && setStack((st) => (st.length > 1 ? st.slice(0, -1) : st)),
     home: () => mayLeave() && setStack(() => (ROOTS[tool] ? [ROOTS[tool]!] : [])),
     popTo: (index) => mayLeave() && setStack((st) => st.slice(0, index + 1)), // back to a screen on the way here
+    replace: (s) => mayLeave() && setStack((st) => [...st.slice(0, -1), s]),
   };
   const screen = stack[stack.length - 1];
   const backSwipe = useBackSwipe(() => nav.back());

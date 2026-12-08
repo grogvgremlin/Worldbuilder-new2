@@ -5,6 +5,7 @@ import type { Item, Thing } from "../src/items/items";
 import { newThingKind, newWorld, thingsIn } from "../src/world/world";
 import { quickAdd } from "../src/world/quick";
 import { knownAs } from "../src/world/kinds";
+import { itemsShownAs, setShownAs } from "../src/world/shown-as";
 
 const W = "mine";
 function setUp() {
@@ -22,5 +23,20 @@ describe("known as", () => {
     const { items } = setUp();
     expect(knownAs(items, thing(items, "Drakenhof"))).toEqual(["Barony"]);
     expect(knownAs(items, thing(items, "Sylvania"))).toEqual([]);
+  });
+});
+
+// World → Bulk (owner, 8 Dec: "change all shows as Baron to shows as Baroness"; "all could be a selection").
+describe("changing what items are shown as, in bulk", () => {
+  it("all those shown as one name, or some of them, to another; the template's own name takes it off", () => {
+    let { items, area } = setUp();
+    items = quickAdd(items, W, "@Mousillon :Barony").items;
+    expect(itemsShownAs(items, W, area.key, "Barony").map((t) => t.name)).toEqual(["Drakenhof", "Mousillon"]);
+    const some = setShownAs(items, area.key, [thing(items, "Drakenhof").key], "Country");
+    expect(knownAs(some, thing(some, "Drakenhof"))).toEqual(["Country"]);
+    expect(knownAs(some, thing(some, "Mousillon"))).toEqual(["Barony"]);
+    const all = setShownAs(items, area.key, itemsShownAs(items, W, area.key, "Barony").map((t) => t.key), "Political area");
+    expect(itemsShownAs(all, W, area.key, "Political area").map((t) => t.name)).toEqual(["Drakenhof", "Mousillon", "Sylvania"]);
+    expect(thing(all, "Drakenhof").kindNames).toBeUndefined();
   });
 });

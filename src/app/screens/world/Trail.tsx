@@ -14,6 +14,7 @@ import { recall, remember } from "./remembered";
 export const WORLD_TABS = [
   { id: "diagram", label: "Diagram" },
   { id: "kinds", label: "Kinds" },
+  { id: "bulk", label: "Bulk" }, // bulk updates (owner, 8 Dec)
 ];
 
 // The section open: one of the tabs; anything else kept from before (Items, Maps) reads as the Diagram.

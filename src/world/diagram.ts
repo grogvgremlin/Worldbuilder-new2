@@ -143,6 +143,52 @@ export function boxesThatMove(items: Item[], world: string, tree: string | undef
   return [key, ...descendantsOf(items, world, key, tree).map((t) => t.key)];
 }
 
+// Compact (owner, 8 Dec: "a compact view which returns things at the same level to the same level,
+// brings everything in line (clustering non-branching items into a number of thumbnails … wide)"): the
+// boxes laid out afresh from their parents, hand placing ignored. Each level in one line (across: a
+// column; down: a row). Under each box, those that branch come first, each with its own branch; then
+// its leaves (holding nothing shown), packed `perRow` to a row. A box is centred on what's under it.
+// Several roots (several trees, loose boxes) one after another. Viewing only.
+export function compactLayout(boxes: Box[], direction: Direction, perRow: number): Box[] {
+  const across = direction === "across";
+  const step = across ? ACROSS : DOWN;
+  const gap = across ? NODE_W + 12 : NODE_H + 10; // between leaves side by side in a packed row
+  const kids = new Map<string, Box[]>();
+  for (const b of boxes) if (b.parent) kids.set(b.parent, [...(kids.get(b.parent) ?? []), b]);
+  const out = new Map<string, Box>();
+  let cursor = 0; // the next free spot along the leaves' way (across: down the page)
+  const put = (b: Box, depth: number, spot: number, extra = 0) => {
+    const along = depth * step.depthStep + extra;
+    out.set(b.key, across ? { ...b, x: along, y: spot } : { ...b, x: spot, y: along });
+  };
+  const place = (b: Box, depth: number): number => {
+    const under = kids.get(b.key) ?? [];
+    if (under.length === 0) {
+      const spot = cursor;
+      cursor += step.leafStep;
+      put(b, depth, spot);
+      return spot;
+    }
+    const branching = under.filter((c) => (kids.get(c.key) ?? []).length > 0);
+    const leaves = under.filter((c) => (kids.get(c.key) ?? []).length === 0);
+    const spots = branching.map((c) => place(c, depth + 1));
+    for (let i = 0; i < leaves.length; i += perRow) {
+      const row = leaves.slice(i, i + perRow);
+      row.forEach((c, n) => put(c, depth + 1, cursor, n * gap));
+      spots.push(cursor);
+      cursor += step.leafStep;
+    }
+    const spot = (Math.min(...spots) + Math.max(...spots)) / 2;
+    put(b, depth, spot);
+    return spot;
+  };
+  for (const root of boxes.filter((b) => !b.parent)) {
+    place(root, 0);
+    cursor += step.leafStep; // a little space between roots
+  }
+  return boxes.map((b) => out.get(b.key) ?? b);
+}
+
 // Keeps where boxes now are, moved by (dx, dy) from where they were drawn.
 export function moveBoxes(items: Item[], world: string, tree: string | undefined, direction: Direction, keys: string[], dx: number, dy: number, workspace: string[] = []): Item[] {
   if (!tree) return items;

@@ -276,3 +276,56 @@ describe("Quick add: +feature", () => {
     expect(quickSuggestions(withFeatures(), W, "@Averheim +market", 17).map((s) => s.label)).toEqual(["market", "📦 market town"]);
   });
 });
+
+// Owner (8 Dec): "I can't populate values for features in quick add?" … "How about the name as well. And
+// creating a new one properly using <>".
+describe("Quick add: feature values, names and new features", () => {
+  function setUp(): Item[] {
+    let items = sample();
+    const defences = newFeature(items, W, "defences", "group", { on: ["items"] }); items = [...items, defences];
+    const walls = newFeature(items, W, "walls", "feature", { on: ["items"], fields: [{ name: "material" }, { name: "height" }] }); items = [...items, walls];
+    items = [...items, newFeature(items, W, "gatehouse", "feature", { on: ["items"], fields: [{ name: "height" }] })];
+    items = [...items, newFeature(items, W, "port", "feature", { on: ["items"], fields: [{ name: "depth" }] })];
+    return items;
+  }
+  const on = (items: Item[], name: string) => featuresOf(items, thing(items, name).key).filter((f) => !f.off).map((f) => `${f.name ?? f.feature.name}: ${f.values.filter((v) => v.value).map((v) => `${v.field}=${v.value}`).join(", ")}`);
+
+  it("values go to the feature; a field two features share is named with its feature", () => {
+    const items = setUp();
+    const r = quickAdd(items, W, "@Averheim +walls {height: 10, material: stone}");
+    expect(r.problems).toEqual([]);
+    expect(on(r.items, "Averheim")).toEqual(["walls: material=stone, height=10"]);
+    expect(r.readBack).toContain("Averheim: walls height 10; walls material stone");
+    expect(quickAdd(items, W, "@Averheim +walls +gatehouse {height: 10}").problems).toEqual(["line 1: walls and gatehouse both have height: say which (walls.height or gatehouse.height)"]);
+    const two = quickAdd(items, W, "@Averheim +walls +gatehouse {walls.height: 10, gatehouse.height: 6}");
+    expect(two.problems).toEqual([]);
+    expect(on(two.items, "Averheim")).toEqual(["walls: height=10", "gatehouse: height=6"]);
+  });
+
+  it("a name for the feature on this item, in quotes", () => {
+    const r = quickAdd(setUp(), W, '@Averheim +port "Jelly Wharf" {depth: 3}');
+    expect(r.problems).toEqual([]);
+    expect(on(r.items, "Averheim")).toEqual(["Jelly Wharf: depth=3"]);
+    expect(r.readBack).toContain('Averheim: + port "Jelly Wharf"');
+    expect(quickAdd(setUp(), W, '@Averheim +Old well "Gran\'s"').problems[0]).toMatch(/isn't a feature, so it can't have a name/);
+  });
+
+  it("a new feature with <type: fields>, then used by name", () => {
+    const r = quickAdd(setUp(), W, "@Averheim +toll house<defences: keeper, toll> {keeper: Fergie}\n@Kleindorf +toll house");
+    expect(r.problems).toEqual([]);
+    expect(r.readBack).toContain("NEW feature toll house (defences: keeper, toll)");
+    expect(on(r.items, "Averheim")).toEqual(["toll house: keeper=Fergie"]);
+    expect(on(r.items, "Kleindorf")).toEqual(["toll house: "]);
+    const fieldsOnly = quickAdd(setUp(), W, "@Averheim +shrine<saint>");
+    expect(fieldsOnly.readBack).toContain("NEW feature shrine (saint)");
+    expect(quickAdd(setUp(), W, "@Averheim +walls<x>").problems).toEqual(['line 1: there\'s a feature called "walls" already: drop the < >']);
+    expect(quickAdd(setUp(), W, "@Averheim +moat<water: depth>").problems).toEqual(['line 1: no type of feature called "water"']);
+    for (const i of r.items) expect(ItemSchema.safeParse(i).success).toBe(true);
+  });
+
+  it("the strip offers features' fields after {, and types inside a new feature's < >", () => {
+    const items = setUp();
+    expect(quickSuggestions(items, W, "@Averheim +walls {hei", 21).map((s) => s.label)).toEqual(["height (walls)", "height (gatehouse)"]);
+    expect(quickSuggestions(items, W, "@Averheim +toll house<def", 25).map((s) => s.label)).toEqual(["defences (a type of feature)"]);
+  });
+});

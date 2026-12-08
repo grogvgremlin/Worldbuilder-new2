@@ -50,7 +50,7 @@ export function FeatureList({ data, nav, world, show = "features" }: { data: App
     );
   return (
     <>
-      <p className="sub">What an item or a connector has (walls, a jetty; paved, a ford), with fields to fill in, sorted by type (defences, faith). Each says where it can go: on items, on connectors, or both, and whether it can sit along a connector. A preset is a feature with values filled in; packages (their own tab) put several on at once. They're activated, not copied: a change here reaches everything they're on.</p>
+      <p className="sub">What an item or a connector has (walls, a jetty; paved, navigable), with fields to fill in, sorted by type (defences, faith). Each says where it can go: on items, on connectors, or both, and whether it can sit along a connector. A preset is a feature with values filled in; packages (their own tab) put several on at once. They're activated, not copied: a change here reaches everything they're on.</p>
       {groups.filter((g) => !g.in || !groups.some((x) => x.key === g.in)).map((g) => <GroupRows key={g.key} data={data} nav={nav} all={all} group={g} depth={0} />)}
       {top("feature").length > 0 && groups.length > 0 && <div className="sub field-group">No type</div>}
       <ul className="list kind-rows">{top("feature").map((f) => <FeatureRow key={f.key} data={data} nav={nav} all={all} feature={f} depth={0} />)}</ul>
@@ -187,11 +187,11 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
       {/* Where it can go (owner, 7 Dec: "tick boxes … item applicable / connector applicable"): either
           or both. A preset follows its feature. */}
       {feature.form !== "preset" && (["items", "connectors"] as const).map((w) => (
-        <label key={w} className="choice"><input type="checkbox" checked={appliesTo(data.items, feature, w)} onChange={() => change(withAppliesTo(data.items, feature, w, !appliesTo(data.items, feature, w)))} /> {w === "items" ? "On items" : "On connectors: the connector itself has it (paved, a ford)"}</label>
+        <label key={w} className="choice"><input type="checkbox" checked={appliesTo(data.items, feature, w)} onChange={() => change(withAppliesTo(data.items, feature, w, !appliesTo(data.items, feature, w)))} /> {w === "items" ? "On items" : "On connectors: the whole connector has it (paved, navigable)"}</label>
       ))}
       {/* Sits along (owner, 7 Dec): placed along a connector at a distance, before it's an item. */}
       {feature.form === "feature" && (
-        <label className="choice"><input type="checkbox" checked={!!feature.sitsOn} onChange={() => change({ sitsOn: feature.sitsOn ? undefined : true })} /> Sits along connectors: can be placed along a connection or road at a distance (a toll house, a shrine), before it's an item</label>
+        <label className="choice"><input type="checkbox" checked={!!feature.sitsOn} onChange={() => change({ sitsOn: feature.sitsOn ? undefined : true })} /> Sits along connectors: placed at a point along a connection or road (a toll house, a shrine, a ford, a bridge), before it's an item</label>
       )}
       </Locked>
 

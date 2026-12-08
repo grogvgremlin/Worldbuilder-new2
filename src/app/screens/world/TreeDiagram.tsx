@@ -34,7 +34,7 @@ import type { AppData } from "../../app-data";
 import { FlagButtons, MisfitList, type FlagView } from "./misfit-list";
 import { iconOf } from "../../../world/kinds";
 import { linkKindsIn, removeThing, thingsIn, worldOf } from "../../../world/world";
-import { arrangedLayout, boxesThatMove, hasHandPlacing, LOOSE_BLOCK, moveBoxes, NODE_H, NODE_W, ROOT, setThumbOffset, thumbOffsets, tidyLayout, type Box, type Direction } from "../../../world/diagram";
+import { arrangedLayout, compactLayout, boxesThatMove, hasHandPlacing, LOOSE_BLOCK, moveBoxes, NODE_H, NODE_W, ROOT, setThumbOffset, thumbOffsets, tidyLayout, type Box, type Direction } from "../../../world/diagram";
 import { useDiagramView, viewKeyOf, ViewPicker, type DiagramView } from "./tree-picker";
 import { recall, remember, useKept, useRemembered } from "./remembered";
 import { whenMade } from "./pending";
@@ -169,6 +169,9 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const [thumbsByView, setThumbsByView] = useKept<Record<string, boolean>>(`diagram-sitter-thumbs|${world}`, {});
   const [flippedByView, setFlippedByView] = useKept<Record<string, string[]>>(`diagram-sitters-flipped|${world}`, {});
   const [explode, setExplode] = useKept(`diagram-explode|${world}`, false);
+  // Compact (owner, 8 Dec): each level in line, leaves packed `perRow` to a row; viewing only.
+  const [compact, setCompact] = useKept(`diagram-compact|${world}`, false);
+  const [perRow, setPerRow] = useKept("diagram-compact-per-row", 3);
   const [thumbDrag, setThumbDrag] = useState<{ key: string; dx: number; dy: number } | null>(null);
   // Delete pressed on a laptop (owner, 1 Dec): what's selected, waiting for Out of scope or Delete.
   const [deleting, setDeleting] = useState<{ keys: string[]; links: string[] } | null>(null);
@@ -274,8 +277,10 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const restOfTree = inBranch ? thingsIn(data.items, world).filter((t) => !inBranch.has(t.key) && isInScope(data.items, world, t.key, tree)).sort((a, b) => a.name.localeCompare(b.name)) : [];
   // Explode (owner, 1 Dec: "all text and boxes visible"): spread out for viewing only, so the dots and
   // names on each line fit; drags and new items are put back to the unspread layout before they're kept.
-  const factor = explode && !groupView ? explodeFactor(data.items, world, laidOut, sittersShown) : 1;
-  const boxes = factor === 1 ? laidOut : laidOut.map((b) => ({ ...b, x: b.x * factor, y: b.y * factor }));
+  const compactNow = compact && !network && !groupView && !looseView;
+  const shaped = compactNow ? compactLayout(laidOut, direction, perRow) : laidOut;
+  const factor = explode && !groupView ? explodeFactor(data.items, world, shaped, sittersShown) : 1;
+  const boxes = factor === 1 ? shaped : shaped.map((b) => ({ ...b, x: b.x * factor, y: b.y * factor }));
   const unspread = (p: Point): Point => ({ x: p.x / factor, y: p.y / factor });
   const frames = groupDrawing?.frames ?? [];
   // A group's own handle on its frame (owner, 30 Nov: "a tap to be able to select a group"): its key
@@ -411,7 +416,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   useEffect(() => {
     if (size && !view) setView(fit());
   }, [size, view]);
-  useEffect(() => setView(fit()), [direction, tree, explode]); // a new shape: start from the whole of it
+  useEffect(() => setView(fit()), [direction, tree, explode, compact, perRow]); // a new shape: start from the whole of it
   // Centre on a box just brought in, once it's drawn.
   useEffect(() => {
     if (!focus || !size || !view) return;
@@ -598,6 +603,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       await undo.apply(items);
       return setSelected([]);
     }
+    if (compactNow) return setSelected([]); // Compact is for viewing: boxes go back to their places
     await undo.apply(moveBoxes(data.items, world, tree, direction, done.moving, done.dx / factor, done.dy / factor, workspace));
     setSelected([]); // a move is done: start afresh (owner, 26 Nov)
   };
@@ -1395,6 +1401,12 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         <label className="choice"><input type="checkbox" checked={scopeShown} onChange={() => setScopeShown(!scopeShown)} /> Out of scope ({outsideShown.length + restOfTree.length})</label>
         {isolated && <span className="isolated-chip">Only {nameOfKey(isolated)} <button className="tool" onClick={() => (isolate(null), setView(null))}>Whole tree</button></span>}
         {!groupView && <label className="choice"><input type="checkbox" checked={explode} onChange={() => setExplode(!explode)} /> Explode</label>}
+        {!groupView && !network && !looseView && (
+          <span className="compact-setting">
+            <label className="choice"><input type="checkbox" checked={compact} onChange={() => setCompact(!compact)} /> Compact</label>
+            {compact && <label className="sub per-row"><input type="number" min={1} max={12} value={perRow} onChange={(e) => setPerRow(Math.max(1, Math.min(12, Number(e.target.value) || 1)))} /> to a row</label>}
+          </span>
+        )}
         <span className="tool-row outlines-menu">
           <button className={outlined.length || linksOn ? "tool on" : "tool"} onClick={() => setOutlineMenu(!outlineMenu)}>Layers ▾</button>
           {outlineMenu && (
@@ -1467,7 +1479,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         ) : (
           <span className="sub">
             Tap: select (two to connect) · lines: select (several: a link container) · double-tap: open, or a new item ·{" "}
-            {groupView ? (mode === "arrange" ? "drag to arrange; into another group: moved there" : mode === "inside" ? "drop on a group's name: into it; on a box in a tree: inside it" : "drop on a box: connect") : mode === "arrange" ? (network ? "drag to arrange" : withBranch ? "branches follow" : "boxes move on their own") : mode === "inside" ? "drop on a box: inside" : "drop on a box: connect"}
+            {groupView ? (mode === "arrange" ? "drag to arrange; into another group: moved there" : mode === "inside" ? "drop on a group's name: into it; on a box in a tree: inside it" : "drop on a box: connect") : mode === "arrange" ? (network ? "drag to arrange" : compactNow ? "Compact: for viewing, boxes stay in place (untick it to arrange)" : withBranch ? "branches follow" : "boxes move on their own") : mode === "inside" ? "drop on a box: inside" : "drop on a box: connect"}
           </span>
         )}
       </div>

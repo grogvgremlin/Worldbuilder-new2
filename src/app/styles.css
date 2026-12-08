@@ -649,3 +649,6 @@ fieldset.locked:disabled button.on { opacity: 1; }
 .bulk-choice { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 8px 0; }
 .bulk-choice label { display: flex; align-items: center; gap: 6px; }
 .bulk-list { list-style: none; padding: 0; margin: 4px 0; max-height: 50vh; overflow: auto; }
+/* Compact view (owner, 8 Dec): its tick, and how many to a row. */
+.compact-setting { display: inline-flex; align-items: center; gap: 6px; }
+.compact-setting .per-row input { width: 3.2em; }

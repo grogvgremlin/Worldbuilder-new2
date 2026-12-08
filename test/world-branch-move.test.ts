@@ -5,7 +5,8 @@ import type { Item, LinkKind, Thing } from "../src/items/items";
 import { newWorld, thingKindsIn } from "../src/world/world";
 import { boxesThatMove } from "../src/world/diagram";
 import { treesViewKey } from "../src/world/views";
-import { firstTree, holdersOf, parentOf, setParent, setParentWithBranch } from "../src/world/places";
+import { firstTree, holdersOf, isInScope, parentOf, removeBranchFromScope, setParent, setParentWithBranch } from "../src/world/places";
+import { cloneLinkKind } from "../src/world/kinds";
 
 const W = "mine";
 function world() {
@@ -69,5 +70,25 @@ describe("branch follows, several trees", () => {
     const view = treesViewKey([w.tree, w.other]);
     expect(boxesThatMove(w.items, W, view, `${w.tree}::${w.key("averland")}`, true).sort()).toEqual([`${w.tree}::${w.key("averheim")}`, `${w.tree}::${w.key("averland")}`, `${w.tree}::${w.key("heideck")}`, `${w.tree}::${w.key("inn")}`]);
     expect(boxesThatMove(w.items, W, view, `${w.tree}::${w.key("averland")}`, false)).toEqual([`${w.tree}::${w.key("averland")}`]);
+  });
+});
+
+// Out of scope with the branch (owner, 8 Dec).
+describe("out of scope with everything under it", () => {
+  it("the item and its branch leave the tree; the rest stays; other trees untouched", () => {
+    const w = world();
+    let items = setParent(w.items, W, w.key("averland"), w.key("kingdom"), w.other).items;
+    items = removeBranchFromScope(items, W, w.key("averland"), w.tree);
+    for (const k of ["averland", "averheim", "heideck", "inn"]) expect(isInScope(items, W, w.key(k), w.tree)).toBe(false);
+    expect(isInScope(items, W, w.key("empire"), w.tree)).toBe(true);
+    expect(parentOf(items, W, w.key("averland"), w.other)).toBe(w.key("kingdom"));
+  });
+  it("in a derived tree too", () => {
+    const w = world();
+    const copy = cloneLinkKind(w.items, W, w.tree, "derived", "none", true);
+    const items = removeBranchFromScope(copy.items, W, w.key("averland"), copy.key);
+    for (const k of ["averland", "averheim", "heideck", "inn"]) expect(isInScope(items, W, w.key(k), copy.key)).toBe(false);
+    expect(isInScope(items, W, w.key("empire"), copy.key)).toBe(true);
+    expect(isInScope(items, W, w.key("inn"), w.tree)).toBe(true);
   });
 });

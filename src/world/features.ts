@@ -358,11 +358,24 @@ export function setFeatureOn(items: Item[], holderKey: string, key: string, on: 
   if (!holder) return items;
   if (key.includes("#")) return setCopyOn(items, holder, key, on);
   if (!on) {
-    if ((holder.features ?? []).includes(key)) return changed(items, holderKey, (h) => ({ ...h, features: h.features!.filter((k) => k !== key), featuresOff: (h.featuresOff ?? []).filter((o) => !o.startsWith(`${key}>`)) }));
+    if ((holder.features ?? []).includes(key)) return forgetLeft(changed(items, holderKey, (h) => ({ ...h, features: h.features!.filter((k) => k !== key), featuresOff: (h.featuresOff ?? []).filter((o) => !o.startsWith(`${key}>`)), copies: (h.copies ?? []).filter((c) => c.from !== key) })), holderKey, key);
     return changed(items, holderKey, (h) => ({ ...h, featuresOff: [...(h.featuresOff ?? []).filter((o) => o !== key), key] }));
   }
   const unmarked = changed(items, holderKey, (h) => ({ ...h, featuresOff: (h.featuresOff ?? []).filter((o) => o !== key && !o.endsWith(`>${key}`)) }));
   return featuresOf(unmarked, holderKey).some((f) => f.feature.key === key && !f.off) ? unmarked : activateFeature(unmarked, holderKey, key, "new").items;
+}
+
+// Removed by hand, it leaves nothing behind (owner, 8 Dec: reattached "with its old values rather than
+// empty … I assumed that it would come back per the defaults"): the holder's own values and names for
+// the features it brought go, unless something else here still brings that feature.
+function forgetLeft(items: Item[], holderKey: string, key: string): Item[] {
+  const still = new Set(featuresOf(items, holderKey).map((f) => f.feature.key));
+  const gone = new Set(featuresUnder(items, key).map((f) => f.key).filter((k) => !still.has(k)));
+  if (!gone.size) return items;
+  return changed(items, holderKey, (h) => {
+    const kept = withOwnValues(h, ownValues(h).filter((f) => !(f.of && gone.has(f.of))));
+    return kept.kind === "thing-kind" ? kept : { ...kept, featureNames: (kept.featureNames ?? []).filter((n) => !gone.has(n.feature)) };
+  });
 }
 
 // A named copy ("key#name") off or on: one added here by hand goes (with its name); one brought by

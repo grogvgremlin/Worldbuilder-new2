@@ -12,7 +12,8 @@
 import { useState, type ReactElement } from "react";
 import type { Feature, Item, Link, Thing, ThingKind } from "../../../items/items";
 import { linkTitle } from "../../../world/links";
-import { addInstanceField, byHand, fieldToFeature, instanceToFeature, instanceToPreset, matchingPreset, usePreset } from "../../../world/feature-instance";
+import { byHand, fieldToFeature, instanceToFeature, instanceToPreset, matchingPreset, removeInstanceField, setInstanceField, usePreset } from "../../../world/feature-instance";
+import { FieldPopup } from "./field-popup";
 import { addStubFeature, othersWithStub, removeStubFeature, stubFeatureToFeature, stubFeatureToItem, stubFeaturesOf } from "../../../world/stub-features";
 import type { Nav } from "../../App";
 import { activateFeature, appliesTo, detachFeature, addCopy, setFeatureAlias, setFeatureName, featureMisfits, featuresOf, joinsHere, nameCopy, revertFeature, setFeatureOn, setFeatureValue, type Clash, type FeatureRead } from "../../../world/features";
@@ -219,6 +220,8 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
   const from = view === "type" ? (byHand ? "by hand" : topItem?.name) : viaPackage;
   const set = (field: string, value: string) => save(setFeatureValue(data.items, holder.key, r.feature.key, field, value, r.copy));
   const isCopy = r.id !== r.feature.key; // a second one (owner, 6 Dec): named here, its own values
+  const [changing, setChanging] = useState<string | null>(null); // a field added here, open in the pop-up
+  const changingRead = changing === null ? undefined : r.values.find((v) => v.field === changing);
   const ownName = r.preset ? r.preset.name : r.feature.name;
   const aliases = r.feature.otherNames ?? [];
   const calledAs = r.as ?? ownName;
@@ -264,7 +267,7 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
       </div>
       {!r.off && r.values.map((v) => {
         if (!editing && !v.value) return null;
-        const field = r.feature.fields?.find((f) => f.name === v.field);
+        const field = r.feature.fields?.find((f) => f.name === v.field) ?? v.def;
         return (
           <div className={v.extra && editing ? "field extra" : "field"} key={v.field}>
             <span className="label">{v.own && !v.extra && <span className="diff-mark" title={`Differs: it follows "${v.inherited || "blank"}"`}>◆ </span>}{v.field}{v.extra && <span className="sub"> (here only)</span>}</span>
@@ -272,14 +275,24 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
             {editing && v.own && !v.extra && <button className="link" onClick={() => save(revertFeature(data.items, holder.key, r.feature.key, v.field, r.copy))}>Revert</button>}
             {editing && v.extra && (
               <span className="value-actions">
-                <button className="link" onClick={() => confirm(`Add ${v.field} to ${r.feature.name}, for everything it's on?`) && save(fieldToFeature(data.items, r.feature.key, v.field))}>Add to {r.feature.name}</button>
-                <button className="link" onClick={() => save(revertFeature(data.items, holder.key, r.feature.key, v.field, r.copy))}>Remove</button>
+                <button className="link" onClick={() => setChanging(v.field)}>Change field…</button>
+                <button className="link" onClick={() => confirm(`Add ${v.field} to ${r.feature.name}, for everything it's on?`) && save(fieldToFeature(data.items, holder.key, r, v.field))}>Add to {r.feature.name}</button>
+                <button className="link" onClick={() => save(removeInstanceField(data.items, holder.key, r, v.field))}>Remove</button>
               </span>
             )}
           </div>
         );
       })}
       {editing && !r.off && <InstanceTools r={r} tools={tools} />}
+      {changingRead && (
+        <FieldPopup title={`${changingRead.field}, on this ${r.name ?? r.as ?? r.feature.name} only`} start={changingRead.def ?? { name: changingRead.field }} value={changingRead.value} asks={{ value: true }} onClose={() => setChanging(null)}
+          onRemove={() => save(removeInstanceField(data.items, holder.key, r, changingRead.field))}
+          onSave={async (f, value) => {
+            const done = setInstanceField(data.items, holder.key, r, f, value, changingRead.field);
+            if (done.problem) return done.problem;
+            await save(done.items);
+          }} />
+      )}
     </div>
   );
 }
@@ -289,17 +302,9 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
 // the feature, is on the field's row).
 function InstanceTools({ r, tools }: { r: FeatureRead; tools: Tools }) {
   const { data, nav, holder, save } = tools;
-  const [field, setField] = useState("");
-  const [value, setValue] = useState("");
+  const [adding, setAdding] = useState(false);
   // Values the same as a preset's (owner, 8 Dec): offered when it was added by hand, so it can become it.
   const match = byHand(data.items, holder.key, r) ? matchingPreset(data.items, r) : undefined;
-  const addField = () => {
-    const done = addInstanceField(data.items, holder.key, r, field, value);
-    if (done.problem) return alert(done.problem);
-    save(done.items);
-    setField("");
-    setValue("");
-  };
   const toFeature = async () => {
     const name = prompt(`A new feature from this ${r.feature.name}, with its fields and the ones added here: its name`, r.name ?? r.copy ?? "");
     if (!name?.trim()) return;
@@ -317,16 +322,19 @@ function InstanceTools({ r, tools }: { r: FeatureRead; tools: Tools }) {
   };
   return (
     <div className="instance-tools">
-      <div className="field instance-field">
-        <input className="field-box" placeholder="a field here only" value={field} onChange={(e) => setField(e.target.value)} />
-        <input className="field-box" placeholder="its value" value={value} onChange={(e) => setValue(e.target.value)} onKeyDown={(e) => e.key === "Enter" && addField()} />
-        <button className="link" disabled={!field.trim() || !value.trim()} onClick={addField}>Add</button>
-      </div>
       <div className="feature-actions">
+        {holder.kind !== "thing-kind" && <button className="link" onClick={() => setAdding(true)}>+ A field here only…</button>}
         {match && <button className="link" onClick={() => save(usePreset(data.items, holder.key, r, match.key))}>Same as preset {match.name}: use it</button>}
         <button className="link" onClick={toFeature}>Make it a feature…</button>
         <button className="link" onClick={toPreset}>Make a preset…</button>
       </div>
+      {adding && (
+        <FieldPopup title={`A field on this ${r.name ?? r.as ?? r.feature.name} only`} asks={{ value: true }} onClose={() => setAdding(false)} onSave={async (f, value) => {
+          const done = setInstanceField(data.items, holder.key, r, f, value);
+          if (done.problem) return done.problem;
+          await save(done.items);
+        }} />
+      )}
     </div>
   );
 }

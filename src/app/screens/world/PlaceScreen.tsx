@@ -16,6 +16,8 @@ import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { settle } from "./pending";
 import { TextBox, ValueBox } from "./text-box";
+import { FieldPopup, type FieldShape } from "./field-popup";
+import { removeOwnField, setOwnField } from "../../../world/own-fields";
 import { useChosenTree } from "./tree-picker";
 import { Breadcrumb, ContainerSection, DraftContainer, firstGroupKind, FormattingSection, NetworksSection, WhereItSits } from "./card-sections";
 import { CardFold, useCardFolds } from "./card-fold";
@@ -213,7 +215,8 @@ function Kinds({ data, thing, editing, change, only }: { data: AppData; thing: T
 // itself and what it holds there.
 // Fields, under each of its kinds (fields are named per kind), then its one-offs.
 function Fields({ data, thing, editing, change }: { data: AppData; thing: Thing; editing: boolean; change: (p: Partial<Thing>) => void }) {
-  const [newField, setNewField] = useState("");
+  // A field of its own, made or changed in the one field pop-up (owner, 8 Dec): "new", or its name.
+  const [open, setOpen] = useState<string | null>(null);
   // Its kinds and the kinds they're flavours of, each once, parents first: their fields, by kind.
   const kinds = [...new Map(thing.kinds.flatMap((k) => kindLine(data.items, thing.world, k).reverse()).map((k) => [k.key, k])).values()];
   const stored = (of: string | undefined, field: string) => thing.fields.find((f) => f.of === of && f.field === field);
@@ -229,7 +232,22 @@ function Fields({ data, thing, editing, change }: { data: AppData; thing: Thing;
   const offered = new Set(kinds.flatMap((k) => k.fields.map((f) => `${k.key}|${f.name}`)));
   // Filled in under a kind the thing no longer has, or not offered by its kind: shown as they are.
   const isFeature = (of: string) => data.items.some((i) => i.kind === "feature" && i.key === of); // a feature's values: its own section (F1b)
-  const others = thing.fields.filter((f) => !f.of || (!offered.has(`${f.of}|${f.field}`) && !isFeature(f.of)));
+  const others = thing.fields.filter((f) => f.of && !offered.has(`${f.of}|${f.field}`) && !isFeature(f.of));
+  // Its own fields: defined here (with hint, allowed values …), or only a value with no template's name.
+  const defs = (thing.fieldDefs ?? []).filter((d) => !d.of);
+  const own = [...defs.map((d) => ({ def: d as FieldShape, name: d.name })), ...thing.fields.filter((f) => !f.of && !defs.some((d) => d.name === f.field)).map((f) => ({ def: { name: f.field } as FieldShape, name: f.field }))];
+  const taken = [...kinds.flatMap((k) => k.fields.map((f) => f.name)), ...own.map((o) => o.name)];
+  const saveOwn = (f: FieldShape, value: string | undefined, was?: string): string | void => {
+    const done = setOwnField([thing], thing.key, { ...f }, was, taken);
+    if (done.problem) return done.problem;
+    const next = done.items[0] as Thing;
+    const rest = next.fields.filter((x) => !(!x.of && x.field === f.name));
+    change({ fieldDefs: next.fieldDefs, fields: value ? [...rest, { field: f.name, value }] : rest });
+  };
+  const removeOwn = (name: string) => {
+    const next = removeOwnField([thing], thing.key, name)[0] as Thing;
+    change({ fieldDefs: next.fieldDefs, fields: next.fields });
+  };
   // Hidden fields (owner, 6 Dec: "drop or hide fields that don't apply"): by one of its templates (not
   // shown), or by the item itself (shown while editing, greyed, with Show here).
   const byTemplate = new Set(thing.kinds.flatMap((k) => fieldsOffered(data.items, thing.world, k).filter((r) => r.hidden).map((r) => `${r.of}|${r.field.name}`)));
@@ -240,7 +258,8 @@ function Fields({ data, thing, editing, change }: { data: AppData; thing: Thing;
   };
   const groups = kinds.map((k) => ({ title: kinds.length > 1 ? k.name : "", of: k.key as string | undefined, fields: k.fields.filter((f) => !byTemplate.has(`${k.key}|${f.name}`)).map((f) => ({ name: f.name, about: f.about, choices: f.choices, words: f.words })) }));
   const rows = groups.map((g) => ({ ...g, fields: editing ? g.fields : g.fields.filter((f) => (valueOf(g.of, f.name) || wordOf(g.of, f.name)) && !byItem.has(`${g.of}|${f.name}`)) })).filter((g) => g.fields.length > 0);
-  if (!editing && rows.length === 0 && others.length === 0) return null;
+  if (!editing && rows.length === 0 && others.length === 0 && !own.some((o) => valueOf(undefined, o.name))) return null;
+  const opened = open && open !== "new" ? own.find((o) => o.name === open) : undefined;
 
   return (
     <CardFold card="item" id="details" title="Details">
@@ -272,11 +291,18 @@ function Fields({ data, thing, editing, change }: { data: AppData; thing: Thing;
           {editing ? <TextBox className="field-box" value={f.value} placeholder="(blank removes it)" onSave={(v) => setValue(f.of, f.field, v)} /> : <span>{f.value}</span>}
         </div>
       ))}
-      {editing && (
-        <div className="inline-add">
-          <input className="filter" placeholder="Another field, just for this item" value={newField} onChange={(e) => setNewField(e.target.value)} />
-          <button disabled={!newField.trim()} onClick={() => (setValue(undefined, newField.trim(), "?"), setNewField(""))}>Add</button>
+      {(editing ? own : own.filter((o) => valueOf(undefined, o.name))).map((o) => (
+        <div className="field" key={`own|${o.name}`}>
+          <span className="label">{o.name}</span>
+          {editing ? <ValueBox value={valueOf(undefined, o.name)} choices={o.def.choices} placeholder={o.def.about ?? ""} onSave={(v) => setValue(undefined, o.name, v)} /> : <span>{valueOf(undefined, o.name)}</span>}
+          {editing && <button className="link" onClick={() => setOpen(o.name)}>Change…</button>}
         </div>
+      ))}
+      {editing && <div className="buttons"><button onClick={() => setOpen("new")}>+ A field just for this item…</button></div>}
+      {open === "new" && <FieldPopup title={`A field just for ${thing.name || "this item"}`} asks={{ value: true }} onClose={() => setOpen(null)} onSave={(f, value) => saveOwn(f, value)} />}
+      {opened && (
+        <FieldPopup title={`${opened.name}, on ${thing.name} only`} start={opened.def} value={valueOf(undefined, opened.name)} asks={{ value: true }} onClose={() => setOpen(null)}
+          onSave={(f, value) => saveOwn(f, value, opened.name)} onRemove={() => removeOwn(opened.name)} />
       )}
     </CardFold>
   );

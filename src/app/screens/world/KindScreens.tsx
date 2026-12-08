@@ -16,7 +16,8 @@ import { containerKindsFor, fieldSummary, linkKindStyle, linkTitle, withColoursK
 import { linkContainersIn } from "./link-lines";
 import { SwipeRow } from "../../swipe";
 import type { Nav } from "../../App";
-import { ChoicesBox, TextBox, asList } from "./text-box";
+import { FieldRows } from "./field-popup";
+import { TextBox, asList } from "./text-box";
 import { SELECTED_COLOUR } from "./selected-look";
 import { settle, whenMade } from "./pending";
 import { useFoldAll } from "./fold-all";
@@ -55,7 +56,6 @@ function useKindCard<T extends ThingKind | LinkKind>(data: AppData, nav: Nav, ki
 }
 
 export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing }: { data: AppData; nav: Nav; kindKey?: string; draft?: ThingKind; token?: string; startEditing?: boolean }) {
-  const [field, setField] = useState("");
   const folds = useFoldAll(); // the items list's own folds
   const cardFolds = useCardFolds("thing-kind"); // Fold all / Open all: every section, folded to start
   const { kind, isDraft, save, change } = useKindCard(data, nav, kindKey, draft, token);
@@ -73,12 +73,6 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
     const result = setFlavourOf(data.items, kind.world, kind.key, to || null);
     if (result.problem) return alert(result.problem);
     await save(result.items);
-  };
-  const moveField = (n: number, by: number) => {
-    const fields = [...kind.fields];
-    const [f] = fields.splice(n, 1);
-    fields.splice(n + by, 0, f);
-    change({ fields });
   };
 
   return (
@@ -128,24 +122,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
         );
       })}
       <p className="sub">Every {kind.name.toLowerCase()} is offered these; any item can still have fields of its own.</p>
-      {kind.fields.map((f, n) => (
-        <div className="field kind-field" key={`${f.name}-${n}`}>
-          <TextBox className="field-box" value={f.name} onSave={(v) => v && change({ fields: kind.fields.map((g, j) => (j === n ? { ...g, name: v } : g)) })} />
-          <TextBox className="field-box" value={f.about ?? ""} placeholder="hint" onSave={(v) => change({ fields: kind.fields.map((g, j) => (j === n ? { ...g, about: v || undefined } : g)) })} />
-          <TextBox className="field-box" value={(f.otherNames ?? []).join(", ")} placeholder="also called" onSave={(v) => change({ fields: kind.fields.map((g, j) => (j === n ? { ...g, otherNames: asList(v) } : g)) })} />
-          <TextBox className="field-box" value={(f.words ?? []).join(", ")} placeholder="words (flat, hilly)" onSave={(v) => change({ fields: kind.fields.map((g, j) => (j === n ? { ...g, words: asList(v) } : g)) })} />
-          <ChoicesBox choices={f.choices} onSave={(choices) => change({ fields: kind.fields.map((g, j) => (j === n ? { ...g, choices } : g)) })} />
-          <span className="row-buttons">
-            <button className="link" disabled={n === 0} onClick={() => moveField(n, -1)} aria-label="Up">↑</button>
-            <button className="link" disabled={n === kind.fields.length - 1} onClick={() => moveField(n, 1)} aria-label="Down">↓</button>
-            <button className="link remove-x" onClick={() => change({ fields: kind.fields.filter((_, j) => j !== n) })} aria-label="Remove">✕</button>
-          </span>
-        </div>
-      ))}
-      <div className="inline-add">
-        <input className="filter" placeholder="New field (e.g. population)" value={field} onChange={(e) => setField(e.target.value)} onKeyDown={(e) => e.key === "Enter" && field.trim() && (change({ fields: [...kind.fields, { name: field.trim() }] }), setField(""))} />
-        <button disabled={!field.trim()} onClick={() => (change({ fields: [...kind.fields, { name: field.trim() }] }), setField(""))}>Add</button>
-      </div>
+      <FieldRows fields={kind.fields} set={(fields) => change({ fields })} asks={{}} what={kind.name || "this template"} locked={!editing} />
       </CardFold>
       {/* A kind is a template (owner, 5 Dec): the same features viewer as an item's, its features
           reaching its items and flavours. The kind card is always open for editing. */}
@@ -452,45 +429,14 @@ function SelectedLook({ kind, change, own }: { kind: LinkKind; change: (patch: P
 // the same both ways (distance) or kept each way (speed: uphill and down). Swipe one left to remove
 // it from the kind; values already on links stay, as fields of their own.
 function LinkFields({ kind, change, isDraft }: { kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void>; isDraft?: boolean }) {
-  const [name, setName] = useState("");
   const fields = kind.fields ?? [];
   const set = (next: LinkKind["fields"]) => change({ fields: next && next.length ? next : undefined });
-  const add = () => {
-    const n = name.trim();
-    if (!n || fields.some((f) => f.name.toLowerCase() === n.toLowerCase())) return;
-    set([...fields, { name: n }]);
-    setName("");
-  };
-  const move = (n: number, by: number) => {
-    const next = [...fields];
-    const [f] = next.splice(n, 1);
-    next.splice(n + by, 0, f);
-    set(next);
-  };
-  // Laid out as a kind of item's fields (owner, 1 Dec: "up front … so those values can also transfer"):
-  // name, hint and allowed values on each row, open on a new card.
+  // Laid out as a kind of item's fields (owner, 1 Dec: "up front … so those values can also transfer"),
+  // each opening the one field pop-up (owner, 8 Dec), with each way and measures position.
   return (
     <CardFold card="link-kind" id="carries" title="What its connectors carry" startOpen={isDraft}>
       {fields.length === 0 && <p className="sub">Nothing yet. Add a field (distance, loyalty, toll); tick "each way" for one that differs by direction (speed uphill and down), and "measures position" for those a place along it is measured by (length, elevation: any number; none ticked: any field kept the same both ways). A matching item template gets these, with their hints and allowed values.</p>}
-      {fields.map((f, n) => (
-        <div className="field kind-field" key={`${f.name}-${n}`}>
-          <TextBox className="field-box" value={f.name} onSave={(v) => v && set(fields.map((g, i) => (i === n ? { ...g, name: v } : g)))} />
-          <TextBox className="field-box" value={f.about ?? ""} placeholder="hint" onSave={(v) => set(fields.map((g, i) => (i === n ? { ...g, about: v || undefined } : g)))} />
-          <ChoicesBox choices={f.choices} onSave={(choices) => set(fields.map((g, i) => (i === n ? { ...g, choices } : g)))} />
-          <label className="choice"><input type="checkbox" checked={!!f.byDirection} onChange={() => set(fields.map((g, i) => (i === n ? { ...g, byDirection: g.byDirection ? undefined : true, measures: undefined } : g)))} /> each way</label>
-          {!f.byDirection && <label className="choice"><input type="checkbox" checked={!!f.measures} onChange={() => set(fields.map((g, i) => (i === n ? { ...g, measures: g.measures ? undefined : true } : g)))} /> measures position</label>}
-          <span className="row-buttons">
-            <button className="link" disabled={n === 0} onClick={() => move(n, -1)} aria-label="Up">↑</button>
-            <button className="link" disabled={n === fields.length - 1} onClick={() => move(n, 1)} aria-label="Down">↓</button>
-            <button className="link remove-x" onClick={() => set(fields.filter((_, i) => i !== n))} aria-label="Remove">✕</button>
-          </span>
-        </div>
-      ))}
-      {fields.length > 0 && <p className="sub">"measures position": a place along it is measured by these (length, elevation; any number). None ticked: any field kept the same both ways.</p>}
-      <div className="inline-add">
-        <input className="filter" placeholder="New field (e.g. distance)" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
-        <button disabled={!name.trim()} onClick={add}>Add</button>
-      </div>
+      <FieldRows fields={fields} set={(next) => set(next)} asks={{ names: false, eachWay: true, measures: true }} what={kind.name || "this network type"} />
     </CardFold>
   );
 }

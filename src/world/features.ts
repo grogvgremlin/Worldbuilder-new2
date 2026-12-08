@@ -14,7 +14,7 @@
 // sub-templates), then its own activations; each opened down to its features; a feature brought twice
 // is shown once, from the first route that has it on.
 
-import type { Feature, FeatureValue, Item, Link, Thing, ThingField, ThingKind } from "../items/items";
+import type { Feature, FeatureValue, Item, KindField, Link, Thing, ThingField, ThingKind } from "../items/items";
 import { kindLine, linkKindLine } from "./kinds";
 
 // Where a feature can go (owner, 7 Dec: tick boxes, either or both): its `on`, else the earlier `for`
@@ -42,7 +42,7 @@ const isHolder = (i: Item): i is Holder => i.kind === "thing" || i.kind === "thi
 // preset it came by, and the groups it sits in, from the top (By type folds it under them).
 // `extra`: a field this holder added to the feature for itself (owner, 8 Dec: "add fields to the instance
 // … specific to the card"), not one of the feature's own.
-export type ValueRead = { field: string; value: string; own: boolean; inherited?: string; extra?: boolean };
+export type ValueRead = { field: string; value: string; own: boolean; inherited?: string; extra?: boolean; def?: KindField };
 // `backOn`: switched off on a template above (its key) and back on here by hand: a difference.
 // A second copy of a feature (owner, 6 Dec) reads on its own: `copy`, its name here, or `needsName`;
 // `nth`, which of its activation's copies it is. `id` tells reads apart (the feature key, or key#name).
@@ -273,7 +273,20 @@ function valuesOf(items: Item[], holder: Holder, feature: Feature, preset?: Feat
     const inherited = fromKind ?? preset?.values?.find((v) => v.field === field.name)?.value ?? "";
     const mine = own.find((f) => f.field === field.name);
     return mine ? { field: field.name, value: mine.value, own: true, inherited } : { field: field.name, value: inherited, own: false };
-  }).concat(own.filter((f) => !(feature.fields ?? []).some((x) => x.name === f.field)).map((f) => ({ field: f.field, value: f.value, own: true, extra: true })));
+  }).concat(extrasOf(holder, feature, own, copy));
+}
+
+// Fields added to the feature here only (owner, 8 Dec): defined on the holder (own-fields.ts), or only a
+// value under a name the feature doesn't have.
+function extrasOf(holder: Holder, feature: Feature, own: ThingField[], copy?: string): ValueRead[] {
+  const theirs = (name: string) => (feature.fields ?? []).some((x) => x.name === name);
+  const defs = holder.kind === "thing-kind" ? [] : (holder.fieldDefs ?? []).filter((d) => d.of === feature.key && d.copy === copy && !theirs(d.name));
+  const fromDefs = defs.map((d): ValueRead => {
+    const { of: _of, copy: _copy, byDirection: _way, ...def } = d;
+    return { field: d.name, value: own.find((f) => f.field === d.name)?.value ?? "", own: true, extra: true, def };
+  });
+  const loose = own.filter((f) => !theirs(f.field) && !defs.some((d) => d.name === f.field)).map((f): ValueRead => ({ field: f.field, value: f.value, own: true, extra: true }));
+  return [...fromDefs, ...loose];
 }
 
 // An item standing for a connector reads the connector's own values (rolled across).
@@ -288,7 +301,7 @@ function changed(items: Item[], key: string, change: (h: Holder) => Holder): Ite
 // Empty lists aren't kept.
 function tidy(h: Holder): Holder {
   const out = { ...h } as Record<string, unknown>;
-  for (const f of ["features", "featuresOff", "values", "copies", "featureNames"]) if (Array.isArray(out[f]) && (out[f] as unknown[]).length === 0) delete out[f];
+  for (const f of ["features", "featuresOff", "values", "copies", "featureNames", "fieldDefs"]) if (Array.isArray(out[f]) && (out[f] as unknown[]).length === 0) delete out[f];
   return out as Holder;
 }
 
@@ -392,7 +405,7 @@ function forgetLeft(items: Item[], holderKey: string, key: string): Item[] {
   if (!gone.size) return items;
   return changed(items, holderKey, (h) => {
     const kept = withOwnValues(h, ownValues(h).filter((f) => !(f.of && gone.has(f.of))));
-    return kept.kind === "thing-kind" ? kept : { ...kept, featureNames: (kept.featureNames ?? []).filter((n) => !gone.has(n.feature)) };
+    return kept.kind === "thing-kind" ? kept : { ...kept, featureNames: (kept.featureNames ?? []).filter((n) => !gone.has(n.feature)), fieldDefs: (kept.fieldDefs ?? []).filter((d) => !(d.of && gone.has(d.of))) };
   });
 }
 

@@ -8,7 +8,7 @@
 // spec/authoring/authoring-v2.md §1.1 (ends first; misfits greyed with the reason). Strict by default
 // is the owner's (build log, 26 Nov, "Questions for design").
 
-import type { Item, Link, LinkKind, Thing } from "../items/items";
+import type { Item, Link, LinkKind, OwnFieldDef, Thing } from "../items/items";
 import { directionOf, isStrict, itemFits, linkKindAsRead, linkKindIs, linkKindLine, misfit, linkKindsOf } from "./kinds";
 import { addToGroup } from "./groups";
 import { descendantsOf, parentOf, setParent } from "./places";
@@ -271,12 +271,15 @@ export function linkStyle(items: Item[], world: string, link: Link): LinkStyle {
 export type LinkDirection = "from to" | "to from";
 
 // The fields a link shows: its kind's, then any of its own, each with whether it's kept each way.
-export function fieldsOfLink(items: Item[], link: Link): { name: string; byDirection: boolean; offered: boolean; about?: string; choices?: string[] }[] {
+export function fieldsOfLink(items: Item[], link: Link): { name: string; byDirection: boolean; offered: boolean; about?: string; choices?: string[]; def?: OwnFieldDef }[] {
   const offered = (linkKindOf(items, link.linkKind)?.fields ?? []).map((f) => ({ name: f.name, byDirection: !!f.byDirection, offered: true, about: f.about, choices: f.choices }));
-  const own = [...new Set((link.fields ?? []).map((f) => f.field))]
-    .filter((name) => !offered.some((o) => o.name === name))
+  // Its own: defined here (own-fields.ts, 8 Dec), or only a value under a name its kind doesn't offer.
+  const defs = (link.fieldDefs ?? []).filter((d) => !d.of && !offered.some((o) => o.name === d.name));
+  const fromDefs = defs.map((d) => ({ name: d.name, byDirection: !!d.byDirection, offered: false, about: d.about, choices: d.choices, def: d }));
+  const loose = [...new Set((link.fields ?? []).map((f) => f.field))]
+    .filter((name) => !offered.some((o) => o.name === name) && !defs.some((d) => d.name === name))
     .map((name) => ({ name, byDirection: (link.fields ?? []).some((f) => f.field === name && f.direction), offered: false }));
-  return [...offered, ...own];
+  return [...offered, ...fromDefs, ...loose];
 }
 
 // One field's value (one way, for a field kept each way); "" if not set.
@@ -300,8 +303,9 @@ export function removeLinkField(items: Item[], key: string, field: string): Item
   return items.map((i) => {
     if (i.kind !== "link" || i.key !== key) return i;
     const fields = (i.fields ?? []).filter((f) => f.field !== field);
-    const { fields: _old, ...rest } = i;
-    return fields.length ? { ...rest, fields } : rest;
+    const defs = (i.fieldDefs ?? []).filter((d) => d.of || d.name !== field);
+    const { fields: _old, fieldDefs: _defs, ...rest } = i;
+    return { ...rest, ...(fields.length ? { fields } : {}), ...(defs.length ? { fieldDefs: defs } : {}) };
   });
 }
 

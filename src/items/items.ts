@@ -579,6 +579,10 @@ export const KindField = z.strictObject({
 });
 export type KindField = z.infer<typeof KindField>;
 
+// A field of an item's or connector's own, defined there (see fieldDefs).
+export const OwnFieldDef = KindField.extend({ of: z.string().optional(), copy: z.string().optional(), byDirection: z.boolean().optional() });
+export type OwnFieldDef = z.infer<typeof OwnFieldDef>;
+
 export const ThingKind = z.strictObject({
   ...common,
   kind: z.literal("thing-kind"),
@@ -806,6 +810,10 @@ export const Thing = z.strictObject({
   // Its name here, and which of the feature's names it goes by here (`as`, owner 8 Dec: "Jelly Wharf ·
   // Jetty"); name "" when only `as` is set.
   featureNames: z.array(z.strictObject({ feature: z.string(), name: z.string(), as: z.string().optional() })).optional(),
+  // Fields of its own (owner, 8 Dec: "a standard 'add a field' pop up"): their hints, other names,
+  // words and allowed values, for a field no template or feature defines. `of` absent: its own field;
+  // `of` a feature (and `copy` a named second copy): a field added to that feature here only.
+  fieldDefs: z.array(z.lazy(() => OwnFieldDef)).optional(),
   fieldsHidden: z.array(z.string()).optional(), // its templates' fields hidden here, as "of|field" (owner, 6 Dec)
   along: z.array(AlongEntry).optional(), // a road's item: what sits along it, not an item (owner, 7 Dec)
   // Stub features (owner, 7 Dec: "'Stub Features' by name also works for items"): a feature by its name
@@ -867,6 +875,10 @@ export const Link = z.strictObject({
   // Its name here, and which of the feature's names it goes by here (`as`, owner 8 Dec: "Jelly Wharf ·
   // Jetty"); name "" when only `as` is set.
   featureNames: z.array(z.strictObject({ feature: z.string(), name: z.string(), as: z.string().optional() })).optional(),
+  // Fields of its own (owner, 8 Dec: "a standard 'add a field' pop up"): their hints, other names,
+  // words and allowed values, for a field no template or feature defines. `of` absent: its own field;
+  // `of` a feature (and `copy` a named second copy): a field added to that feature here only.
+  fieldDefs: z.array(z.lazy(() => OwnFieldDef)).optional(),
   values: z.array(z.lazy(() => ThingField)).optional(),
   // Where it joins each end (F4): an item feature key; "" for none; absent: its network type's default.
   fromAt: z.string().optional(),

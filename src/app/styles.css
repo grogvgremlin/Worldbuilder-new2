@@ -627,3 +627,10 @@ fieldset.locked:disabled button.on { opacity: 1; }
 .instance-tools .feature-actions { justify-content: flex-end; display: flex; }
 .feature-row .field.extra { flex-wrap: wrap; }
 .feature-row .field.extra .value-actions { flex-basis: 100%; display: flex; justify-content: flex-end; gap: 12px; }
+.field-popup h3 { margin: 4px 0 10px; padding-right: 28px; }
+.popup-field { display: flex; flex-direction: column; gap: 2px; margin: 8px 0; }
+.popup-field .field-box { width: 100%; }
+.field-popup .choice { display: block; margin: 8px 0; }
+.field-rows .field-row-open { flex: 1; text-align: left; display: flex; flex-direction: column; background: none; border: 0; padding: 6px 0; }
+.field-rows .field-row-open:disabled { color: inherit; opacity: 1; }
+.value-actions { display: flex; justify-content: flex-end; gap: 12px; }

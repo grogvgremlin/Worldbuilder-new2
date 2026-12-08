@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { Feature, Item } from "../src/items/items";
 import { Item as ItemSchema } from "../src/items/items";
 import { activateFeature, addCopy, featuresOf, setFeatureName, setFeatureValue } from "../src/world/features";
-import { addInstanceField, fieldToFeature, instanceToFeature, instanceToPreset, matchingPreset, usePreset } from "../src/world/feature-instance";
+import { setInstanceField, fieldToFeature, instanceToFeature, instanceToPreset, matchingPreset, usePreset } from "../src/world/feature-instance";
 import { newWorld, newThing, thingKindsIn } from "../src/world/world";
 
 const W = "mine";
@@ -27,24 +27,31 @@ const read = (items: Item[], key: string) => featuresOf(items, key).filter((f) =
 describe("fields on one item's feature", () => {
   it("added here only, read back marked extra; a field it has already, or no value, is refused", () => {
     const w = setUp();
-    const done = addInstanceField(w.items, w.town, first(w.items, w.town), "berths", "6");
+    const done = setInstanceField(w.items, w.town, first(w.items, w.town), { name: "berths", choices: ["4", "6"] }, "6");
     expect(read(done.items, w.town)).toEqual(["Port: depth=3, +berths=6"]);
+    expect(first(done.items, w.town).values[1].def).toEqual({ name: "berths", choices: ["4", "6"] });
     expect(read(done.items, w.other)).toEqual(["Port: depth="]);
-    expect(addInstanceField(done.items, w.town, first(done.items, w.town), "Depth", "1").problem).toMatch(/already has/);
-    expect(addInstanceField(done.items, w.town, first(done.items, w.town), "cranes", "").problem).toMatch(/needs a value/);
+    expect(setInstanceField(done.items, w.town, first(done.items, w.town), { name: "Depth" }, "1").problem).toMatch(/already/);
+    // A field with no value yet stays, defined.
+    const empty = setInstanceField(done.items, w.town, first(done.items, w.town), { name: "cranes" }, "");
+    expect(read(empty.items, w.town)).toEqual(["Port: depth=3, +berths=6, +cranes="]);
+    // Renamed, its value follows.
+    const renamed = setInstanceField(done.items, w.town, first(done.items, w.town), { name: "moorings" }, undefined, "berths");
+    expect(read(renamed.items, w.town)).toEqual(["Port: depth=3, +moorings=6"]);
   });
 
   it("a field added here, added to the feature: everything it's on has it; the value here stays", () => {
     const w = setUp();
-    let items = addInstanceField(w.items, w.town, first(w.items, w.town), "berths", "6").items;
-    items = fieldToFeature(items, w.port, "berths");
+    let items = setInstanceField(w.items, w.town, first(w.items, w.town), { name: "berths", about: "how many ships" }, "6").items;
+    items = fieldToFeature(items, w.town, first(items, w.town), "berths");
     expect(read(items, w.town)).toEqual(["Port: depth=3, berths=6"]);
+    expect((items.find((i) => i.key === w.port) as Feature).fields).toEqual([{ name: "depth" }, { name: "berths", about: "how many ships" }]);
     expect(read(items, w.other)).toEqual(["Port: depth=, berths="]);
   });
 
   it("made a feature of its own: its fields and the ones added here, with its values and name", () => {
     const w = setUp();
-    let items = addInstanceField(w.items, w.town, first(w.items, w.town), "berths", "6").items;
+    let items = setInstanceField(w.items, w.town, first(w.items, w.town), { name: "berths" }, "6").items;
     items = setFeatureName(items, w.town, w.port, "Jelly Wharf");
     const done = instanceToFeature(items, w.town, first(items, w.town), "Harbour");
     expect(done.problem).toBeUndefined();
@@ -57,7 +64,7 @@ describe("fields on one item's feature", () => {
 
   it("its values made a preset: by hand, it's that preset now; a field added here stays here", () => {
     const w = setUp();
-    const items = addInstanceField(w.items, w.town, first(w.items, w.town), "berths", "6").items;
+    const items = setInstanceField(w.items, w.town, first(w.items, w.town), { name: "berths" }, "6").items;
     const done = instanceToPreset(items, w.town, first(items, w.town), "Deep port");
     expect(done.problem).toBeUndefined();
     const r = first(done.items, w.town);

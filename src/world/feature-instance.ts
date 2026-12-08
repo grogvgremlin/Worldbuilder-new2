@@ -8,28 +8,40 @@
 // All three on a second named copy and on item templates too, and an existing preset with the same
 // values offered (owner, 8 Dec: "They should be … Equally if it matches a preset the link should be
 // offered").
-// An extra field is kept as one of the holder's own values for the feature, with a field the feature
-// doesn't have; features.ts valuesOf reads it back marked `extra`.
+// An extra field is defined on the holder (own-fields.ts: its hint, other names, words, allowed values)
+// and its value kept as one of the holder's own values for the feature; features.ts valuesOf reads it
+// back marked `extra`, with its definition.
 // Build log "8 Dec 2026: World — features on the instance".
 
-import type { Feature, Item } from "../items/items";
+import type { Feature, Item, KindField } from "../items/items";
+import { removeOwnField, setOwnField } from "./own-fields";
 import { activateFeature, setFeatureAlias, setFeatureName, setFeatureOn, setFeatureValue, type FeatureRead } from "./features";
 import { featuresIn, newFeature } from "./world";
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-// A field for this one only, with its value (a field with nothing in it isn't kept).
-export function addInstanceField(items: Item[], holderKey: string, read: FeatureRead, field: string, value: string): { items: Item[]; problem?: string } {
-  const name = field.trim();
-  if (!name) return { items, problem: "the field needs a name" };
-  if (!value.trim()) return { items, problem: `${name} needs a value here` };
-  if (read.values.some((v) => same(v.field, name))) return { items, problem: `${read.feature.name} already has ${name}` };
-  return { items: setFeatureValue(items, holderKey, read.feature.key, name, value.trim(), read.copy) };
+// A field for this one only (added, or changed: `was` its name before), with its value if given.
+export function setInstanceField(items: Item[], holderKey: string, read: FeatureRead, def: KindField, value: string | undefined, was?: string): { items: Item[]; problem?: string } {
+  const done = setOwnField(items, holderKey, { ...def, of: read.feature.key, ...(read.copy ? { copy: read.copy } : {}) }, was, read.values.map((v) => v.field));
+  if (done.problem || value === undefined) return done;
+  return { items: setFeatureValue(done.items, holderKey, read.feature.key, def.name.trim(), value, read.copy) };
 }
 
-// A field added here becomes one of the feature's own, for everything it's on; its value here stays.
-export function fieldToFeature(items: Item[], featureKey: string, field: string): Item[] {
-  return items.map((i) => (i.kind === "feature" && i.key === featureKey && !(i.fields ?? []).some((f) => same(f.name, field)) ? { ...i, fields: [...(i.fields ?? []), { name: field }] } : i));
+export function removeInstanceField(items: Item[], holderKey: string, read: FeatureRead, field: string): Item[] {
+  return removeOwnField(items, holderKey, field, read.feature.key, read.copy);
+}
+
+// The fields added here, as the feature's own would be defined.
+function extraDefs(read: FeatureRead): KindField[] {
+  return read.values.filter((v) => v.extra).map((v) => v.def ?? { name: v.field });
+}
+
+// A field added here becomes one of the feature's own, for everything it's on, with its hint, other
+// names, words and allowed values; its value here stays.
+export function fieldToFeature(items: Item[], holderKey: string, read: FeatureRead, field: string): Item[] {
+  const def = extraDefs(read).find((d) => same(d.name, field)) ?? { name: field };
+  const added = items.map((i) => (i.kind === "feature" && i.key === read.feature.key && !(i.fields ?? []).some((f) => same(f.name, field)) ? { ...i, fields: [...(i.fields ?? []), def] } : i));
+  return added.map((i) => ((i.kind === "thing" || i.kind === "link") && i.key === holderKey && i.fieldDefs ? { ...i, fieldDefs: i.fieldDefs.filter((d) => !(d.of === read.feature.key && d.copy === read.copy && same(d.name, field))) } : i));
 }
 
 // Whether this one was added here by hand (its feature or preset), rather than by a template or package.
@@ -58,12 +70,13 @@ export function instanceToFeature(items: Item[], holderKey: string, read: Featur
   const old = read.feature;
   if (!clean) return { items, problem: "the new feature needs a name" };
   if (nameTaken(items, old.world, clean)) return { items, problem: `there's a feature called ${clean} already` };
-  const fields = [...(old.fields ?? []), ...read.values.filter((v) => v.extra).map((v) => ({ name: v.field }))];
+  const fields = [...(old.fields ?? []), ...extraDefs(read)];
   const made: Feature = newFeature(items, old.world, clean, "feature", { fields, ...(old.in ? { in: old.in } : {}), ...(old.on ? { on: old.on } : old.for ? { for: old.for } : {}) });
   let out = takeOff([...items, made], holderKey, read);
   const done = activateFeature(out, holderKey, made.key);
   if (done.refused.length) return { items, problem: `it can't go here: ${done.refused.map((m) => m.why).join("; ")}` };
   out = done.items;
+  for (const v of read.values.filter((x) => x.extra)) out = removeOwnField(out, holderKey, v.field, old.key, read.copy);
   for (const v of read.values.filter((x) => x.value)) out = setFeatureValue(out, holderKey, made.key, v.field, v.value);
   const named = read.name ?? read.copy;
   if (named) out = setFeatureName(out, holderKey, made.key, named);
@@ -105,7 +118,11 @@ function becomePreset(items: Item[], holderKey: string, read: FeatureRead, prese
   let out = takeOff(items, holderKey, read);
   // A second copy goes back on as a second copy, by the same name.
   out = read.copy ? activateFeature(out, holderKey, preset, "both", { [feature]: read.copy }).items : activateFeature(out, holderKey, preset).items;
-  for (const v of read.values.filter((x) => x.extra)) out = setFeatureValue(out, holderKey, feature, v.field, v.value, read.copy);
+  // Fields added here come back with their definitions (taking it off cleared them).
+  for (const v of read.values.filter((x) => x.extra)) {
+    out = setOwnField(out, holderKey, { ...(v.def ?? { name: v.field }), of: feature, ...(read.copy ? { copy: read.copy } : {}) }, undefined, []).items;
+    if (v.value) out = setFeatureValue(out, holderKey, feature, v.field, v.value, read.copy);
+  }
   if (read.name) out = setFeatureName(out, holderKey, feature, read.name);
   if (read.as) out = setFeatureAlias(out, holderKey, feature, read.as);
   return out;

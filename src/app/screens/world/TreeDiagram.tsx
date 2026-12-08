@@ -807,7 +807,16 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (copy.problem) return alert(copy.problem);
     await undo.apply(copy.items);
     setSelected([]);
-    nav.open({ name: "link-kind", key: copy.key! });
+    setCopied({ key: copy.key!, name: name.trim() });
+  };
+  // Then where to look (owner, 8 Dec: "copy tree … with the option to switch on/to a new tree"): switch
+  // the Diagram to the new tree, show it beside the ones shown, or open its card to settle it.
+  const [copied, setCopied] = useState<{ key: string; name: string } | null>(null);
+  const showCopied = (alongside: boolean) => {
+    if (!copied) return;
+    const wanted = alongside ? [...dview.trees, copied.key] : [copied.key];
+    changeView({ type: "tree", trees: linkKindsOf(data.items, world, "one parent").map((k) => k.key).filter((k) => wanted.includes(k)) });
+    setCopied(null);
   };
 
   // What can be done with the boxes selected: in the bar, and in a long press's pop-up (owner, 6 Dec).
@@ -1191,7 +1200,10 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // An item's name in this tree, or its other name shown here (owner, 2 Dec).
   // With several trees, each tree's own box shows its name (and what a derived tree follows).
   const treeName = (t: string | undefined) => { const k = linkKindsOf(data.items, world, "one parent").find((x) => x.key === t); const base = k?.basedOn ? data.items.find((i) => i.key === k.basedOn)?.name : undefined; return `${k?.name ?? ""}${base ? ` ← ${base}` : ""}`; };
-  const label = (b: Box) => (multi && isRoot(b.key) ? treeName(treeOfBox(b.key)) : b.thing ? `${iconOf(data.items, b.thing)} ${shownAs(b.thing, groupView ? undefined : treeOfBox(b.key))?.name ?? b.thing.name}` : worldName);
+  const label = (b: Box) => (multi && isRoot(b.key) ? treeName(treeOfBox(b.key)) : b.thing ? `${iconOf(data.items, b.thing)} ${shownAs(b.thing, groupView ? undefined : treeOfBox(b.key))?.name ?? b.thing.name}` : rootName);
+  // The black box at the top of one tree: the tree's name (owner, 8 Dec: "instead of the world name …
+  // the tree name in the black box"); a network or group keeps the world's.
+  const rootName = dview.type === "tree" && tree && !network ? treeName(tree) || worldName : worldName;
   const frameViews = frames.map((f) => `${GROUP_FRAME}${f.group.key}`);
   const handPlaced = groupView ? frameViews.some((v) => hasHandPlacing(data.items, world, v, direction)) : hasHandPlacing(data.items, world, tree, direction);
   const tidy = () => (groupView ? frameViews.reduce((items, v) => tidyLayout(items, world, v, direction), data.items) : tidyLayout(data.items, world, tree, direction));
@@ -1515,6 +1527,21 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
               <button className="primary" onClick={() => nav.open({ name: "place", key: itemOf(boxMenu) })}>Open card</button>
             </div>
             {selectionButtons()}
+          </div>
+        </div>
+      )}
+      {copied && (
+        <div className="popup-back" onClick={() => setCopied(null)}>
+          <div className="popup" onClick={(e) => e.stopPropagation()}>
+            <button className="link popup-close" aria-label="Close" onClick={() => setCopied(null)}>✕</button>
+            <h2>{copied.name} made</h2>
+            <p className="sub">Show it on the Diagram?</p>
+            <div className="buttons">
+              <button className="primary" onClick={() => showCopied(false)}>Switch to it</button>
+              <button onClick={() => showCopied(true)}>Show it alongside</button>
+              <button onClick={() => (setCopied(null), nav.open({ name: "link-kind", key: copied.key }))}>Open its card</button>
+              <button onClick={() => setCopied(null)}>Stay as it is</button>
+            </div>
           </div>
         </div>
       )}

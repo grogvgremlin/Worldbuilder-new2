@@ -1,0 +1,431 @@
+// Journeys: one traveller on a set route, worked out from a model (owner, 9 Dec: the first slice of
+// propagation). Research: spec/research/propagation-first-principles.md (WorldBuilder, branch
+// propagation-first-principles): §4 the route, §5 the simple models, §6 the structure (a model, an
+// event, a propagation item on the event, settings cascading), §7 where each input comes from, §9 what
+// the item must show.
+//
+// The route is nodes plus edges (owner, 9 Dec): places[i] to places[i + 1] by links[i]. Sections are
+// worked out in route order, carrying time forward (§6, "a slip": not summed independently); each
+// yields the time it took, so a section can use a different model from the next.
+// Time is a count of units (days) from setting off: no dates, turns or commits yet (§8 comes later).
+// Nothing worked out here is stored.
+
+import type { Item, Journey, JourneyValue, Link, Model, ModelInput, Thing, WorldEvent } from "../items/items";
+import { newKey } from "./world";
+import { linkKindIs, linkKindAsRead } from "./kinds";
+import { numberIn, type Level } from "./positions";
+import { namesIn, plain, readBack, readFormula, workOut, type Formula } from "./formula";
+
+// --- Making and finding ------------------------------------------------------------------------------
+
+export function modelsIn(items: Item[], world: string): Model[] {
+  return items.filter((i): i is Model => i.kind === "model" && i.world === world);
+}
+
+export function eventsIn(items: Item[], world: string): WorldEvent[] {
+  return items.filter((i): i is WorldEvent => i.kind === "event" && i.world === world);
+}
+
+// A blank name makes a draft (key ""), as for other world items: its card gives it a key once named.
+export function newModel(items: Item[], world: string, name: string, extra: Partial<Model> = {}): Model {
+  const key = name.trim() ? newKey(items, world, "model", name) : "";
+  return { key, kind: "model", world, name: name.trim(), measure: "length", rate: "speed", inputs: [{ name: "speed", default: "10" }], ...extra };
+}
+
+export function newEvent(items: Item[], world: string, name: string, extra: Partial<WorldEvent> = {}): WorldEvent {
+  const key = name.trim() ? newKey(items, world, "event", name) : "";
+  return { key, kind: "event", world, name: name.trim(), ...extra };
+}
+
+// The ready-made models (§5, the owner's four, with weariness three ways): copied into the world as
+// the owner's own, to change freely or copy as a start for another.
+export const READY_MADE: Omit<Model, "key" | "kind" | "world">[] = [
+  {
+    name: "Places per day",
+    about: "A set number of places reached each day, however far apart they are.",
+    measure: "places",
+    rate: "places",
+    inputs: [{ name: "places", about: "places reached a day", default: "2" }],
+  },
+  {
+    name: "Distance per day",
+    about: "A set distance each day, read at the end of each day (where he is each evening).",
+    measure: "length",
+    rate: "distance",
+    steps: "whole",
+    inputs: [{ name: "distance", about: "miles a day", default: "10" }],
+  },
+  {
+    name: "Speed",
+    about: "A set speed, read from the transport, the traveller or the connector (a field called speed), else 10.",
+    measure: "length",
+    rate: "speed",
+    inputs: [{ name: "speed", about: "miles a day", default: "10" }],
+  },
+  {
+    name: "Weariness, stepped",
+    about: "Slower each day by a set amount, never below the lowest; the speed changes at the end of each day.",
+    measure: "length",
+    rate: "max(lowest, start - drop * floor(t))",
+    inputs: [
+      { name: "start", about: "miles a day when setting off", default: "12" },
+      { name: "drop", about: "miles a day lost each day", default: "2" },
+      { name: "lowest", about: "never slower than this", default: "6" },
+    ],
+  },
+  {
+    name: "Weariness, continuous",
+    about: "Slowing steadily as he goes, never below the lowest.",
+    measure: "length",
+    rate: "max(lowest, start - drop * t)",
+    inputs: [
+      { name: "start", about: "miles a day when setting off", default: "12" },
+      { name: "drop", about: "miles a day lost each day", default: "2" },
+      { name: "lowest", about: "never slower than this", default: "6" },
+    ],
+  },
+  {
+    name: "Weariness, halving",
+    about: "The speed above the lowest halves every few days (exponential decay).",
+    measure: "length",
+    rate: "lowest + (start - lowest) * 0.5 ^ (t / half)",
+    inputs: [
+      { name: "start", about: "miles a day when setting off", default: "12" },
+      { name: "lowest", about: "never slower than this", default: "6" },
+      { name: "half", about: "days for the speed above the lowest to halve", default: "2" },
+    ],
+  },
+];
+
+// The ready-made models not in the world yet (by name), added.
+export function addReadyMadeModels(items: Item[], world: string): Item[] {
+  const have = new Set(modelsIn(items, world).map((m) => m.name));
+  const out = [...items];
+  for (const m of READY_MADE) if (!have.has(m.name)) out.push({ ...structuredClone(m), key: newKey(out, world, "model", m.name), kind: "model", world });
+  return out;
+}
+
+// --- A model's own checks ----------------------------------------------------------------------------
+
+// Names every formula can read without an input: t (time since setting off, in the model's unit) and
+// length (this stretch's length).
+export const BUILT_IN: { name: string; about: string }[] = [
+  { name: "t", about: "time since setting off" },
+  { name: "length", about: "this stretch's length" },
+];
+
+// What's wrong with a model: a formula that can't be read, a name it reads that isn't an input, an
+// input name that isn't a plain word.
+export function modelProblems(model: Model): string[] {
+  const out: string[] = [];
+  const read = readFormula(model.rate);
+  if (read.problem) out.push(`The formula: ${read.problem}.`);
+  const known = new Set([...BUILT_IN.map((b) => b.name), ...model.inputs.map((i) => i.name)]);
+  for (const name of read.formula ? namesIn(read.formula) : []) if (!known.has(name)) out.push(`The formula reads ${name}, which isn't an input: add it below.`);
+  for (const i of model.inputs) if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(i.name)) out.push(`"${i.name}" can't be used in a formula: one word, letters, digits and _.`);
+  return out;
+}
+
+// --- Working a journey out ---------------------------------------------------------------------------
+
+// Where a value came from (§7's order: the first found wins; the card says which).
+export type Source = "stretch" | "network" | "trip" | "transport" | "moved" | "connector" | "default";
+export const SOURCE_WORDS: Record<Source, string> = {
+  stretch: "this stretch, on the journey",
+  network: "this network type, on the journey",
+  trip: "the journey",
+  transport: "the transport",
+  moved: "what's moved",
+  connector: "the connector",
+  default: "the model's default",
+};
+
+export type InputValue = { input: string; value: number; from: Source; field?: string };
+export type JourneyFlag = { level: Level; why: string; leg?: number };
+
+// One section: a stretch of the route, from one place to the next.
+export type Leg = {
+  index: number;
+  from: string; // place keys
+  to: string;
+  link?: Link;
+  direction?: "from to" | "to from"; // travelling along the link's way, or against it
+  model?: Model;
+  length?: number; // in the connector's measure (miles), if known
+  wait: number; // time spent at `from` before setting off on it
+  start?: number; // time set off on it
+  end?: number; // time it's reached; absent: unknown
+  inputs: InputValue[];
+  rateText: string; // the formula read back with its values
+  rate?: (t: number) => number; // how fast at t, as a share of the stretch per unit
+  progressAt?: (t: number) => number; // how much of it is done at t (0 to 1)
+};
+
+export type JourneyResult = {
+  legs: Leg[];
+  arrivals: { place: string; time?: number }[]; // the first place at 0, then each place reached
+  end?: number; // when it reaches the last place
+  flags: JourneyFlag[];
+  unit: string; // the trip model's unit: day
+  whole: boolean; // read at whole units (the trip model's steps)
+};
+
+const STEP = 1 / 256; // the slice of time a rate is worked out over (a power of two, so whole days fall on it)
+const LIMIT = 10000; // units: a section not done by then never ends (a rate of 0)
+
+export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
+  const flags: JourneyFlag[] = [];
+  const tripModel = modelOf(items, journey.model);
+  const unit = tripModel?.unit || "day";
+  const result: JourneyResult = { legs: [], arrivals: [], flags, unit, whole: tripModel?.steps === "whole" };
+  if (journey.places.length < 2) {
+    flags.push({ level: "info", why: journey.places.length ? "The route has one place: add where he goes next." : "No route yet." });
+    if (journey.places[0]) result.arrivals.push({ place: journey.places[0], time: 0 });
+    return result;
+  }
+  let now = 0;
+  let known = true;
+  result.arrivals.push({ place: journey.places[0], time: 0 });
+  for (let i = 0; i < journey.places.length - 1; i++) {
+    const leg = workOutLeg(items, journey, i, flags);
+    leg.wait = waitAt(journey, leg.from, flags);
+    if (known && leg.progressAt !== undefined) {
+      leg.start = now + leg.wait;
+      const took = timeToFinish(leg, leg.start);
+      if (took === undefined) {
+        flags.push({ level: "break", leg: i, why: `${nameOf(items, leg.from)} to ${nameOf(items, leg.to)}: never reached (the rate stays at 0 or below).` });
+        known = false;
+      } else {
+        leg.end = took;
+        now = took;
+      }
+    } else known = false;
+    if (leg.model && tripModel && (leg.model.unit || "day") !== unit) flags.push({ level: "warn", leg: i, why: `${leg.model.name} is per ${leg.model.unit || "day"}, the journey per ${unit}: not converted yet.` });
+    result.legs.push(leg);
+    result.arrivals.push({ place: leg.to, time: known ? leg.end : undefined });
+  }
+  if (known) result.end = now;
+  return result;
+}
+
+// One stretch: its connector, model and inputs, and how its progress goes; flags for what's missing.
+function workOutLeg(items: Item[], journey: Journey, i: number, flags: JourneyFlag[]): Leg {
+  const from = journey.places[i];
+  const to = journey.places[i + 1];
+  const leg: Leg = { index: i, from, to, wait: 0, inputs: [], rateText: "" };
+  const where = `${nameOf(items, from)} to ${nameOf(items, to)}`;
+  const linkKey = journey.links[i] ?? "";
+  const link = items.find((x): x is Link => x.kind === "link" && x.key === linkKey);
+  if (!link) {
+    flags.push({ level: "break", leg: i, why: `${where}: no connector chosen (a gap). He stops at ${nameOf(items, from)}.` });
+    return leg;
+  }
+  leg.link = link;
+  if (!((link.from === from && link.to === to) || (link.from === to && link.to === from))) {
+    flags.push({ level: "break", leg: i, why: `${where}: the connector chosen doesn't join them.` });
+    return leg;
+  }
+  leg.direction = link.from === from ? "from to" : "to from";
+  if (leg.direction === "to from" && linkKindAsRead(items, link.linkKind)?.direction === "one-way") {
+    flags.push({ level: "warn", leg: i, why: `${where}: goes against the way the ${linkKindAsRead(items, link.linkKind)?.name ?? "connector"} runs.` });
+  }
+  const model = modelOf(items, stretchOf(journey, link)?.model ?? networkOf(items, journey, link)?.model ?? journey.model);
+  if (!model) {
+    flags.push({ level: "break", leg: i, why: `${where}: no model chosen.` });
+    return leg;
+  }
+  leg.model = model;
+  const read = readFormula(model.rate);
+  if (!read.formula) {
+    flags.push({ level: "break", leg: i, why: `${where}: ${model.name}'s formula can't be read (${read.problem}).` });
+    return leg;
+  }
+  // Length: given on the journey, else the connector's measuring field.
+  const length = lengthOf(items, journey, link);
+  if (length) leg.inputs.push(length);
+  leg.length = length?.value;
+  if (model.measure === "length" && !length) {
+    flags.push({ level: "break", leg: i, why: `${where}: no length (fill in the connector's length, or give one on the journey for this stretch).` });
+    return leg;
+  }
+  for (const input of model.inputs) {
+    const found = inputValue(items, journey, link, leg.direction, input);
+    if (found) leg.inputs.push(found);
+    else if (namesIn(read.formula).includes(input.name)) {
+      flags.push({ level: "break", leg: i, why: `${where}: no value for ${input.name} (give one on the journey, the transport, what's moved or the connector; or a default on ${model.name}).` });
+      return leg;
+    } else flags.push({ level: "info", leg: i, why: `${where}: no value for ${input.name} (not read by the formula).` });
+  }
+  for (const v of leg.inputs) if (v.from === "default") flags.push({ level: "info", leg: i, why: `${where}: ${v.input} ${plain(v.value)} assumed (${model.name}'s default).` });
+  const values = Object.fromEntries(leg.inputs.map((v) => [v.input, v.value]));
+  leg.rateText = readBack(model.rate, values);
+  const need = model.measure === "length" ? leg.length! : 1;
+  const formula = read.formula;
+  const rate = (t: number) => workOut(formula, { ...values, t }) / need; // a share of the stretch per unit
+  leg.progressAt = (t: number) => (leg.start === undefined || t <= leg.start ? 0 : Math.min(1, covered(rate, leg.start, t)));
+  leg.rate = rate;
+  return leg;
+}
+
+// When a stretch set off on at `start` is done (1 of it covered); undefined if never.
+function timeToFinish(leg: Leg, start: number): number | undefined {
+  const rate = leg.rate;
+  if (!rate) return undefined;
+  let t = start;
+  let done = 0;
+  while (t < start + LIMIT) {
+    const next = nextStep(t);
+    const r = Math.max(0, rate((t + next) / 2));
+    if (Number.isNaN(r)) return undefined;
+    if (done + r * (next - t) >= 1 - 1e-12) return t + (r > 0 ? (1 - done) / r : 0);
+    done += r * (next - t);
+    t = next;
+  }
+  return undefined;
+}
+
+// How much is covered between two times at this rate (a share per unit).
+function covered(rate: (t: number) => number, from: number, to: number): number {
+  let t = from;
+  let done = 0;
+  while (t < to) {
+    const next = Math.min(to, nextStep(t));
+    done += Math.max(0, rate((t + next) / 2)) * (next - t);
+    t = next;
+  }
+  return done;
+}
+
+// The next slice boundary after t, so slices line up with whole units wherever a section starts.
+function nextStep(t: number): number {
+  return (Math.floor(t / STEP + 1e-9) + 1) * STEP;
+}
+
+// --- Where each value comes from (§7) -------------------------------------------------------------------
+
+function modelOf(items: Item[], key: string | undefined): Model | undefined {
+  return key ? items.find((i): i is Model => i.kind === "model" && i.key === key) : undefined;
+}
+
+function stretchOf(journey: Journey, link: Link) {
+  return (journey.stretches ?? []).find((s) => s.link === link.key);
+}
+
+// The journey's settings for the network type of this connector (or a type it's a flavour of).
+function networkOf(items: Item[], journey: Journey, link: Link) {
+  return (journey.networks ?? []).find((n) => linkKindIs(items, link.linkKind, n.networkType));
+}
+
+function given(values: JourneyValue[] | undefined, input: string): number | undefined {
+  const v = (values ?? []).find((x) => x.input === input);
+  const n = v ? numberIn(v.value) : undefined;
+  return n === undefined || Number.isNaN(n) ? undefined : n;
+}
+
+function thingNumber(items: Item[], key: string | undefined, field: string): number | undefined {
+  const thing = key ? items.find((i): i is Thing => i.kind === "thing" && i.key === key) : undefined;
+  const v = thing?.fields.find((f) => f.field === field && !f.copy)?.value;
+  const n = v === undefined ? undefined : numberIn(v);
+  return n === undefined || Number.isNaN(n) ? undefined : n;
+}
+
+function linkNumber(link: Link, field: string, direction: "from to" | "to from"): number | undefined {
+  const fields = link.fields ?? [];
+  const v = fields.find((f) => f.field === field && f.direction === direction)?.value ?? fields.find((f) => f.field === field && !f.direction)?.value;
+  const n = v === undefined ? undefined : numberIn(v);
+  return n === undefined || Number.isNaN(n) ? undefined : n;
+}
+
+// One input's value for one stretch: the first found of the stretch, its network type, the trip, the
+// transport, what's moved, the connector (this way first), the model's default.
+export function inputValue(items: Item[], journey: Journey, link: Link, direction: "from to" | "to from", input: ModelInput): InputValue | undefined {
+  const field = input.reads?.trim() || input.name;
+  const levels: [Source, () => number | undefined][] = [
+    ["stretch", () => given(stretchOf(journey, link)?.values, input.name)],
+    ["network", () => given(networkOf(items, journey, link)?.values, input.name)],
+    ["trip", () => given(journey.values, input.name)],
+    ["transport", () => thingNumber(items, journey.transport, field)],
+    ["moved", () => thingNumber(items, journey.what, field)],
+    ["connector", () => linkNumber(link, field, direction)],
+    ["default", () => (input.default === undefined ? undefined : numberOrUndefined(input.default))],
+  ];
+  for (const [from, read] of levels) {
+    const value = read();
+    if (value !== undefined) return { input: input.name, value, from, ...(from === "transport" || from === "moved" || from === "connector" ? { field } : {}) };
+  }
+  return undefined;
+}
+
+function numberOrUndefined(text: string): number | undefined {
+  const n = numberIn(text);
+  return n === undefined || Number.isNaN(n) ? undefined : n;
+}
+
+// A stretch's length: given on the journey (this stretch, its network type, the trip), else the
+// connector's field ticked "measures position" on its network type, else one called length or distance.
+function lengthOf(items: Item[], journey: Journey, link: Link): InputValue | undefined {
+  for (const [from, values] of [["stretch", stretchOf(journey, link)?.values], ["network", networkOf(items, journey, link)?.values]] as const) {
+    const n = given(values, "length");
+    if (n !== undefined) return { input: "length", value: n, from };
+  }
+  const ticked = (linkKindAsRead(items, link.linkKind)?.fields ?? []).filter((f) => f.measures && !f.byDirection).map((f) => f.name);
+  for (const field of [...ticked, "length", "distance"]) {
+    const n = linkNumber(link, field, "from to");
+    if (n !== undefined) return { input: "length", value: n, from: "connector", field };
+  }
+  return undefined;
+}
+
+function waitAt(journey: Journey, place: string, flags: JourneyFlag[]): number {
+  const stop = (journey.stops ?? []).find((s) => s.place === place);
+  if (!stop) return 0;
+  const n = numberIn(stop.wait);
+  if (n === undefined) return 0;
+  if (Number.isNaN(n) || n < 0) return (flags.push({ level: "warn", why: `A wait of "${stop.wait}" isn't a number of days: taken as none.` }), 0);
+  return n;
+}
+
+function nameOf(items: Item[], key: string): string {
+  return items.find((i) => i.key === key)?.name ?? key;
+}
+
+// --- Reading it at a time ------------------------------------------------------------------------------
+
+export type Position = {
+  text: string; // "5 from Hof towards Streissen"
+  leg?: number; // the stretch he's on
+  share?: number; // how much of it is done
+  at?: string; // the place he's at, when at one
+  state: "before" | "waiting" | "on the way" | "arrived" | "unknown";
+};
+
+// Where he is at t (§4: "worked out, never stored"). Read at whole units when the model says so.
+export function positionAt(items: Item[], result: JourneyResult, time: number): Position {
+  const t = result.whole ? Math.floor(time + 1e-9) : time;
+  const first = result.arrivals[0]?.place;
+  if (!first) return { text: "No route yet.", state: "unknown" };
+  if (result.legs.length === 0) return { text: `At ${nameOf(items, first)}.`, at: first, state: "before" };
+  for (const leg of result.legs) {
+    if (leg.start === undefined || leg.end === undefined) return { text: `Not known after ${nameOf(items, leg.from)}.`, leg: leg.index, state: "unknown" };
+    if (t <= leg.start) return { text: `At ${nameOf(items, leg.from)}${leg.index === 0 && t <= 0 ? ", setting off" : ", waiting"}.`, at: leg.from, state: leg.index === 0 && t <= 0 ? "before" : "waiting" };
+    if (t < leg.end) {
+      const share = leg.progressAt!(t);
+      return { text: `${along(leg, share)} from ${nameOf(items, leg.from)} towards ${nameOf(items, leg.to)}.`, leg: leg.index, share, state: "on the way" };
+    }
+  }
+  const last = result.legs[result.legs.length - 1];
+  return { text: `At ${nameOf(items, last.to)}: arrived ${dayWords(result, result.end!)}.`, at: last.to, state: "arrived" };
+}
+
+// How far along a stretch, in its length where known, else as a share.
+function along(leg: Leg, share: number): string {
+  if (leg.length !== undefined) return plain(leg.length * share);
+  return share === 0.5 ? "Halfway" : `${Math.round(share * 100)}% of the way`;
+}
+
+// A time read out: "day 1.5"; with whole units, the unit it falls in ("in day 2").
+export function dayWords(result: JourneyResult, time: number): string {
+  if (!result.whole) return `${result.unit} ${plain(time)}`;
+  const whole = Math.ceil(time - 1e-9);
+  return Math.abs(whole - time) < 1e-9 ? `${result.unit} ${whole}` : `in ${result.unit} ${whole}`;
+}

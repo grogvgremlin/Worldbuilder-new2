@@ -652,3 +652,34 @@ fieldset.locked:disabled button.on { opacity: 1; }
 /* Compact view (owner, 8 Dec): its tick, and how many to a row. */
 .compact-setting { display: inline-flex; align-items: center; gap: 6px; }
 .compact-setting .per-row input { width: 3.2em; }
+
+/* Events and journeys (owner, 9 Dec): the route list, the strip spaced by time, how it adds up. */
+.route-list { list-style: none; padding: 0; margin: 4px 0; counter-reset: stop; }
+.route-list > li { counter-increment: stop; }
+.route-place { display: flex; align-items: center; gap: 8px; padding: 6px 0; }
+.route-place::before { content: counter(stop); flex: none; width: 1.6em; height: 1.6em; border-radius: 50%; background: var(--panel); border: 1px solid var(--line); text-align: center; font-size: .8rem; line-height: 1.6em; }
+.route-place > .sub { flex: 1; }
+.route-place .locked-wrap { flex: none; display: flex; }
+.route-place .locked { display: flex; align-items: center; gap: 6px; border: 0; padding: 0; margin: 0; }
+.route-wait input { width: 4.5em; }
+.route-stretch { margin: 0 0 0 .8em; padding: 4px 0 6px 14px; border-left: 3px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.route-stretch.gap { border-left: 3px dashed #c62828; }
+.route-stretch select { max-width: 100%; }
+.stretch-own summary { font-size: .85rem; color: var(--muted); }
+.journey-now { margin: 10px 0; padding: 10px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.journey-time { display: flex; align-items: center; gap: 10px; }
+.journey-time .label { flex: none; min-width: 5.5em; color: var(--muted); }
+.journey-time input[type="range"] { flex: 1; }
+.journey-where { margin: 6px 0; }
+.journey-flags li { padding: 3px 0; }
+.route-strip { width: 100%; max-width: 720px; height: auto; display: block; overflow: visible; }
+.route-strip line { stroke-width: 3; stroke: var(--accent); }
+.route-strip line.ahead { stroke-dasharray: 6 5; opacity: .6; }
+.route-strip line.unknown { stroke: #c62828; stroke-dasharray: 4 8; opacity: .6; }
+.route-strip .route-stop { fill: var(--panel); stroke: var(--ink); stroke-width: 2; }
+.route-strip .route-dot { fill: #f2c200; stroke: var(--ink); stroke-width: 2; }
+.route-strip text { font-size: 12px; fill: var(--ink); }
+.journey-table td.journey-how { white-space: normal; min-width: 12em; position: static; font-weight: normal; }
+.model-input { display: grid; grid-template-columns: 6em 4.5em 1fr auto; gap: 6px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.model-input .input-about { grid-column: 1 / 4; }
+.formula-box { font-family: ui-monospace, Menlo, monospace; }

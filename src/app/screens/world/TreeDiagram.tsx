@@ -75,6 +75,8 @@ import { DOUBLE_TAP_MS, swallowNextClick, tapSlop } from "./gestures";
 import { DiagramList } from "./diagram-list";
 import { BringsPopup, needsBringsChoice } from "./brings-popup";
 import { SplitPopup } from "./split-popup";
+import { endRoutePick, routePickFor, takeRouteToShow } from "./route-pick";
+import { routeFromLinks, routeFromPlaces } from "../../../world/journeys";
 
 
 type DragMode = "arrange" | "inside" | "join";
@@ -140,7 +142,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const setView = (v: View | null) => setViewRaw(v && [v.k, v.tx, v.ty].every(Number.isFinite) && v.k > 0 ? v : null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
-  const [selected, setSelected] = useState<string[]>([]);
+  const [selected, setSelected] = useState<string[]>(() => takeRouteToShow(world) ?? []); // a route shown from its event comes up selected, in order
   // Kept while the app is open, for World → Bulk (owner, 8 Dec: "all could be a selection").
   useEffect(() => remember(`${world}|selected`, [...new Set(selected.map((k) => (k.includes("::") ? k.slice(k.lastIndexOf("::") + 2) : k)))]), [selected, world]);
   const [grouping, setGrouping] = useState(false);
@@ -877,9 +879,26 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   };
 
   // What can be done with the boxes selected: in the bar, and in a long press's pop-up (owner, 6 Dec).
+  // A route through what's selected, in the order tapped (owner, 9 Dec: "built from diagrams … nodes
+  // plus edges"): onto the event it's being picked for, or a new event.
+  const pickingFor = routePickFor(world);
+  const pickingName = pickingFor ? data.items.find((i) => i.key === pickingFor)?.name : undefined;
+  const useAsRoute = async (route: { places: string[]; links: string[] }) => {
+    if (pickingFor) {
+      await save(data.items.map((i) => (i.key === pickingFor && i.kind === "event" ? { ...i, journey: { ...(i.journey ?? { places: [], links: [] }), ...route } } : i)));
+      endRoutePick();
+      setSelected([]);
+      setPickedLinks([]);
+      return nav.open({ name: "event", key: pickingFor });
+    }
+    nav.open({ name: "new-event", world, draft: { journey: route } });
+  };
+  const routeButton = (route: () => { places: string[]; links: string[] }) =>
+    network && <button className={pickingFor ? "primary" : ""} onClick={() => useAsRoute(route())}>{pickingFor ? "Use as the route" : "Journey along these…"}</button>;
   const selectionButtons = () => (
     <div className="selection-buttons">
-      {selected.length === 2 && <button className="primary" onClick={() => setJoining([itemOf(selected[0]), itemOf(selected[1])])}>Connect…</button>}
+      {selected.length >= 2 && routeButton(() => routeFromPlaces(data.items, world, selected.map(itemOf), shownKinds))}
+      {selected.length === 2 && <button className={pickingFor ? "" : "primary"} onClick={() => setJoining([itemOf(selected[0]), itemOf(selected[1])])}>Connect…</button>}
       {selected.length > 2 && <button onClick={() => setJoining([selected.slice(0, -1).map(itemOf), itemOf(selected[selected.length - 1])])}>Connect to the last…</button>}
       {selected.length > 1 && <button className={selected.length === 2 ? "" : "primary"} onClick={() => setGrouping(true)}>Create Container…</button>}
       {selected.length === 1 && <button onClick={() => createBeside(selected[0])}>+ Create new</button>}
@@ -1448,9 +1467,15 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       {network && boxes.length === 0 && <p className="hint">Nothing in this network yet: bring items in from Out of scope (drag one onto another to connect them), or connect two with Connect.</p>}
       {/* What's selected, in a bar of its own that keeps its height (owner, 26 Nov: the Group button
           was cut off in the hint line until something else changed). */}
+      {pickingFor && (
+        <p className="route-picking">
+          Picking the route for <b>{pickingName ?? "the event"}</b>: tap the places in order, or the connectors, then <b>Use as the route</b>.{" "}
+          <button className="link" onClick={() => (endRoutePick(), nav.open({ name: "event", key: pickingFor }))}>Cancel</button>
+        </p>
+      )}
       <div className="selection-bar diagram-selection">
         {pickedLinks.length > 0 && selected.length === 0 ? (
-          <LinkBar data={data} world={world} linkKeys={pickedLinks} onOpen={(key) => nav.open({ name: "link", key })} onContainer={() => setLinkContainer(true)} apply={(items) => undo.apply(items)} onClose={() => setPickedLinks([])} />
+          <LinkBar data={data} world={world} linkKeys={pickedLinks} onOpen={(key) => nav.open({ name: "link", key })} onContainer={() => setLinkContainer(true)} apply={(items) => undo.apply(items)} onClose={() => setPickedLinks([])} extra={routeButton(() => routeFromLinks(data.items, pickedLinks))} />
         ) : selected.length === 1 && isFrame(selected[0]) ? (
           <FrameInfo data={data} group={frames.find((f) => f.group.key === selected[0])!.group} look={lookOf(frames.find((f) => f.group.key === selected[0])!.group)} onChange={(patch) => setFrame(selected[0], patch)} onOpen={() => nav.open({ name: "place", key: selected[0] })} onClose={() => setSelected([])} />
         ) : onlyBands ? (
@@ -1561,6 +1586,10 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
                       </>
                     ) : (
                       <text x={10} y={NODE_H / 2 + 5}>{clip(label(b), 17)}</text>
+                    )}
+                    {/* The order tapped, in a network (owner, 9 Dec): a route goes through them in this order. */}
+                    {network && selected.length > 1 && selected.includes(b.key) && (
+                      <g className="tap-order" transform="translate(0 0)"><circle r={10} /><text y={4}>{selected.indexOf(b.key) + 1}</text></g>
                     )}
                     {network && collapsed.includes(b.key) && <text className="collapsed-count" x={NODE_W - 8} y={NODE_H / 2 + 5}>+{collapsedCount.get(b.key)}</text>}
                     {(looseEnds.get(b.key) ?? []).slice(0, 8).map((l, i) => (

@@ -683,3 +683,6 @@ fieldset.locked:disabled button.on { opacity: 1; }
 .model-input { display: grid; grid-template-columns: 6em 4.5em 1fr auto; gap: 6px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
 .model-input .input-about { grid-column: 1 / 4; }
 .formula-box { font-family: ui-monospace, Menlo, monospace; }
+.route-picking { margin: 6px 0; padding: 8px 12px; background: #fff6d6; border: 1px solid #e3c766; border-radius: var(--radius); }
+.tap-order circle { fill: #f2c200; stroke: var(--ink); stroke-width: 1.5; }
+.tap-order text { font-size: 11px; font-weight: 700; text-anchor: middle; fill: var(--ink); }

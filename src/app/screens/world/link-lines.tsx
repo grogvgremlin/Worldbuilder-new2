@@ -7,6 +7,7 @@
 // it, swap its ends, remove it.
 // Design: design/world-structure.md §3 (topics are display groupings of link kinds, toggled like map
 // layers); spec/authoring/authoring-v2.md §1. Core: src/world/links.ts.
+import type { ReactNode } from "react";
 import type { Item, Link, LinkKind, Thing } from "../../../items/items";
 import { addLinksTo, containersFitting, containLinksIn, holdsAll, linkKindStyle, linkStyle, linkTitle, removeLink, swapEnds, type LinkStyle } from "../../../world/links";
 import type { Nav } from "../../App";
@@ -200,7 +201,8 @@ function Arrow({ at, towards, k }: { at: Point; towards: Point; k: number }) {
 // The selection bar for picked links (owner, 28 Nov: several, as items): one link: its title, Open,
 // Swap ends (one way), Remove; several: how many. Either: Link container… (put them in one, or a new
 // one) and Clear.
-export function LinkBar({ data, world, linkKeys, onOpen, onContainer, apply, onClose }: { data: AppData; world: string; linkKeys: string[]; onOpen: (key: string) => void; onContainer: () => void; apply: (items: Item[]) => Promise<void>; onClose: () => void }) {
+// `extra`: another button for what's selected (a journey along them: owner, 9 Dec).
+export function LinkBar({ data, world, linkKeys, onOpen, onContainer, apply, onClose, extra }: { data: AppData; world: string; linkKeys: string[]; onOpen: (key: string) => void; onContainer: () => void; apply: (items: Item[]) => Promise<void>; onClose: () => void; extra?: ReactNode }) {
   const links = linkKeys.map((k) => data.items.find((i): i is Link => i.kind === "link" && i.key === k)).filter((l): l is Link => !!l);
   if (links.length === 0) return null;
   const one = links.length === 1 ? links[0] : null;
@@ -220,6 +222,7 @@ export function LinkBar({ data, world, linkKeys, onOpen, onContainer, apply, onC
           }}>⇄ Swap ends</button>
         )}
         {one && <button onClick={async () => (await apply(removeLink(data.items, one.key)), onClose())}>Remove</button>}
+        {extra}
       </div>
     </>
   );

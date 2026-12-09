@@ -922,8 +922,72 @@ export const Feature = z.strictObject({
 });
 export type Feature = z.infer<typeof Feature>;
 
-export const WORLD_KINDS = ["thing-kind", "link-kind", "feature", "thing", "link"] as const;
+// --- Events and models (owner, 9 Dec: propagation from first principles) ----------------------------
+// Research: spec/research/propagation-first-principles.md (WorldBuilder, branch
+// propagation-first-principles) §4–7, example 1: a person travelling a set route. Events sit in their
+// own place under Kinds for now (owner, 9 Dec), until the timeline and the log come.
 
-export const Item = z.discriminatedUnion("kind", [Game, Package, RaceProfile, Unit, Equipment, MagicItem, SpecialRule, Spell, Lore, SlotKind, ArmyList, CompositionRule, Patch, Source, SettingValue, Sandbox, Context, Roster, ThingKind, LinkKind, Feature, Thing, Link]);
+// One input a model reads (§7): its name in the formula, a default, and the field it reads on the
+// moved item, its transport or the connector, when that field goes by another name ("travel speed").
+export const ModelInput = z.strictObject({
+  name: z.string(), // a plain word, used in the formula: speed, start, drop
+  about: z.string().optional(),
+  default: z.string().optional(), // the model's own value; blank: none (missing is flagged)
+  reads: z.string().optional(), // the field it reads; absent: a field of the input's own name
+});
+export type ModelInput = z.infer<typeof ModelInput>;
+
+// A model (§5): how fast, as a formula over its inputs and t (time since setting off), and how far:
+// along a connector's length, or by places (hops). The owner's own, editable and visible (owner,
+// 9 Dec: "I need the ability to put my own in so I can play with it"); the ready-made ones are copies.
+export const Model = z.strictObject({
+  ...common,
+  kind: z.literal("model"),
+  world: z.string(),
+  about: z.string().optional(),
+  measure: z.enum(["length", "places"]), // how far: miles along the route, or places reached
+  rate: z.string(), // how fast, per unit of time: "speed", "max(lowest, start - drop * floor(t))"
+  unit: z.string().optional(), // the unit of time the rate is per; absent: day
+  steps: z.enum(["continuous", "whole"]).optional(), // whole: progress is read at each whole unit; absent: continuous
+  inputs: z.array(ModelInput),
+});
+export type Model = z.infer<typeof Model>;
+
+// A value given on a journey for one of its model's inputs (or length), at some level (§6.3, §7).
+export const JourneyValue = z.strictObject({ input: z.string(), value: z.string() });
+export type JourneyValue = z.infer<typeof JourneyValue>;
+
+// What an event moves, and how (§6: the propagation item attached to the event). The route is nodes
+// plus edges (owner, 9 Dec): places[i] to places[i + 1] by links[i]; "" where no connector is chosen
+// (a gap, flagged). Settings cascade, the most specific winning: a stretch, its network type, the trip.
+export const Journey = z.strictObject({
+  what: z.string().optional(), // the thing moved (Bob)
+  transport: z.string().optional(), // what carries it, if named (Bessie): its fields read first
+  places: z.array(z.string()), // thing keys, in order
+  links: z.array(z.string()), // link keys, one fewer than places; "" for none
+  model: z.string().optional(), // the model for the whole trip (model key)
+  values: z.array(JourneyValue).optional(), // for the whole trip
+  networks: z.array(z.strictObject({ networkType: z.string(), model: z.string().optional(), values: z.array(JourneyValue).optional() })).optional(),
+  stretches: z.array(z.strictObject({ link: z.string(), model: z.string().optional(), values: z.array(JourneyValue).optional() })).optional(),
+  stops: z.array(z.strictObject({ place: z.string(), wait: z.string() })).optional(), // time spent at a place on the way (a change of horses)
+});
+export type Journey = z.infer<typeof Journey>;
+
+// An event (§6.2): something that happens in the world whether or not anything is worked out from it
+// ("Bob makes a journey"). For now with only a journey; dates and the log come with the timeline.
+export const WorldEvent = z.strictObject({
+  ...common,
+  kind: z.literal("event"),
+  world: z.string(),
+  summary: z.string().optional(),
+  description: z.string().optional(),
+  start: z.string().optional(), // in-world date, as written, until calendars come
+  journey: Journey.optional(),
+});
+export type WorldEvent = z.infer<typeof WorldEvent>;
+
+export const WORLD_KINDS = ["thing-kind", "link-kind", "feature", "thing", "link", "model", "event"] as const;
+
+export const Item = z.discriminatedUnion("kind", [Game, Package, RaceProfile, Unit, Equipment, MagicItem, SpecialRule, Spell, Lore, SlotKind, ArmyList, CompositionRule, Patch, Source, SettingValue, Sandbox, Context, Roster, ThingKind, LinkKind, Feature, Thing, Link, Model, WorldEvent]);
 export type Item = z.infer<typeof Item>;
 export type ItemKind = Item["kind"];

@@ -17,6 +17,7 @@ import { TextBox } from "./text-box";
 import { Locked, rememberBeforeMade, useCardEdit } from "./card-edit";
 import { CardFold } from "./card-fold";
 import { FlagIcon } from "./misfit-list";
+import { openDiagramOnNetworks, showRoute, startRoutePick } from "./route-pick";
 
 // --- The lists, under Kinds → Events --------------------------------------------------------------
 
@@ -348,6 +349,7 @@ function RouteEditor({ data, nav, event, journey: j, set, result, editing }: { d
 
   return (
     <>
+      {j.places.length > 1 && <p className="sub"><button className="link" onClick={() => (showRoute(world, j.places), openDiagramOnNetworks(data.items, world, j), nav.home())}>Show on the Diagram</button></p>}
       <ol className="route-list">
         {j.places.map((place, n) => {
           const arrival = result.arrivals[n];
@@ -386,6 +388,8 @@ function RouteEditor({ data, nav, event, journey: j, set, result, editing }: { d
           </div>
         )}
         <div className="buttons">
+          {/* On the Diagram, showing the networks (owner, 9 Dec): tap the places or connectors in order. */}
+          <button disabled={!event.key} onClick={() => (startRoutePick(world, event.key), openDiagramOnNetworks(data.items, world, j), nav.home())}>Pick on the Diagram</button>
           {j.places.length > 1 && <button onClick={() => set(reversedRoute(j))}>Reverse</button>}
           {j.places.length > 0 && <button onClick={() => confirm("Clear the route?") && set({ places: [], links: [] })}>Clear</button>}
         </div>

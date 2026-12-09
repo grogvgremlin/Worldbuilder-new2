@@ -5,7 +5,7 @@
 
 import { useEffect, useState } from "react";
 import { AppData, type Draft } from "./app-data";
-import type { Feature, LinkKind } from "../items/items";
+import type { Feature, LinkKind, WorldEvent } from "../items/items";
 import type { TabId } from "../packages/package-sheets";
 import { LibraryScreen } from "./screens/LibraryScreen";
 import { GameScreen } from "./screens/GameScreen";
@@ -31,6 +31,7 @@ import { PlaceScreen } from "./screens/world/PlaceScreen";
 import { LinkKindScreen, ThingKindScreen } from "./screens/world/KindScreens";
 import { FeatureScreen } from "./screens/world/FeatureScreen";
 import { LinkScreen } from "./screens/world/LinkScreen";
+import { EventScreen, ModelScreen } from "./screens/world/EventScreens";
 import { newFeature, worldOf } from "../world/world";
 import { WorldBar } from "./screens/world/Trail";
 
@@ -60,7 +61,11 @@ export type Screen =
   | { name: "feature"; key: string; edit?: boolean }
   | { name: "new-feature"; world: string; form: Feature["form"]; for?: "items" | "connectors"; of?: string; in?: string; token?: string }
   | { name: "link"; key: string }
-  | { name: "new-kind"; world: string; what: NewKindWhat; token?: string; draft?: Partial<LinkKind> };
+  | { name: "new-kind"; world: string; what: NewKindWhat; token?: string; draft?: Partial<LinkKind> }
+  | { name: "model"; key: string; edit?: boolean }
+  | { name: "new-model"; world: string; copyOf?: string }
+  | { name: "event"; key: string; edit?: boolean }
+  | { name: "new-event"; world: string; draft?: Partial<WorldEvent> };
 
 // `replace`: this screen swapped for another, so Back skips it (stepping through a view's items: owner, 8 Dec).
 export type Nav = { open: (s: Screen) => void; back: () => void; home: () => void; popTo: (index: number) => void; replace: (s: Screen) => void };
@@ -218,6 +223,14 @@ function render(screen: Screen, data: AppData, nav: Nav, draft: Draft | null, se
       return <FeatureScreen key={screen.key} data={data} nav={nav} featureKey={screen.key} startEditing={screen.edit} />;
     case "new-feature":
       return <FeatureScreen key={`${screen.form}|${screen.of ?? ""}|${screen.in ?? ""}`} data={data} nav={nav} token={screen.token} draft={newFeature(data.items, screen.world, "", screen.form, { ...(screen.form === "preset" ? {} : { on: [screen.for ?? "items"] }), ...(screen.of ? { of: screen.of } : {}), ...(screen.in ? { in: screen.in } : {}) })} />;
+    case "model":
+      return <ModelScreen key={screen.key} data={data} nav={nav} modelKey={screen.key} startEditing={screen.edit} />;
+    case "new-model":
+      return <ModelScreen key={`new|${screen.copyOf ?? ""}`} data={data} nav={nav} world={screen.world} copyOf={screen.copyOf} />;
+    case "event":
+      return <EventScreen key={screen.key} data={data} nav={nav} eventKey={screen.key} startEditing={screen.edit} />;
+    case "new-event":
+      return <EventScreen key="new" data={data} nav={nav} world={screen.world} draft={screen.draft} />;
     case "library":
       return <LibraryScreen data={data} nav={nav} onDraft={(d) => (setDraft(d), nav.open({ name: "draft" }))} />;
     case "game":

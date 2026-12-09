@@ -9,6 +9,7 @@ import { useState } from "react";
 import type { Item, LinkKind, ThingKind } from "../../../items/items";
 import { LinkKindScreen, ThingKindScreen } from "./KindScreens";
 import { FeatureList } from "./FeatureScreen";
+import { EventList, ModelList } from "./EventScreens";
 import { linkKindsIn, linksIn, newLinkKind, newThingKind, removeThingKind, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
 import { SwipeRow } from "../../swipe";
 import type { AppData } from "../../app-data";
@@ -60,14 +61,17 @@ function OrderArrows({ onMove }: { onMove: (by: number) => void }) {
 //   - Connectors: Network types (and link containers, the containers of connectors) · Connector item
 //     templates (the matching kinds of item: Road for road);
 //   - Features: one list for items and connectors both, and packages (owner, 7 Dec: "why is there still
-//     separate feature sections?"): each feature says where it goes.
+//     separate feature sections?"): each feature says where it goes;
+//   - Events: events, and the models their journeys are worked out by (owner, 9 Dec: "Put events in
+//     their own place in kinds for now").
 // Each kind opens its card; Add goes straight to a new card, saved once it has a name.
-type KindsTab = "templates" | "containers" | "features" | "packages" | "networks" | "connector-templates";
-type Side = "items" | "connectors" | "features";
+type KindsTab = "templates" | "containers" | "features" | "packages" | "networks" | "connector-templates" | "events" | "models";
+type Side = "items" | "connectors" | "features" | "events";
 const TABS: Record<Side, [KindsTab, string][]> = {
   items: [["templates", "Item templates"], ["containers", "Containers"]],
   connectors: [["networks", "Network types"], ["connector-templates", "Connector item templates"]],
   features: [["features", "Features"], ["packages", "Packages"]],
+  events: [["events", "Events"], ["models", "Models"]],
 };
 // The old connector feature tabs (remembered from before 7 Dec) open the one list.
 const OLD_TABS: Record<string, KindsTab> = { "connector-features": "features", "connector-packages": "packages" };
@@ -103,6 +107,7 @@ function Kinds({ data, nav, world, save }: Part) {
         <button className={side === "items" ? "on" : ""} onClick={() => setTab("templates")}>Items</button>
         <button className={side === "connectors" ? "on" : ""} onClick={() => setTab("networks")}>Connectors</button>
         <button className={side === "features" ? "on" : ""} onClick={() => setTab("features")}>Features</button>
+        <button className={side === "events" ? "on" : ""} onClick={() => setTab("events")}>Events</button>
       </nav>
       <nav className="segments small kinds-tabs">
         {tabs.map(([t, label]) => <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{label}</button>)}
@@ -151,6 +156,8 @@ function Kinds({ data, nav, world, save }: Part) {
       )}
       {tab === "features" && <FeatureList data={data} nav={nav} world={world} />}
       {tab === "packages" && <FeatureList data={data} nav={nav} world={world} show="packages" />}
+      {tab === "events" && <EventList data={data} nav={nav} world={world} />}
+      {tab === "models" && <ModelList data={data} nav={nav} world={world} />}
     </>
   );
 }

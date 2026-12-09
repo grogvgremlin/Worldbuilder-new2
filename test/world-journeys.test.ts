@@ -174,3 +174,22 @@ describe("a model of the owner's own", () => {
     expect(addReadyMadeModels(w.items, W).length).toBe(w.items.length);
   });
 });
+
+describe("building a route (nodes plus edges)", () => {
+  it("from places tapped in order: the connector between each two, a gap where there's none", async () => {
+    const { routeFromPlaces } = await import("../src/world/journeys");
+    const w = world();
+    expect(routeFromPlaces(w.items, W, [key("averheim"), key("kleindorf"), key("hof")])).toEqual({ places: [key("averheim"), key("kleindorf"), key("hof")], links: [w.links[0], w.links[1]] });
+    expect(routeFromPlaces(w.items, W, [key("averheim"), key("hof")]).links).toEqual([""]);
+  });
+
+  it("from connectors tapped in order, either way round; reversed", async () => {
+    const { routeFromLinks, reversedRoute } = await import("../src/world/journeys");
+    const w = world();
+    const there = routeFromLinks(w.items, w.links);
+    expect(there.places).toEqual(["averheim", "kleindorf", "hof", "streissen"].map(key));
+    const back = routeFromLinks(w.items, [...w.links].reverse());
+    expect(back).toEqual(reversedRoute(there));
+    expect(routeFromLinks(w.items, [w.links[0], w.links[2]]).links).toEqual([w.links[0], "", w.links[2]]);
+  });
+});

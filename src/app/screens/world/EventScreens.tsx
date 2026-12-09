@@ -5,12 +5,14 @@
 // item: what, the route, general, network and per-stretch settings), §7 (where each value comes from),
 // §9 (what the item must show: started here, is here now, the evolution, how it adds up).
 import { useState } from "react";
-import type { Item, Journey, JourneyValue, Model, ModelInput, WorldEvent } from "../../../items/items";
+import type { Item, Journey, JourneyValue, Link, Model, ModelInput, WorldEvent } from "../../../items/items";
+import type { InputValue } from "../../../world/journeys";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { linkKindsIn, newKey, thingsIn } from "../../../world/world";
 import { linkKindOf, plainLinks } from "../../../world/links";
-import { BUILT_IN, READY_MADE, SOURCE_WORDS, addReadyMadeModels, connectorsBetween, dayWords, eventsIn, modelProblems, modelsIn, newEvent, newModel, positionAt, reversedRoute, routeFromRoad, workOutJourney, type JourneyResult, type Leg } from "../../../world/journeys";
+import { linkKindIs } from "../../../world/kinds";
+import { BUILT_IN, READY_MADE, SOURCE_WORDS, addReadyMadeModels, characteristicsOf, connectorsBetween, featuresOnStretch, partsWords, dayWords, eventsIn, modelProblems, modelsIn, newEvent, newModel, positionAt, reversedRoute, routeFromRoad, workOutJourney, type JourneyResult, type Leg } from "../../../world/journeys";
 import { plain, readFormula, workOut } from "../../../world/formula";
 import { SwipeRow } from "../../swipe";
 import { TextBox } from "./text-box";
@@ -268,18 +270,19 @@ function JourneyPart({ data, nav, event, journey: j, set, editing }: { data: App
           {models.length === 0 && <div className="buttons"><button onClick={() => data.setItems(addReadyMadeModels(data.items, world))}>+ Add the ready-made models</button></div>}
         </Locked>
         {tripModel && <p className="sub">{tripModel.about} <button className="link" onClick={() => nav.open({ name: "model", key: tripModel.key })}>Open {tripModel.name}</button></p>}
-        {tripModel && <Locked editing={editing}><ValueBoxes model={tripModel} values={j.values} set={(values) => set({ values })} hint={(input) => usedFor(result, input)} /></Locked>}
+        {tripModel && <Locked editing={editing}><ValueBoxes model={tripModel} values={j.values} set={(values) => set({ values })} hint={(input) => usedFor(result, input, (k) => nameOf(k))} /></Locked>}
+      </CardFold>
+
+      {/* Above the route (owner, 9 Dec: "By network type should be further up"). */}
+      <CardFold card="event" id="journey-networks" title="By network type">
+        <Locked editing={editing}><NetworkSettings data={data} world={world} journey={j} set={set} models={models} /></Locked>
       </CardFold>
 
       <CardFold card="event" id="journey-route" title={`Route (${j.places.length} place${j.places.length === 1 ? "" : "s"})`} startOpen>
         <RouteEditor data={data} nav={nav} event={event} journey={j} set={set} result={result} editing={editing} />
       </CardFold>
 
-      <JourneyResults data={data} result={result} nameOf={nameOf} />
-
-      <CardFold card="event" id="journey-networks" title="By network type">
-        <NetworkSettings data={data} world={world} journey={j} set={set} models={models} />
-      </CardFold>
+      <JourneyResults data={data} nav={nav} result={result} nameOf={nameOf} />
     </>
   );
 }
@@ -307,12 +310,18 @@ function ValueBoxes({ model, values, set, hint, withLength }: { model: Model; va
 }
 
 // What a trip-wide input comes to on the first stretch that reads it, as a hint: "10 (the model's default)".
-function usedFor(result: JourneyResult, input: string): string {
+function usedFor(result: JourneyResult, input: string, nameOf: (key: string) => string): string {
   for (const leg of result.legs) {
     const v = leg.inputs.find((x) => x.input === input);
-    if (v) return `${plain(v.value)} from ${SOURCE_WORDS[v.from]}${v.field && v.field !== input ? ` (${v.field})` : ""}`;
+    if (v) return `${plain(v.value)} from ${sourceWords(v, nameOf)}`;
   }
   return "";
+}
+
+// Where a value came from, in words: "the transport (Bessie: speed)", "the connector (10 (the connector) + 2 (Rest house))".
+function sourceWords(v: InputValue, nameOf: (key: string) => string): string {
+  const detail = [v.holder ? nameOf(v.holder) : "", v.field && v.field !== v.input ? v.field : "", v.parts && v.parts.includes("+") ? v.parts : ""].filter(Boolean).join(": ");
+  return `${SOURCE_WORDS[v.from]}${detail ? ` (${detail})` : ""}`;
 }
 
 // The route: each place, and between each two the connector taken (nodes plus edges: owner, 9 Dec),
@@ -340,6 +349,23 @@ function RouteEditor({ data, nav, event, journey: j, set, result, editing }: { d
     });
     set({ places, links });
   };
+  // Moving a place up or down (owner, 9 Dec: "be able to reorder the route"): each pair keeps its
+  // connector where it still joins them, else is joined afresh, else is a gap.
+  const movePlace = (n: number, by: number) => {
+    const to = n + by;
+    if (to < 0 || to >= j.places.length) return;
+    const places = [...j.places];
+    [places[n], places[to]] = [places[to], places[n]];
+    const links = places.slice(1).map((b, i) => {
+      const a = places[i];
+      const kept = j.links.find((k) => {
+        const l = data.items.find((x): x is Link => x.kind === "link" && x.key === k);
+        return !!l && ((l.from === a && l.to === b) || (l.from === b && l.to === a));
+      });
+      return kept ?? connectorsBetween(data.items, world, a, b)[0]?.key ?? "";
+    });
+    set({ places, links });
+  };
   const setLink = (n: number, key: string) => set({ links: j.places.slice(1).map((_, i) => (i === n ? key : j.links[i] ?? "")) });
   const setStop = (place: string, wait: string) => {
     const rest = (j.stops ?? []).filter((s) => s.place !== place);
@@ -361,10 +387,14 @@ function RouteEditor({ data, nav, event, journey: j, set, result, editing }: { d
                 <span className="sub">{arrival?.time !== undefined ? (n === 0 ? "sets off, " + dayWords(result, 0) : dayWords(result, arrival.time)) : n > 0 ? "not known" : ""}</span>
                 <Locked editing={editing}>
                   {n < j.places.length - 1 && <span className="route-wait"><TextBox className="field-box" value={wait} placeholder="wait" onSave={(v) => setStop(place, v)} /></span>}
+                  <span className="order-arrows">
+                    <button className="link" aria-label="Up" disabled={n === 0} onClick={() => movePlace(n, -1)}>↑</button>
+                    <button className="link" aria-label="Down" disabled={n === j.places.length - 1} onClick={() => movePlace(n, 1)}>↓</button>
+                  </span>
                   <button className="link" aria-label={`Take ${nameOf(place)} off the route`} onClick={() => removePlace(n)}>✕</button>
                 </Locked>
               </div>
-              {n < j.places.length - 1 && <StretchRow data={data} world={world} journey={j} n={n} leg={result.legs[n]} set={set} setLink={setLink} editing={editing} />}
+              {n < j.places.length - 1 && <StretchRow data={data} nav={nav} world={world} journey={j} n={n} leg={result.legs[n]} set={set} setLink={setLink} editing={editing} />}
             </li>
           );
         })}
@@ -400,20 +430,27 @@ function RouteEditor({ data, nav, event, journey: j, set, result, editing }: { d
 
 // One stretch: the connector taken (a choice where several join the two places), what it comes to,
 // and its own settings (a model, a length, values) folding under it.
-function StretchRow({ data, world, journey: j, n, leg, set, setLink, editing }: { data: AppData; world: string; journey: Journey; n: number; leg?: Leg; set: (patch: Partial<Journey>) => void; setLink: (n: number, key: string) => void; editing: boolean }) {
+function StretchRow({ data, nav, world, journey: j, n, leg, set, setLink, editing }: { data: AppData; nav: Nav; world: string; journey: Journey; n: number; leg?: Leg; set: (patch: Partial<Journey>) => void; setLink: (n: number, key: string) => void; editing: boolean }) {
   const between = connectorsBetween(data.items, world, j.places[n], j.places[n + 1]);
   const linkKey = j.links[n] ?? "";
   const own = (j.stretches ?? []).find((s) => s.link === linkKey);
   const models = modelsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
   const model = leg?.model;
-  const setOwn = (patch: { model?: string; values?: JourneyValue[] }) => {
+  const setOwn = (patch: { model?: string; transport?: string; values?: JourneyValue[]; featuresOff?: string[] }) => {
     const rest = (j.stretches ?? []).filter((s) => s.link !== linkKey);
     const next = { link: linkKey, ...own, ...patch };
-    const keep = next.model || next.values?.length;
+    const keep = next.model || next.transport || next.values?.length || next.featuresOff?.length;
     const stretches = keep ? [...rest, Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined)) as typeof next] : rest;
     set({ stretches: stretches.length ? stretches : undefined });
   };
   const kindName = (key: string) => linkKindOf(data.items, key)?.name ?? "connector";
+  const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? "?";
+  const things = thingsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
+  const linkOf = data.items.find((i): i is Link => i.kind === "link" && i.key === linkKey);
+  const networkTransport = linkOf ? (j.networks ?? []).find((x) => linkKindIs(data.items, linkOf.linkKind, x.networkType))?.transport : undefined;
+  const off = own?.featuresOff ?? [];
+  const features = linkOf ? featuresOnStretch(data.items, linkOf, off) : [];
+  const chars = linkOf ? characteristicsOf(data.items, linkOf, leg?.direction ?? "from to", off) : [];
   const time = leg?.start !== undefined && leg.end !== undefined ? leg.end - leg.start : undefined;
   return (
     <div className={"route-stretch" + (linkKey ? "" : " gap")}>
@@ -423,6 +460,7 @@ function StretchRow({ data, world, journey: j, n, leg, set, setLink, editing }: 
           {between.map((l) => <option key={l.key} value={l.key}>{kindName(l.linkKind)}{leg?.link?.key === l.key && leg.length !== undefined ? ` · ${plain(leg.length)}` : ""}</option>)}
         </select>
       </Locked>
+      {linkKey && <span className="sub"><button className="link" onClick={() => nav.open({ name: "link", key: linkKey })}>Open the connector</button></span>}
       {leg?.model && <span className="sub">{model?.name}: {leg.rateText}{time !== undefined ? ` · ${plain(time)} ${model?.unit || "day"}s` : ""}{own ? " · ◆" : ""}</span>}
       {linkKey && (
         <details className="fold stretch-own">
@@ -435,11 +473,27 @@ function StretchRow({ data, world, journey: j, n, leg, set, setLink, editing }: 
                 {models.map((m) => <option key={m.key} value={m.key}>{m.name}</option>)}
               </select>
             </div>
+            <div className="field">
+              <span className="label">Transport</span>
+              <select value={own?.transport ?? ""} onChange={(e) => setOwn({ transport: e.target.value || undefined })}>
+                <option value="">(as the journey{networkTransport ? `'s ${kindName(linkOf?.linkKind ?? "")}: ${nameOf(networkTransport)}` : ""})</option>
+                {things.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
+              </select>
+            </div>
             {model && <ValueBoxes model={model} values={own?.values} set={(values) => setOwn({ values })} hint={(input) => {
               const v = leg?.inputs.find((x) => x.input === input);
-              return v ? `${plain(v.value)} from ${SOURCE_WORDS[v.from]}` : "";
+              return v ? `${plain(v.value)} from ${sourceWords(v, nameOf)}` : "";
             }} withLength />}
+            {/* Its features, ticked: unticked, ignored on this journey (owner, 9 Dec). */}
+            {features.length > 0 && <div className="sub field-group">Features on this stretch · untick to leave out on this journey</div>}
+            {features.map((f) => (
+              <label key={f.id} className="choice">
+                <input type="checkbox" checked={!f.off} onChange={() => setOwn({ featuresOff: f.off ? off.filter((x) => x !== f.id) : [...off, f.id] })} />
+                <span>{f.name} <span className="sub">· {f.where}{f.values.length ? ` · ${f.values.map((v) => `${v.field} ${v.value}`).join(", ")}` : ""}</span></span>
+              </label>
+            ))}
           </Locked>
+          {chars.length > 0 && <p className="sub">The connector, as this journey reads it: {chars.map((c) => `${c.name} ${c.parts.length > 1 ? `${c.value} = ${partsWords(c)}` : c.value}`).join(" · ")}</p>}
         </details>
       )}
     </div>
@@ -452,18 +506,19 @@ function NetworkSettings({ data, world, journey: j, set, models }: { data: AppDa
   const types = linkKindsIn(data.items, world).filter((k) => k.hierarchy === "none");
   const onRoute = new Set(j.links.map((k) => data.items.find((i) => i.key === k)).filter((l) => l?.kind === "link").map((l) => (l as { linkKind: string }).linkKind));
   const shown = types.filter((t) => onRoute.has(t.key) || (j.networks ?? []).some((n) => n.networkType === t.key));
-  const put = (networkType: string, patch: { model?: string; values?: JourneyValue[] }) => {
+  const things = thingsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
+  const put = (networkType: string, patch: { model?: string; transport?: string; values?: JourneyValue[] }) => {
     const own = (j.networks ?? []).find((n) => n.networkType === networkType);
     const rest = (j.networks ?? []).filter((n) => n.networkType !== networkType);
     const next = { networkType, ...own, ...patch };
-    const keep = next.model || next.values?.length;
+    const keep = next.model || next.transport || next.values?.length;
     const networks = keep ? [...rest, Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined)) as typeof next] : rest;
     set({ networks: networks.length ? networks : undefined });
   };
   if (shown.length === 0) return <p className="sub">No connectors on the route yet.</p>;
   return (
     <>
-      <p className="sub">For every stretch of a network type on the route: a model and values of its own (a stretch's own settings still win).</p>
+      <p className="sub">For every stretch of a network type on the route: a model, a transport (boat on rivers) and values of its own; a stretch's own settings still win.</p>
       {shown.map((t) => {
         const own = (j.networks ?? []).find((n) => n.networkType === t.key);
         const model = models.find((m) => m.key === (own?.model ?? j.model));
@@ -477,6 +532,13 @@ function NetworkSettings({ data, world, journey: j, set, models }: { data: AppDa
                 {models.map((m) => <option key={m.key} value={m.key}>{m.name}</option>)}
               </select>
             </div>
+            <div className="field">
+              <span className="label">Transport</span>
+              <select value={own?.transport ?? ""} onChange={(e) => put(t.key, { transport: e.target.value || undefined })}>
+                <option value="">(as the journey)</option>
+                {things.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
+              </select>
+            </div>
             {model && <ValueBoxes model={model} values={own?.values} set={(values) => put(t.key, { values })} withLength />}
           </div>
         );
@@ -487,7 +549,15 @@ function NetworkSettings({ data, world, journey: j, set, models }: { data: AppDa
 
 // --- What it shows (§9): where he is now, the evolution, how it adds up ---------------------------------
 
-function JourneyResults({ data, result, nameOf }: { data: AppData; result: JourneyResult; nameOf: (key: string | undefined) => string }) {
+function JourneyResults({ data, nav, result, nameOf }: { data: AppData; nav: Nav; result: JourneyResult; nameOf: (key: string | undefined) => string }) {
+  // A flag opens what it's about (owner, 9 Dec: "be able to go to a connector with error"): the
+  // connector of its stretch; a gap, the place it stops at.
+  const flagLink = (leg: number | undefined) => {
+    if (leg === undefined) return null;
+    const l = result.legs[leg];
+    if (!l) return null;
+    return l.link ? <button className="link" onClick={() => nav.open({ name: "link", key: l.link!.key })}>Open the connector</button> : <button className="link" onClick={() => nav.open({ name: "place", key: l.from })}>Open {nameOf(l.from)}</button>;
+  };
   const lastKnown = result.end ?? [...result.arrivals].reverse().find((a) => a.time !== undefined)?.time ?? 0;
   const top = Math.max(1, Math.ceil(lastKnown + (result.end === undefined ? 1 : 0)));
   const [time, setTime] = useState(0);
@@ -500,7 +570,7 @@ function JourneyResults({ data, result, nameOf }: { data: AppData; result: Journ
     <>
       {flags.some((f) => f.level !== "info") && (
         <ul className="plain journey-flags">
-          {flags.filter((f) => f.level !== "info").map((f, n) => <li key={n}><FlagIcon level={f.level} /> {f.why}</li>)}
+          {flags.filter((f) => f.level !== "info").map((f, n) => <li key={n}><FlagIcon level={f.level} /> {f.why} {flagLink(f.leg)}</li>)}
         </ul>
       )}
       {result.legs.length > 0 && (
@@ -525,7 +595,7 @@ function JourneyResults({ data, result, nameOf }: { data: AppData; result: Journ
                     <td className="journey-how">
                       <b>{nameOf(leg.from)} – {nameOf(leg.to)}</b>{leg.length !== undefined ? <span className="sub"> · {plain(leg.length)}</span> : null}
                       <div>{leg.model ? <>{leg.model.name}: {leg.rateText}</> : "—"}</div>
-                      {leg.inputs.length > 0 && <div className="sub">{leg.inputs.map((v) => `${v.input} ${plain(v.value)} (${SOURCE_WORDS[v.from]}${v.field && v.field !== v.input ? `: ${v.field}` : ""})`).join(" · ")}</div>}
+                      {leg.inputs.length > 0 && <div className="sub">{leg.inputs.map((v) => `${v.input} ${plain(v.value)} (${sourceWords(v, (k) => nameOf(k))})`).join(" · ")}</div>}
                     </td>
                     <td>{leg.wait ? plain(leg.wait) : ""}</td>
                     <td>{leg.start !== undefined && leg.end !== undefined ? plain(leg.end - leg.start) : "?"}</td>
@@ -537,7 +607,7 @@ function JourneyResults({ data, result, nameOf }: { data: AppData; result: Journ
             </table>
           </div>
           {flags.some((f) => f.level === "info") && (
-            <ul className="plain sub">{flags.filter((f) => f.level === "info").map((f, n) => <li key={n}><FlagIcon level="info" /> {f.why}</li>)}</ul>
+            <ul className="plain sub">{flags.filter((f) => f.level === "info").map((f, n) => <li key={n}><FlagIcon level="info" /> {f.why} {flagLink(f.leg)}</li>)}</ul>
           )}
         </CardFold>
       )}

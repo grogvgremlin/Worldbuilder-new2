@@ -13,9 +13,11 @@
 import type { Item, Journey, JourneyValue, Link, Model, ModelInput, Thing, WorldEvent } from "../items/items";
 import { newKey } from "./world";
 import { linkKindIs, linkKindAsRead } from "./kinds";
-import { numberIn, type Level } from "./positions";
+import { measuresAlong, numberIn, type Level } from "./positions";
 import { namesIn, plain, readBack, readFormula, workOut } from "./formula";
 import { alongLinks, plainLinksBetween } from "./links";
+import { featuresOf } from "./features";
+import { alongEntryOf, alongFeatureValues, alongKey, alongName, isAlongKey } from "./along";
 
 // --- Making and finding ------------------------------------------------------------------------------
 
@@ -141,7 +143,8 @@ export const SOURCE_WORDS: Record<Source, string> = {
   default: "the model's default",
 };
 
-export type InputValue = { input: string; value: number; from: Source; field?: string };
+// `holder`: the transport or moved item read; `parts`: how a connector's characteristic was made.
+export type InputValue = { input: string; value: number; from: Source; field?: string; holder?: string; parts?: string };
 export type JourneyFlag = { level: Level; why: string; leg?: number };
 
 // One section: a stretch of the route, from one place to the next.
@@ -246,7 +249,8 @@ function workOutLeg(items: Item[], journey: Journey, i: number, flags: JourneyFl
   if (length) leg.inputs.push(length);
   leg.length = length?.value;
   if (model.measure === "length" && !length) {
-    flags.push({ level: "break", leg: i, why: `${where}: no length (fill in the connector's length, or give one on the journey for this stretch).` });
+    const has = characteristicNames(items, link);
+    flags.push({ level: "break", leg: i, why: `${where}: no length. Fill in the connector's length (or tick the field that measures it on its network type), or give one on the journey for this stretch.${has.length ? ` The connector has: ${has.join(", ")}.` : " The connector has no fields filled in."}` });
     return leg;
   }
   for (const input of model.inputs) {
@@ -325,34 +329,128 @@ function given(values: JourneyValue[] | undefined, input: string): number | unde
 
 function thingNumber(items: Item[], key: string | undefined, field: string): number | undefined {
   const thing = key ? items.find((i): i is Thing => i.kind === "thing" && i.key === key) : undefined;
-  const v = thing?.fields.find((f) => f.field === field && !f.copy)?.value;
+  const v = thing?.fields.find((f) => same(f.field, field) && !f.copy)?.value;
   const n = v === undefined ? undefined : numberIn(v);
   return n === undefined || Number.isNaN(n) ? undefined : n;
 }
 
-function linkNumber(link: Link, field: string, direction: "from to" | "to from"): number | undefined {
+// Field names match whatever their case or spacing ("Length" is length).
+function same(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+// The transport for one stretch: its own, else its network type's, else the trip's (owner, 9 Dec: "each
+// leg may have its own as well").
+export function transportFor(items: Item[], journey: Journey, link: Link): string | undefined {
+  return stretchOf(journey, link)?.transport || networkOf(items, journey, link)?.transport || journey.transport;
+}
+
+// --- A connector's characteristics (owner, 9 Dec: "feature fields FEED characteristics - if they don't
+// exist they create them, else assume for now that they're additive if numeric. They aren't in and of
+// themselves feeding the model") ------------------------------------------------------------------------
+
+// A feature that feeds a stretch: one on the connector, or sitting along it (an entry or an item, on
+// the connector or on a road it's a stretch of). `id` is what a journey switches off.
+export type StretchFeature = { id: string; name: string; where: string; values: { field: string; value: string }[]; off: boolean };
+
+export function featuresOnStretch(items: Item[], link: Link, offHere: string[] = []): StretchFeature[] {
+  const out: StretchFeature[] = [];
+  const add = (id: string, name: string, where: string, values: { field: string; value: string }[]) => {
+    if (out.some((f) => f.id === id)) return;
+    out.push({ id, name, where, values: values.filter((v) => v.value.trim() !== ""), off: offHere.includes(id) });
+  };
+  const fromHolder = (holder: string, where: string) => {
+    for (const r of featuresOf(items, holder)) if (!r.off) add(`${holder}|${r.id}`, r.name || r.copy || r.feature.name, where, r.values);
+  };
+  fromHolder(link.key, "on the connector");
+  // What sits along it: entries and items on the connector itself, or placed on this stretch of a road.
+  const sitters = new Set<string>();
+  for (const e of link.along ?? []) sitters.add(alongKey(link.key, e.id));
+  for (const whole of [...(link.partOf ?? []), ...(link.asThing ? [link.asThing] : [])]) {
+    for (const m of measuresAlong(items, link.world, whole)) for (const sat of m.sitting) if (!sat.stretch || sat.stretch.key === link.key) if (sat.stretch || whole === link.asThing) sitters.add(sat.place);
+  }
+  for (const key of sitters) {
+    if (isAlongKey(key)) {
+      const entry = alongEntryOf(items, key);
+      if (entry?.feature) add(key, alongName(items, key), "along it", alongFeatureValues(items, entry));
+    } else fromHolder(key, `along it, at ${nameOf(items, key)}`);
+  }
+  return out;
+}
+
+// One characteristic of a connector, as the journey reads it: its own value (or its item's), with what
+// each feature feeding it adds (or the value it creates).
+export type Characteristic = { name: string; value: string; number?: number; parts: { from: string; value: string }[] };
+
+export function characteristicsOf(items: Item[], link: Link, direction: "from to" | "to from", offHere: string[] = []): Characteristic[] {
+  const out: Characteristic[] = [];
+  const find = (name: string) => out.find((c) => same(c.name, name));
+  const base = (name: string, value: string, from: string) => {
+    if (!value.trim() || find(name)) return;
+    const n = numberIn(value);
+    out.push({ name, value, ...(n !== undefined && !Number.isNaN(n) ? { number: n } : {}), parts: [{ from, value }] });
+  };
   const fields = link.fields ?? [];
-  const v = fields.find((f) => f.field === field && f.direction === direction)?.value ?? fields.find((f) => f.field === field && !f.direction)?.value;
-  const n = v === undefined ? undefined : numberIn(v);
-  return n === undefined || Number.isNaN(n) ? undefined : n;
+  for (const f of fields.filter((x) => x.direction === direction)) base(f.field, f.value, "the connector");
+  for (const f of fields.filter((x) => !x.direction)) base(f.field, f.value, "the connector");
+  const item = link.asThing ? items.find((i): i is Thing => i.kind === "thing" && i.key === link.asThing) : undefined;
+  for (const f of item?.fields ?? []) if (!f.of && !f.copy) base(f.field, f.value, "the connector's item");
+  for (const feature of featuresOnStretch(items, link, offHere)) {
+    if (feature.off) continue;
+    for (const v of feature.values) {
+      const there = find(v.field);
+      const n = numberIn(v.value);
+      const isNumber = n !== undefined && !Number.isNaN(n);
+      if (!there) out.push({ name: v.field, value: v.value, ...(isNumber ? { number: n } : {}), parts: [{ from: feature.name, value: v.value }] });
+      else if (isNumber && there.number !== undefined) {
+        there.number += n;
+        there.value = plain(there.number);
+        there.parts.push({ from: feature.name, value: v.value });
+      }
+    }
+  }
+  return out;
+}
+
+// How a characteristic was made, in words: "10 (the connector) + 2 (Rest house)".
+export function partsWords(c: Characteristic): string {
+  return c.parts.map((p) => `${p.value} (${p.from})`).join(" + ");
+}
+
+function featuresOffOn(journey: Journey, link: Link): string[] {
+  return stretchOf(journey, link)?.featuresOff ?? [];
+}
+
+function connectorNumber(items: Item[], journey: Journey, link: Link, direction: "from to" | "to from", field: string): { value: number; parts: string } | undefined {
+  const c = characteristicsOf(items, link, direction, featuresOffOn(journey, link)).find((x) => same(x.name, field));
+  return c?.number === undefined ? undefined : { value: c.number, parts: partsWords(c) };
 }
 
 // One input's value for one stretch: the first found of the stretch, its network type, the trip, the
-// transport, what's moved, the connector (this way first), the model's default.
+// transport (this stretch's), what's moved, the connector's characteristics (this way first), the
+// model's default.
 export function inputValue(items: Item[], journey: Journey, link: Link, direction: "from to" | "to from", input: ModelInput): InputValue | undefined {
   const field = input.reads?.trim() || input.name;
+  const transport = transportFor(items, journey, link);
+  let parts: string | undefined;
   const levels: [Source, () => number | undefined][] = [
     ["stretch", () => given(stretchOf(journey, link)?.values, input.name)],
     ["network", () => given(networkOf(items, journey, link)?.values, input.name)],
     ["trip", () => given(journey.values, input.name)],
-    ["transport", () => thingNumber(items, journey.transport, field)],
+    ["transport", () => thingNumber(items, transport, field)],
     ["moved", () => thingNumber(items, journey.what, field)],
-    ["connector", () => linkNumber(link, field, direction)],
+    ["connector", () => {
+      const c = connectorNumber(items, journey, link, direction, field);
+      parts = c?.parts;
+      return c?.value;
+    }],
     ["default", () => (input.default === undefined ? undefined : numberOrUndefined(input.default))],
   ];
   for (const [from, read] of levels) {
     const value = read();
-    if (value !== undefined) return { input: input.name, value, from, ...(from === "transport" || from === "moved" || from === "connector" ? { field } : {}) };
+    if (value === undefined) continue;
+    const holder = from === "transport" ? transport : from === "moved" ? journey.what : undefined;
+    return { input: input.name, value, from, ...(from === "transport" || from === "moved" || from === "connector" ? { field } : {}), ...(holder ? { holder } : {}), ...(from === "connector" && parts ? { parts } : {}) };
   }
   return undefined;
 }
@@ -362,19 +460,31 @@ function numberOrUndefined(text: string): number | undefined {
   return n === undefined || Number.isNaN(n) ? undefined : n;
 }
 
-// A stretch's length: given on the journey (this stretch, its network type, the trip), else the
-// connector's field ticked "measures position" on its network type, else one called length or distance.
+// A stretch's length: given on the journey (this stretch, its network type), else the connector's
+// characteristic ticked "measures position" on its network type, else one called length, distance or
+// miles (any case); else its length worked out along a road it's a stretch of.
 function lengthOf(items: Item[], journey: Journey, link: Link): InputValue | undefined {
   for (const [from, values] of [["stretch", stretchOf(journey, link)?.values], ["network", networkOf(items, journey, link)?.values]] as const) {
     const n = given(values, "length");
     if (n !== undefined) return { input: "length", value: n, from };
   }
-  const ticked = (linkKindAsRead(items, link.linkKind)?.fields ?? []).filter((f) => f.measures && !f.byDirection).map((f) => f.name);
-  for (const field of [...ticked, "length", "distance"]) {
-    const n = linkNumber(link, field, "from to");
-    if (n !== undefined) return { input: "length", value: n, from: "connector", field };
+  const ticked = (linkKindAsRead(items, link.linkKind)?.fields ?? []).filter((f) => f.measures).map((f) => f.name);
+  for (const field of [...ticked, "length", "distance", "miles"]) {
+    const c = connectorNumber(items, journey, link, "from to", field);
+    if (c) return { input: "length", value: c.value, from: "connector", field, parts: c.parts };
+  }
+  for (const road of link.partOf ?? []) {
+    for (const m of measuresAlong(items, link.world, road)) {
+      const v = m.lengths.get(link.key)?.value;
+      if (v !== undefined) return { input: "length", value: v, from: "connector", field: m.field, parts: `${plain(v)} (worked out along ${nameOf(items, road)})` };
+    }
   }
   return undefined;
+}
+
+// What a connector has, for a flag saying no length was found.
+export function characteristicNames(items: Item[], link: Link): string[] {
+  return characteristicsOf(items, link, "from to").map((c) => c.name);
 }
 
 function waitAt(journey: Journey, place: string, flags: JourneyFlag[]): number {

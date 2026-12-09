@@ -75,7 +75,7 @@ import { DOUBLE_TAP_MS, swallowNextClick, tapSlop } from "./gestures";
 import { DiagramList } from "./diagram-list";
 import { BringsPopup, needsBringsChoice } from "./brings-popup";
 import { SplitPopup } from "./split-popup";
-import { endRoutePick, routePickFor, takeRouteToShow } from "./route-pick";
+import { endRoutePick, keepPicked, routePickFor, startRoutePick, takeRouteToShow } from "./route-pick";
 import { routeFromLinks, routeFromPlaces } from "../../../world/journeys";
 
 
@@ -694,7 +694,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       return nav.open({ name: "link", key });
     }
     lastTap.current = { key: `link:${key}`, time: Date.now(), before: selected };
-    setSelected([]);
+    if (!routePickFor(world)) setSelected([]); // picking a route: the places tapped stay (owner, 9 Dec)
     setPickedLinks(pickedLinks.includes(key) ? pickedLinks.filter((k) => k !== key) : [...pickedLinks, key]);
   };
 
@@ -881,9 +881,12 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // What can be done with the boxes selected: in the bar, and in a long press's pop-up (owner, 6 Dec).
   // A route through what's selected, in the order tapped (owner, 9 Dec: "built from diagrams … nodes
   // plus edges"): onto the event it's being picked for, or a new event.
-  const pickingFor = routePickFor(world);
+  const picking = routePickFor(world);
+  const pickingFor = picking?.event;
   const pickingName = pickingFor ? data.items.find((i) => i.key === pickingFor)?.name : undefined;
+  useEffect(() => keepPicked(world, selected), [selected, world]);
   const useAsRoute = async (route: { places: string[]; links: string[] }) => {
+    if (picking && !pickingFor) (endRoutePick(), setSelected([]), setPickedLinks([]));
     if (pickingFor) {
       await save(data.items.map((i) => (i.key === pickingFor && i.kind === "event" ? { ...i, journey: { ...(i.journey ?? { places: [], links: [] }), ...route } } : i)));
       endRoutePick();
@@ -894,11 +897,11 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     nav.open({ name: "new-event", world, draft: { journey: route } });
   };
   const routeButton = (route: () => { places: string[]; links: string[] }) =>
-    network && <button className={pickingFor ? "primary" : ""} onClick={() => useAsRoute(route())}>{pickingFor ? "Use as the route" : "Journey along these…"}</button>;
+    <button className={picking ? "primary" : ""} onClick={() => useAsRoute(route())}>{pickingFor ? "Use as the route" : picking ? "Make the journey" : "Journey along these…"}</button>;
   const selectionButtons = () => (
     <div className="selection-buttons">
       {selected.length >= 2 && routeButton(() => routeFromPlaces(data.items, world, selected.map(itemOf), shownKinds))}
-      {selected.length === 2 && <button className={pickingFor ? "" : "primary"} onClick={() => setJoining([itemOf(selected[0]), itemOf(selected[1])])}>Connect…</button>}
+      {selected.length === 2 && <button className={picking ? "" : "primary"} onClick={() => setJoining([itemOf(selected[0]), itemOf(selected[1])])}>Connect…</button>}
       {selected.length > 2 && <button onClick={() => setJoining([selected.slice(0, -1).map(itemOf), itemOf(selected[selected.length - 1])])}>Connect to the last…</button>}
       {selected.length > 1 && <button className={selected.length === 2 ? "" : "primary"} onClick={() => setGrouping(true)}>Create Container…</button>}
       {selected.length === 1 && <button onClick={() => createBeside(selected[0])}>+ Create new</button>}
@@ -1388,6 +1391,14 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
           <button className="tool" onClick={() => newView("one parent")}>+ New tree</button>
           <button className="tool" onClick={() => newView("none")}>+ New network type</button>
           <button className="tool" onClick={newGroup}>+ New group</button>
+          {/* A journey made here, as Connect makes a connector (owner, 9 Dec): tap the places in order. */}
+          <button className="tool" onClick={() => {
+            startRoutePick(world);
+            setSelected([]);
+            setPickedLinks([]);
+            // Shown on the networks, as a route is picked (owner, 9 Dec: "a diagram showing the networks").
+            if (!network) setDview({ type: "network", networks: linkKindsIn(data.items, world).filter((k) => k.hierarchy === "none").map((k) => k.key) });
+          }}>+ New journey</button>
           <button className="tool" onClick={() => setQuick(true)}>Quick add</button>
         </span>
         {tab === "diagram" && <>
@@ -1467,15 +1478,15 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       {network && boxes.length === 0 && <p className="hint">Nothing in this network yet: bring items in from Out of scope (drag one onto another to connect them), or connect two with Connect.</p>}
       {/* What's selected, in a bar of its own that keeps its height (owner, 26 Nov: the Group button
           was cut off in the hint line until something else changed). */}
-      {pickingFor && (
+      {picking && (
         <p className="route-picking">
-          Picking the route for <b>{pickingName ?? "the event"}</b>: tap the places in order, or the connectors, then <b>Use as the route</b>.{" "}
-          <button className="link" onClick={() => (endRoutePick(), nav.open({ name: "event", key: pickingFor }))}>Cancel</button>
+          {pickingFor ? <>Picking the route for <b>{pickingName ?? "the event"}</b></> : <>A new journey</>}: tap the places in order, or the connectors, then <b>{pickingFor ? "Use as the route" : "Make the journey"}</b>. A connector tapped on the way can be opened to edit; the places stay picked.{" "}
+          <button className="link" onClick={() => (endRoutePick(), setSelected([]), pickingFor ? nav.open({ name: "event", key: pickingFor }) : undefined)}>Cancel</button>
         </p>
       )}
       <div className="selection-bar diagram-selection">
-        {pickedLinks.length > 0 && selected.length === 0 ? (
-          <LinkBar data={data} world={world} linkKeys={pickedLinks} onOpen={(key) => nav.open({ name: "link", key })} onContainer={() => setLinkContainer(true)} apply={(items) => undo.apply(items)} onClose={() => setPickedLinks([])} extra={routeButton(() => routeFromLinks(data.items, pickedLinks))} />
+        {pickedLinks.length > 0 && (selected.length === 0 || picking) ? (
+          <LinkBar data={data} world={world} linkKeys={pickedLinks} onOpen={(key) => nav.open({ name: "link", key })} onContainer={() => setLinkContainer(true)} apply={(items) => undo.apply(items)} onClose={() => setPickedLinks([])} extra={routeButton(() => (picking && selected.length >= 2 ? routeFromPlaces(data.items, world, selected.map(itemOf), shownKinds) : routeFromLinks(data.items, pickedLinks)))} />
         ) : selected.length === 1 && isFrame(selected[0]) ? (
           <FrameInfo data={data} group={frames.find((f) => f.group.key === selected[0])!.group} look={lookOf(frames.find((f) => f.group.key === selected[0])!.group)} onChange={(patch) => setFrame(selected[0], patch)} onOpen={() => nav.open({ name: "place", key: selected[0] })} onClose={() => setSelected([])} />
         ) : onlyBands ? (

@@ -9,16 +9,24 @@ import type { Item, Journey } from "../../../items/items";
 import { linkKindsIn } from "../../../world/world";
 import { remember } from "./remembered";
 
-let picking: { world: string; event: string } | null = null;
+// `event` absent: a new journey, made when the route is used (owner, 9 Dec: "natively on the diagram a
+// button to define an event rather than going into kinds - similar to connect"). `places`: those
+// tapped so far, kept while you open a connector's card and come back.
+let picking: { world: string; event?: string; places: string[] } | null = null;
 let toShow: { world: string; places: string[] } | null = null;
 
-export function startRoutePick(world: string, event: string) {
-  picking = { world, event };
+export function startRoutePick(world: string, event?: string) {
+  picking = { world, ...(event ? { event } : {}), places: [] };
 }
 
-// The event a route is being picked for in this world, if any.
-export function routePickFor(world: string): string | undefined {
-  return picking?.world === world ? picking.event : undefined;
+// A route being picked in this world, if any: for an event, or (no event) a new one.
+export function routePickFor(world: string): { event?: string; places: string[] } | undefined {
+  return picking?.world === world ? picking : undefined;
+}
+
+// The places tapped so far, kept while picking.
+export function keepPicked(world: string, places: string[]) {
+  if (picking?.world === world) picking.places = places;
 }
 
 export function endRoutePick() {
@@ -31,7 +39,7 @@ export function showRoute(world: string, places: string[]) {
 
 // The places to show selected as the Diagram opens (once).
 export function takeRouteToShow(world: string): string[] | undefined {
-  if (toShow?.world !== world) return undefined;
+  if (toShow?.world !== world) return picking?.world === world && picking.places.length ? picking.places : undefined;
   const places = toShow.places;
   toShow = null;
   return places;

@@ -193,3 +193,57 @@ describe("building a route (nodes plus edges)", () => {
     expect(routeFromLinks(w.items, [w.links[0], w.links[2]]).links).toEqual([w.links[0], "", w.links[2]]);
   });
 });
+
+describe("a connector's characteristics, fed by its features (owner, 9 Dec)", () => {
+  // A rest house on the first stretch: a feature with a field `speed` (numeric: added) and `inn` (new).
+  async function withRestHouse() {
+    const { newFeature } = await import("../src/world/world");
+    const { activateFeature, setFeatureValue } = await import("../src/world/features");
+    const w = world();
+    const rest = newFeature(w.items, W, "Rest house", "feature", { on: ["connectors"], fields: [{ name: "speed" }, { name: "inn" }] });
+    let items = activateFeature([...w.items, rest], w.links[0], rest.key).items;
+    items = setFeatureValue(items, w.links[0], rest.key, "speed", "2");
+    items = setFeatureValue(items, w.links[0], rest.key, "inn", "The Bell");
+    w.items = items;
+    return { w, rest };
+  }
+
+  it("a feature's numeric field adds to the connector's, and creates one it doesn't have", async () => {
+    const { characteristicsOf } = await import("../src/world/journeys");
+    const { w } = await withRestHouse();
+    w.items = setLinkValue(w.items, w.links[0], "speed", "8");
+    const link = w.items.find((i) => i.key === w.links[0]) as import("../src/items/items").Link;
+    const chars = characteristicsOf(w.items, link, "from to");
+    expect(chars.find((c) => c.name === "speed")).toMatchObject({ number: 10, parts: [{ from: "the connector", value: "8" }, { from: "Rest house", value: "2" }] });
+    expect(chars.find((c) => c.name === "inn")?.value).toBe("The Bell");
+  });
+
+  it("the model reads the characteristic; switched off for the journey, the feature's part goes", async () => {
+    const { w } = await withRestHouse();
+    const speed = (j: Journey) => workOutJourney(w.items, j).legs[0].inputs.find((v) => v.input === "speed");
+    expect(speed(w.journey("Speed"))).toMatchObject({ value: 2, from: "connector" }); // created by the rest house alone
+    const id = `${w.links[0]}|${w.items.find((i) => i.kind === "feature")!.key}`;
+    expect(speed(w.journey("Speed", { stretches: [{ link: w.links[0], featuresOff: [id] }] }))).toMatchObject({ value: 10, from: "default" });
+  });
+
+  it("length is found whatever its case, and on the connector's item", async () => {
+    const w = world([undefined, 5, 25]);
+    w.items = setLinkValue(w.items, w.links[0], "Length", "10");
+    expect(arrivals(w.items, w.journey("Speed"))).toEqual([1, 1.5, 4]);
+  });
+
+  it("no length says what the connector has", () => {
+    const w = world([undefined, 5, 25]);
+    w.items = setLinkValue(w.items, w.links[0], "width", "3");
+    expect(workOutJourney(w.items, w.journey("Speed")).flags[0].why).toMatch(/The connector has: width\./);
+  });
+
+  it("each stretch or network type can have its own transport", () => {
+    const w = world();
+    w.items = w.items.map((i) => (i.key === key("bessie") ? { ...(i as Thing), fields: [{ field: "speed", value: "30" }] } : i));
+    const j = w.journey("Speed", { stretches: [w.links[1], w.links[2]].map((link) => ({ link, transport: key("bessie") })) });
+    expect(arrivals(w.items, j)).toEqual([1, 1.17, 2]);
+    expect(workOutJourney(w.items, j).legs[1].inputs.find((v) => v.input === "speed")).toMatchObject({ from: "transport", holder: key("bessie") });
+    expect(arrivals(w.items, w.journey("Speed", { networks: [{ networkType: w.road, transport: key("bessie") }] }))).toEqual([0.33, 0.5, 1.33]);
+  });
+});

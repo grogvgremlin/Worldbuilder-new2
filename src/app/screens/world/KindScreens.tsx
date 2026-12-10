@@ -24,6 +24,7 @@ import { SELECTED_COLOUR } from "./selected-look";
 import { settle, whenMade } from "./pending";
 import { useFoldAll } from "./fold-all";
 import { CardFold, useCardFolds } from "./card-fold";
+import { JourneysFold } from "./movers-fold";
 import { FeaturesSection } from "./features-viewer";
 import { Locked, NavLink, rememberBeforeMade, useCardEdit } from "./card-edit";
 import { GroupLookFields } from "./group-look";
@@ -132,6 +133,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
           reaching its items and flavours. The kind card is always open for editing. */}
       {!isDraft && <FeaturesSection data={data} nav={nav} holder={kind} editing={editing} save={save} card="thing-kind" />}
       {!isDraft && <TakesFold data={data} kind={kind} change={change} editing={editing} />}
+      <JourneysFold data={data} holder={kind} editing={editing} change={change} />
       <CardFold card="thing-kind" id="items" title={`Items from this template (${used.length})`}>
       <p className="sub">{folds.controls}</p>
       {/* Split: this kind itself, then each flavour (any depth), each folding (owner, 26 Nov). */}

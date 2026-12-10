@@ -63,7 +63,7 @@ export type Screen =
   | { name: "link"; key: string }
   | { name: "new-kind"; world: string; what: NewKindWhat; token?: string; draft?: Partial<LinkKind> }
   | { name: "model"; key: string; edit?: boolean }
-  | { name: "new-model"; world: string; copyOf?: string }
+  | { name: "new-model"; world: string; copyOf?: string; token?: string }
   | { name: "event"; key: string; edit?: boolean }
   | { name: "new-event"; world: string; draft?: Partial<WorldEvent> };
 
@@ -226,7 +226,7 @@ function render(screen: Screen, data: AppData, nav: Nav, draft: Draft | null, se
     case "model":
       return <ModelScreen key={screen.key} data={data} nav={nav} modelKey={screen.key} startEditing={screen.edit} />;
     case "new-model":
-      return <ModelScreen key={`new|${screen.copyOf ?? ""}`} data={data} nav={nav} world={screen.world} copyOf={screen.copyOf} />;
+      return <ModelScreen key={`new|${screen.copyOf ?? ""}|${screen.token ?? ""}`} data={data} nav={nav} world={screen.world} copyOf={screen.copyOf} token={screen.token} />;
     case "event":
       return <EventScreen key={screen.key} data={data} nav={nav} eventKey={screen.key} startEditing={screen.edit} />;
     case "new-event":

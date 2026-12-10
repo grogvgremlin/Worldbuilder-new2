@@ -9,6 +9,7 @@ import { useState } from "react";
 import type { Feature, Item } from "../../../items/items";
 import { featuresIn, newKey } from "../../../world/world";
 import { appliesTo, differencesFrom, featuresOf, relinkTo, removeFeature, withAppliesTo } from "../../../world/features";
+import { featureAsRead, featureFieldsOffered, featureFlavours, featureLine, makeFeatureItsOwn, setFeatureFlavourOf } from "../../../world/feature-flavours";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { FieldRows } from "./field-popup";
@@ -28,7 +29,9 @@ export function FeatureList({ data, nav, world, show = "features" }: { data: App
   const groups = all.filter((f) => f.form === "group");
   const add = (form: Feature["form"]) => nav.open({ name: "new-feature", world, form });
   const remove = useRemoveFeature(data);
-  const top = (form: Feature["form"]) => all.filter((f) => f.form === form && (!f.in || !groups.some((g) => g.key === f.in)));
+  // A flavour sits under its parent (owner, 10 Dec), not on its own.
+  const isFlavour = (f: Feature) => !!f.flavourOf && all.some((p) => p.key === f.flavourOf);
+  const top = (form: Feature["form"]) => all.filter((f) => f.form === form && !isFlavour(f) && (!f.in || !groups.some((g) => g.key === f.in)));
   if (show === "packages")
     return (
       <>
@@ -72,7 +75,7 @@ function whereItGoes(items: Item[], f: Feature): string {
 }
 
 function GroupRows({ data, nav, all, group, depth }: { data: AppData; nav: Nav; all: Feature[]; group: Feature; depth: number }) {
-  const inside = all.filter((f) => f.in === group.key);
+  const inside = all.filter((f) => f.in === group.key && !(f.flavourOf && all.some((p) => p.key === f.flavourOf)));
   return (
     <details className="fold feature-group" open style={{ marginLeft: depth * 16 }}>
       <summary>
@@ -98,17 +101,20 @@ function FeatureRow({ data, nav, all, feature, depth }: { data: AppData; nav: Na
   const [open, setOpen] = useState(false);
   const remove = useRemoveFeature(data);
   const presets = all.filter((p) => p.form === "preset" && p.of === feature.key);
+  const read = featureAsRead(data.items, feature);
+  const flavours = all.filter((f) => f.flavourOf === feature.key && featureLine(data.items, f.key).length > 1);
   return (
     <li>
       <div className="ordered-row" style={{ paddingLeft: depth * 18 }}>
         {presets.length > 0 ? <button className="twisty" aria-label={open ? "Fold" : "Unfold"} onClick={() => setOpen(!open)}>{open ? "▾" : "▸"}</button> : <span className="twisty-space" />}
         <SwipeRow action="Remove" onAction={() => remove(feature)}>
           <button onClick={() => nav.open({ name: "feature", key: feature.key })}>
-            <span className="title">{feature.name}</span>
-            <span className="sub">{[presets.length ? `${presets.length} preset${presets.length === 1 ? "" : "s"}` : "", (feature.fields ?? []).map((f) => f.name).join(", ") || "no fields yet", whereItGoes(data.items, feature)].filter(Boolean).join(" · ")}</span>
+            <span className="title">{depth > 0 && feature.flavourOf ? "↳ " : ""}{feature.name}</span>
+            <span className="sub">{[presets.length ? `${presets.length} preset${presets.length === 1 ? "" : "s"}` : "", (read.fields ?? []).map((f) => f.name).join(", ") || "no fields yet", whereItGoes(data.items, read)].filter(Boolean).join(" · ")}</span>
           </button>
         </SwipeRow>
       </div>
+      {flavours.length > 0 && <ul className="list kind-rows">{flavours.map((f) => <FeatureRow key={f.key} data={data} nav={nav} all={all} feature={f} depth={depth + 1} />)}</ul>}
       {open && (
         <ul className="list kind-rows">
           {presets.map((p) => (
@@ -155,8 +161,22 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
   const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? "?";
   const below = (g: string): string[] => all.filter((f) => f.form === "group" && f.in === g).flatMap((f) => [f.key, ...below(f.key)]);
   const groupChoices = all.filter((f) => f.form === "group" && f.key !== feature.key && !below(feature.key).includes(f.key));
-  const of = feature.form === "preset" ? all.find((f) => f.key === feature.of) : undefined;
+  const ofStored = feature.form === "preset" ? all.find((f) => f.key === feature.of) : undefined;
+  const of = ofStored && featureAsRead(data.items, ofStored); // a preset of a flavour fills in its parent's fields too
   const fields = feature.fields ?? [];
+  // Flavours (owner, 10 Dec: "Gate house a subclass of wall"): as the item templates' (KindScreens).
+  const parent = feature.flavourOf ? all.find((f) => f.key === feature.flavourOf) : undefined;
+  const parentRead = parent && featureAsRead(data.items, parent);
+  const flavourChoices = all.filter((f) => f.form === "feature" && f.key !== feature.key && !featureLine(data.items, f.key).some((x) => x.key === feature.key));
+  const flavours = feature.form === "feature" && !isDraft ? featureFlavours(data.items, feature.key) : [];
+  const inherited = !isDraft && parent ? featureFieldsOffered(data.items, feature.key).filter((o) => o.inherited) : [];
+  const setParent = async (to: string) => {
+    if (isDraft) return change({ flavourOf: to || undefined });
+    const done = setFeatureFlavourOf(data.items, feature.key, to || null);
+    if (done.problem) return alert(done.problem);
+    await save(done.items);
+  };
+  const sitsOn = featureAsRead(data.items, feature).sitsOn;
   const setFields = (next: Feature["fields"]) => change({ fields: next?.length ? next : undefined });
   const remove = async () => {
     const presets = all.filter((p) => p.of === feature.key).length;
@@ -174,11 +194,20 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
       <TextBox className="filter" value={feature.about ?? ""} placeholder="What it means (one line)" onSave={(v) => change({ about: v || undefined })} />
       {feature.form !== "group" && <TextBox className="filter" value={(feature.otherNames ?? []).join(", ")} placeholder="Also called (ramparts …)" onSave={(v) => change({ otherNames: asList(v) })} />}
 
+      {feature.form === "feature" && (
+        <div className="field">
+          <span className="label">Flavour of</span>
+          <select value={feature.flavourOf ?? ""} onChange={(e) => setParent(e.target.value)}>
+            <option value="">(none: a feature of its own)</option>
+            {flavourChoices.map((f) => <option key={f.key} value={f.key}>{f.name}</option>)}
+          </select>
+        </div>
+      )}
       {(feature.form === "feature" || feature.form === "group") && (
         <div className="field">
           <span className="label">{feature.form === "group" ? "A sort of" : "Type"}</span>
           <select value={feature.in ?? ""} onChange={(e) => change({ in: e.target.value || undefined })}>
-            <option value="">(none)</option>
+            <option value="">{parentRead?.in ? `(as ${parentRead.name}: ${nameOf(parentRead.in)})` : "(none)"}</option>
             {groupChoices.map((g) => <option key={g.key} value={g.key}>{g.name}</option>)}
           </select>
         </div>
@@ -191,13 +220,28 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
       ))}
       {/* Sits along (owner, 7 Dec): placed along a connector at a distance, before it's an item. */}
       {feature.form === "feature" && (
-        <label className="choice"><input type="checkbox" checked={!!feature.sitsOn} onChange={() => change({ sitsOn: feature.sitsOn ? undefined : true })} /> Sits along connectors: placed at a point along a connection or road (a toll house, a shrine, a ford, a bridge), before it's an item</label>
+        <label className="choice"><input type="checkbox" checked={!!sitsOn} onChange={() => change({ sitsOn: sitsOn ? (parentRead?.sitsOn ? false : undefined) : true })} /> Sits along connectors: placed at a point along a connection or road (a toll house, a shrine, a ford, a bridge), before it's an item</label>
       )}
       </Locked>
+      {parent && <p className="sub">A flavour of <button className="link" onClick={() => nav.open({ name: "feature", key: parent.key })}>{parent.name}</button>: it has the fields of {parent.name} as well as its own, and goes wherever {parent.name} is named (a rule against it, switched off on a journey) unless set here.</p>}
+      {flavours.length > 0 && <p className="sub">Its flavours: {flavours.map((f, n) => <span key={f.key}>{n > 0 && ", "}<button className="link" onClick={() => nav.open({ name: "feature", key: f.key })}>{f.name}</button></span>)}</p>}
 
       {feature.form === "feature" && (
         <CardFold card="feature" id="fields" title="Fields" startOpen locked={!editing}>
           <p className="sub">Filled in on each item it's on, or by a preset.</p>
+          {inherited.map((o) => {
+            // Hidden here, or by a flavour between (as an item template's: "Hide here").
+            const id = `${o.of}|${o.field.name}`;
+            const mine = !!feature.fieldsHidden?.includes(id);
+            const rest = (feature.fieldsHidden ?? []).filter((h) => h !== id);
+            return (
+              <div className={"field kind-field inherited" + (o.hidden ? " hidden-field" : "")} key={id}>
+                <span className="label">{o.field.name}</span>
+                <span className="sub">from {nameOf(o.of)}{o.hidden ? (mine ? " · ◆ hidden here" : " · hidden above") : ""}</span>
+                {(mine || !o.hidden) && <button className="link" onClick={() => change({ fieldsHidden: mine ? (rest.length ? rest : undefined) : [...rest, id] })}>{mine ? "Show here" : "Hide here"}</button>}
+              </div>
+            );
+          })}
           <FieldRows fields={fields} set={(next) => setFields(next)} asks={{}} what={feature.name || "this feature"} locked={!editing} />
         </CardFold>
       )}
@@ -273,7 +317,14 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
       {!isDraft && feature.form !== "group" && <ChildCards data={data} nav={nav} holder={feature.key} card="feature" />}
       {feature.form !== "group" && !isDraft && <WhereItsOn data={data} nav={nav} feature={feature} save={save} />}
 
-      {!isDraft && editing && <div className="buttons"><button className="danger" onClick={remove}>Remove {feature.name}</button></div>}
+      {!isDraft && editing && (
+        <div className="buttons">
+          {/* Promotion (owner, 10 Dec): it stops following its parent, with what it had from it copied in. */}
+          {parent && <button onClick={() => confirm(`Make ${feature.name} its own? It stops following ${parent.name}: ${parent.name}'s fields, type and where it goes are copied in.`) && save(makeFeatureItsOwn(data.items, feature.key))}>Make it its own</button>}
+          {feature.form === "feature" && <button onClick={() => nav.open({ name: "new-feature", world: feature.world, form: "feature", flavourOf: feature.key })}>+ New flavour of {feature.name}</button>}
+          <button className="danger" onClick={remove}>Remove {feature.name}</button>
+        </div>
+      )}
     </article>
   );
 }

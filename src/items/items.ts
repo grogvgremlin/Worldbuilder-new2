@@ -922,6 +922,11 @@ export const Feature = z.strictObject({
   on: z.array(z.enum(["items", "connectors"])).optional(),
   for: z.enum(["items", "connectors"]).optional(),
   in: z.string().optional(), // a group or feature: the group it sits in
+  // A feature can be a flavour of another (owner, 10 Dec: "Gate house a subclass of wall"): it has the
+  // parent's fields (less those hidden here, "parent|field") and its own, and is taken wherever the
+  // parent is named. feature-flavours.ts.
+  flavourOf: z.string().optional(),
+  fieldsHidden: z.array(z.string()).optional(),
   fields: z.array(KindField).optional(), // a feature: its fields
   otherNames: z.array(z.string()).optional(), // also called (owner, 6 Dec): Quick add takes any of them
   of: z.string().optional(), // a preset: its feature

@@ -7,6 +7,7 @@
 // link whose `from` is the entry's own key, `along:<holder>:<id>`. Nothing derived is stored.
 // Build log "7 Dec 2026: World — sits on, along a connector".
 
+import { featureAsRead } from "./feature-flavours";
 import type { AlongEntry, Feature, Item, Link, LinkValue, Thing } from "../items/items";
 
 const PREFIX = "along:";
@@ -59,8 +60,10 @@ export function alongName(items: Item[], key: string): string {
   return entry?.text || "(something along it)";
 }
 
+// As read: a flavour with its parent's fields and sits-along (feature-flavours.ts).
 function featureOf(items: Item[], key: string): Feature | undefined {
-  return items.find((i): i is Feature => i.kind === "feature" && i.key === key);
+  const f = items.find((i): i is Feature => i.kind === "feature" && i.key === key);
+  return f && featureAsRead(items, f);
 }
 
 // Whether a feature or preset can sit along a connector (a preset follows its feature).

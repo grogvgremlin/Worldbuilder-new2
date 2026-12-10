@@ -16,12 +16,14 @@
 
 import type { Feature, FeatureValue, Item, KindField, Link, Thing, ThingField, ThingKind } from "../items/items";
 import { kindLine, linkKindLine } from "./kinds";
+import { featureAsRead, featureLineKeys } from "./feature-flavours";
 
 // Where a feature can go (owner, 7 Dec: tick boxes, either or both): its `on`, else the earlier `for`
 // (absent: items). A preset follows its feature.
 export type FeatureFor = "items" | "connectors";
 export function appliesTo(items: Item[], feature: Feature, which: FeatureFor): boolean {
-  const base = feature.form === "preset" && feature.of ? (items.find((i): i is Feature => i.kind === "feature" && i.key === feature.of) ?? feature) : feature;
+  const stored = feature.form === "preset" && feature.of ? (items.find((i): i is Feature => i.kind === "feature" && i.key === feature.of) ?? feature) : feature;
+  const base = featureAsRead(items, stored); // a flavour without its own: its parent's
   if (base.on) return base.on.includes(which);
   return (base.for ?? "items") === which;
 }
@@ -58,8 +60,10 @@ export type Clash = { feature: string; there: string };
 // activating; the rest go on and are flagged.
 export type Misfit = { feature: string; why: string; strict: boolean; by?: string };
 
+// A feature as read: a flavour with its parent's fields (feature-flavours.ts). Never saved back as is.
 export function featureOf(items: Item[], key: string): Feature | undefined {
-  return items.find((i): i is Feature => i.kind === "feature" && i.key === key);
+  const f = items.find((i): i is Feature => i.kind === "feature" && i.key === key);
+  return f && featureAsRead(items, f);
 }
 
 function holderOf(items: Item[], key: string): Holder | undefined {
@@ -359,12 +363,13 @@ export function featureMisfits(items: Item[], holderKey: string, adding?: string
   if (allowed) {
     for (const r of all.filter((r) => !adding || r.fresh)) {
       if (items.find((i) => i.key === r.route[0])?.kind === "link") continue; // a connector's, rolled across or joined at: its own rules
-      const marks = [...r.route, r.feature.key, ...groupsOf(items, r.feature).map((g) => g.key)];
+      const marks = [...r.route, ...featureLineKeys(items, r.feature.key), ...groupsOf(items, r.feature).map((g) => g.key)];
       if (marks.some((m) => allowed.groups.includes(m))) continue;
       out.push({ feature: r.feature.key, strict: !allowed.warn, why: `${r.feature.name} isn't in what ${allowed.kinds.map((k) => k.name).join(" or ")} takes (${allowed.groups.map(nameOf).join(", ") || "nothing"})` });
     }
   }
-  const marksOf = (r: (typeof all)[number]) => [...r.route, r.feature.key, ...groupsOf(items, r.feature).map((g) => g.key)];
+  // A rule naming a feature takes its flavours too (a rule against walls rules out a gatehouse).
+  const marksOf = (r: (typeof all)[number]) => [...r.route, ...featureLineKeys(items, r.feature.key), ...groupsOf(items, r.feature).map((g) => g.key)];
   const seen = new Set<string>();
   for (const a of all) {
     for (const ruleKey of new Set([...a.route, a.feature.key])) {

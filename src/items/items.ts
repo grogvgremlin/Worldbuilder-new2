@@ -973,7 +973,10 @@ export const Model = z.strictObject({
   // "carried" (owner, 11 Dec: "numbers and ringfence … speed could take weariness at the previous time
   // slice as a factor which is in itself calculated based on prior moving time"): a value the journey
   // carries from place to place (weariness, money). carried.ts.
-  measure: z.enum(["length", "places", "wait", "carried"]),
+  // "package" (owner, 11 Dec: "models should also be able to come as packages … model presets more as
+  // the package of specific models to prepopulate with"): `has` lists models and packages; no formula.
+  measure: z.enum(["length", "places", "wait", "carried", "package"]),
+  has: z.array(z.string()).optional(), // a package: its models and packages, in order
   rate: z.string(), // how fast, per unit of time: "speed", "max(lowest, start - drop * floor(t))"; carried: its change per unit time while moving
   carries: z.string().optional(), // carried: the value's name, read by other models' formulas (weariness)
   start: z.string().optional(), // carried: its value setting off (a formula; blank: 0)
@@ -1016,7 +1019,16 @@ export const Journey = z.strictObject({
   // An item type's own (owner, 10 Dec: "each item type a setting in a section like network settings"):
   // for every node of that template (or its flavours).
   kinds: z.array(z.strictObject({ kind: z.string(), wait: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional() })).optional(),
-  waitModel: z.string().optional(), // the wait model for every node (model key, measure "wait")
+  waitModel: z.string().optional(), // earlier: the wait model for every node; read when `models` isn't set
+  // The journey's models and model packages (owner, 11 Dec: "it should just be 'add another model' (so you
+  // can add as many as you want)"): one model per variable (how fast, wait, each carried value), the
+  // first given wins. Absent: read from the earlier `model`, `waitModel` and `carried`.
+  models: z.array(z.string()).optional(),
+  // Which model gives a variable to which reader (owner, 11 Dec: "a model which is an input to a top model
+  // may also require model inputs … the top model takes one weariness model and some other factor takes a
+  // different one"): `reader` a model key, or "journey" for the journey's own (how fast, wait). Absent:
+  // the first on the list that gives it.
+  bindings: z.array(z.strictObject({ reader: z.string(), variable: z.string(), model: z.string() })).optional(),
   // Which model carries a value, where more than one carries that name (owner, 11 Dec); else the one there is.
   carried: z.array(z.strictObject({ name: z.string(), model: z.string() })).optional(),
 });

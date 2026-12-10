@@ -23,7 +23,9 @@ import { FlagIcon } from "./misfit-list";
 import { openDiagramOnNetworks, showRoute, startRoutePick } from "./route-pick";
 import { settle, whenMade } from "./pending";
 import { moverChoices, transportChoices } from "../../../world/movers";
-import { carriedFormulas, carriedInPlay, carriedModelsIn, carriedNamesIn, modelsUsedBy } from "../../../world/carried";
+import { carriedFormulas, carriedNamesIn } from "../../../world/carried";
+import { addJourneyModel, journeyModelKeys, journeyPool } from "../../../world/journey-models";
+import { JourneyModels } from "./journey-models-fold";
 
 // --- The lists, under Kinds → Events --------------------------------------------------------------
 
@@ -77,7 +79,7 @@ export function ModelList({ data, nav, world }: { data: AppData; nav: Nav; world
             <SwipeRow action="Remove" onAction={() => remove(m)}>
               <button onClick={() => nav.open({ name: "model", key: m.key })}>
                 <span className="title"><span className="kind-lead">ƒ</span>{m.name}</span>
-                <span className="sub">{[m.measure === "carried" ? `carries ${m.carries || "?"}` : `${m.rate} ${m.measure === "wait" ? "long" : m.measure === "places" ? "places per unit time" : "per unit time"}`, m.steps === "whole" ? "read each whole unit" : "", used(m) ? `${used(m)} event${used(m) === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")}</span>
+                <span className="sub">{[m.measure === "package" ? `package of ${(m.has ?? []).length}` : m.measure === "carried" ? `carries ${m.carries || "?"}` : `${m.rate} ${m.measure === "wait" ? "long" : m.measure === "places" ? "places per unit time" : "per unit time"}`, m.steps === "whole" ? "read each whole unit" : "", used(m) ? `${used(m)} event${used(m) === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")}</span>
               </button>
             </SwipeRow>
           </li>
@@ -91,12 +93,12 @@ export function ModelList({ data, nav, world }: { data: AppData; nav: Nav; world
   );
 }
 
-// Chosen anywhere on the journey, or (with `items`) carried on it because a model there reads it.
+// On the journey's list (or in a package there), or chosen anywhere on it.
 function usesModel(j: Journey | undefined, model: string, items?: Item[]): boolean {
   if (!j) return false;
-  const world = items?.find((i): i is Thing => i.kind === "thing" && i.key === j.places[0])?.world;
-  if (items && world && carriedInPlay(items, world, j, modelsUsedBy(items, j)).plan.some((p) => p.model.key === model)) return true;
-  return j.model === model || j.waitModel === model || [...(j.networks ?? []), ...(j.stretches ?? []), ...(j.stops ?? []), ...(j.kinds ?? [])].some((x) => x.model === model);
+  if (journeyModelKeys(j, items).includes(model)) return true;
+  if ([...(j.networks ?? []), ...(j.stretches ?? []), ...(j.stops ?? []), ...(j.kinds ?? [])].some((x) => x.model === model)) return true;
+  return !!items && journeyPool(items, j).some((m) => m.key === model);
 }
 
 // A card held until it has a name, then saved (as kinds and features are: owner, 28 Nov).
@@ -149,19 +151,22 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
             <option value="places">Travel, by places: each stretch counts as one</option>
             <option value="wait">A wait at a stop: how long, from the place and its features</option>
             <option value="carried">A carried value: a number carried from place to place (weariness, money)</option>
+            <option value="package">A package: several models added to a journey together</option>
           </select>
         </div>
-        {model.measure === "carried" ? <CarriedParts model={model} change={change} carried={carriedNamesIn(data.items, model.world)} /> : <>
+        {model.measure === "package" ? null : model.measure === "carried" ? <CarriedParts model={model} change={change} carried={carriedNamesIn(data.items, model.world)} /> : <>
         <div className="field">
           <span className="label">{model.measure === "wait" ? "How long" : "How fast"}</span>
           <TextBox className="field-box formula-box" value={model.rate} placeholder="a formula, e.g. speed × mud" onSave={(v) => change({ rate: v })} />
         </div>
         <p className="sub">{model.measure === "wait" ? "In units of time." : model.measure === "places" ? "Places per unit time." : "Length per unit time."} Time is a plain count of units of time from setting off. Reads its inputs below, {BUILT_IN.map((b) => `${b.name} (${b.about})`).join(", ")}{carriedNamesIn(data.items, model.world).length ? `, and the values carried: ${carriedNamesIn(data.items, model.world).join(", ")} (as they stood at the end of the previous slice of time)` : ""}. Use + − × ÷ ^, brackets, and {"min, max, floor, ceil, round, abs, sqrt, exp, ln"}.</p>
         </>}
-        {model.measure !== "carried" && <label className="choice"><input type="checkbox" checked={model.steps === "whole"} onChange={() => change({ steps: model.steps === "whole" ? undefined : "whole" })} /> <span>Read at each whole unit of time: where he is at the end of each, arriving "during time unit 2"</span></label>}
+        {(model.measure === "length" || model.measure === "places") && <label className="choice"><input type="checkbox" checked={model.steps === "whole"} onChange={() => change({ steps: model.steps === "whole" ? undefined : "whole" })} /> <span>Read at each whole unit of time: where he is at the end of each, arriving "during time unit 2"</span></label>}
       </Locked>
+      {model.measure === "package" && <PackageParts data={data} nav={nav} model={model} change={change} editing={editing} />}
       {problems.length > 0 && <ul className="plain warn">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
 
+      {model.measure !== "package" && <>
       <CardFold card="model" id="model-inputs" title={`Inputs (${model.inputs.length})`} startOpen>
         <p className="sub">Each is looked for on the journey (a stretch, its network type, the whole trip), then the transport, what's moved and the connector, by the field named; else its default.</p>
         <Locked editing={editing}>
@@ -181,6 +186,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
       <CardFold card="model" id="model-try" title="How it goes, with its defaults" startOpen>
         {model.measure === "carried" ? <CarriedTry model={model} /> : <ModelTry model={model} />}
       </CardFold>
+      </>}
 
       {!isDraft && (
         <CardFold card="model" id="model-used" title={`Used by (${users.length})`}>
@@ -190,6 +196,48 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
       )}
     </article>
   );
+}
+
+// A package's models (owner, 11 Dec: "models should also be able to come as packages/dependencies so I
+// don't need to load a bunch individually"): models and other packages, in order; on a journey they're
+// opened into its list.
+function PackageParts({ data, nav, model, change, editing }: { data: AppData; nav: Nav; model: Model; change: (patch: Partial<Model>) => void; editing: boolean }) {
+  const has = model.has ?? [];
+  const all = modelsIn(data.items, model.world).sort((a, b) => a.name.localeCompare(b.name));
+  const nameOf = (key: string) => all.find((m) => m.key === key)?.name ?? "(gone)";
+  // Not itself, and not a package that has it (no loops).
+  const offered = all.filter((m) => m.key !== model.key && !has.includes(m.key) && !openKeys(data.items, m).includes(model.key));
+  return (
+    <>
+      <p className="sub">Added to a journey together; each reader still takes each value from one model.</p>
+      <ul className="plain">
+        {has.map((key) => (
+          <li key={key}>
+            <button className="link" onClick={() => nav.open({ name: "model", key })}>{nameOf(key)}</button>{" "}
+            {editing && <button className="link" aria-label={`Take ${nameOf(key)} out of the package`} onClick={() => change({ has: has.filter((k) => k !== key) })}>✕</button>}
+          </li>
+        ))}
+      </ul>
+      {has.length === 0 && <p className="sub">Empty: add models below.</p>}
+      <div className="field">
+        <span className="label">Add a model</span>
+        <select value="" disabled={!editing} onChange={(e) => e.target.value && change({ has: [...has, e.target.value] })}>
+          <option value="">(choose)</option>
+          {offered.map((m) => <option key={m.key} value={m.key}>{m.name}{m.measure === "package" ? " (package)" : ""}</option>)}
+        </select>
+      </div>
+    </>
+  );
+}
+
+// The keys a package holds, all the way down (and the model's own).
+function openKeys(items: Item[], model: Model, seen: string[] = []): string[] {
+  if (seen.includes(model.key)) return [];
+  const inner = (model.has ?? []).flatMap((k) => {
+    const m = items.find((i): i is Model => i.kind === "model" && i.key === k);
+    return m ? openKeys(items, m, [...seen, model.key]) : [k];
+  });
+  return [model.key, ...inner];
 }
 
 // A carried value's parts (owner, 11 Dec): its name, its value setting off, how it changes per unit
@@ -300,7 +348,6 @@ function JourneyPart({ data, nav, event, journey: j, set, editing }: { data: App
   const models = all.filter((m) => m.measure === "length" || m.measure === "places"); // for travelling
   const waitModels = all.filter((m) => m.measure === "wait"); // for stops (owner, 10 Dec)
   const nameOf = (key: string | undefined) => (key ? routeName(data.items, key) : "");
-  const tripModel = models.find((m) => m.key === j.model);
   const nodes = [...result.nodes.map((n) => n.place), ...j.places.slice(-1)];
 
   return (
@@ -311,15 +358,12 @@ function JourneyPart({ data, nav, event, journey: j, set, editing }: { data: App
           onNew={!made ? undefined : (() => nav.open({ name: "new-item", world, title: "Something that moves, for this journey", token: whenMade(pickOnEvent(event.key, "what", { canMove: true })) }))} newLabel="+ New item that moves…" />
         <PickField nav={nav} label="Transport" editing={editing} value={j.transport} none="(none named)" options={transportChoices(data.items, world)} screen="place" set={(transport) => set({ transport })}
           onNew={!made ? undefined : (() => nav.open({ name: "new-item", world, title: "A transport, for this journey: give it a transport type under Journeys", token: whenMade(pickOnEvent(event.key, "transport", {})) }))} newLabel="+ New transport…" />
-        <PickField nav={nav} label="Model" editing={editing} value={j.model} none="(none chosen)" options={models} screen="model" set={(model) => set({ model })}
-          onNew={!made ? undefined : (() => nav.open({ name: "new-model", world, token: whenMade(pickOnEvent(event.key, "model")) }))} newLabel="+ New model…" />
-        {models.length === 0 && <Locked editing={editing}><div className="buttons"><button onClick={() => data.setItems(addReadyMadeModels(data.items, world))}>+ Add the ready-made models</button></div></Locked>}
-        {tripModel?.about && <p className="sub">{tripModel.about}</p>}
-        {tripModel && <Locked editing={editing}><ValueBoxes model={tripModel} values={j.values} set={(values) => set({ values })} hint={(input) => usedFor(result, input, (k) => nameOf(k))} /></Locked>}
-        {/* How long each stop takes, from the place and its features (owner, 10 Dec). */}
-        <PickField nav={nav} label="Wait model" editing={editing} value={j.waitModel} none="(none: no waits worked out)" options={waitModels} screen="model" set={(waitModel) => set({ waitModel })}
-          onNew={!made ? undefined : (() => nav.open({ name: "new-model", world, token: whenMade(pickOnEvent(event.key, "waitModel")) }))} newLabel="+ New model (set How long to wait)…" />
-        {waitModels.length === 0 && all.length > 0 && <Locked editing={editing}><div className="buttons"><button onClick={() => data.setItems(addReadyMadeModels(data.items, world))}>+ Add the ready-made wait model</button></div></Locked>}
+      </CardFold>
+
+      {/* Models added freely, keyed to what each reads (owner, 11 Dec). */}
+      <CardFold card="event" id="journey-models" title={`Models (${journeyModelKeys(j, data.items).length})`} startOpen>
+        <JourneyModels data={data} nav={nav} world={world} journey={j} set={set} result={result} editing={editing}
+          onNew={!made ? undefined : (() => nav.open({ name: "new-model", world, token: whenMade(addOnEvent(event.key)) }))} hint={(input) => usedFor(result, input, (k) => nameOf(k))} />
       </CardFold>
 
       {/* Above the route (owner, 9 Dec: "By network type should be further up"). */}
@@ -330,10 +374,7 @@ function JourneyPart({ data, nav, event, journey: j, set, editing }: { data: App
         <KindSettings data={data} nav={nav} world={world} journey={j} set={set} editing={editing} waitModels={waitModels} nodes={nodes} />
       </CardFold>
 
-      {/* Values carried from place to place (owner, 11 Dec): only those the journey's models read. */}
-      <CardFold card="event" id="journey-carried" title={`Carried values${result.carried.plan.length ? ` (${result.carried.plan.map((p) => p.name).join(", ")})` : ""}`}>
-        <CarriedSettings data={data} nav={nav} world={world} journey={j} set={set} result={result} editing={editing} />
-      </CardFold>
+
 
       <CardFold card="event" id="journey-route" title={`Route (${j.places.length} place${j.places.length === 1 ? "" : "s"})`} startOpen>
         <RouteEditor data={data} nav={nav} event={event} journey={j} set={set} result={result} editing={editing} models={models} waitModels={waitModels} />
@@ -346,7 +387,7 @@ function JourneyPart({ data, nav, event, journey: j, set, editing }: { data: App
 
 // Once a new item or model is saved, it's picked on the event (what moves, transport, a model); a new
 // item for what moves is ticked as one that can move.
-function pickOnEvent(eventKey: string, field: "what" | "transport" | "model" | "waitModel", thingPatch?: { canMove?: boolean }) {
+function pickOnEvent(eventKey: string, field: "what" | "transport", thingPatch?: { canMove?: boolean }) {
   return (items: Item[], key: string): Item[] => items.map((i) => {
     if (i.kind === "event" && i.key === eventKey) return { ...i, journey: { ...(i.journey ?? { places: [], links: [] }), [field]: key } };
     if (thingPatch?.canMove && i.kind === "thing" && i.key === key) return { ...i, canMove: true };
@@ -354,30 +395,9 @@ function pickOnEvent(eventKey: string, field: "what" | "transport" | "model" | "
   });
 }
 
-// The values carried on this journey: for each, the model carrying it (where more than one could) and
-// its values for the whole trip; and the carried models nothing here reads.
-function CarriedSettings({ data, nav, world, journey: j, set, result, editing }: { data: AppData; nav: Nav; world: string; journey: Journey; set: (patch: Partial<Journey>) => void; result: JourneyResult; editing: boolean }) {
-  const carriers = carriedModelsIn(data.items, world);
-  const inPlay = result.carried.plan;
-  const idle = carriers.filter((m) => !inPlay.some((p) => p.name === m.carries?.trim()));
-  const choose = (name: string, model: string | undefined) => {
-    const rest = (j.carried ?? []).filter((c) => c.name !== name);
-    set({ carried: model ? [...rest, { name, model }] : rest.length ? rest : undefined });
-  };
-  return (
-    <>
-      <p className="sub">Numbers carried from place to place (weariness, money): set off with a value, changed on the move, while waiting and on arriving. Only those a model on this journey reads are carried; the speed, a wait or another carried value reads them as they stood at the end of the previous slice of time.</p>
-      {inPlay.length === 0 && <p className="sub">None carried: no model on this journey reads one.</p>}
-      {inPlay.map((p) => (
-        <Sub key={p.name} title={p.name} says={`${p.model.name}${result.carried.end ? ` · ends at ${plain(Math.round(result.carried.end[p.name] * 100) / 100)}` : ""}`} changed={(j.carried ?? []).some((c) => c.name === p.name)}>
-          <PickField nav={nav} label="Carried by" editing={editing} value={j.carried?.find((c) => c.name === p.name)?.model} none={`(${p.model.name})`} options={carriers.filter((m) => m.carries?.trim() === p.name)} screen="model" set={(m) => choose(p.name, m)} inherited={p.model.key} />
-          <Locked editing={editing}><ValueBoxes model={p.model} values={j.values} set={(values) => set({ values })} /></Locked>
-        </Sub>
-      ))}
-      {idle.length > 0 && <p className="sub">Not carried here (nothing reads them): {idle.map((m, n) => <span key={m.key}>{n > 0 && ", "}<button className="link" onClick={() => nav.open({ name: "model", key: m.key })}>{m.carries} ({m.name})</button></span>)}.</p>}
-      {carriers.length === 0 && <Locked editing={editing}><div className="buttons"><button onClick={() => data.setItems(addReadyMadeModels(data.items, world))}>+ Add the ready-made models (weariness, carried)</button></div></Locked>}
-    </>
-  );
+// A new model, once saved, is added to the journey's list.
+function addOnEvent(eventKey: string) {
+  return (items: Item[], key: string): Item[] => items.map((i) => (i.kind === "event" && i.key === eventKey ? { ...i, journey: { ...(i.journey ?? { places: [], links: [] }), ...addJourneyModel(items, i.journey ?? { places: [], links: [] }, key) } } : i));
 }
 
 // What a trip-wide input comes to on the first stretch that reads it, as a hint: "10 (the model's default)".
@@ -520,7 +540,8 @@ function JourneyResults({ data, nav, result, nameOf }: { data: AppData; nav: Nav
   const at = positionAt(data.items, result, t);
   const flags = result.flags;
   // Carried values (owner, 11 Dec): as left from each stretch's start and as reached at its end.
-  const carriedNames = result.carried.plan.map((p) => p.name);
+  // A column per carried value, by its model (named by its model too where two carry the same name).
+  const carriedCols = result.carried.plan.map((p) => ({ key: p.key, label: result.carried.plan.filter((x) => x.name === p.name).length > 1 ? `${p.name} (${p.model.name})` : p.name }));
   const nowCarried = carriedAtTime(result, t);
   const num = (v: number | undefined) => (v === undefined ? "?" : plain(Math.round(v * 100) / 100));
   const carriedAt = (index: number) => result.carried.at.find((a) => a.index === index);
@@ -539,7 +560,7 @@ function JourneyResults({ data, nav, result, nameOf }: { data: AppData; nav: Nav
             <input type="range" min={0} max={top} step={result.whole ? 1 : 0.05} value={t} onChange={(e) => setTime(Number(e.target.value))} aria-label="Time since setting off" />
           </div>
           <p className="journey-where"><b>{at.text}</b></p>
-          {nowCarried && <p className="sub journey-carried">{carriedNames.map((n) => `${n} ${num(nowCarried[n])}`).join(" · ")}</p>}
+          {nowCarried && <p className="sub journey-carried">{carriedCols.map((c) => `${c.label} ${num(nowCarried[c.key])}`).join(" · ")}</p>}
           <RouteStrip result={result} t={t} nameOf={nameOf} />
           <p className="sub">{result.end !== undefined ? `Started ${nameOf(result.arrivals[0]?.place)}, at time 0 · arrives ${nameOf(result.arrivals[result.arrivals.length - 1]?.place)}, ${timeWords(result, result.end)}.` : "The arrival isn't known: see the flags."}</p>
         </section>
@@ -548,7 +569,7 @@ function JourneyResults({ data, nav, result, nameOf }: { data: AppData; nav: Nav
         <CardFold card="event" id="journey-adds-up" title="How it adds up" startOpen>
           <div className="grid-wrap">
             <table className="grid journey-table">
-              <thead><tr><th>Stretch, and how</th><th>Wait</th><th>Takes</th><th>Arrives</th>{carriedNames.map((n) => <th key={n}>{n}</th>)}</tr></thead>
+              <thead><tr><th>Stretch, and how</th><th>Wait</th><th>Takes</th><th>Arrives</th>{carriedCols.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
               <tbody>
                 {result.legs.map((leg) => (
                   <tr key={leg.index}>
@@ -560,10 +581,10 @@ function JourneyResults({ data, nav, result, nameOf }: { data: AppData; nav: Nav
                     <td>{leg.wait ? <>{plain(leg.wait)}{result.nodes[leg.index]?.how === "worked out" ? <div className="sub">{result.nodes[leg.index].model?.name}: {result.nodes[leg.index].rateText}</div> : null}</> : ""}</td>
                     <td>{leg.start !== undefined && leg.end !== undefined ? plain(leg.end - leg.start) : "?"}</td>
                     <td>{leg.end !== undefined ? timeWords(result, leg.end) : "?"}</td>
-                    {carriedNames.map((n) => <td key={n}>{num(carriedAt(leg.index)?.left?.[n])} → {num(carriedAt(leg.index + 1)?.arrived?.[n])}</td>)}
+                    {carriedCols.map(({ key: n }) => <td key={n}>{num(carriedAt(leg.index)?.left?.[n])} → {num(carriedAt(leg.index + 1)?.arrived?.[n])}</td>)}
                   </tr>
                 ))}
-                <tr className="sub-row"><td>Total</td><td>{plain(result.legs.reduce((s, l) => s + l.wait, 0)) || ""}</td><td>{result.end !== undefined ? plain(result.end) : "?"}</td><td>{result.end !== undefined ? timeWords(result, result.end) : "?"}</td>{carriedNames.map((n) => <td key={n}>{num(result.carried.end?.[n])}</td>)}</tr>
+                <tr className="sub-row"><td>Total</td><td>{plain(result.legs.reduce((s, l) => s + l.wait, 0)) || ""}</td><td>{result.end !== undefined ? plain(result.end) : "?"}</td><td>{result.end !== undefined ? timeWords(result, result.end) : "?"}</td>{carriedCols.map(({ key: n }) => <td key={n}>{num(result.carried.end?.[n])}</td>)}</tr>
               </tbody>
             </table>
           </div>

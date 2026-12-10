@@ -7,7 +7,9 @@
 // connection"). Core: src/world/journeys.ts.
 
 import type { ReactNode } from "react";
-import type { Journey, JourneyValue, Link, Model } from "../../../items/items";
+import type { Item, Journey, JourneyValue, Link, Model } from "../../../items/items";
+import type { CarriedPlan } from "../../../world/carried";
+import { boundModel, HOW_FAST, JOURNEY, WAIT } from "../../../world/journey-models";
 import { featuresAtNode, featuresOnStretch, characteristicsOf, connectorsBetween, kindSettingsFor, nodeCharacteristics, offAtNode, offOnStretch, partsWords, routeName, splitPoints, SOURCE_WORDS, type CarriedResult, type Characteristic, type InputValue, type Leg, type NodeWait, type StretchFeature } from "../../../world/journeys";
 import { linkKindsIn, thingKindsIn, thingsIn } from "../../../world/world";
 import { transportChoices, type Choice } from "../../../world/movers";
@@ -239,6 +241,11 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
 
 // A node's own settings: a wait (overriding), a wait model and its values, its features (each, or all,
 // switched off), and the place as the journey reads it. `end`: the last place (nothing sets off from it).
+// The model the journey itself takes a variable from (how fast; the wait): what a level below inherits.
+function topModel(items: Item[], j: Journey, variable: string): string | undefined {
+  return boundModel(items, j, JOURNEY, variable)?.key;
+}
+
 export function NodeFold({ data, nav, journey: j, place, node, set, editing, waitModels, end, carried }: {
   data: AppData; nav: Nav; journey: Journey; place: string; node?: NodeWait; set: (patch: Partial<Journey>) => void; editing: boolean; waitModels: Model[]; end?: boolean;
   carried?: CarriedResult; // the values carried on the journey, to show and set here
@@ -249,7 +256,7 @@ export function NodeFold({ data, nav, journey: j, place, node, set, editing, wai
   const off = offAtNode(data.items, j, place);
   const features = featuresAtNode(data.items, place, off);
   const chars = nodeCharacteristics(data.items, place, off);
-  const model = node?.model ?? waitModels.find((m) => m.key === (own?.model ?? kind?.model ?? j.waitModel));
+  const model = node?.model ?? waitModels.find((m) => m.key === (own?.model ?? kind?.model ?? topModel(data.items, j, WAIT)));
   const nameOf = (key: string) => routeName(data.items, key);
   const holder = alongParts(place)?.holder; // an entry along a road or connector: what it sits along
   const howWords = node ? (node.how === "worked out" ? `${plain(node.wait)}, worked out` : node.how === "given on its item type" ? `${plain(node.wait)}, from its item type` : "") : "";
@@ -265,7 +272,7 @@ export function NodeFold({ data, nav, journey: j, place, node, set, editing, wai
               <TextBox className="field-box" value={own?.wait ?? ""} placeholder={howWords || "none (overrides any worked out)"} onSave={(v) => setOwn({ wait: v || undefined })} />
             </div>
           </Locked>
-          <PickField nav={nav} label="Wait model" editing={editing} value={own?.model} none="(as its item type or the journey)" options={waitModels} screen="model" set={(m) => setOwn({ model: m })} inherited={kind?.model ?? j.waitModel} />
+          <PickField nav={nav} label="Wait model" editing={editing} value={own?.model} none="(as its item type or the journey)" options={waitModels} screen="model" set={(m) => setOwn({ model: m })} inherited={kind?.model ?? topModel(data.items, j, WAIT)} />
           {model && (
             <Locked editing={editing}>
               <ValueBoxes model={model} values={own?.values} set={(values) => setOwn({ values })} hint={(input) => {
@@ -288,7 +295,11 @@ export function NodeFold({ data, nav, journey: j, place, node, set, editing, wai
 function CarriedHere({ carried, place, index, own, editing, set }: { carried: CarriedResult; place: string; index?: number; own?: JourneyValue[]; editing: boolean; set: (v: JourneyValue[] | undefined) => void }) {
   const at = carried.at.find((a) => (index !== undefined ? a.index === index : a.place === place && !a.left));
   const num = (v: number | undefined) => (v === undefined ? "?" : plain(Math.round(v * 100) / 100));
-  const says = carried.plan.map((p) => `${p.name} ${num(at?.arrived?.[p.name])}${at?.left && at.arrived && at.left[p.name] !== at.arrived[p.name] ? ` → ${num(at.left[p.name])}` : ""}`).join(" · ");
+  // Each value by its model; named by what it carries, and by its model too where two carry the same.
+  const twice = (p: CarriedPlan) => carried.plan.filter((x) => x.name === p.name).length > 1;
+  const label = (p: CarriedPlan) => (twice(p) ? `${p.name} (${p.model.name})` : p.name);
+  const id = (p: CarriedPlan) => (twice(p) ? p.key : p.name); // set by its name where that's enough
+  const says = carried.plan.map((p) => `${label(p)} ${num(at?.arrived?.[p.key])}${at?.left && at.arrived && at.left[p.key] !== at.arrived[p.key] ? ` → ${num(at.left[p.key])}` : ""}`).join(" · ");
   const valueOf = (name: string) => own?.find((v) => v.input === name)?.value ?? "";
   const put = (name: string, value: string) => {
     const rest = (own ?? []).filter((v) => v.input !== name);
@@ -300,9 +311,9 @@ function CarriedHere({ carried, place, index, own, editing, set }: { carried: Ca
       <p className="sub">As reached{at?.left ? ", then as left after the wait" : ""}: {says}. Set one here to override it on arriving.</p>
       <Locked editing={editing}>
         {carried.plan.map((p) => (
-          <div className="field" key={p.name}>
-            <span className="label">{valueOf(p.name) ? "◆ " : ""}{p.name}</span>
-            <TextBox className="field-box" value={valueOf(p.name)} placeholder={`as worked out (${num(at?.arrived?.[p.name])})`} onSave={(v) => put(p.name, v)} />
+          <div className="field" key={p.key}>
+            <span className="label">{valueOf(id(p)) ? "◆ " : ""}{label(p)}</span>
+            <TextBox className="field-box" value={valueOf(id(p))} placeholder={`as worked out (${num(at?.arrived?.[p.key])})`} onSave={(v) => put(id(p), v)} />
           </div>
         ))}
       </Locked>
@@ -328,13 +339,13 @@ export function NetworkSettings({ data, nav, world, journey: j, set, models, edi
       <p className="sub">For every stretch of a network type on the route: a model, a transport (boat on rivers), values and features of its own; a stretch's own settings still win.</p>
       {shown.map((t) => {
         const own = (j.networks ?? []).find((n) => n.networkType === t.key);
-        const model = models.find((m) => m.key === (own?.model ?? j.model));
+        const model = models.find((m) => m.key === (own?.model ?? topModel(data.items, j, HOW_FAST)));
         const features = routeLinks.filter((l) => linkKindIs(data.items, l.linkKind, t.key)).flatMap((l) => featuresOnStretch(data.items, l, offOnStretch(data.items, j, l)));
         return (
           <details key={t.key} className="fold network-settings">
             <summary>{t.name}{own ? " ◆" : ""}</summary>
             <Sub title="Model, transport and values" says={[model?.name, (own?.transport || j.transport) ? `by ${things.find((x) => x.key === (own?.transport || j.transport))?.name ?? "?"}` : ""].filter(Boolean).join(" · ")} changed={!!(own?.model || own?.transport || own?.values?.length)}>
-              <PickField nav={nav} label="Model" editing={editing} value={own?.model} none="(as the journey)" options={models} screen="model" set={(model) => put(t.key, { model })} inherited={j.model} />
+              <PickField nav={nav} label="Model" editing={editing} value={own?.model} none="(as the journey)" options={models} screen="model" set={(model) => put(t.key, { model })} inherited={topModel(data.items, j, HOW_FAST)} />
               <PickField nav={nav} label="Transport" editing={editing} value={own?.transport} none="(as the journey)" options={transportChoices(data.items, world)} screen="place" set={(transport) => put(t.key, { transport })} inherited={j.transport} />
               <Locked editing={editing}>
                 {model && <ValueBoxes model={model} values={own?.values} set={(values) => put(t.key, { values })} withLength />}
@@ -364,7 +375,7 @@ export function KindSettings({ data, nav, world, journey: j, set, editing, waitM
       <p className="sub">For every place of an item type on the route (and its flavours): a wait, a wait model and its values, and features to leave out; a place's own settings still win.</p>
       {shown.map((k) => {
         const own = (j.kinds ?? []).find((x) => x.kind === k.key);
-        const model = waitModels.find((m) => m.key === (own?.model ?? j.waitModel));
+        const model = waitModels.find((m) => m.key === (own?.model ?? topModel(data.items, j, WAIT)));
         const ofIt = nodes.filter((p) => things.some((t) => t?.key === p && t.kind === "thing" && t.kinds.some((x) => kindLine(data.items, world, x).some((y) => y.key === k.key))));
         const features = ofIt.flatMap((p) => featuresAtNode(data.items, p, offAtNode(data.items, j, p)));
         return (
@@ -377,7 +388,7 @@ export function KindSettings({ data, nav, world, journey: j, set, editing, waitM
                   <TextBox className="field-box" value={own?.wait ?? ""} placeholder="none (overrides any worked out)" onSave={(v) => put(k.key, { wait: v || undefined })} />
                 </div>
               </Locked>
-              <PickField nav={nav} label="Wait model" editing={editing} value={own?.model} none="(as the journey)" options={waitModels} screen="model" set={(model) => put(k.key, { model })} inherited={j.waitModel} />
+              <PickField nav={nav} label="Wait model" editing={editing} value={own?.model} none="(as the journey)" options={waitModels} screen="model" set={(model) => put(k.key, { model })} inherited={topModel(data.items, j, WAIT)} />
               <Locked editing={editing}>
                 {model && <ValueBoxes model={model} values={own?.values} set={(values) => put(k.key, { values })} />}
               </Locked>

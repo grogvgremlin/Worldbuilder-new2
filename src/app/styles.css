@@ -690,3 +690,9 @@ fieldset.locked:disabled button.on { opacity: 1; }
 /* An item template's presets (owner, 10 Dec), laid out as feature presets (.feature-row). */
 .preset-pick { width: auto; }
 .preset-new { flex: 1 1 12em; }
+
+/* A model, transport or what moves, with Open beside it (owner, 10 Dec). */
+.pick-field { display: flex; align-items: center; gap: 8px; }
+.pick-field .locked-wrap { flex: 1; min-width: 0; }
+.pick-field select { width: 100%; }
+.pick-field .pick-open { white-space: nowrap; }

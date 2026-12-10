@@ -972,7 +972,7 @@ export const Model = z.strictObject({
   // formula is how long a stop takes, reading the place's characteristics.
   measure: z.enum(["length", "places", "wait"]),
   rate: z.string(), // how fast, per unit of time: "speed", "max(lowest, start - drop * floor(t))"
-  unit: z.string().optional(), // the unit of time the rate is per; absent: day
+  unit: z.string().optional(), // no longer read (owner, 11 Dec: everything is per unit time); kept so older saves still load
   steps: z.enum(["continuous", "whole"]).optional(), // whole: progress is read at each whole unit; absent: continuous
   inputs: z.array(ModelInput),
 });

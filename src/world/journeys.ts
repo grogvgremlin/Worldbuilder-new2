@@ -46,35 +46,35 @@ export function newEvent(items: Item[], world: string, name: string, extra: Part
 // the owner's own, to change freely or copy as a start for another.
 export const READY_MADE: Omit<Model, "key" | "kind" | "world">[] = [
   {
-    name: "Places per day",
-    about: "A set number of places reached each day, however far apart they are.",
+    name: "Places per unit time",
+    about: "A set number of places reached each unit of time, however far apart they are.",
     measure: "places",
     rate: "places",
-    inputs: [{ name: "places", about: "places reached a day", default: "2" }],
+    inputs: [{ name: "places", about: "places reached per unit time", default: "2" }],
   },
   {
-    name: "Distance per day",
-    about: "A set distance each day, read at the end of each day (where he is each evening).",
+    name: "Distance per unit time",
+    about: "A set distance each unit of time, read at the end of each whole unit.",
     measure: "length",
     rate: "distance",
     steps: "whole",
-    inputs: [{ name: "distance", about: "miles a day", default: "10" }],
+    inputs: [{ name: "distance", about: "distance per unit time", default: "10" }],
   },
   {
     name: "Speed",
     about: "A set speed, read from the transport, the traveller or the connector (a field called speed), else 10.",
     measure: "length",
     rate: "speed",
-    inputs: [{ name: "speed", about: "miles a day", default: "10" }],
+    inputs: [{ name: "speed", about: "distance per unit time", default: "10" }],
   },
   {
     name: "Weariness, stepped",
-    about: "Slower each day by a set amount, never below the lowest; the speed changes at the end of each day.",
+    about: "Slower each unit of time by a set amount, never below the lowest; the speed changes at the end of each whole unit.",
     measure: "length",
     rate: "max(lowest, start - drop * floor(t))",
     inputs: [
-      { name: "start", about: "miles a day when setting off", default: "12" },
-      { name: "drop", about: "miles a day lost each day", default: "2" },
+      { name: "start", about: "speed when setting off", default: "12" },
+      { name: "drop", about: "speed lost per unit time", default: "2" },
       { name: "lowest", about: "never slower than this", default: "6" },
     ],
   },
@@ -84,20 +84,20 @@ export const READY_MADE: Omit<Model, "key" | "kind" | "world">[] = [
     measure: "length",
     rate: "max(lowest, start - drop * t)",
     inputs: [
-      { name: "start", about: "miles a day when setting off", default: "12" },
-      { name: "drop", about: "miles a day lost each day", default: "2" },
+      { name: "start", about: "speed when setting off", default: "12" },
+      { name: "drop", about: "speed lost per unit time", default: "2" },
       { name: "lowest", about: "never slower than this", default: "6" },
     ],
   },
   {
     name: "Weariness, halving",
-    about: "The speed above the lowest halves every few days (exponential decay).",
+    about: "The speed above the lowest halves every so often (exponential decay).",
     measure: "length",
     rate: "lowest + (start - lowest) * 0.5 ^ (t / half)",
     inputs: [
-      { name: "start", about: "miles a day when setting off", default: "12" },
+      { name: "start", about: "speed when setting off", default: "12" },
       { name: "lowest", about: "never slower than this", default: "6" },
-      { name: "half", about: "days for the speed above the lowest to halve", default: "2" },
+      { name: "half", about: "time for the speed above the lowest to halve", default: "2" },
     ],
   },
 ];
@@ -109,12 +109,15 @@ READY_MADE.push({
   about: "Waits at a place on the way as long as its rest adds up to: its own rest field and its features' (a rest house's), else none.",
   measure: "wait",
   rate: "rest",
-  inputs: [{ name: "rest", about: "days spent there", default: "0" }],
+  inputs: [{ name: "rest", about: "time spent there", default: "0" }],
 });
 
 // The ready-made models not in the world yet (by name), added.
+// Ready-made models added before 11 Dec, under their earlier names: already there, not added again.
+const EARLIER_NAMES: Record<string, string> = { "Places per day": "Places per unit time", "Distance per day": "Distance per unit time" };
+
 export function addReadyMadeModels(items: Item[], world: string): Item[] {
-  const have = new Set(modelsIn(items, world).map((m) => m.name));
+  const have = new Set(modelsIn(items, world).map((m) => EARLIER_NAMES[m.name] ?? m.name));
   const out = [...items];
   for (const m of READY_MADE) if (!have.has(m.name)) out.push({ ...structuredClone(m), key: newKey(out, world, "model", m.name), kind: "model", world });
   return out;
@@ -122,7 +125,7 @@ export function addReadyMadeModels(items: Item[], world: string): Item[] {
 
 // --- A model's own checks ----------------------------------------------------------------------------
 
-// Names every formula can read without an input: t (time since setting off, in the model's unit) and
+// Names every formula can read without an input: t (time since setting off, in units of time) and
 // length (this stretch's length).
 export const BUILT_IN: { name: string; about: string }[] = [
   { name: "t", about: "time since setting off" },
@@ -172,7 +175,7 @@ export type Leg = {
   link?: Link;
   direction?: "from to" | "to from"; // travelling along the link's way, or against it
   model?: Model;
-  length?: number; // in the connector's measure (miles), if known
+  length?: number; // in the connector's measure, if known
   wait: number; // time spent at `from` before setting off on it
   start?: number; // time set off on it
   end?: number; // time it's reached; absent: unknown
@@ -188,17 +191,17 @@ export type JourneyResult = {
   nodes: NodeWait[]; // each place set off from, with its wait and how it came
   end?: number; // when it reaches the last place
   flags: JourneyFlag[];
-  unit: string; // the trip model's unit: day
+  unit: string; // always "unit time" (owner, 11 Dec: time in the world is for later; everything is per unit time)
   whole: boolean; // read at whole units (the trip model's steps)
 };
 
-const STEP = 1 / 256; // the slice of time a rate is worked out over (a power of two, so whole days fall on it)
+const STEP = 1 / 256; // the slice of time a rate is worked out over (a power of two, so whole units fall on it)
 const LIMIT = 10000; // units: a section not done by then never ends (a rate of 0)
 
 export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
   const flags: JourneyFlag[] = [];
   const tripModel = modelOf(items, journey.model);
-  const unit = tripModel?.unit || "day";
+  const unit = UNIT_TIME;
   const result: JourneyResult = { legs: [], arrivals: [], nodes: [], flags, unit, whole: tripModel?.steps === "whole" };
   if (journey.places.length < 2) {
     flags.push({ level: "info", why: journey.places.length ? "The route has one place: add where he goes next." : "No route yet." });
@@ -225,7 +228,6 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
         now = took;
       }
     } else known = false;
-    if (leg.model && tripModel && (leg.model.unit || "day") !== unit) flags.push({ level: "warn", leg: n, why: `${leg.model.name} is per ${leg.model.unit || "day"}, the journey per ${unit}: not converted yet.` });
     result.legs.push(leg);
     result.arrivals.push({ place: leg.to, time: known ? leg.end : undefined });
   });
@@ -780,7 +782,7 @@ export function positionAt(items: Item[], result: JourneyResult, time: number): 
     }
   }
   const last = result.legs[result.legs.length - 1];
-  return { text: `At ${nameOf(items, last.to)}: arrived ${dayWords(result, result.end!)}.`, at: last.to, state: "arrived" };
+  return { text: `At ${nameOf(items, last.to)}: arrived ${timeWords(result, result.end!)}.`, at: last.to, state: "arrived" };
 }
 
 // How far along a stretch, in its length where known, else as a share.
@@ -789,12 +791,15 @@ function along(leg: Leg, share: number): string {
   return share === 0.5 ? "Halfway" : `${Math.round(share * 100)}% of the way`;
 }
 
-// A time read out: "day 1.5"; with whole units, the unit it falls in ("in day 2").
-export function dayWords(result: JourneyResult, time: number): string {
-  if (!result.whole) return `${result.unit} ${plain(time)}`;
+// A time read out: "at time 1.5"; with whole units, the unit it falls in ("during time unit 2").
+// Time is a plain count of units of time from setting off (owner, 11 Dec: "call 'day' 'unit time' …
+// time as a feature of the world is something I'd want to address separately").
+export function timeWords(result: JourneyResult, time: number): string {
+  if (!result.whole) return `at time ${plain(time)}`;
   const whole = Math.ceil(time - 1e-9);
-  return Math.abs(whole - time) < 1e-9 ? `${result.unit} ${whole}` : `in ${result.unit} ${whole}`;
+  return Math.abs(whole - time) < 1e-9 ? `at time ${whole}` : `during time unit ${whole}`;
 }
+export const UNIT_TIME = "unit time";
 
 // --- Building a route (owner, 9 Dec: "selected on a diagram showing the networks … built from
 // diagrams. The route is nodes plus edges.") ----------------------------------------------------------

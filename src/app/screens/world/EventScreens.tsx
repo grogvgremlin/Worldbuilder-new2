@@ -12,7 +12,7 @@ import type { Nav } from "../../App";
 import { linkKindsIn, newKey, thingsIn } from "../../../world/world";
 import { linkKindOf, plainLinks } from "../../../world/links";
 import { linkKindIs } from "../../../world/kinds";
-import { BUILT_IN, READY_MADE, addReadyMadeModels, readsNamed, connectorsBetween, dayWords, eventsIn, modelProblems, modelsIn, newEvent, newModel, positionAt, reversedRoute, routeFromRoad, routeName, workOutJourney, type JourneyResult } from "../../../world/journeys";
+import { BUILT_IN, READY_MADE, addReadyMadeModels, readsNamed, connectorsBetween, timeWords, eventsIn, modelProblems, modelsIn, newEvent, newModel, positionAt, reversedRoute, routeFromRoad, routeName, workOutJourney, type JourneyResult } from "../../../world/journeys";
 import { KindSettings, NetworkSettings, NodeFold, OpenName, PickField, SourceWords, StretchRow, ValueBoxes, sourceWords } from "./journey-settings";
 import { plain, readFormula, workOut } from "../../../world/formula";
 import { SwipeRow } from "../../swipe";
@@ -39,7 +39,7 @@ export function EventList({ data, nav, world }: { data: AppData; nav: Nav; world
           const j = e.journey;
           const result = j ? workOutJourney(data.items, j) : undefined;
           const route = j && j.places.length ? `${nameOf(j.places[0])} → ${nameOf(j.places[j.places.length - 1])}` : "";
-          const arrives = result?.end !== undefined ? `arrives ${dayWords(result, result.end)}` : j && j.places.length > 1 ? "arrival not known" : "";
+          const arrives = result?.end !== undefined ? `arrives ${timeWords(result, result.end)}` : j && j.places.length > 1 ? "arrival not known" : "";
           return (
             <li key={e.key}>
               <SwipeRow action="Remove" onAction={() => remove(e)}>
@@ -76,7 +76,7 @@ export function ModelList({ data, nav, world }: { data: AppData; nav: Nav; world
             <SwipeRow action="Remove" onAction={() => remove(m)}>
               <button onClick={() => nav.open({ name: "model", key: m.key })}>
                 <span className="title"><span className="kind-lead">ƒ</span>{m.name}</span>
-                <span className="sub">{[`${m.rate} ${m.measure === "places" ? "places" : "a"} ${m.unit || "day"}`.replace(" a ", " per "), m.steps === "whole" ? `read each whole ${m.unit || "day"}` : "", used(m) ? `${used(m)} event${used(m) === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")}</span>
+                <span className="sub">{[`${m.rate} ${m.measure === "wait" ? "long" : m.measure === "places" ? "places per unit time" : "per unit time"}`, m.steps === "whole" ? "read each whole unit" : "", used(m) ? `${used(m)} event${used(m) === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")}</span>
               </button>
             </SwipeRow>
           </li>
@@ -129,7 +129,6 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
   if (!model) return <p className="hint">This model isn't in the world any more.</p>;
   const problems = modelProblems(model);
   const setInput = (n: number, patch: Partial<ModelInput>) => change({ inputs: model.inputs.map((x, i) => (i === n ? cleanInput({ ...x, ...patch }) : x)) });
-  const unit = model.unit || "day";
   const users = eventsIn(data.items, model.world).filter((e) => usesModel(e.journey, model.key));
 
   return (
@@ -142,7 +141,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
         <div className="field">
           <span className="label">What it works out</span>
           <select value={model.measure} onChange={(e) => change({ measure: e.target.value as Model["measure"] })}>
-            <option value="length">Travel, along each connector's length (miles)</option>
+            <option value="length">Travel, along each connector's length</option>
             <option value="places">Travel, by places: each stretch counts as one</option>
             <option value="wait">A wait at a stop: how long, from the place and its features</option>
           </select>
@@ -151,12 +150,8 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
           <span className="label">{model.measure === "wait" ? "How long" : "How fast"}</span>
           <TextBox className="field-box formula-box" value={model.rate} placeholder="a formula, e.g. speed × mud" onSave={(v) => change({ rate: v })} />
         </div>
-        <p className="sub">{model.measure === "places" ? "Places" : "Miles"} per {unit}. Reads its inputs below, and {BUILT_IN.map((b) => `${b.name} (${b.about})`).join(", ")}. Use + − × ÷ ^, brackets, and {"min, max, floor, ceil, round, abs, sqrt, exp, ln"}.</p>
-        <div className="field">
-          <span className="label">Per</span>
-          <TextBox className="field-box" value={model.unit ?? ""} placeholder="day" onSave={(v) => change({ unit: v || undefined })} />
-        </div>
-        <label className="choice"><input type="checkbox" checked={model.steps === "whole"} onChange={() => change({ steps: model.steps === "whole" ? undefined : "whole" })} /> <span>Read at each whole {unit}: where he is each evening, arriving "in day 2"</span></label>
+        <p className="sub">{model.measure === "wait" ? "In units of time." : model.measure === "places" ? "Places per unit time." : "Length per unit time."} Time is a plain count of units of time from setting off. Reads its inputs below, and {BUILT_IN.map((b) => `${b.name} (${b.about})`).join(", ")}. Use + − × ÷ ^, brackets, and {"min, max, floor, ceil, round, abs, sqrt, exp, ln"}.</p>
+        <label className="choice"><input type="checkbox" checked={model.steps === "whole"} onChange={() => change({ steps: model.steps === "whole" ? undefined : "whole" })} /> <span>Read at each whole unit of time: where he is at the end of each, arriving "during time unit 2"</span></label>
       </Locked>
       {problems.length > 0 && <ul className="plain warn">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
 
@@ -205,7 +200,7 @@ function ModelTry({ model }: { model: Model }) {
     <div className="grid-wrap">
       <table className="grid">
         <thead><tr><th>t</th>{times.map((t) => <th key={t}>{t}</th>)}</tr></thead>
-        <tbody><tr><td>{model.measure === "wait" ? `${model.unit || "day"}s waiting` : `${model.measure === "places" ? "places" : "miles"} / ${model.unit || "day"}`}</td>{times.map((t) => <td key={t}>{plain(workOut(read.formula!, { ...values, t }))}</td>)}</tr></tbody>
+        <tbody><tr><td>{model.measure === "wait" ? "time waiting" : `${model.measure === "places" ? "places" : "length"} per unit time`}</td>{times.map((t) => <td key={t}>{plain(workOut(read.formula!, { ...values, t }))}</td>)}</tr></tbody>
       </table>
     </div>
   );
@@ -368,7 +363,7 @@ function RouteEditor({ data, nav, event, journey: j, set, result, editing, model
             <li key={`${place}|${n}`}>
               <div className="route-place">
                 <button className="link" onClick={() => nav.open({ name: "place", key: place })}>{nameOf(place)}</button>
-                <span className="sub">{reached !== undefined ? (n === 0 ? "sets off, " + dayWords(result, 0) : dayWords(result, reached)) : n > 0 ? "not known" : ""}{node?.wait ? ` · waits ${plain(node.wait)}` : ""}</span>
+                <span className="sub">{reached !== undefined ? (n === 0 ? "sets off, " + timeWords(result, 0) : timeWords(result, reached)) : n > 0 ? "not known" : ""}{node?.wait ? ` · waits ${plain(node.wait)}` : ""}</span>
                 <Locked editing={editing}>
                   <span className="order-arrows">
                     <button className="link" aria-label="Up" disabled={n === 0} onClick={() => movePlace(n, -1)}>↑</button>
@@ -435,7 +430,6 @@ function JourneyResults({ data, nav, result, nameOf }: { data: AppData; nav: Nav
   const t = Math.min(time, top);
   const at = positionAt(data.items, result, t);
   const flags = result.flags;
-  const unit = result.unit;
 
   return (
     <>
@@ -447,12 +441,12 @@ function JourneyResults({ data, nav, result, nameOf }: { data: AppData; nav: Nav
       {result.legs.length > 0 && (
         <section className="journey-now">
           <div className="journey-time">
-            <span className="label">{unit[0].toUpperCase() + unit.slice(1)} {plain(t)}</span>
+            <span className="label">Time {plain(t)}</span>
             <input type="range" min={0} max={top} step={result.whole ? 1 : 0.05} value={t} onChange={(e) => setTime(Number(e.target.value))} aria-label="Time since setting off" />
           </div>
           <p className="journey-where"><b>{at.text}</b></p>
           <RouteStrip result={result} t={t} nameOf={nameOf} />
-          <p className="sub">{result.end !== undefined ? `Started ${nameOf(result.arrivals[0]?.place)}, ${unit} 0 · arrives ${nameOf(result.arrivals[result.arrivals.length - 1]?.place)}, ${dayWords(result, result.end)}.` : "The arrival isn't known: see the flags."}</p>
+          <p className="sub">{result.end !== undefined ? `Started ${nameOf(result.arrivals[0]?.place)}, at time 0 · arrives ${nameOf(result.arrivals[result.arrivals.length - 1]?.place)}, ${timeWords(result, result.end)}.` : "The arrival isn't known: see the flags."}</p>
         </section>
       )}
       {result.legs.length > 0 && (
@@ -470,10 +464,10 @@ function JourneyResults({ data, nav, result, nameOf }: { data: AppData; nav: Nav
                     </td>
                     <td>{leg.wait ? <>{plain(leg.wait)}{result.nodes[leg.index]?.how === "worked out" ? <div className="sub">{result.nodes[leg.index].model?.name}: {result.nodes[leg.index].rateText}</div> : null}</> : ""}</td>
                     <td>{leg.start !== undefined && leg.end !== undefined ? plain(leg.end - leg.start) : "?"}</td>
-                    <td>{leg.end !== undefined ? dayWords(result, leg.end) : "?"}</td>
+                    <td>{leg.end !== undefined ? timeWords(result, leg.end) : "?"}</td>
                   </tr>
                 ))}
-                <tr className="sub-row"><td>Total</td><td>{plain(result.legs.reduce((s, l) => s + l.wait, 0)) || ""}</td><td>{result.end !== undefined ? plain(result.end) : "?"}</td><td>{result.end !== undefined ? dayWords(result, result.end) : "?"}</td></tr>
+                <tr className="sub-row"><td>Total</td><td>{plain(result.legs.reduce((s, l) => s + l.wait, 0)) || ""}</td><td>{result.end !== undefined ? plain(result.end) : "?"}</td><td>{result.end !== undefined ? timeWords(result, result.end) : "?"}</td></tr>
               </tbody>
             </table>
           </div>

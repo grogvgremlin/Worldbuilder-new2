@@ -193,7 +193,7 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
         </select>
       </Locked>
       {linkKey && <span className="sub"><button className="link" onClick={() => nav.open({ name: "link", key: linkKey })}>Open the connector</button></span>}
-      {leg?.model && <span className="sub"><OpenName nav={nav} screen="model" item={leg.model} />: {leg.rateText}{time !== undefined ? ` · ${plain(time)} ${model?.unit || "day"}s` : ""}{own ? " · ◆" : ""}</span>}
+      {leg?.model && <span className="sub"><OpenName nav={nav} screen="model" item={leg.model} />: {leg.rateText}{time !== undefined ? ` · takes ${plain(time)}` : ""}{own ? " · ◆" : ""}</span>}
       {linkKey && (
         <details className="fold stretch-own">
           <summary>This stretch's own settings{own ? " ◆" : ""}</summary>

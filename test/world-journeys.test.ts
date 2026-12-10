@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { ModelInput, type Item, type Journey, type Model, type Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
-import { addReadyMadeModels, modelProblems, modelsIn, positionAt, workOutJourney, newModel, dayWords } from "../src/world/journeys";
+import { addReadyMadeModels, modelProblems, modelsIn, positionAt, workOutJourney, newModel, timeWords } from "../src/world/journeys";
 import { readBack, readFormula, workOut } from "../src/world/formula";
 
 const W = "mine";
@@ -51,13 +51,13 @@ describe("the formula", () => {
 describe("the simple models (§5's table)", () => {
   it("1. two places a day", () => {
     const w = world();
-    expect(arrivals(w.items, w.journey("Places per day"))).toEqual([0.5, 1, 1.5]);
+    expect(arrivals(w.items, w.journey("Places per unit time"))).toEqual([0.5, 1, 1.5]);
   });
 
   it("2. ten miles a day, read at whole days", () => {
     const w = world();
-    const result = workOutJourney(w.items, w.journey("Distance per day"));
-    expect(result.arrivals.slice(1).map((a) => dayWords(result, a.time!))).toEqual(["day 1", "in day 2", "day 4"]);
+    const result = workOutJourney(w.items, w.journey("Distance per unit time"));
+    expect(result.arrivals.slice(1).map((a) => timeWords(result, a.time!))).toEqual(["at time 1", "during time unit 2", "at time 4"]);
   });
 
   it("3. a speed of ten a day", () => {
@@ -78,12 +78,12 @@ describe("where he is", () => {
     const result = workOutJourney(w.items, w.journey("Speed"));
     expect(positionAt(w.items, result, 0).text).toBe("At Averheim, setting off.");
     expect(positionAt(w.items, result, 2).text).toBe("5 from Hof towards Streissen.");
-    expect(positionAt(w.items, result, 9).text).toBe("At Streissen: arrived day 4.");
+    expect(positionAt(w.items, result, 9).text).toBe("At Streissen: arrived at time 4.");
   });
 
   it("with whole days, where he was at the end of the day", () => {
     const w = world();
-    const result = workOutJourney(w.items, w.journey("Distance per day"));
+    const result = workOutJourney(w.items, w.journey("Distance per unit time"));
     expect(positionAt(w.items, result, 2.9).text).toBe("5 from Hof towards Streissen.");
   });
 
@@ -153,7 +153,7 @@ describe("flags", () => {
     const w = world([10, undefined, 25]);
     expect(arrivals(w.items, w.journey("Speed"))).toEqual([1, undefined, undefined]);
     expect(workOutJourney(w.items, w.journey("Speed")).flags.some((f) => f.level === "break" && /no length/.test(f.why))).toBe(true);
-    expect(arrivals(w.items, w.journey("Places per day"))).toEqual([0.5, 1, 1.5]);
+    expect(arrivals(w.items, w.journey("Places per unit time"))).toEqual([0.5, 1, 1.5]);
   });
 
   it("a gap in the route is flagged and he stops", () => {

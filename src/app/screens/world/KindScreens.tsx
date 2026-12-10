@@ -2,6 +2,7 @@
 // configuration in the app"). Design: design/world-structure.md §2 (kinds are world content; their
 // fields are offered, not exclusive; several kinds per thing), §3 (each link kind declared once:
 // direction, hierarchy, what it expects at each end; the app warns, never blocks).
+import { groupsOfKind } from "../../../world/kind-groups";
 import { ChildCards } from "./child-cards";
 import { useEffect, useRef, useState } from "react";
 import type { Feature, Item, LinkKind, ThingKind } from "../../../items/items";
@@ -109,6 +110,8 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
           {parentChoices.map(({ kind: k, depth }) => <option key={k.key} value={k.key}>{"  ".repeat(depth)}{k.name}</option>)}
         </select>
       </label>
+      <label className="choice"><input type="checkbox" checked={!!kind.tucked} onChange={() => change({ tucked: kind.tucked ? undefined : true })} /> <span>Tuck away in Kinds: a generic parent, left out of the lists unless asked (its flavours still show)</span></label>
+      {!isDraft && groupsOfKind(data.items, kind.world, kind.key).length > 0 && <p className="sub">In the groups {groupsOfKind(data.items, kind.world, kind.key).map((g) => g.name).join(", ")} (Kinds → Board).</p>}
       </Locked>
       {flavours.length > 0 && (
         <p className="sub">Its flavours: {flavours.map((f, n) => <span key={f.key}>{n > 0 && ", "}<button className="link" onClick={() => nav.open({ name: "thing-kind", key: f.key })}>{f.name}</button></span>)}</p>

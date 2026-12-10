@@ -224,3 +224,28 @@ export function stepsAround(order: string[], key: string): { before?: string; af
   if (at < 0 || order.length < 2) return { at };
   return { before: order[(at - 1 + order.length) % order.length], after: order[(at + 1) % order.length], at };
 }
+
+// Everything not shown in a view's list (owner, 11 Dec: "diagram lists show all should be adding a box
+// which shows everything that's not in the view … on a single tree anything that's not in a tree and
+// not Loose and not out of scope is completely hidden, and those were the things I wanted to expose"):
+// each item in none of `shown`, with where it is instead (the trees, networks and groups it's in).
+export function elsewhereOf(items: Item[], world: string, shown: Set<string>): { thing: Thing; where: string }[] {
+  const kinds = new Map(linkKindsIn(items, world).map((k) => [k.key, k]));
+  const where = new Map<string, Set<string>>();
+  const note = (thing: string | undefined, what: string | undefined) => {
+    if (!thing || !what) return;
+    if (!where.has(thing)) where.set(thing, new Set());
+    where.get(thing)!.add(what);
+  };
+  for (const l of linksIn(items, world)) {
+    const kind = kinds.get(l.linkKind);
+    const name = !kind ? undefined : kind.hierarchy === "several parents" ? `group ${items.find((i) => i.key === l.to)?.name ?? "?"}` : `${kind.hierarchy === "one parent" ? "tree" : "network"} ${kind.name}`;
+    note(l.from, name);
+    if (kind?.hierarchy !== "several parents") note(l.to, name);
+  }
+  for (const k of linkKindsOf(items, world, "one parent")) for (const key of k.inScope ?? []) note(key, `tree ${k.name}`);
+  return thingsIn(items, world)
+    .filter((t) => !shown.has(t.key))
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((t) => ({ thing: t, where: [...(where.get(t.key) ?? [])].join(", ") || "not taken by this view" }));
+}

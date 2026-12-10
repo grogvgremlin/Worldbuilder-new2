@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from "react";
 import type { Item, Link, LinkKind, Thing } from "../../../items/items";
 import { bringIntoScope, descendantsOf, differencesOf, holdersOf, isInScope, looseItems, pathOf, removeBranchFromScope, removeFromScope, setParent, setParentWithBranch } from "../../../world/places";
-import { groupOfBox, kindsOfView, memberOfBox, networkOfThing, outOfScope, treesOfView } from "../../../world/views";
+import { elsewhereOf, groupOfBox, kindsOfView, memberOfBox, networkOfThing, outOfScope, treesOfView } from "../../../world/views";
 import { addToGroup, membersOf, broughtByGroupIn, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupsOf, removeFromGroup, type Brings, type Membership } from "../../../world/groups";
 import { cloneLinkKind, kindsForNewItems, linkKindsOf } from "../../../world/kinds";
 import { groupKindFor } from "../../../world/bulk";
@@ -209,6 +209,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   const [scopeShown, setScopeShown] = useKept(`diagram-scope|${world}`, false);
   // Diagram or List (owner, 28 Nov: "a tab in diagrams"): the same view, as lists to move in bulk.
   const [tab, setTab] = useKept<"diagram" | "list">(`diagram-tab|${world}`, "diagram");
+  const [showAll, setShowAll] = useKept<boolean>(`diagram-list-all|${world}`, false); // the list's Everything else
   const [scopePicked, setScopePicked] = useState<string[]>([]);
   // Adding to a group items that hold things or have members: what each brings is asked (owner, 30 Nov).
   const [bringing, setBringing] = useState<{ keys: string[]; group: string; kinds: string[] } | null>(null);
@@ -1453,7 +1454,10 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         </>}
         {tab === "list" && (
           <span className="tool-row">
-            {dview.type !== "loose" && <button className="tool" onClick={() => changeView(allOfView(data, world, dview.type))}>Show all</button>}
+            {/* Show all: a box of everything not in the list's other sections (owner, 11 Dec); picking every
+                tree, network or group is its own button. */}
+            <label className="choice"><input type="checkbox" checked={showAll} onChange={() => setShowAll(!showAll)} /> Show all</label>
+            {dview.type !== "loose" && <button className="tool" onClick={() => changeView(allOfView(data, world, dview.type))}>{dview.type === "tree" ? "All trees" : dview.type === "network" ? "All networks" : "All groups"}</button>}
             <button className="tool" disabled={!undo.canUndo} onClick={undo.undo} aria-label="Undo">↶ Undo</button>
             <button className="tool" disabled={!undo.canRedo} onClick={undo.redo} aria-label="Redo">↷ Redo</button>
           </span>
@@ -1474,6 +1478,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
             onTakeOut={takeOutOfScope}
             into={groupView ? intoChoice : undefined}
             onNew={(kind, inView) => nav.open({ name: "new-item", world, kind, title: inView ? "A new item, in this view" : "A new item, loose", ...(inView ? { token: madeAt(null) } : {}) })}
+            elsewhere={showAll ? elsewhereOf(data.items, world, new Set([...boxes.filter((b) => b.thing).map((b) => b.thing!.key), ...outside.map((t) => t.key), ...looseItems(data.items, world).map((t) => t.key)])) : undefined}
           />
         ) : <p className="hint">Choose what to show above.</p>
       ) : <>

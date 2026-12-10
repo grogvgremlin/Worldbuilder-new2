@@ -488,6 +488,10 @@ export const Sandbox = z.strictObject({
   // The order kinds and link kinds are listed and shown in (owner, 26 Nov: "priority display order");
   // keys; any not listed come after, by name.
   kindOrder: z.array(z.string()).optional(),
+  // Groups of item templates (owner, 11 Dec: "a quick way of creating a group of templates of the same
+  // sort to broadly categorise them … templates may be part of more than 1 group"): only how Kinds
+  // shows them. kind-groups.ts.
+  kindGroups: z.array(z.strictObject({ key: z.string(), name: z.string(), kinds: z.array(z.string()) })).optional(),
   // Where boxes were dragged in the Diagram (owner, 25 Nov: arrange by hand), per tree and per
   // direction. A box with no position here is laid out automatically. Only how it's drawn.
   diagrams: z.array(z.strictObject({
@@ -619,6 +623,9 @@ export const ThingKind = z.strictObject({
   // flavours take it unless they say otherwise. movers.ts.
   canMove: z.boolean().optional(),
   transportType: z.string().optional(),
+  // Tucked away in Kinds (owner, 11 Dec: "a flag on the template to be able to hide certain ones -
+  // mainly … generic parents"): left out of the lists and board unless asked; its flavours still show.
+  tucked: z.boolean().optional(),
   // Other names it goes by (owner, 6 Dec: "one 'political area' card known variously as Country,
   // Barony"): Quick add takes any; each item can show the one it was given (Thing.kindNames).
   otherNames: z.array(z.string()).optional(),

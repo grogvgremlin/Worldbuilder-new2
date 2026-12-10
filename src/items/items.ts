@@ -953,7 +953,9 @@ export const Model = z.strictObject({
   kind: z.literal("model"),
   world: z.string(),
   about: z.string().optional(),
-  measure: z.enum(["length", "places"]), // how far: miles along the route, or places reached
+  // How far: miles along the route, or places reached; or "wait", a wait model (owner, 10 Dec): its
+  // formula is how long a stop takes, reading the place's characteristics.
+  measure: z.enum(["length", "places", "wait"]),
   rate: z.string(), // how fast, per unit of time: "speed", "max(lowest, start - drop * floor(t))"
   unit: z.string().optional(), // the unit of time the rate is per; absent: day
   steps: z.enum(["continuous", "whole"]).optional(), // whole: progress is read at each whole unit; absent: continuous
@@ -975,12 +977,23 @@ export const Journey = z.strictObject({
   links: z.array(z.string()), // link keys, one fewer than places; "" for none
   model: z.string().optional(), // the model for the whole trip (model key)
   values: z.array(JourneyValue).optional(), // for the whole trip
-  // A network type's own: a model, a transport (owner, 9 Dec: "per mode of transport"), values.
-  networks: z.array(z.strictObject({ networkType: z.string(), model: z.string().optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional() })).optional(),
+  // A network type's own: a model, a transport (owner, 9 Dec: "per mode of transport"), values, and
+  // features switched off on all its stretches (owner, 10 Dec: "allow a disable for features, including
+  // for all"): `featuresOff` by feature key, `allOff` every feature.
+  networks: z.array(z.strictObject({ networkType: z.string(), model: z.string().optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional() })).optional(),
   // A stretch's own: a model, a transport, values, and features switched off for this journey (owner,
-  // 9 Dec: "switch off features for the purposes of the journey - eg the rest house on the road").
-  stretches: z.array(z.strictObject({ link: z.string(), model: z.string().optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional() })).optional(),
-  stops: z.array(z.strictObject({ place: z.string(), wait: z.string() })).optional(), // time spent at a place on the way (a change of horses)
+  // 9 Dec: "switch off features for the purposes of the journey - eg the rest house on the road"), or
+  // all of them (10 Dec); `split`: broken at what sits on it (owner, 10 Dec), each becoming a node.
+  stretches: z.array(z.strictObject({ link: z.string(), model: z.string().optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), split: z.boolean().optional() })).optional(),
+  splitAll: z.boolean().optional(), // every connector broken at what sits on it
+  // A node's own (owner, 10 Dec: "each node should have the same treatment as each connection"): a wait
+  // (overriding), else a wait model reading the node's characteristics, with values; its features
+  // switched off, or all. `place` is a thing key, or an entry along a connector (along:…).
+  stops: z.array(z.strictObject({ place: z.string(), wait: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional() })).optional(),
+  // An item type's own (owner, 10 Dec: "each item type a setting in a section like network settings"):
+  // for every node of that template (or its flavours).
+  kinds: z.array(z.strictObject({ kind: z.string(), wait: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional() })).optional(),
+  waitModel: z.string().optional(), // the wait model for every node (model key, measure "wait")
 });
 export type Journey = z.infer<typeof Journey>;
 

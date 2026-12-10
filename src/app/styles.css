@@ -693,6 +693,12 @@ fieldset.locked:disabled button.on { opacity: 1; }
 
 /* A model, transport or what moves, with Open beside it (owner, 10 Dec). */
 .pick-field { display: flex; align-items: center; gap: 8px; }
-.pick-field .locked-wrap { flex: 1; min-width: 0; }
+.pick-field .locked-wrap { flex: 1; min-width: 55%; }
 .pick-field select { width: 100%; }
-.pick-field .pick-open { white-space: nowrap; }
+.pick-field .pick-open { text-align: right; }
+
+/* Each node and each split point folds its own settings (owner, 10 Dec). */
+.node-own, .network-settings { margin: 2px 0 6px; }
+.node-own > summary, .network-settings > summary { cursor: pointer; }
+.route-split-node { margin: 4px 0 0 12px; }
+.choice.dimmed span { opacity: .55; }

@@ -1,0 +1,332 @@
+// A journey's settings, on the event card (owner, 9–10 Dec): each stretch's and each node's own, and
+// those for every stretch of a network type or every node of an item type. Each folds (owner, 10 Dec:
+// "collapsing at suitable points (eg at each network, at each connection etc)").
+// Features can be switched off at each level, one at a time or all (owner, 10 Dec: "allow a disable for
+// features, including for all"); a connector can be split at what sits on it, each becoming a node with
+// the same settings as the route's places ("each node should have the same treatment as each
+// connection"). Core: src/world/journeys.ts.
+
+import type { Journey, JourneyValue, Link, Model } from "../../../items/items";
+import { featuresAtNode, featuresOnStretch, characteristicsOf, connectorsBetween, kindSettingsFor, nodeCharacteristics, offAtNode, offOnStretch, partsWords, routeName, splitPoints, SOURCE_WORDS, type Characteristic, type InputValue, type Leg, type NodeWait, type StretchFeature } from "../../../world/journeys";
+import { linkKindsIn, thingKindsIn, thingsIn } from "../../../world/world";
+import { linkKindOf } from "../../../world/links";
+import { kindLine, linkKindIs } from "../../../world/kinds";
+import { alongParts } from "../../../world/along";
+import { plain } from "../../../world/formula";
+import type { AppData } from "../../app-data";
+import type { Nav } from "../../App";
+import { TextBox } from "./text-box";
+import { Locked } from "./card-edit";
+
+// --- Small pieces ----------------------------------------------------------------------------------
+
+// Where a value came from, in words: "the transport (Bessie: speed)", "the connector (10 (the connector) + 2 (Rest house))".
+export function sourceWords(v: InputValue, nameOf: (key: string) => string): string {
+  const detail = [v.holder ? nameOf(v.holder) : "", v.field && v.field !== v.input ? v.field : "", v.parts && v.parts.includes("+") ? v.parts : ""].filter(Boolean).join(": ");
+  return `${SOURCE_WORDS[v.from]}${detail ? ` (${detail})` : ""}`;
+}
+
+// Where an input's value came from, with the transport or the one moving as a link to its card.
+export function SourceWords({ nav, v, nameOf }: { nav: Nav; v: InputValue; nameOf: (key: string) => string }) {
+  if (!v.holder) return <>{sourceWords(v, nameOf)}</>;
+  const rest = [v.field && v.field !== v.input ? v.field : "", v.parts && v.parts.includes("+") ? v.parts : ""].filter(Boolean).join(": ");
+  return <>{SOURCE_WORDS[v.from]} (<OpenName nav={nav} screen="place" item={{ key: v.holder, name: nameOf(v.holder) }} />{rest ? `: ${rest}` : ""})</>;
+}
+
+// A model's or item's name as a link to its card.
+export function OpenName({ nav, screen, item }: { nav: Nav; screen: "model" | "place"; item: { key: string; name: string } }) {
+  return <button className="link" onClick={() => nav.open({ name: screen, key: item.key })}>{item.name}</button>;
+}
+
+// A choice of a model, transport or what moves, with Open beside it (owner, 10 Dec: "accessible from
+// wherever it's selected … go to the transport and transported cards wherever they pop up"). Open
+// works without Edit; left on "as the journey", it opens what the journey uses (`inherited`).
+export function PickField({ nav, label, editing, value, none, options, screen, set, inherited }: {
+  nav: Nav; label: string; editing: boolean; value: string | undefined; none: string; options: { key: string; name: string }[];
+  screen: "model" | "place"; set: (key: string | undefined) => void; inherited?: string;
+}) {
+  const target = value || inherited;
+  const name = options.find((o) => o.key === target)?.name;
+  return (
+    <div className="field pick-field">
+      <span className="label">{label}</span>
+      <Locked editing={editing}>
+        <select value={value ?? ""} onChange={(e) => set(e.target.value || undefined)}>
+          <option value="">{none}</option>
+          {options.map((o) => <option key={o.key} value={o.key}>{o.name}</option>)}
+        </select>
+      </Locked>
+      {target && name && <button className="link pick-open" onClick={() => nav.open({ name: screen, key: target })}>Open{value ? "" : ` ${name}`}</button>}
+    </div>
+  );
+}
+
+// The value boxes for a model's inputs at one level: blank is "not set here" (the next level down is
+// used, shown as the placeholder).
+export function ValueBoxes({ model, values, set, hint, withLength }: { model: Model; values: JourneyValue[] | undefined; set: (values: JourneyValue[] | undefined) => void; hint?: (input: string) => string; withLength?: boolean }) {
+  const names = [...(withLength ? ["length"] : []), ...model.inputs.map((i) => i.name)];
+  const valueOf = (name: string) => (values ?? []).find((v) => v.input === name)?.value ?? "";
+  const put = (name: string, value: string) => {
+    const rest = (values ?? []).filter((v) => v.input !== name);
+    const next = value.trim() ? [...rest, { input: name, value: value.trim() }] : rest;
+    set(next.length ? next : undefined);
+  };
+  return (
+    <>
+      {names.map((name) => (
+        <div className="field" key={name}>
+          <span className="label">{valueOf(name) ? "◆ " : ""}{name}</span>
+          <TextBox className="field-box" value={valueOf(name)} placeholder={hint?.(name) || model.inputs.find((i) => i.name === name)?.about || ""} onSave={(v) => put(name, v)} />
+        </div>
+      ))}
+    </>
+  );
+}
+
+// Features with a tick each (unticked: left out on this journey) and All off. `byKey`: ticked by the
+// feature (a network or item type, its features across the route), else one by one.
+function FeatureSwitches({ features, off, allOff, setOff, setAll, byKey, what }: {
+  features: StretchFeature[]; off: string[]; allOff: boolean; setOff: (off: string[] | undefined) => void; setAll: (all: boolean) => void; byKey?: boolean; what: string;
+}) {
+  if (features.length === 0) return null;
+  const shown = byKey ? [...new Map(features.map((f) => [f.key, f])).values()] : features;
+  const idOf = (f: StretchFeature) => (byKey ? f.key : f.id);
+  const toggle = (f: StretchFeature) => {
+    const id = idOf(f);
+    const next = off.includes(id) ? off.filter((x) => x !== id) : [...off, id];
+    setOff(next.length ? next : undefined);
+  };
+  return (
+    <>
+      <div className="sub field-group">Features {what} · untick to leave out on this journey</div>
+      <label className="choice"><input type="checkbox" checked={allOff} onChange={() => setAll(!allOff)} /><span>All off</span></label>
+      {shown.map((f) => {
+        const mine = off.includes(idOf(f));
+        const fromAbove = !allOff && !mine && !!f.offBy && f.offBy !== "here" && f.offBy !== "all here";
+        return (
+          <label key={idOf(f)} className={"choice" + (allOff ? " dimmed" : "")}>
+            <input type="checkbox" disabled={allOff || fromAbove} checked={!allOff && !mine && !fromAbove} onChange={() => toggle(f)} />
+            <span>{f.name} <span className="sub">{byKey ? "" : `· ${f.where}`}{!byKey && f.values.length ? ` · ${f.values.map((v) => `${v.field} ${v.value}`).join(", ")}` : ""}{fromAbove ? ` · off on its ${f.offBy?.includes("item") ? "item type" : "network type"}` : ""}</span></span>
+          </label>
+        );
+      })}
+    </>
+  );
+}
+
+function charsLine(what: string, chars: Characteristic[]) {
+  if (chars.length === 0) return null;
+  return <p className="sub">{what}, as this journey reads it: {chars.map((c) => `${c.name} ${c.parts.length > 1 ? `${c.value} = ${partsWords(c)}` : c.value}`).join(" · ")}</p>;
+}
+
+// Puts one entry's settings (a stretch's, node's, network type's or item type's): kept while it has any.
+function putEntry<T extends Record<string, unknown>>(list: T[] | undefined, isIt: (x: T) => boolean, base: T, patch: Partial<T>): T[] | undefined {
+  const own = (list ?? []).find(isIt);
+  const rest = (list ?? []).filter((x) => !isIt(x));
+  const next = Object.fromEntries(Object.entries({ ...base, ...own, ...patch }).filter(([, v]) => v !== undefined && v !== false && !(Array.isArray(v) && v.length === 0) && v !== "")) as T;
+  const keep = Object.keys(next).some((k) => !(k in base));
+  const out = keep ? [...rest, next] : rest;
+  return out.length ? out : undefined;
+}
+
+type Stretch = NonNullable<Journey["stretches"]>[number];
+type Stop = NonNullable<Journey["stops"]>[number];
+type NetworkEntry = NonNullable<Journey["networks"]>[number];
+type KindEntry = NonNullable<Journey["kinds"]>[number];
+
+// --- One stretch ------------------------------------------------------------------------------------
+
+// One stretch: the connector taken (a choice where several join the two places), what it comes to, and
+// its own settings folding under it; split at what sits on it, each of those a node with its own.
+export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, setLink, editing, models, waitModels }: {
+  data: AppData; nav: Nav; world: string; journey: Journey; n: number; legs: Leg[]; nodes: NodeWait[]; set: (patch: Partial<Journey>) => void;
+  setLink: (n: number, key: string) => void; editing: boolean; models: Model[]; waitModels: Model[];
+}) {
+  const between = connectorsBetween(data.items, world, j.places[n], j.places[n + 1]);
+  const linkKey = j.links[n] ?? "";
+  const own = (j.stretches ?? []).find((s) => s.link === linkKey);
+  const leg = legs[0];
+  const model = leg?.model;
+  const setOwn = (patch: Partial<Stretch>) => set({ stretches: putEntry<Stretch>(j.stretches, (s) => s.link === linkKey, { link: linkKey }, patch) });
+  const kindName = (key: string) => linkKindOf(data.items, key)?.name ?? "connector";
+  const nameOf = (key: string) => routeName(data.items, key);
+  const things = thingsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
+  const linkOf = data.items.find((i): i is Link => i.kind === "link" && i.key === linkKey);
+  const networkTransport = linkOf ? (j.networks ?? []).find((x) => linkKindIs(data.items, linkOf.linkKind, x.networkType))?.transport : undefined;
+  const points = linkOf ? splitPoints(data.items, linkOf, j.places[n]) : [];
+  const split = points.length > 0 && (j.splitAll || !!own?.split);
+  const off = linkOf ? offOnStretch(data.items, j, linkOf, split ? points.map((p) => p.place) : []) : {};
+  const features = linkOf ? featuresOnStretch(data.items, linkOf, off) : [];
+  const chars = linkOf ? characteristicsOf(data.items, linkOf, leg?.direction ?? "from to", off) : [];
+  const done = legs.every((l) => l.start !== undefined && l.end !== undefined);
+  const time = done && legs.length ? legs[legs.length - 1].end! - legs[0].start! : undefined;
+  return (
+    <div className={"route-stretch" + (linkKey ? "" : " gap")}>
+      <Locked editing={editing}>
+        <select value={linkKey} onChange={(e) => setLink(n, e.target.value)}>
+          <option value="">(no connector: a gap)</option>
+          {between.map((l) => <option key={l.key} value={l.key}>{kindName(l.linkKind)}</option>)}
+        </select>
+      </Locked>
+      {linkKey && <span className="sub"><button className="link" onClick={() => nav.open({ name: "link", key: linkKey })}>Open the connector</button></span>}
+      {leg?.model && <span className="sub"><OpenName nav={nav} screen="model" item={leg.model} />: {leg.rateText}{time !== undefined ? ` · ${plain(time)} ${model?.unit || "day"}s` : ""}{own ? " · ◆" : ""}</span>}
+      {linkKey && (
+        <details className="fold stretch-own">
+          <summary>This stretch's own settings{own ? " ◆" : ""}</summary>
+          <PickField nav={nav} label="Model" editing={editing} value={own?.model} none="(as the journey)" options={models} screen="model" set={(m) => setOwn({ model: m })} inherited={leg?.model?.key} />
+          <PickField nav={nav} label="Transport" editing={editing} value={own?.transport} none={`(as the journey${networkTransport ? `'s ${kindName(linkOf?.linkKind ?? "")}: ${nameOf(networkTransport)}` : ""})`} options={things} screen="place" set={(x) => setOwn({ transport: x })} inherited={networkTransport ?? j.transport} />
+          <Locked editing={editing}>
+            {model && <ValueBoxes model={model} values={own?.values} set={(values) => setOwn({ values })} hint={(input) => {
+              // Split: the length is the whole connector's, its parts added up.
+              if (input === "length" && legs.length > 1 && legs.every((l) => l.length !== undefined)) return `${plain(legs.reduce((sum, l) => sum + l.length!, 0))} from the connector`;
+              const v = leg?.inputs.find((x) => x.input === input);
+              return v ? `${plain(v.value)} from ${sourceWords(v, nameOf)}` : "";
+            }} withLength />}
+            <FeatureSwitches what="on this stretch" features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => setOwn({ featuresOff })} setAll={(allOff) => setOwn({ allOff })} />
+            {points.length > 0 && (
+              <label className="choice">
+                <input type="checkbox" checked={split} disabled={!!j.splitAll} onChange={() => setOwn({ split: !own?.split })} />
+                <span>Split at what sits on it <span className="sub">· {points.map((p) => nameOf(p.place)).join(", ")}{j.splitAll ? " · every connector is split" : ""}</span></span>
+              </label>
+            )}
+          </Locked>
+          {charsLine("The connector", chars)}
+        </details>
+      )}
+      {split && points.map((p) => {
+        const node = nodes.find((x) => x.place === p.place);
+        const reached = legs.find((l) => l.to === p.place);
+        return (
+          <div key={p.place} className="route-split-node">
+            <span className="route-split-name">↳ <b>{nameOf(p.place)}</b> <span className="sub">{reached?.end !== undefined ? `· reached ${plain(reached.end)}` : ""}{node?.wait ? ` · waits ${plain(node.wait)}` : ""}</span></span>
+            <NodeFold data={data} nav={nav} journey={j} place={p.place} node={node} set={set} editing={editing} waitModels={waitModels} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// --- One node ---------------------------------------------------------------------------------------
+
+// A node's own settings: a wait (overriding), a wait model and its values, its features (each, or all,
+// switched off), and the place as the journey reads it. `end`: the last place (nothing sets off from it).
+export function NodeFold({ data, nav, journey: j, place, node, set, editing, waitModels, end }: {
+  data: AppData; nav: Nav; journey: Journey; place: string; node?: NodeWait; set: (patch: Partial<Journey>) => void; editing: boolean; waitModels: Model[]; end?: boolean;
+}) {
+  const own = (j.stops ?? []).find((s) => s.place === place);
+  const kind = kindSettingsFor(data.items, j, place);
+  const setOwn = (patch: Partial<Stop>) => set({ stops: putEntry<Stop>(j.stops, (s) => s.place === place, { place }, patch) });
+  const off = offAtNode(data.items, j, place);
+  const features = featuresAtNode(data.items, place, off);
+  const chars = nodeCharacteristics(data.items, place, off);
+  const model = node?.model ?? waitModels.find((m) => m.key === (own?.model ?? kind?.model ?? j.waitModel));
+  const nameOf = (key: string) => routeName(data.items, key);
+  const holder = alongParts(place)?.holder; // an entry along a road or connector: what it sits along
+  const howWords = node ? (node.how === "worked out" ? `${plain(node.wait)}, worked out` : node.how === "given on its item type" ? `${plain(node.wait)}, from its item type` : "") : "";
+  return (
+    <details className="fold node-own">
+      <summary>Settings at {nameOf(place)}{own ? " ◆" : ""}</summary>
+      {holder && <p className="sub">Sits along {nameOf(holder)}. <button className="link" onClick={() => nav.open({ name: data.items.find((i) => i.key === holder)?.kind === "link" ? "link" : "place", key: holder })}>Open {nameOf(holder)}</button></p>}
+      {end ? <p className="sub">The end of the journey: no wait here.</p> : (
+        <>
+          <Locked editing={editing}>
+            <div className="field">
+              <span className="label">{own?.wait ? "◆ " : ""}Wait</span>
+              <TextBox className="field-box" value={own?.wait ?? ""} placeholder={howWords || "none (overrides any worked out)"} onSave={(v) => setOwn({ wait: v || undefined })} />
+            </div>
+          </Locked>
+          <PickField nav={nav} label="Wait model" editing={editing} value={own?.model} none="(as its item type or the journey)" options={waitModels} screen="model" set={(m) => setOwn({ model: m })} inherited={kind?.model ?? j.waitModel} />
+          {model && (
+            <Locked editing={editing}>
+              <ValueBoxes model={model} values={own?.values} set={(values) => setOwn({ values })} hint={(input) => {
+                const v = node?.inputs.find((x) => x.input === input);
+                return v ? `${plain(v.value)} from ${sourceWords(v, nameOf)}` : "";
+              }} />
+            </Locked>
+          )}
+        </>
+      )}
+      <Locked editing={editing}>
+        <FeatureSwitches what="here" features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => setOwn({ featuresOff })} setAll={(allOff) => setOwn({ allOff })} />
+      </Locked>
+      {charsLine("The place", chars)}
+    </details>
+  );
+}
+
+// --- By network type --------------------------------------------------------------------------------
+
+// Settings for every stretch of one network type (§6.3: "transport preference by network type; a
+// network-specific model"): a model, transport and values, between the trip's and a stretch's own; and
+// features switched off on all its stretches (owner, 10 Dec). Each type folds.
+export function NetworkSettings({ data, nav, world, journey: j, set, models, editing }: { data: AppData; nav: Nav; world: string; journey: Journey; set: (patch: Partial<Journey>) => void; models: Model[]; editing: boolean }) {
+  const types = linkKindsIn(data.items, world).filter((k) => k.hierarchy === "none");
+  const routeLinks = j.links.map((k) => data.items.find((i): i is Link => i.kind === "link" && i.key === k)).filter((l): l is Link => !!l);
+  const onRoute = new Set(routeLinks.map((l) => l.linkKind));
+  const shown = types.filter((t) => onRoute.has(t.key) || (j.networks ?? []).some((n) => n.networkType === t.key));
+  const things = thingsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
+  const put = (networkType: string, patch: Partial<NetworkEntry>) => set({ networks: putEntry<NetworkEntry>(j.networks, (n) => n.networkType === networkType, { networkType }, patch) });
+  if (shown.length === 0) return <p className="sub">No connectors on the route yet.</p>;
+  return (
+    <>
+      <p className="sub">For every stretch of a network type on the route: a model, a transport (boat on rivers), values and features of its own; a stretch's own settings still win.</p>
+      {shown.map((t) => {
+        const own = (j.networks ?? []).find((n) => n.networkType === t.key);
+        const model = models.find((m) => m.key === (own?.model ?? j.model));
+        const features = routeLinks.filter((l) => linkKindIs(data.items, l.linkKind, t.key)).flatMap((l) => featuresOnStretch(data.items, l, offOnStretch(data.items, j, l)));
+        return (
+          <details key={t.key} className="fold network-settings">
+            <summary>{t.name}{own ? " ◆" : ""}</summary>
+            <PickField nav={nav} label="Model" editing={editing} value={own?.model} none="(as the journey)" options={models} screen="model" set={(model) => put(t.key, { model })} inherited={j.model} />
+            <PickField nav={nav} label="Transport" editing={editing} value={own?.transport} none="(as the journey)" options={things} screen="place" set={(transport) => put(t.key, { transport })} inherited={j.transport} />
+            <Locked editing={editing}>
+              {model && <ValueBoxes model={model} values={own?.values} set={(values) => put(t.key, { values })} withLength />}
+              <FeatureSwitches what={`on every ${t.name}`} byKey features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => put(t.key, { featuresOff })} setAll={(allOff) => put(t.key, { allOff })} />
+            </Locked>
+          </details>
+        );
+      })}
+    </>
+  );
+}
+
+// --- By item type -----------------------------------------------------------------------------------
+
+// Settings for every node of one item type (owner, 10 Dec: "each item type a setting in a section like
+// network settings"): a wait (overriding), a wait model and values, and features switched off at all
+// of them. A node's own settings still win. Each type folds.
+export function KindSettings({ data, nav, world, journey: j, set, editing, waitModels, nodes }: { data: AppData; nav: Nav; world: string; journey: Journey; set: (patch: Partial<Journey>) => void; editing: boolean; waitModels: Model[]; nodes: string[] }) {
+  const things = nodes.map((k) => data.items.find((i) => i.kind === "thing" && i.key === k)).filter((t) => t?.kind === "thing");
+  const onRoute = new Set(things.flatMap((t) => (t?.kind === "thing" ? t.kinds.flatMap((k) => kindLine(data.items, world, k).map((x) => x.key)) : [])));
+  const shown = thingKindsIn(data.items, world).filter((k) => onRoute.has(k.key) || (j.kinds ?? []).some((x) => x.kind === k.key));
+  const put = (kind: string, patch: Partial<KindEntry>) => set({ kinds: putEntry<KindEntry>(j.kinds, (x) => x.kind === kind, { kind }, patch) });
+  if (shown.length === 0) return <p className="sub">No items on the route yet.</p>;
+  return (
+    <>
+      <p className="sub">For every place of an item type on the route (and its flavours): a wait, a wait model and its values, and features to leave out; a place's own settings still win.</p>
+      {shown.map((k) => {
+        const own = (j.kinds ?? []).find((x) => x.kind === k.key);
+        const model = waitModels.find((m) => m.key === (own?.model ?? j.waitModel));
+        const ofIt = nodes.filter((p) => things.some((t) => t?.key === p && t.kind === "thing" && t.kinds.some((x) => kindLine(data.items, world, x).some((y) => y.key === k.key))));
+        const features = ofIt.flatMap((p) => featuresAtNode(data.items, p, offAtNode(data.items, j, p)));
+        return (
+          <details key={k.key} className="fold network-settings">
+            <summary>{k.name}{own ? " ◆" : ""} <span className="sub">· {ofIt.length} on the route</span></summary>
+            <Locked editing={editing}>
+              <div className="field">
+                <span className="label">{own?.wait ? "◆ " : ""}Wait</span>
+                <TextBox className="field-box" value={own?.wait ?? ""} placeholder="none (overrides any worked out)" onSave={(v) => put(k.key, { wait: v || undefined })} />
+              </div>
+            </Locked>
+            <PickField nav={nav} label="Wait model" editing={editing} value={own?.model} none="(as the journey)" options={waitModels} screen="model" set={(model) => put(k.key, { model })} inherited={j.waitModel} />
+            <Locked editing={editing}>
+              {model && <ValueBoxes model={model} values={own?.values} set={(values) => put(k.key, { values })} />}
+              <FeatureSwitches what={`at every ${k.name}`} byKey features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => put(k.key, { featuresOff })} setAll={(allOff) => put(k.key, { allOff })} />
+            </Locked>
+          </details>
+        );
+      })}
+    </>
+  );
+}

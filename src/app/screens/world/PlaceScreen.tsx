@@ -18,7 +18,9 @@ import { settle } from "./pending";
 import { TextBox, ValueBox } from "./text-box";
 import { FieldPopup, type FieldShape } from "./field-popup";
 import { removeOwnField, setOwnField } from "../../../world/own-fields";
-import { fieldValue, pickPreset, presetPicked, type TemplateValue } from "../../../world/template-values";
+import { detachPreset, fieldValue, pickPreset, presetFields, presetPicked, revertToPreset, type TemplateValue } from "../../../world/template-values";
+import { remember } from "./remembered";
+import type { ThingKind } from "../../../items/items";
 import { useChosenTree, useDiagramView } from "./tree-picker";
 import { stepsAround, viewOrder, type ViewSpec } from "../../../world/views";
 import { Breadcrumb, ContainerSection, DraftContainer, firstGroupKind, FormattingSection, NetworksSection, WhereItSits } from "./card-sections";
@@ -114,7 +116,7 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
           )}
         </CardFold>
         {!editing && !thing.summary && !thing.description && <p className="sub">No entry yet: Edit to write one.</p>}
-        <Fields data={data} thing={thing} editing={editing} change={change} />
+        <Fields data={data} nav={nav} thing={thing} editing={editing} change={change} />
         <OtherNames data={data} thing={thing} editing={editing} change={change} />
       </CardFold>
 
@@ -218,7 +220,7 @@ function Kinds({ data, thing, editing, change, only }: { data: AppData; thing: T
 // Where it is, in each of the world's trees (owner, 25 Nov: by province, by terrain …): any item but
 // itself and what it holds there.
 // Fields, under each of its kinds (fields are named per kind), then its one-offs.
-function Fields({ data, thing, editing, change }: { data: AppData; thing: Thing; editing: boolean; change: (p: Partial<Thing>) => void }) {
+function Fields({ data, nav, thing, editing, change }: { data: AppData; nav: Nav; thing: Thing; editing: boolean; change: (p: Partial<Thing>) => void }) {
   // A field of its own, made or changed in the one field pop-up (owner, 8 Dec): "new", or its name.
   const [open, setOpen] = useState<string | null>(null);
   // Its kinds and the kinds they're flavours of, each once, parents first: their fields, by kind.
@@ -260,27 +262,34 @@ function Fields({ data, thing, editing, change }: { data: AppData; thing: Thing;
     const rest = (thing.fieldsHidden ?? []).filter((h) => h !== id);
     change({ fieldsHidden: byItem.has(id) ? (rest.length ? rest : undefined) : [...rest, id] });
   };
-  const groups = kinds.map((k) => ({ title: kinds.length > 1 ? k.name : "", of: k.key as string | undefined, fields: k.fields.filter((f) => !byTemplate.has(`${k.key}|${f.name}`)).map((f) => ({ name: f.name, about: f.about, choices: f.choices, words: f.words })) }));
+  // The presets it can pick, on each template that has some (owner, 10 Dec: Peasant, Soldier); a picked
+  // one shows as a feature preset does (owner, 10 Dec: "look and feel like the feature one"): its name,
+  // its values under it, and its buttons. The fields it sets show there, not in their template's list.
+  const withPresets = kinds.filter((k) => (k.presets ?? []).length > 0);
+  const picked = withPresets.filter((k) => presetPicked(data.items, thing, k.key));
+  const unpicked = withPresets.filter((k) => !presetPicked(data.items, thing, k.key));
+  const byPreset = new Set(picked.flatMap((k) => presetFields(data.items, k.key, presetPicked(data.items, thing, k.key)!).map((f) => `${f.of}|${f.field}`)));
+  const groups = kinds.map((k) => ({ title: kinds.length > 1 ? k.name : "", of: k.key as string | undefined, fields: k.fields.filter((f) => !byTemplate.has(`${k.key}|${f.name}`) && !byPreset.has(`${k.key}|${f.name}`)).map((f) => ({ name: f.name, about: f.about, choices: f.choices, words: f.words })) }));
   // As it reads: its own value, else its preset's or template's (owner, 10 Dec: template-values.ts).
   const read = (of: string | undefined, field: string) => fieldValue(data.items, thing, of ?? "", field);
   const rows = groups.map((g) => ({ ...g, fields: editing ? g.fields : g.fields.filter((f) => (read(g.of, f.name).value || read(g.of, f.name).word) && !byItem.has(`${g.of}|${f.name}`)) })).filter((g) => g.fields.length > 0);
-  // The presets it can pick, on each template that has some (owner, 10 Dec: Peasant, Soldier).
-  const withPresets = kinds.filter((k) => (k.presets ?? []).length > 0);
-  const picked = withPresets.filter((k) => presetPicked(data.items, thing, k.key));
   if (!editing && rows.length === 0 && others.length === 0 && picked.length === 0 && !own.some((o) => valueOf(undefined, o.name))) return null;
   const opened = open && open !== "new" ? own.find((o) => o.name === open) : undefined;
 
   return (
     <CardFold card="item" id="details" title="Details">
-      {(editing ? withPresets : picked).map((k) => (
-        <div className="field" key={`preset|${k.key}`}>
-          <span className="label">Preset{kinds.length > 1 ? ` (${k.name})` : ""}</span>
-          {editing ? (
-            <select className="field-box" aria-label={`Preset of ${k.name}`} value={presetPicked(data.items, thing, k.key) ?? ""} onChange={(e) => change({ presets: pickPreset(thing, k.key, e.target.value || undefined).presets })}>
-              <option value="">(none: the template's values)</option>
-              {(k.presets ?? []).map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
-            </select>
-          ) : <span>{presetPicked(data.items, thing, k.key)}</span>}
+      {picked.length > 0 && (
+        <details className="fold feature-box" open>
+          <summary><span className="title">Preset{picked.length > 1 ? "s" : ""}</span><span className="sub"> · linked</span></summary>
+          {picked.map((k) => <PresetRow key={`preset|${k.key}`} data={data} nav={nav} thing={thing} kind={k} editing={editing} change={change} setValue={(of, field, v) => setParts(of, field, v, wordOf(of, field))} />)}
+        </details>
+      )}
+      {editing && unpicked.map((k) => (
+        <div className="buttons" key={`pick|${k.key}`}>
+          <select className="preset-pick" aria-label={`Preset of ${k.name}`} value="" onChange={(e) => e.target.value && change({ presets: pickPreset(thing, k.key, e.target.value).presets })}>
+            <option value="">+ Use a {k.name} preset…</option>
+            {(k.presets ?? []).map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+          </select>
         </div>
       ))}
       {rows.map((g) => (
@@ -417,4 +426,47 @@ function Steps({ data, nav, thing, view }: { data: AppData; nav: Nav; thing: Thi
 // Where an inherited value comes from: "from Person", or "preset Peasant".
 function fromWords(v: TemplateValue): string {
   return v.from === "preset" ? `preset ${v.preset}` : `from ${v.by}`;
+}
+
+// A preset picked on one of its templates, laid out as a feature preset is (features-viewer.tsx): its
+// name and "(Person preset)", its values under it (◆ where it has its own, with Revert), and Detach,
+// Remove, Revert all and Edit preset.
+function PresetRow({ data, nav, thing, kind, editing, change, setValue }: { data: AppData; nav: Nav; thing: Thing; kind: ThingKind; editing: boolean; change: (p: Partial<Thing>) => void; setValue: (of: string, field: string, v: string) => void }) {
+  const name = presetPicked(data.items, thing, kind.key)!;
+  const fields = presetFields(data.items, kind.key, name);
+  const reads = fields.map((f) => ({ ...f, r: fieldValue(data.items, thing, f.of, f.field) }));
+  const own = reads.some((x) => x.r.own);
+  const defOf = (of: string, field: string) => (data.items.find((i) => i.key === of) as ThingKind | undefined)?.fields.find((f) => f.name === field);
+  const editPreset = () => {
+    remember("card-fold|thing-kind|values", true);
+    nav.open({ name: "thing-kind", key: kind.key, edit: true });
+  };
+  return (
+    <div className="feature-row">
+      <div className="feature-name">
+        <b>{name}</b>
+        <span className="sub"> ({kind.name} preset)</span>
+        {editing && (
+          <span className="feature-actions">
+            <button className="link" onClick={() => change(pick(detachPreset(data.items, thing, kind.key)))}>Detach</button>
+            <button className="link" onClick={() => change({ presets: pickPreset(thing, kind.key, undefined).presets })}>Remove</button>
+            {own && <button className="link" onClick={() => change({ fields: revertToPreset(data.items, thing, kind.key).fields })}>Revert all</button>}
+            <button className="link" onClick={editPreset}>Edit preset</button>
+          </span>
+        )}
+      </div>
+      {reads.map(({ of, field, r }) => (
+        <div className="field" key={`${of}|${field}`}>
+          <span className="label">{r.own && <span className="diff-mark" title={`Differs: it follows "${r.inherited?.value ?? "blank"}"`}>◆ </span>}{field}</span>
+          {editing ? <ValueBox value={r.value} choices={defOf(of, field)?.choices} placeholder={defOf(of, field)?.about ?? "—"} onSave={(v) => setValue(of, field, v)} /> : <span>{shownValue({ field, value: r.value, word: r.word }) || "—"}</span>}
+          {editing && r.own && <button className="link" onClick={() => setValue(of, field, "")}>Revert</button>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// The parts of a changed item that Detach touches.
+function pick(t: Thing): Partial<Thing> {
+  return { fields: t.fields, presets: t.presets };
 }

@@ -176,3 +176,32 @@ function tidyUndefined<T extends object>(item: T): T {
   for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
   return out as T;
 }
+
+// The fields a preset sets (those with a value), as "of|field".
+export function presetFields(items: Item[], kind: string, preset: string): { of: string; field: string }[] {
+  const p = kindsOf(items).get(kind)?.presets?.find((x) => x.name === preset);
+  return (p?.values ?? []).filter((v) => (v.value || v.word) && !v.copy).map((v) => ({ of: v.of ?? kind, field: v.field }));
+}
+
+// Back to the preset's values: the item's own values for the fields it sets go (as Revert all on a
+// feature preset).
+export function revertToPreset(items: Item[], thing: Thing, kind: string): Thing {
+  const picked = presetPicked(items, thing, kind);
+  if (!picked) return thing;
+  const set = new Set(presetFields(items, kind, picked).map((f) => `${f.of}|${f.field}`));
+  return { ...thing, fields: thing.fields.filter((f) => f.copy || !set.has(`${f.of}|${f.field}`)) };
+}
+
+// Detach (as a feature preset's Detach, owner 8 Dec): the preset's values become the item's own and it
+// no longer follows the preset.
+export function detachPreset(items: Item[], thing: Thing, kind: string): Thing {
+  const picked = presetPicked(items, thing, kind);
+  if (!picked) return thing;
+  const fields = [...thing.fields];
+  for (const { of, field } of presetFields(items, kind, picked)) {
+    if (valueIn(fields, of, field)?.value) continue;
+    const v = fieldValue(items, thing, of, field);
+    fields.push({ of, field, value: v.value, ...(v.word ? { word: v.word } : {}) });
+  }
+  return pickedOn({ ...thing, fields }, kind, undefined);
+}

@@ -47,24 +47,42 @@ export function TemplateValuesFold({ data, kind, editing, save }: { data: AppDat
             </div>
           );
         })}
-        {presets.map((p) => (
-          <div key={p.name} className="preset-block">
-            <div className="field preset-head">
-              <span className="label">Preset</span>
-              <TextBox className="field-box" value={p.name} placeholder="its name" onSave={(v) => v !== p.name && rename(p.name, v)} />
-              <button className="link remove-x" aria-label={`Remove the preset ${p.name}`} onClick={() => confirm(`Remove the preset ${p.name}? Items that picked it go back to the template's values.`) && save(removePreset(data.items, kind.key, p.name))}>✕</button>
-            </div>
-            {fields.map(({ of, field }) => (
-              <div className="field" key={`${of}|${field.name}`}>
-                <span className="label">{field.name}</span>
-                <ValueBox value={valueIn(p.values, of, field.name)} choices={field.choices} placeholder="(the template's)" onSave={(v) => save(setPresetValue(data.items, kind.key, p.name, of, field.name, v))} />
+        {/* Each preset laid out as a feature preset is (owner, 10 Dec: "look and feel like the feature
+            one"): its name and "(Person preset)", who uses it, its values under it. */}
+        {presets.length > 0 && (
+        <details className="fold feature-box" open>
+        <summary><span className="title">Presets</span><span className="sub"> · an item picks one; linked</span></summary>
+        {presets.map((p) => {
+          const users = usersOf(data.items, kind.key, p.name);
+          return (
+            <div key={p.name} className="feature-row">
+              <div className="feature-name">
+                {editing ? <TextBox className="field-box copy-name" value={p.name} placeholder="its name" onSave={(v) => v !== p.name && rename(p.name, v)} /> : <b>{p.name}</b>}
+                <span className="sub"> ({kind.name} preset){users ? ` · on ${users} item${users > 1 ? "s" : ""}` : ""}</span>
+                {editing && (
+                  <span className="feature-actions">
+                    <button className="link" onClick={() => confirm(`Remove the preset ${p.name}?${users ? ` ${users} item${users > 1 ? "s" : ""} go back to the template's values.` : ""}`) && save(removePreset(data.items, kind.key, p.name))}>Remove</button>
+                  </span>
+                )}
               </div>
-            ))}
-          </div>
-        ))}
+              {fields.map(({ of, field }) => {
+                const v = valueIn(p.values, of, field.name);
+                if (!editing && !v) return null;
+                return (
+                  <div className="field" key={`${of}|${field.name}`}>
+                    <span className="label">{field.name}</span>
+                    {editing ? <ValueBox value={v} choices={field.choices} placeholder="— (the template's)" onSave={(x) => save(setPresetValue(data.items, kind.key, p.name, of, field.name, x))} /> : <span>{v}</span>}
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
+        </details>
+        )}
         {editing && (
           <div className="buttons">
-            <input className="field-box" value={newName} placeholder="A new preset's name (Peasant)" onChange={(e) => setNewName(e.target.value)} />
+            <input className="field-box preset-new" value={newName} placeholder="A new preset's name (Peasant)" onChange={(e) => setNewName(e.target.value)} />
             <button disabled={!newName.trim()} onClick={add}>+ Add a preset</button>
           </div>
         )}
@@ -72,4 +90,9 @@ export function TemplateValuesFold({ data, kind, editing, save }: { data: AppDat
       </Locked>
     </CardFold>
   );
+}
+
+// How many items picked this preset.
+function usersOf(items: Item[], kind: string, preset: string): number {
+  return items.filter((i) => i.kind === "thing" && i.presets?.some((p) => p.kind === kind && p.preset === preset)).length;
 }

@@ -687,6 +687,6 @@ fieldset.locked:disabled button.on { opacity: 1; }
 .tap-order circle { fill: #f2c200; stroke: var(--ink); stroke-width: 1.5; }
 .tap-order text { font-size: 11px; font-weight: 700; text-anchor: middle; fill: var(--ink); }
 
-/* An item template's presets (owner, 10 Dec): each a block of its fields' values. */
-.preset-block { border-top: 1px solid var(--line, #ddd); margin-top: 0.6rem; padding-top: 0.4rem; }
-.preset-head .field-box { font-weight: 600; }
+/* An item template's presets (owner, 10 Dec), laid out as feature presets (.feature-row). */
+.preset-pick { width: auto; }
+.preset-new { flex: 1 1 12em; }

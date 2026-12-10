@@ -1,0 +1,91 @@
+// Carried values on a journey (owner, 11 Dec): "speed could take weariness at the previous time slice as
+// a factor which is in itself calculated based on prior moving time"; ringfenced to what the journey's
+// models read. src/world/carried.ts, worked by src/world/journeys.ts.
+// The map: Averheim → Kleindorf 10 → Hof 5 → Streissen 25 (40 in all).
+import { describe, expect, it } from "vitest";
+import type { Item, Journey, Model, Thing } from "../src/items/items";
+import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
+import { join, setLinkValue } from "../src/world/links";
+import { addReadyMadeModels, carriedAtTime, modelProblems, modelsIn, newModel, workOutJourney } from "../src/world/journeys";
+
+const W = "mine";
+const key = (name: string) => `${W}.thing.${name}`;
+
+function world() {
+  const start = newWorld([], "Mine", "starter");
+  const place = thingKindsIn(start, W)[0].key;
+  const thing = (name: string): Thing => ({ key: key(name), kind: "thing", world: W, name: name[0].toUpperCase() + name.slice(1), kinds: [place], fields: [] });
+  let items: Item[] = [...start, ...["averheim", "kleindorf", "hof", "streissen", "bob"].map(thing)];
+  const road = linkKindsIn(items, W).find((k) => k.name === "adjacent to")!.key;
+  const stops = ["averheim", "kleindorf", "hof", "streissen"];
+  const links: string[] = [];
+  [10, 5, 25].forEach((length, i) => {
+    const made = join(items, W, key(stops[i]), road, key(stops[i + 1]));
+    items = setLinkValue(made.items, made.link!, "length", String(length));
+    links.push(made.link!);
+  });
+  items = addReadyMadeModels(items, W);
+  const model = (name: string) => modelsIn(items, W).find((m) => m.name === name)!.key;
+  const journey = (modelName: string, extra: Partial<Journey> = {}): Journey => ({ what: key("bob"), places: stops.map(key), links, model: model(modelName), ...extra });
+  return { get items() { return items; }, set items(v) { items = v; }, model, journey };
+}
+
+describe("carried values", () => {
+  it("weariness grows while moving and the speed reads it: 10t − t²/2 = 40, t = 10 − √20", () => {
+    const w = world();
+    const result = workOutJourney(w.items, w.journey("Speed, slowed by weariness"));
+    expect(result.carried.plan.map((p) => p.name)).toEqual(["weariness"]);
+    expect(result.end).toBeCloseTo(10 - Math.sqrt(20), 1);
+    expect(result.carried.end!.weariness).toBeCloseTo(result.end!, 1); // gained 1 per unit time
+    // At Kleindorf (10 along: 10t − t²/2 = 10, t = 10 − √80).
+    const kleindorf = result.carried.at.find((a) => a.place === key("kleindorf"))!;
+    expect(kleindorf.arrived!.weariness).toBeCloseTo(10 - Math.sqrt(80), 1);
+    expect(carriedAtTime(result, 1)!.weariness).toBeCloseTo(1, 1);
+  });
+
+  it("is ringfenced: not carried when no model on the journey reads it", () => {
+    const w = world();
+    const result = workOutJourney(w.items, w.journey("Speed"));
+    expect(result.carried.plan).toEqual([]);
+    expect(result.carried.end).toEqual({});
+  });
+
+  it("rest at a place takes it away while waiting (−weariness / recovery: e^−2 left after 2 units)", () => {
+    const w = world();
+    const result = workOutJourney(w.items, w.journey("Speed, slowed by weariness", { stops: [{ place: key("hof"), wait: "2" }] }));
+    const hof = result.carried.at.find((a) => a.place === key("hof"))!;
+    expect(hof.left!.weariness / hof.arrived!.weariness).toBeCloseTo(Math.exp(-2), 2);
+  });
+
+  it("a value can be set on arriving at a place, on the journey", () => {
+    const w = world();
+    const result = workOutJourney(w.items, w.journey("Speed, slowed by weariness", { stops: [{ place: key("hof"), carried: [{ input: "weariness", value: "0" }] }] }));
+    expect(result.carried.at.find((a) => a.place === key("hof"))!.arrived!.weariness).toBe(0);
+  });
+
+  it("an arriving formula reads the place: a toll at Kleindorf comes off the purse", () => {
+    const w = world();
+    const money: Model = { ...newModel(w.items, W, "Purse"), measure: "carried", carries: "money", start: "purse", rate: "0", arriving: "money - toll", inputs: [{ name: "purse", default: "20" }, { name: "toll", default: "0" }] };
+    // A speed that reads money (so it's carried): faster with money in hand, a little.
+    const brisk: Model = { ...newModel([...w.items, money], W, "Brisk"), measure: "length", rate: "speed + money / 1000", inputs: [{ name: "speed", default: "10" }] };
+    w.items = [...w.items, money, brisk].map((i) => (i.key === key("kleindorf") ? { ...(i as Thing), fields: [{ field: "toll", value: "3" }] } : i));
+    const result = workOutJourney(w.items, { ...w.journey("Speed"), model: brisk.key });
+    expect(result.carried.at.find((a) => a.place === key("kleindorf"))!.arrived!.money).toBe(17);
+    expect(result.carried.end!.money).toBe(17);
+  });
+
+  it("a model reading a name nothing carries is flagged and stops there", () => {
+    const w = world();
+    w.items = w.items.filter((i) => !(i.kind === "model" && i.name === "Weariness, carried"));
+    const result = workOutJourney(w.items, w.journey("Speed, slowed by weariness"));
+    expect(result.flags.find((f) => f.level === "break")?.why).toMatch(/reads weariness, which isn't an input or a value carried/);
+    expect(result.end).toBeUndefined();
+  });
+
+  it("a carried model's own checks", () => {
+    const w = world();
+    const m: Model = { ...newModel(w.items, W, "X"), measure: "carried", rate: "gold" , inputs: [] };
+    expect(modelProblems(m)).toEqual(["Give the value a name (weariness, money): other models read it by that name.", "A formula reads gold, which isn't an input or a carried value: add it below."]);
+    expect(modelProblems({ ...m, carries: "money", rate: "-money / 10 + weariness" }, ["weariness"])).toEqual([]);
+  });
+});

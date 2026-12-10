@@ -8,7 +8,7 @@
 
 import type { ReactNode } from "react";
 import type { Journey, JourneyValue, Link, Model } from "../../../items/items";
-import { featuresAtNode, featuresOnStretch, characteristicsOf, connectorsBetween, kindSettingsFor, nodeCharacteristics, offAtNode, offOnStretch, partsWords, routeName, splitPoints, SOURCE_WORDS, type Characteristic, type InputValue, type Leg, type NodeWait, type StretchFeature } from "../../../world/journeys";
+import { featuresAtNode, featuresOnStretch, characteristicsOf, connectorsBetween, kindSettingsFor, nodeCharacteristics, offAtNode, offOnStretch, partsWords, routeName, splitPoints, SOURCE_WORDS, type CarriedResult, type Characteristic, type InputValue, type Leg, type NodeWait, type StretchFeature } from "../../../world/journeys";
 import { linkKindsIn, thingKindsIn, thingsIn } from "../../../world/world";
 import { transportChoices, type Choice } from "../../../world/movers";
 import { linkKindOf } from "../../../world/links";
@@ -93,7 +93,7 @@ export function ValueBoxes({ model, values, set, hint, withLength }: { model: Mo
 
 // A part inside a settings fold, folding on its own (owner, 10 Dec: "features, models sections, etc.
 // fold? internally?"), with what it holds in a line while folded.
-function Sub({ title, says, changed, children }: { title: string; says?: string; changed?: boolean; children: ReactNode }) {
+export function Sub({ title, says, changed, children }: { title: string; says?: string; changed?: boolean; children: ReactNode }) {
   return (
     <details className="fold sub-fold">
       <summary>{title}{changed ? " ◆" : ""}{says ? <span className="sub"> · {says}</span> : null}</summary>
@@ -161,9 +161,9 @@ type KindEntry = NonNullable<Journey["kinds"]>[number];
 
 // One stretch: the connector taken (a choice where several join the two places), what it comes to, and
 // its own settings folding under it; split at what sits on it, each of those a node with its own.
-export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, setLink, editing, models, waitModels }: {
+export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, setLink, editing, models, waitModels, carried }: {
   data: AppData; nav: Nav; world: string; journey: Journey; n: number; legs: Leg[]; nodes: NodeWait[]; set: (patch: Partial<Journey>) => void;
-  setLink: (n: number, key: string) => void; editing: boolean; models: Model[]; waitModels: Model[];
+  setLink: (n: number, key: string) => void; editing: boolean; models: Model[]; waitModels: Model[]; carried?: CarriedResult;
 }) {
   const between = connectorsBetween(data.items, world, j.places[n], j.places[n + 1]);
   const linkKey = j.links[n] ?? "";
@@ -227,7 +227,7 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
         return (
           <div key={p.place} className="route-split-node">
             <span className="route-split-name">↳ <b>{nameOf(p.place)}</b> <span className="sub">{reached?.end !== undefined ? `· reached ${plain(reached.end)}` : ""}{node?.wait ? ` · waits ${plain(node.wait)}` : ""}</span></span>
-            <NodeFold data={data} nav={nav} journey={j} place={p.place} node={node} set={set} editing={editing} waitModels={waitModels} />
+            <NodeFold data={data} nav={nav} journey={j} place={p.place} node={node} set={set} editing={editing} waitModels={waitModels} carried={carried} />
           </div>
         );
       })}
@@ -239,8 +239,9 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
 
 // A node's own settings: a wait (overriding), a wait model and its values, its features (each, or all,
 // switched off), and the place as the journey reads it. `end`: the last place (nothing sets off from it).
-export function NodeFold({ data, nav, journey: j, place, node, set, editing, waitModels, end }: {
+export function NodeFold({ data, nav, journey: j, place, node, set, editing, waitModels, end, carried }: {
   data: AppData; nav: Nav; journey: Journey; place: string; node?: NodeWait; set: (patch: Partial<Journey>) => void; editing: boolean; waitModels: Model[]; end?: boolean;
+  carried?: CarriedResult; // the values carried on the journey, to show and set here
 }) {
   const own = (j.stops ?? []).find((s) => s.place === place);
   const kind = kindSettingsFor(data.items, j, place);
@@ -275,9 +276,37 @@ export function NodeFold({ data, nav, journey: j, place, node, set, editing, wai
           )}
         </Sub>
       )}
+      {carried && carried.plan.length > 0 && <CarriedHere carried={carried} place={place} index={end ? undefined : node?.index} own={own?.carried} editing={editing} set={(v) => setOwn({ carried: v })} />}
       <FeatureSwitches editing={editing} what="here" features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => setOwn({ featuresOff })} setAll={(allOff) => setOwn({ allOff })} />
       {charsLine("The place", chars)}
     </details>
+  );
+}
+
+// The values carried, at one place (owner, 11 Dec): as reached and as left after the wait, and a value
+// set here on arriving (weariness 0 after a night at an inn), overriding what's worked out.
+function CarriedHere({ carried, place, index, own, editing, set }: { carried: CarriedResult; place: string; index?: number; own?: JourneyValue[]; editing: boolean; set: (v: JourneyValue[] | undefined) => void }) {
+  const at = carried.at.find((a) => (index !== undefined ? a.index === index : a.place === place && !a.left));
+  const num = (v: number | undefined) => (v === undefined ? "?" : plain(Math.round(v * 100) / 100));
+  const says = carried.plan.map((p) => `${p.name} ${num(at?.arrived?.[p.name])}${at?.left && at.arrived && at.left[p.name] !== at.arrived[p.name] ? ` → ${num(at.left[p.name])}` : ""}`).join(" · ");
+  const valueOf = (name: string) => own?.find((v) => v.input === name)?.value ?? "";
+  const put = (name: string, value: string) => {
+    const rest = (own ?? []).filter((v) => v.input !== name);
+    const next = value.trim() ? [...rest, { input: name, value: value.trim() }] : rest;
+    set(next.length ? next : undefined);
+  };
+  return (
+    <Sub title="Carried values" says={says} changed={!!own?.length}>
+      <p className="sub">As reached{at?.left ? ", then as left after the wait" : ""}: {says}. Set one here to override it on arriving.</p>
+      <Locked editing={editing}>
+        {carried.plan.map((p) => (
+          <div className="field" key={p.name}>
+            <span className="label">{valueOf(p.name) ? "◆ " : ""}{p.name}</span>
+            <TextBox className="field-box" value={valueOf(p.name)} placeholder={`as worked out (${num(at?.arrived?.[p.name])})`} onSave={(v) => put(p.name, v)} />
+          </div>
+        ))}
+      </Locked>
+    </Sub>
   );
 }
 

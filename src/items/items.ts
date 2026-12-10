@@ -970,8 +970,15 @@ export const Model = z.strictObject({
   about: z.string().optional(),
   // How far: miles along the route, or places reached; or "wait", a wait model (owner, 10 Dec): its
   // formula is how long a stop takes, reading the place's characteristics.
-  measure: z.enum(["length", "places", "wait"]),
-  rate: z.string(), // how fast, per unit of time: "speed", "max(lowest, start - drop * floor(t))"
+  // "carried" (owner, 11 Dec: "numbers and ringfence … speed could take weariness at the previous time
+  // slice as a factor which is in itself calculated based on prior moving time"): a value the journey
+  // carries from place to place (weariness, money). carried.ts.
+  measure: z.enum(["length", "places", "wait", "carried"]),
+  rate: z.string(), // how fast, per unit of time: "speed", "max(lowest, start - drop * floor(t))"; carried: its change per unit time while moving
+  carries: z.string().optional(), // carried: the value's name, read by other models' formulas (weariness)
+  start: z.string().optional(), // carried: its value setting off (a formula; blank: 0)
+  waiting: z.string().optional(), // carried: its change per unit time while waiting at a place (blank: none)
+  arriving: z.string().optional(), // carried: its new value on reaching a place (blank: unchanged)
   unit: z.string().optional(), // no longer read (owner, 11 Dec: everything is per unit time); kept so older saves still load
   steps: z.enum(["continuous", "whole"]).optional(), // whole: progress is read at each whole unit; absent: continuous
   inputs: z.array(ModelInput),
@@ -1004,11 +1011,14 @@ export const Journey = z.strictObject({
   // A node's own (owner, 10 Dec: "each node should have the same treatment as each connection"): a wait
   // (overriding), else a wait model reading the node's characteristics, with values; its features
   // switched off, or all. `place` is a thing key, or an entry along a connector (along:…).
-  stops: z.array(z.strictObject({ place: z.string(), wait: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional() })).optional(),
+  // `carried`: a carried value set on arriving there (weariness 0 after a night at an inn), by its name.
+  stops: z.array(z.strictObject({ place: z.string(), wait: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), carried: z.array(JourneyValue).optional() })).optional(),
   // An item type's own (owner, 10 Dec: "each item type a setting in a section like network settings"):
   // for every node of that template (or its flavours).
   kinds: z.array(z.strictObject({ kind: z.string(), wait: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional() })).optional(),
   waitModel: z.string().optional(), // the wait model for every node (model key, measure "wait")
+  // Which model carries a value, where more than one carries that name (owner, 11 Dec); else the one there is.
+  carried: z.array(z.strictObject({ name: z.string(), model: z.string() })).optional(),
 });
 export type Journey = z.infer<typeof Journey>;
 

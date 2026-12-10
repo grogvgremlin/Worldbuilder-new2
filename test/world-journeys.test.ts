@@ -179,7 +179,7 @@ describe("flags", () => {
 describe("a model of the owner's own", () => {
   it("its problems: a name that isn't an input, a formula that can't be read", () => {
     const m = (rate: string): Model => newModel([], W, "Mine", { rate, inputs: [{ name: "speed" }] });
-    expect(modelProblems(m("speed * mud"))).toEqual(["The formula reads mud, which isn't an input: add it below."]);
+    expect(modelProblems(m("speed * mud"))).toEqual(["The formula reads mud, which isn't an input or a carried value: add it below."]);
     expect(modelProblems(m("speed * t / length"))).toEqual([]);
     expect(modelProblems(m("speed *"))[0]).toMatch(/ends too soon/);
   });

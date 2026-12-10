@@ -3,6 +3,8 @@
 //   - In scope and Out of scope, each grouped by kind (flavours under their kind), folding;
 //   - tap to select (several), double-tap to open; Take n out / Bring n in for what's selected;
 //   - a network: its connectors, and the link containers that hold them;
+//   - with Show all, Everything else (owner, 11 Dec): every item in none of the above, saying where it
+//     is instead (another tree, a network, a group), to open;
 //   - at the bottom, Loose (owner, 30 Nov): items in no tree, no group and no network; those this view
 //     takes can be brought in from there too.
 // Bringing into a network puts items in its workspace, to be connected (owner); taking out removes
@@ -21,7 +23,7 @@ import { BringInButton, PickBar, type IntoChoice } from "./scope-panel";
 
 type Row = { key: string; thing: Thing; note?: string }; // key: what the view calls it (a group view: "group::member")
 
-export function DiagramList({ data, nav, world, inScope, outOfScope, loose, connectors, onBringIn, onTakeOut, network, into, onNew }: {
+export function DiagramList({ data, nav, world, inScope, outOfScope, loose, connectors, onBringIn, onTakeOut, network, into, onNew, elsewhere }: {
   data: AppData;
   nav: Nav;
   world: string;
@@ -35,6 +37,7 @@ export function DiagramList({ data, nav, world, inScope, outOfScope, loose, conn
   into?: IntoChoice; // a group view: which group Bring in puts them in
   // A new item of a template (owner, 10 Dec: "a make item instance button"): in this view, or loose.
   onNew?: (kind: string | undefined, inView: boolean) => void;
+  elsewhere?: { thing: Thing; where: string }[]; // Show all: everything not in the sections above
 }) {
   const [picked, setPicked] = useState<string[]>([]);
   const pickedIn = picked.filter((k) => inScope.some((r) => r.key === k));
@@ -85,6 +88,13 @@ export function DiagramList({ data, nav, world, inScope, outOfScope, loose, conn
             ))}
           </ul>
           {containers.length === 0 && <p className="sub">None holds these connectors yet (select lines on the Diagram → Link container…).</p>}
+        </section>
+      )}
+      {elsewhere && (
+        <section className="elsewhere">
+          <h3>Everything else ({elsewhere.length})</h3>
+          <p className="sub">Not in this view, not out of scope here and not loose: in another tree, a network or a group, or not taken by this view. Tap twice to open.</p>
+          <Grouped data={data} world={world} rows={elsewhere.map((e) => ({ key: e.thing.key, thing: e.thing, note: e.where }))} picked={picked} onPick={setPicked} onOpen={(k) => nav.open({ name: "place", key: k })} onEdit={(k) => nav.open({ name: "place", key: k, edit: true })} />
         </section>
       )}
       <section>

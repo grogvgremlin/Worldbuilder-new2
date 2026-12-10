@@ -4,6 +4,7 @@
 // Design: design/world-structure.md §1 (one kind of node: a thing, here a "world item": owner,
 // 25 Nov), §2 (kinds as world content), §3 (several trees: "different views are different link
 // kinds"), §4 (containment; groups as area things); spec/session-20-notes-3.md §0.1.
+import { TemplateBoard } from "./template-board";
 import { FieldPackageList } from "./field-package-screen";
 import { differencesOf } from "../../../world/places";
 import { useState } from "react";
@@ -99,7 +100,11 @@ function Kinds({ data, nav, world, save }: Part) {
     await save(removeLinkKind(data.items, world, key));
   };
   const add = (what: NewKindWhat) => nav.open({ name: "new-kind", world, what });
-  const templates = (which: "ordinary" | "connectors") => <ItemKindRows data={data} nav={nav} world={world} save={save} parent={undefined} depth={0} onRemove={removeKind} only={(k) => forConnectors.has(k.key) === (which === "connectors")} />;
+  // Tucked templates (generic parents: owner, 11 Dec) left out unless asked; a List or a Board of groups.
+  const [showTucked, setShowTucked] = useRemembered(`${world}|kinds-tucked`, false);
+  const [layout, setLayout] = useRemembered<"list" | "board">(`${world}|kinds-layout`, "list");
+  const tuckedCount = thingKindsIn(data.items, world).filter((k) => k.tucked).length;
+  const templates = (which: "ordinary" | "connectors") => <ItemKindRows data={data} nav={nav} world={world} save={save} parent={undefined} depth={0} onRemove={removeKind} only={(k) => forConnectors.has(k.key) === (which === "connectors")} showTucked={showTucked} />;
 
   return (
     <>
@@ -116,9 +121,16 @@ function Kinds({ data, nav, world, save }: Part) {
       {tab === "templates" && (
         <>
           <p className="sub">What an item is (a settlement, a landscape): each with its fields; a template can be a flavour of another (set on its card), folding under it here.</p>
-          {templates("ordinary")}
+          <div className="buttons kinds-view">
+            <nav className="segments small">
+              <button className={layout === "list" ? "on" : ""} onClick={() => setLayout("list")}>List</button>
+              <button className={layout === "board" ? "on" : ""} onClick={() => setLayout("board")}>Board (groups)</button>
+            </nav>
+            {tuckedCount > 0 && <label className="choice"><input type="checkbox" checked={showTucked} onChange={() => setShowTucked(!showTucked)} /> Show tucked away ({tuckedCount})</label>}
+          </div>
+          {layout === "board" ? <TemplateBoard data={data} nav={nav} world={world} save={save} showTucked={showTucked} /> : templates("ordinary")}
           <div className="buttons"><button onClick={() => add("item")}>+ New item template</button></div>
-          {forConnectors.size > 0 && (
+          {layout === "list" && forConnectors.size > 0 && (
             <>
               <div className="sub field-group kinds-subhead">Made for connectors</div>
               <p className="sub">The matching item templates of network types (Road for road): also under Connectors.</p>
@@ -166,20 +178,24 @@ function Kinds({ data, nav, world, save }: Part) {
 
 // Kinds of item in their flavour tree: a kind with flavours has a twisty to fold them (owner, 28 Nov:
 // "the flavours … need to be collapsible").
-function ItemKindRows({ data, nav, world, save, parent, depth, onRemove, only }: Part & { parent: string | undefined; depth: number; onRemove: (key: string, name: string) => void; only?: (k: ThingKind) => boolean }) {
+function ItemKindRows({ data, nav, world, save, parent, depth, onRemove, only, showTucked }: Part & { parent: string | undefined; depth: number; onRemove: (key: string, name: string) => void; only?: (k: ThingKind) => boolean; showTucked?: boolean }) {
   const all = thingKindsIn(data.items, world);
   const keys = new Set(all.map((k) => k.key));
   // `only`: which top-level templates (their flavours follow them).
-  const here = inOrder(data.items, world, all.filter((k) => (parent ? k.flavourOf === parent : (!k.flavourOf || !keys.has(k.flavourOf)) && (!only || only(k)))));
+  const under = (p: string | undefined) => inOrder(data.items, world, all.filter((k) => (p ? k.flavourOf === p : (!k.flavourOf || !keys.has(k.flavourOf)) && (!only || only(k)))));
+  // A tucked template is left out, its flavours shown in its place (owner, 11 Dec: "some of the useful
+  // templates are mid line").
+  const open = (list: ThingKind[]): ThingKind[] => list.flatMap((k) => (k.tucked && !showTucked ? open(under(k.key)) : [k]));
+  const here = open(under(parent));
   if (here.length === 0) return null;
   return (
     <ul className="list kind-rows">
-      {here.map((k) => <ItemKindRow key={k.key} data={data} nav={nav} world={world} save={save} kind={k} siblings={here} depth={depth} onRemove={onRemove} />)}
+      {here.map((k) => <ItemKindRow key={k.key} data={data} nav={nav} world={world} save={save} kind={k} siblings={here} depth={depth} onRemove={onRemove} showTucked={showTucked} />)}
     </ul>
   );
 }
 
-function ItemKindRow({ data, nav, world, save, kind: k, siblings, depth, onRemove }: Part & { kind: ThingKind; siblings: ThingKind[]; depth: number; onRemove: (key: string, name: string) => void }) {
+function ItemKindRow({ data, nav, world, save, kind: k, siblings, depth, onRemove, showTucked }: Part & { kind: ThingKind; siblings: ThingKind[]; depth: number; onRemove: (key: string, name: string) => void; showTucked?: boolean }) {
   const [open, setOpen] = useRemembered(`${world}|kind-open|${k.key}`, true);
   const flavours = thingKindsIn(data.items, world).filter((f) => f.flavourOf === k.key);
   return (
@@ -188,13 +204,13 @@ function ItemKindRow({ data, nav, world, save, kind: k, siblings, depth, onRemov
         {flavours.length > 0 ? <button className="twisty" aria-label={open ? "Fold" : "Unfold"} onClick={() => setOpen(!open)}>{open ? "▾" : "▸"}</button> : <span className="twisty-space" />}
         <SwipeRow action="Remove" onAction={() => onRemove(k.key, k.name)}>
           <button onClick={() => nav.open({ name: "thing-kind", key: k.key })}>
-            <span className="title"><span className="kind-lead">{k.icon ?? "•"}</span>{depth > 0 ? "↳ " : ""}{k.name}{k.flavourOf && <FromMark name={data.items.find((i) => i.key === k.flavourOf)?.name} />}</span>
+            <span className="title"><span className="kind-lead">{k.icon ?? "•"}</span>{depth > 0 ? "↳ " : ""}{k.name}{k.flavourOf && <FromMark name={data.items.find((i) => i.key === k.flavourOf)?.name} />}{k.tucked ? <span className="sub"> · tucked away</span> : null}</span>
             <span className="sub">{[flavours.length ? `${flavours.length} flavour${flavours.length === 1 ? "" : "s"}` : "", k.about, k.fields.map((f) => f.name).join(", ")].filter(Boolean).join(" · ") || (depth > 0 ? "its parent's fields" : "no fields yet")}</span>
           </button>
         </SwipeRow>
         <OrderArrows onMove={(by) => save(moveInOrder(data.items, world, siblings, k.key, by))} />
       </div>
-      {open && <ItemKindRows data={data} nav={nav} world={world} save={save} parent={k.key} depth={depth + 1} onRemove={onRemove} />}
+      {open && <ItemKindRows data={data} nav={nav} world={world} save={save} parent={k.key} depth={depth + 1} onRemove={onRemove} showTucked={showTucked} />}
     </li>
   );
 }

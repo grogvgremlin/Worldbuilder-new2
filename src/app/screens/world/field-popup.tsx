@@ -110,7 +110,9 @@ export function fieldSummary(f: FieldShape): string {
 
 // A template's, feature's or network type's fields, each a row that opens the pop-up; ↑ ↓ and ✕; and
 // "+ Add a field". `set` gets the whole list back.
-export function FieldRows<F extends FieldShape>({ fields, set, asks, what, locked }: { fields: F[]; set: (fields: F[]) => void; asks: FieldAsks; what: string; locked?: boolean }) {
+// `renamed`: called instead of `set` when a field's name changes, so the values filled in under the old
+// name can follow it (owner, 10 Dec: "the name on the instance didn't change").
+export function FieldRows<F extends FieldShape>({ fields, set, asks, what, locked, renamed }: { fields: F[]; set: (fields: F[]) => void; asks: FieldAsks; what: string; locked?: boolean; renamed?: (fields: F[], from: string, to: string) => void }) {
   const [open, setOpen] = useState<number | "new" | null>(null);
   const taken = (except?: number) => fields.filter((_, i) => i !== except).map((f) => f.name.toLowerCase());
   const move = (n: number, by: number) => {
@@ -124,7 +126,9 @@ export function FieldRows<F extends FieldShape>({ fields, set, asks, what, locke
     // Only the parts this place has are kept (a network type's field has no other names).
     const kept = { ...(n === "new" ? {} : fields[n]), ...f } as F;
     for (const k of ["about", "otherNames", "words", "choices", "byDirection", "measures"] as const) if (!(k in f)) delete (kept as FieldShape)[k];
-    set(n === "new" ? [...fields, kept] : fields.map((g, i) => (i === n ? kept : g)));
+    const next = n === "new" ? [...fields, kept] : fields.map((g, i) => (i === n ? kept : g));
+    if (n !== "new" && renamed && fields[n].name !== kept.name) return renamed(next, fields[n].name, kept.name);
+    set(next);
   };
   return (
     <>

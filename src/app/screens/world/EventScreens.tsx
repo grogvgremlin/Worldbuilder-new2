@@ -163,7 +163,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing }
             <div className="model-input" key={n}>
               <TextBox className="field-box input-name" value={input.name} placeholder="name" onSave={(v) => setInput(n, { name: v })} />
               <TextBox className="field-box" value={input.default ?? ""} placeholder="default" onSave={(v) => setInput(n, { default: v || undefined })} />
-              <TextBox className="field-box" value={input.reads ?? ""} placeholder={`reads field ${input.name || "…"}`} onSave={(v) => setInput(n, { reads: v || undefined })} />
+              <TextBox className="field-box" value={(input.reads ?? []).join(", ")} placeholder={`reads field ${input.name || "…"} (several: commas, first found)`} onSave={(v) => setInput(n, { reads: readsList(v) })} />
               <TextBox className="field-box input-about" value={input.about ?? ""} placeholder="what it is" onSave={(v) => setInput(n, { about: v || undefined })} />
               <button className="link" onClick={() => change({ inputs: model.inputs.filter((_, i) => i !== n) })}>✕</button>
             </div>
@@ -655,4 +655,10 @@ function RouteStrip({ result, t, nameOf }: { result: JourneyResult; t: number; n
       <circle cx={dotX} cy={35} r={8} className="route-dot" />
     </svg>
   );
+}
+
+// The fields an input reads, typed with commas (owner, 10 Dec: "Moving pace and walking pace").
+function readsList(text: string): string[] | undefined {
+  const names = text.split(",").map((s) => s.trim()).filter(Boolean);
+  return names.length ? names : undefined;
 }

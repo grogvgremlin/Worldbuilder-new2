@@ -705,3 +705,7 @@ fieldset.locked:disabled button.on { opacity: 1; }
 /* A part inside a settings fold (model, wait, features), folding on its own (owner, 10 Dec). */
 .sub-fold { margin: 4px 0; padding-left: 8px; padding-right: 8px; }
 .sub-fold > summary { cursor: pointer; font-size: .92em; }
+
+/* The Diagram list's "+ New" on a template heading, and its new-item picker (owner, 10 Dec). */
+.diagram-list summary .row-new { margin-left: 10px; font-size: 0.85em; }
+.diagram-list .new-item-pick { margin: 4px 0 8px; max-width: 100%; }

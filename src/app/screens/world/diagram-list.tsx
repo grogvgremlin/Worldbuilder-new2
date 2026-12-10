@@ -21,7 +21,7 @@ import { BringInButton, PickBar, type IntoChoice } from "./scope-panel";
 
 type Row = { key: string; thing: Thing; note?: string }; // key: what the view calls it (a group view: "group::member")
 
-export function DiagramList({ data, nav, world, inScope, outOfScope, loose, connectors, onBringIn, onTakeOut, network, into }: {
+export function DiagramList({ data, nav, world, inScope, outOfScope, loose, connectors, onBringIn, onTakeOut, network, into, onNew }: {
   data: AppData;
   nav: Nav;
   world: string;
@@ -33,6 +33,8 @@ export function DiagramList({ data, nav, world, inScope, outOfScope, loose, conn
   onTakeOut: (keys: string[]) => void;
   network: boolean;
   into?: IntoChoice; // a group view: which group Bring in puts them in
+  // A new item of a template (owner, 10 Dec: "a make item instance button"): in this view, or loose.
+  onNew?: (kind: string | undefined, inView: boolean) => void;
 }) {
   const [picked, setPicked] = useState<string[]>([]);
   const pickedIn = picked.filter((k) => inScope.some((r) => r.key === k));
@@ -45,10 +47,11 @@ export function DiagramList({ data, nav, world, inScope, outOfScope, loose, conn
     <div className="diagram-list">
       <section>
         <h3>In scope ({inScope.length})</h3>
+        {onNew && <NewItemPicker data={data} world={world} label="+ New item in this view…" onPick={(k) => onNew(k, true)} />}
         <PickBar shown={pickedIn.length > 0} picked={pickedIn} onOpen={open} onClear={() => setPicked([])}>
           <button className="primary" onClick={() => (onTakeOut(pickedIn), setPicked([]))}>Take {pickedIn.length} out of scope</button>
         </PickBar>
-        <Grouped data={data} world={world} rows={inScope} picked={picked} onPick={setPicked} onOpen={(k) => nav.open({ name: "place", key: k })} onEdit={(k) => nav.open({ name: "place", key: k, edit: true })} />
+        <Grouped data={data} world={world} rows={inScope} picked={picked} onPick={setPicked} onOpen={(k) => nav.open({ name: "place", key: k })} onEdit={(k) => nav.open({ name: "place", key: k, edit: true })} onNew={onNew && ((k) => onNew(k, true))} />
       </section>
       <section>
         <h3>Out of scope ({outOfScope.length})</h3>
@@ -87,17 +90,18 @@ export function DiagramList({ data, nav, world, inScope, outOfScope, loose, conn
       <section>
         <h3>Loose ({loose.length})</h3>
         <p className="sub">In no tree, no group and no network.</p>
+        {onNew && <NewItemPicker data={data} world={world} label="+ New loose item…" onPick={(k) => onNew(k, false)} />}
         <PickBar shown={pickedLoose.length > 0} picked={pickedLoose} onOpen={open} onClear={() => setPicked([])}>
           <BringInButton count={pickedLoose.length} network={network} into={into} onClick={() => (onBringIn(pickedLoose), setPicked([]))} />
         </PickBar>
-        <Grouped data={data} world={world} rows={loose.map((t) => ({ key: t.key, thing: t, note: outOfScope.some((o) => o.key === t.key) ? undefined : "this view doesn't take it" }))} picked={picked} onPick={setPicked} onOpen={(k) => nav.open({ name: "place", key: k })} onEdit={(k) => nav.open({ name: "place", key: k, edit: true })} />
+        <Grouped data={data} world={world} rows={loose.map((t) => ({ key: t.key, thing: t, note: outOfScope.some((o) => o.key === t.key) ? undefined : "this view doesn't take it" }))} picked={picked} onPick={setPicked} onOpen={(k) => nav.open({ name: "place", key: k })} onEdit={(k) => nav.open({ name: "place", key: k, edit: true })} onNew={onNew && ((k) => onNew(k, false))} />
       </section>
     </div>
   );
 }
 
 // Rows grouped by their item's first kind, flavours under their kind, each folding.
-function Grouped({ data, world, rows, picked, onPick, onOpen, onEdit }: { data: AppData; world: string; rows: Row[]; picked: string[]; onPick: (keys: string[]) => void; onOpen: (thing: string) => void; onEdit: (thing: string) => void }) {
+function Grouped({ data, world, rows, picked, onPick, onOpen, onEdit, onNew }: { data: AppData; world: string; rows: Row[]; picked: string[]; onPick: (keys: string[]) => void; onOpen: (thing: string) => void; onEdit: (thing: string) => void; onNew?: (kind: string | undefined) => void }) {
   const folds = useFoldAll();
   const lastTap = useRef<{ key: string; time: number } | null>(null);
   const groups = kindTree(data.items, world)
@@ -119,7 +123,11 @@ function Grouped({ data, world, rows, picked, onPick, onOpen, onEdit }: { data: 
       <p className="sub">{folds.controls}</p>
       {groups.map((g) => (
         <details key={`${g.id}|${folds.epoch}`} className="fold" open={folds.openFor(true)} style={{ marginLeft: g.depth * 12 }}>
-          <summary>{g.title} ({g.list.length})</summary>
+          <summary>
+            {g.title} ({g.list.length})
+            {/* One more of this template, made here (owner, 10 Dec). */}
+            {onNew && <button className="link row-new" onClick={(e) => (e.preventDefault(), onNew(g.id === "none" ? undefined : g.id))}>+ New</button>}
+          </summary>
           <ul className="plain">
             {g.list.map((r) => (
               <li key={r.key} className="scope-line">
@@ -137,5 +145,16 @@ function Grouped({ data, world, rows, picked, onPick, onOpen, onEdit }: { data: 
         </details>
       ))}
     </>
+  );
+}
+
+// "+ New item…" with the template chosen from the list (any template, flavours under their parents).
+function NewItemPicker({ data, world, label, onPick }: { data: AppData; world: string; label: string; onPick: (kind: string | undefined) => void }) {
+  return (
+    <select className="new-item-pick" value="" onChange={(e) => e.target.value && onPick(e.target.value === "none" ? undefined : e.target.value)}>
+      <option value="">{label}</option>
+      {kindTree(data.items, world).map(({ kind, depth }) => <option key={kind.key} value={kind.key}>{"\u00a0\u00a0".repeat(depth)}{kind.icon ?? ""} {kind.name}</option>)}
+      <option value="none">No item template</option>
+    </select>
   );
 }

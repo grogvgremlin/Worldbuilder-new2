@@ -35,7 +35,7 @@ import { FlagButtons, MisfitList, type FlagView } from "./misfit-list";
 import { iconOf } from "../../../world/kinds";
 import { linkKindsIn, removeThing, thingsIn, worldOf } from "../../../world/world";
 import { arrangedLayout, compactLayout, boxesThatMove, hasHandPlacing, LOOSE_BLOCK, moveBoxes, NODE_H, NODE_W, ROOT, setThumbOffset, thumbOffsets, tidyLayout, type Box, type Direction } from "../../../world/diagram";
-import { useDiagramView, viewKeyOf, ViewPicker, type DiagramView } from "./tree-picker";
+import { allOfView, useDiagramView, viewKeyOf, ViewPicker, type DiagramView } from "./tree-picker";
 import { recall, remember, useKept, useRemembered } from "./remembered";
 import { whenMade } from "./pending";
 import type { Part } from "./WorldScreen";
@@ -747,11 +747,12 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // A new item made by double-tapping here: made through its card (owner, 28 Nov), then placed where
   // tapped and in the view's scope: inside the one selected box (a tree), at the top, in a network's
   // workspace, or in the group whose frame it was made in.
-  const madeAt = (drawn: Point, beside?: string) => {
-    const at = unspread(drawn);
-    const one = beside ?? (selected.length === 1 ? selected[0] : null);
-    const inside = one && !isRoot(one) ? itemOf(one) : isolated ?? null;
-    const [viewKey, kind, groupsShown, dir, inGroup] = [tree, network, dview.groups, direction, groupView ? groupAt(beside ?? null) || frameAt(at) || dview.groups[0] : null];
+  // `drawn` null (made from the List: owner, 10 Dec): in the view's scope, at the top, not placed by hand.
+  const madeAt = (drawn: Point | null, beside?: string) => {
+    const at = drawn ? unspread(drawn) : null;
+    const one = beside ?? (drawn && selected.length === 1 ? selected[0] : null);
+    const inside = one && !isRoot(one) ? itemOf(one) : drawn ? isolated ?? null : null;
+    const [viewKey, kind, groupsShown, dir, inGroup] = [tree, network, dview.groups, direction, groupView ? groupAt(beside ?? null) || (at && frameAt(at)) || (drawn ? dview.groups[0] : target ?? dview.groups[0]) : null];
     return whenMade((items, key) => {
       let out = items;
       let ws = (recall<Record<string, string[]>>(`${world}|workspaces`, {})[viewKey ?? ""] ?? []);
@@ -771,11 +772,11 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         const loose = [...ws, key];
         remember(`${world}|workspaces`, { ...recall<Record<string, string[]>>(`${world}|workspaces`, {}), [viewKey!]: loose }); // in view, in no tree
         const made = arrangedLayout(out, world, viewKey, dir, new Set(), loose).find((b) => b.key === `${LOOSE_BLOCK}::${key}`);
-        return made ? moveBoxes(out, world, viewKey, dir, [made.key], at.x - NODE_W / 2 - made.x, at.y - NODE_H / 2 - made.y, loose) : out; // where tapped
+        return made && at ? moveBoxes(out, world, viewKey, dir, [made.key], at.x - NODE_W / 2 - made.x, at.y - NODE_H / 2 - made.y, loose) : out; // where tapped
       } else if (inside) out = setParent(out, world, key, inside, viewKey).items;
       else if (viewKey) out = bringIntoScope(out, viewKey, key);
       const box = arrangedLayout(out, world, viewKey, dir, new Set(), ws).find((b) => b.key === key);
-      if (box) out = moveBoxes(out, world, viewKey, dir, [key], at.x - NODE_W / 2 - box.x, at.y - NODE_H / 2 - box.y, ws);
+      if (box && at) out = moveBoxes(out, world, viewKey, dir, [key], at.x - NODE_W / 2 - box.x, at.y - NODE_H / 2 - box.y, ws);
       void groupsShown;
       return out;
     });
@@ -1452,6 +1453,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         </>}
         {tab === "list" && (
           <span className="tool-row">
+            {dview.type !== "loose" && <button className="tool" onClick={() => changeView(allOfView(data, world, dview.type))}>Show all</button>}
             <button className="tool" disabled={!undo.canUndo} onClick={undo.undo} aria-label="Undo">↶ Undo</button>
             <button className="tool" disabled={!undo.canRedo} onClick={undo.redo} aria-label="Redo">↷ Redo</button>
           </span>
@@ -1471,6 +1473,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
             onBringIn={(keys) => bringIn(keys, null, null)}
             onTakeOut={takeOutOfScope}
             into={groupView ? intoChoice : undefined}
+            onNew={(kind, inView) => nav.open({ name: "new-item", world, kind, title: inView ? "A new item, in this view" : "A new item, loose", ...(inView ? { token: madeAt(null) } : {}) })}
           />
         ) : <p className="hint">Choose what to show above.</p>
       ) : <>

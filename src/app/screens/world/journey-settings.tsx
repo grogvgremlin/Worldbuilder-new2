@@ -6,6 +6,7 @@
 // the same settings as the route's places ("each node should have the same treatment as each
 // connection"). Core: src/world/journeys.ts.
 
+import type { ReactNode } from "react";
 import type { Journey, JourneyValue, Link, Model } from "../../../items/items";
 import { featuresAtNode, featuresOnStretch, characteristicsOf, connectorsBetween, kindSettingsFor, nodeCharacteristics, offAtNode, offOnStretch, partsWords, routeName, splitPoints, SOURCE_WORDS, type Characteristic, type InputValue, type Leg, type NodeWait, type StretchFeature } from "../../../world/journeys";
 import { linkKindsIn, thingKindsIn, thingsIn } from "../../../world/world";
@@ -83,10 +84,21 @@ export function ValueBoxes({ model, values, set, hint, withLength }: { model: Mo
   );
 }
 
+// A part inside a settings fold, folding on its own (owner, 10 Dec: "features, models sections, etc.
+// fold? internally?"), with what it holds in a line while folded.
+function Sub({ title, says, changed, children }: { title: string; says?: string; changed?: boolean; children: ReactNode }) {
+  return (
+    <details className="fold sub-fold">
+      <summary>{title}{changed ? " ◆" : ""}{says ? <span className="sub"> · {says}</span> : null}</summary>
+      {children}
+    </details>
+  );
+}
+
 // Features with a tick each (unticked: left out on this journey) and All off. `byKey`: ticked by the
 // feature (a network or item type, its features across the route), else one by one.
-function FeatureSwitches({ features, off, allOff, setOff, setAll, byKey, what }: {
-  features: StretchFeature[]; off: string[]; allOff: boolean; setOff: (off: string[] | undefined) => void; setAll: (all: boolean) => void; byKey?: boolean; what: string;
+function FeatureSwitches({ features, off, allOff, setOff, setAll, byKey, what, editing }: {
+  features: StretchFeature[]; off: string[]; allOff: boolean; setOff: (off: string[] | undefined) => void; setAll: (all: boolean) => void; byKey?: boolean; what: string; editing: boolean;
 }) {
   if (features.length === 0) return null;
   const shown = byKey ? [...new Map(features.map((f) => [f.key, f])).values()] : features;
@@ -96,9 +108,12 @@ function FeatureSwitches({ features, off, allOff, setOff, setAll, byKey, what }:
     const next = off.includes(id) ? off.filter((x) => x !== id) : [...off, id];
     setOff(next.length ? next : undefined);
   };
+  const offCount = allOff ? shown.length : shown.filter((f) => off.includes(idOf(f)) || (!!f.offBy && f.offBy !== "here" && f.offBy !== "all here")).length;
+  const says = allOff ? "all off" : `${shown.length - offCount} on${offCount ? ` · ${offCount} off` : ""}`;
   return (
-    <>
-      <div className="sub field-group">Features {what} · untick to leave out on this journey</div>
+    <Sub title={`Features ${what}`} says={says} changed={allOff || off.length > 0}>
+      <Locked editing={editing}>
+      <p className="sub">Untick to leave out on this journey.</p>
       <label className="choice"><input type="checkbox" checked={allOff} onChange={() => setAll(!allOff)} /><span>All off</span></label>
       {shown.map((f) => {
         const mine = off.includes(idOf(f));
@@ -110,7 +125,8 @@ function FeatureSwitches({ features, off, allOff, setOff, setAll, byKey, what }:
           </label>
         );
       })}
-    </>
+      </Locked>
+    </Sub>
   );
 }
 
@@ -158,6 +174,7 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
   const off = linkOf ? offOnStretch(data.items, j, linkOf, split ? points.map((p) => p.place) : []) : {};
   const features = linkOf ? featuresOnStretch(data.items, linkOf, off) : [];
   const chars = linkOf ? characteristicsOf(data.items, linkOf, leg?.direction ?? "from to", off) : [];
+  const transportUsed = own?.transport || networkTransport || j.transport;
   const done = legs.every((l) => l.start !== undefined && l.end !== undefined);
   const time = done && legs.length ? legs[legs.length - 1].end! - legs[0].start! : undefined;
   return (
@@ -173,6 +190,7 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
       {linkKey && (
         <details className="fold stretch-own">
           <summary>This stretch's own settings{own ? " ◆" : ""}</summary>
+          <Sub title="Model, transport and values" says={[model?.name, transportUsed ? `by ${nameOf(transportUsed)}` : ""].filter(Boolean).join(" · ")} changed={!!(own?.model || own?.transport || own?.values?.length)}>
           <PickField nav={nav} label="Model" editing={editing} value={own?.model} none="(as the journey)" options={models} screen="model" set={(m) => setOwn({ model: m })} inherited={leg?.model?.key} />
           <PickField nav={nav} label="Transport" editing={editing} value={own?.transport} none={`(as the journey${networkTransport ? `'s ${kindName(linkOf?.linkKind ?? "")}: ${nameOf(networkTransport)}` : ""})`} options={things} screen="place" set={(x) => setOwn({ transport: x })} inherited={networkTransport ?? j.transport} />
           <Locked editing={editing}>
@@ -182,7 +200,10 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
               const v = leg?.inputs.find((x) => x.input === input);
               return v ? `${plain(v.value)} from ${sourceWords(v, nameOf)}` : "";
             }} withLength />}
-            <FeatureSwitches what="on this stretch" features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => setOwn({ featuresOff })} setAll={(allOff) => setOwn({ allOff })} />
+          </Locked>
+          </Sub>
+          <FeatureSwitches editing={editing} what="on this stretch" features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => setOwn({ featuresOff })} setAll={(allOff) => setOwn({ allOff })} />
+          <Locked editing={editing}>
             {points.length > 0 && (
               <label className="choice">
                 <input type="checkbox" checked={split} disabled={!!j.splitAll} onChange={() => setOwn({ split: !own?.split })} />
@@ -229,7 +250,7 @@ export function NodeFold({ data, nav, journey: j, place, node, set, editing, wai
       <summary>Settings at {nameOf(place)}{own ? " ◆" : ""}</summary>
       {holder && <p className="sub">Sits along {nameOf(holder)}. <button className="link" onClick={() => nav.open({ name: data.items.find((i) => i.key === holder)?.kind === "link" ? "link" : "place", key: holder })}>Open {nameOf(holder)}</button></p>}
       {end ? <p className="sub">The end of the journey: no wait here.</p> : (
-        <>
+        <Sub title="Wait" says={node ? (node.wait ? `${plain(node.wait)}${node.how === "given here" ? "" : node.how === "worked out" ? `, by ${node.model?.name}` : ", from its item type"}` : "none") : undefined} changed={!!(own?.wait || own?.model || own?.values?.length)}>
           <Locked editing={editing}>
             <div className="field">
               <span className="label">{own?.wait ? "◆ " : ""}Wait</span>
@@ -245,11 +266,9 @@ export function NodeFold({ data, nav, journey: j, place, node, set, editing, wai
               }} />
             </Locked>
           )}
-        </>
+        </Sub>
       )}
-      <Locked editing={editing}>
-        <FeatureSwitches what="here" features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => setOwn({ featuresOff })} setAll={(allOff) => setOwn({ allOff })} />
-      </Locked>
+      <FeatureSwitches editing={editing} what="here" features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => setOwn({ featuresOff })} setAll={(allOff) => setOwn({ allOff })} />
       {charsLine("The place", chars)}
     </details>
   );
@@ -278,12 +297,14 @@ export function NetworkSettings({ data, nav, world, journey: j, set, models, edi
         return (
           <details key={t.key} className="fold network-settings">
             <summary>{t.name}{own ? " ◆" : ""}</summary>
-            <PickField nav={nav} label="Model" editing={editing} value={own?.model} none="(as the journey)" options={models} screen="model" set={(model) => put(t.key, { model })} inherited={j.model} />
-            <PickField nav={nav} label="Transport" editing={editing} value={own?.transport} none="(as the journey)" options={things} screen="place" set={(transport) => put(t.key, { transport })} inherited={j.transport} />
-            <Locked editing={editing}>
-              {model && <ValueBoxes model={model} values={own?.values} set={(values) => put(t.key, { values })} withLength />}
-              <FeatureSwitches what={`on every ${t.name}`} byKey features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => put(t.key, { featuresOff })} setAll={(allOff) => put(t.key, { allOff })} />
-            </Locked>
+            <Sub title="Model, transport and values" says={[model?.name, (own?.transport || j.transport) ? `by ${things.find((x) => x.key === (own?.transport || j.transport))?.name ?? "?"}` : ""].filter(Boolean).join(" · ")} changed={!!(own?.model || own?.transport || own?.values?.length)}>
+              <PickField nav={nav} label="Model" editing={editing} value={own?.model} none="(as the journey)" options={models} screen="model" set={(model) => put(t.key, { model })} inherited={j.model} />
+              <PickField nav={nav} label="Transport" editing={editing} value={own?.transport} none="(as the journey)" options={things} screen="place" set={(transport) => put(t.key, { transport })} inherited={j.transport} />
+              <Locked editing={editing}>
+                {model && <ValueBoxes model={model} values={own?.values} set={(values) => put(t.key, { values })} withLength />}
+              </Locked>
+            </Sub>
+            <FeatureSwitches editing={editing} what={`on every ${t.name}`} byKey features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => put(t.key, { featuresOff })} setAll={(allOff) => put(t.key, { allOff })} />
           </details>
         );
       })}
@@ -313,17 +334,19 @@ export function KindSettings({ data, nav, world, journey: j, set, editing, waitM
         return (
           <details key={k.key} className="fold network-settings">
             <summary>{k.name}{own ? " ◆" : ""} <span className="sub">· {ofIt.length} on the route</span></summary>
-            <Locked editing={editing}>
-              <div className="field">
-                <span className="label">{own?.wait ? "◆ " : ""}Wait</span>
-                <TextBox className="field-box" value={own?.wait ?? ""} placeholder="none (overrides any worked out)" onSave={(v) => put(k.key, { wait: v || undefined })} />
-              </div>
-            </Locked>
-            <PickField nav={nav} label="Wait model" editing={editing} value={own?.model} none="(as the journey)" options={waitModels} screen="model" set={(model) => put(k.key, { model })} inherited={j.waitModel} />
-            <Locked editing={editing}>
-              {model && <ValueBoxes model={model} values={own?.values} set={(values) => put(k.key, { values })} />}
-              <FeatureSwitches what={`at every ${k.name}`} byKey features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => put(k.key, { featuresOff })} setAll={(allOff) => put(k.key, { allOff })} />
-            </Locked>
+            <Sub title="Wait" says={own?.wait ? own.wait : model ? `by ${model.name}` : "none"} changed={!!(own?.wait || own?.model || own?.values?.length)}>
+              <Locked editing={editing}>
+                <div className="field">
+                  <span className="label">{own?.wait ? "◆ " : ""}Wait</span>
+                  <TextBox className="field-box" value={own?.wait ?? ""} placeholder="none (overrides any worked out)" onSave={(v) => put(k.key, { wait: v || undefined })} />
+                </div>
+              </Locked>
+              <PickField nav={nav} label="Wait model" editing={editing} value={own?.model} none="(as the journey)" options={waitModels} screen="model" set={(model) => put(k.key, { model })} inherited={j.waitModel} />
+              <Locked editing={editing}>
+                {model && <ValueBoxes model={model} values={own?.values} set={(values) => put(k.key, { values })} />}
+              </Locked>
+            </Sub>
+            <FeatureSwitches editing={editing} what={`at every ${k.name}`} byKey features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => put(k.key, { featuresOff })} setAll={(allOff) => put(k.key, { allOff })} />
           </details>
         );
       })}

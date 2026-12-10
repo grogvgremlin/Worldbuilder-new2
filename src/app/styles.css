@@ -692,13 +692,16 @@ fieldset.locked:disabled button.on { opacity: 1; }
 .preset-new { flex: 1 1 12em; }
 
 /* A model, transport or what moves, with Open beside it (owner, 10 Dec). */
-.pick-field { display: flex; align-items: center; gap: 8px; }
+.pick-field { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
 .pick-field .locked-wrap { flex: 1; min-width: 55%; }
 .pick-field select { width: 100%; }
-.pick-field .pick-open { text-align: right; }
+.pick-field .pick-open { text-align: right; margin-left: auto; }
 
 /* Each node and each split point folds its own settings (owner, 10 Dec). */
 .node-own, .network-settings { margin: 2px 0 6px; }
 .node-own > summary, .network-settings > summary { cursor: pointer; }
 .route-split-node { margin: 4px 0 0 12px; }
 .choice.dimmed span { opacity: .55; }
+/* A part inside a settings fold (model, wait, features), folding on its own (owner, 10 Dec). */
+.sub-fold { margin: 4px 0; padding-left: 8px; padding-right: 8px; }
+.sub-fold > summary { cursor: pointer; font-size: .92em; }

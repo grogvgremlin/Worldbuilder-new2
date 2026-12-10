@@ -59,7 +59,7 @@ export type Screen =
   | { name: "thing-kind"; key: string; edit?: boolean }
   | { name: "link-kind"; key: string; edit?: boolean }
   | { name: "feature"; key: string; edit?: boolean }
-  | { name: "new-feature"; world: string; form: Feature["form"]; for?: "items" | "connectors"; of?: string; in?: string; token?: string }
+  | { name: "new-feature"; world: string; form: Feature["form"]; for?: "items" | "connectors"; of?: string; in?: string; flavourOf?: string; token?: string }
   | { name: "link"; key: string }
   | { name: "new-kind"; world: string; what: NewKindWhat; token?: string; draft?: Partial<LinkKind> }
   | { name: "model"; key: string; edit?: boolean }
@@ -222,7 +222,7 @@ function render(screen: Screen, data: AppData, nav: Nav, draft: Draft | null, se
     case "feature":
       return <FeatureScreen key={screen.key} data={data} nav={nav} featureKey={screen.key} startEditing={screen.edit} />;
     case "new-feature":
-      return <FeatureScreen key={`${screen.form}|${screen.of ?? ""}|${screen.in ?? ""}`} data={data} nav={nav} token={screen.token} draft={newFeature(data.items, screen.world, "", screen.form, { ...(screen.form === "preset" ? {} : { on: [screen.for ?? "items"] }), ...(screen.of ? { of: screen.of } : {}), ...(screen.in ? { in: screen.in } : {}) })} />;
+      return <FeatureScreen key={`${screen.form}|${screen.of ?? ""}|${screen.in ?? ""}|${screen.flavourOf ?? ""}`} data={data} nav={nav} token={screen.token} draft={newFeature(data.items, screen.world, "", screen.form, { ...(screen.form === "preset" || screen.flavourOf ? {} : { on: [screen.for ?? "items"] }), ...(screen.of ? { of: screen.of } : {}), ...(screen.in ? { in: screen.in } : {}), ...(screen.flavourOf ? { flavourOf: screen.flavourOf } : {}) })} />;
     case "model":
       return <ModelScreen key={screen.key} data={data} nav={nav} modelKey={screen.key} startEditing={screen.edit} />;
     case "new-model":

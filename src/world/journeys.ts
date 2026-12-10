@@ -17,6 +17,7 @@ import { measuresAlong, numberIn, sittersOnStretch, type Level } from "./positio
 import { namesIn, plain, readBack, readFormula, workOut } from "./formula";
 import { alongLinks, plainLinksBetween } from "./links";
 import { featuresOf } from "./features";
+import { featureLineKeys } from "./feature-flavours";
 import { alongEntryOf, alongFeatureValues, alongKey, alongName, isAlongKey } from "./along";
 import { valueByName } from "./template-values";
 
@@ -427,12 +428,13 @@ export type OffBy = "here" | "all here" | "network type" | "all on the network t
 // or all; `skip`: what sits on it that's a node of its own (a split), left out altogether.
 export type FeaturesOff = { ids?: string[]; allHere?: boolean; keys?: string[]; allAbove?: boolean; above?: "network type" | "item type"; skip?: string[] };
 
-function offReason(off: FeaturesOff, id: string, key: string): OffBy | undefined {
+// `keys`: the feature and what it's a flavour of (walls off takes a gatehouse with it).
+function offReason(off: FeaturesOff, id: string, keys: string[]): OffBy | undefined {
   if (off.allHere) return "all here";
   if (off.ids?.includes(id)) return "here";
   const above = off.above ?? "network type";
   if (off.allAbove) return above === "network type" ? "all on the network type" : "all on the item type";
-  if (off.keys?.includes(key)) return above;
+  if (keys.some((k) => off.keys?.includes(k))) return above;
   return undefined;
 }
 
@@ -445,7 +447,7 @@ export function featuresOnStretch(items: Item[], link: Link, offHere: FeaturesOf
   const out: StretchFeature[] = [];
   const add = (id: string, key: string, name: string, where: string, values: { field: string; value: string }[]) => {
     if (out.some((f) => f.id === id)) return;
-    const offBy = offReason(off, id, key);
+    const offBy = offReason(off, id, featureLineKeys(items, key));
     out.push({ id, key, name, where, values: values.filter((v) => v.value.trim() !== ""), off: !!offBy, ...(offBy ? { offBy } : {}) });
   };
   const fromHolder = (holder: string, where: string) => {
@@ -473,7 +475,7 @@ export function featuresOnStretch(items: Item[], link: Link, offHere: FeaturesOf
 export function featuresAtNode(items: Item[], place: string, offHere: FeaturesOff | string[] = []): StretchFeature[] {
   const off = { above: "item type" as const, ...asOff(offHere) };
   const make = (id: string, key: string, name: string, where: string, values: { field: string; value: string }[]): StretchFeature => {
-    const offBy = offReason(off, id, key);
+    const offBy = offReason(off, id, featureLineKeys(items, key));
     return { id, key, name, where, values: values.filter((v) => v.value.trim() !== ""), off: !!offBy, ...(offBy ? { offBy } : {}) };
   };
   if (isAlongKey(place)) {

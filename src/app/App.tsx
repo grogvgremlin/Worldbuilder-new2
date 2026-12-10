@@ -3,6 +3,7 @@
 // Placement: Library under Settings (owner, 21–22 Nov: "load everything, which creates the library");
 // pick-up games and their rosters under Lists (CLAUDE.md "Where things go", archived build).
 
+import { FieldPackageScreen } from "./screens/world/field-package-screen";
 import { useEffect, useState } from "react";
 import { AppData, type Draft } from "./app-data";
 import type { Feature, LinkKind, WorldEvent } from "../items/items";
@@ -64,6 +65,8 @@ export type Screen =
   | { name: "new-kind"; world: string; what: NewKindWhat; token?: string; draft?: Partial<LinkKind> }
   | { name: "model"; key: string; edit?: boolean }
   | { name: "new-model"; world: string; copyOf?: string; token?: string }
+  | { name: "field-package"; key: string; edit?: boolean }
+  | { name: "new-field-package"; world: string }
   | { name: "event"; key: string; edit?: boolean }
   | { name: "new-event"; world: string; draft?: Partial<WorldEvent> };
 
@@ -227,6 +230,10 @@ function render(screen: Screen, data: AppData, nav: Nav, draft: Draft | null, se
       return <ModelScreen key={screen.key} data={data} nav={nav} modelKey={screen.key} startEditing={screen.edit} />;
     case "new-model":
       return <ModelScreen key={`new|${screen.copyOf ?? ""}|${screen.token ?? ""}`} data={data} nav={nav} world={screen.world} copyOf={screen.copyOf} token={screen.token} />;
+    case "field-package":
+      return <FieldPackageScreen key={screen.key} data={data} nav={nav} packageKey={screen.key} startEditing={screen.edit} />;
+    case "new-field-package":
+      return <FieldPackageScreen key="new" data={data} nav={nav} world={screen.world} />;
     case "event":
       return <EventScreen key={screen.key} data={data} nav={nav} eventKey={screen.key} startEditing={screen.edit} />;
     case "new-event":

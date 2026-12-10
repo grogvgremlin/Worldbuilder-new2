@@ -608,7 +608,10 @@ export const ThingKind = z.strictObject({
   values: z.array(z.lazy(() => ThingField)).optional(),
   // Named presets of its fields (owner, 10 Dec: Peasant, Soldier): an item picks one (Thing.presets) and
   // reads its values, linked. Each value's `of` is the template the field is from.
-  presets: z.array(z.strictObject({ name: z.string(), values: z.array(z.lazy(() => ThingField)) })).optional(),
+  // Its rows (owner, 11 Dec: "individual rows to be preset and not preset if not there … those fields
+  // not there shouldn't get touched"): "of|field" for each field it sets, even to blank. Absent (earlier
+  // presets): the fields with a value.
+  presets: z.array(z.strictObject({ name: z.string(), values: z.array(z.lazy(() => ThingField)), rows: z.array(z.string()).optional() })).optional(),
   // Inherited fields hidden here, as "of|field" (owner, 6 Dec: "drop or hide fields that don't apply").
   fieldsHidden: z.array(z.string()).optional(),
   // For journeys (owner, 10 Dec: "items should have a box which is 'Transport Type' … a 'can move'
@@ -960,6 +963,18 @@ export const ModelInput = z.strictObject({
 });
 export type ModelInput = z.infer<typeof ModelInput>;
 
+// A package of fields (owner, 11 Dec: "Packages of fields as well for use across template"): a named
+// list of fields, added to a template, feature or network type in one go. Copied in, as a starting
+// list: changing the package later doesn't change what it was added to. field-lists.ts.
+export const FieldPackage = z.strictObject({
+  ...common,
+  kind: z.literal("field-package"),
+  world: z.string(),
+  about: z.string().optional(),
+  fields: z.array(KindField),
+});
+export type FieldPackage = z.infer<typeof FieldPackage>;
+
 // A model (§5): how fast, as a formula over its inputs and t (time since setting off), and how far:
 // along a connector's length, or by places (hops). The owner's own, editable and visible (owner,
 // 9 Dec: "I need the ability to put my own in so I can play with it"); the ready-made ones are copies.
@@ -1047,8 +1062,8 @@ export const WorldEvent = z.strictObject({
 });
 export type WorldEvent = z.infer<typeof WorldEvent>;
 
-export const WORLD_KINDS = ["thing-kind", "link-kind", "feature", "thing", "link", "model", "event"] as const;
+export const WORLD_KINDS = ["thing-kind", "link-kind", "feature", "thing", "link", "model", "event", "field-package"] as const;
 
-export const Item = z.discriminatedUnion("kind", [Game, Package, RaceProfile, Unit, Equipment, MagicItem, SpecialRule, Spell, Lore, SlotKind, ArmyList, CompositionRule, Patch, Source, SettingValue, Sandbox, Context, Roster, ThingKind, LinkKind, Feature, Thing, Link, Model, WorldEvent]);
+export const Item = z.discriminatedUnion("kind", [Game, Package, RaceProfile, Unit, Equipment, MagicItem, SpecialRule, Spell, Lore, SlotKind, ArmyList, CompositionRule, Patch, Source, SettingValue, Sandbox, Context, Roster, ThingKind, LinkKind, Feature, Thing, Link, Model, WorldEvent, FieldPackage]);
 export type Item = z.infer<typeof Item>;
 export type ItemKind = Item["kind"];

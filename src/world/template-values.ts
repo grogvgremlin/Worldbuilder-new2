@@ -9,6 +9,9 @@
 // Stored like a feature's values on a template (features.ts): `ThingKind.values`, with `of` the
 // template whose field it is (a feature's values have `of` the feature). Presets in
 // `ThingKind.presets`; the one an item picked in `Thing.presets`.
+// A preset's rows (owner, 11 Dec: "individual rows to be preset and not preset if not there … those
+// fields not there shouldn't get touched"): the fields it sets, each "of|field", even to blank; a field
+// not among them reads on from the template.
 // Also renaming a template's field (owner, 10 Dec: "I changed a field … and the name on the instance
 // didn't change"): the values filled in under the old name follow it.
 
@@ -33,6 +36,14 @@ function valueIn(values: ThingField[] | undefined, of: string, field: string): T
   return (values ?? []).find((v) => v.of === of && v.field === field && !v.copy);
 }
 
+type Preset = NonNullable<ThingKind["presets"]>[number];
+
+// A preset's rows: its own list, else (an earlier preset) the fields it has a value for.
+export function presetRows(preset: Preset, kind: string): string[] {
+  if (preset.rows) return preset.rows;
+  return preset.values.filter((v) => (v.value || v.word) && !v.copy).map((v) => `${v.of ?? kind}|${v.field}`);
+}
+
 // The presets an item can pick: those of its templates and the templates they're flavours of.
 export function presetsOffered(items: Item[], thing: Thing): { kind: ThingKind; name: string }[] {
   return templatesAbove(items, thing).flatMap((k) => (k.presets ?? []).map((p) => ({ kind: k, name: p.name })));
@@ -49,8 +60,11 @@ export function inheritedValue(items: Item[], thing: Thing, of: string, field: s
   const above = templatesAbove(items, thing);
   for (const k of above) {
     const picked = presetPicked(items, thing, k.key);
-    const v = picked ? valueIn(k.presets?.find((p) => p.name === picked)?.values, of, field) : undefined;
-    if (v && (v.value || v.word)) return { value: v.value, ...(v.word ? { word: v.word } : {}), from: "preset", by: k.name, preset: picked };
+    const p = picked ? k.presets?.find((x) => x.name === picked) : undefined;
+    if (p && presetRows(p, k.key).includes(`${of}|${field}`)) {
+      const v = valueIn(p.values, of, field);
+      return { value: v?.value ?? "", ...(v?.word ? { word: v.word } : {}), from: "preset", by: k.name, preset: picked };
+    }
   }
   return templateValue(above, of, field);
 }
@@ -123,8 +137,34 @@ export function addPreset(items: Item[], kind: string, name: string): { items: I
   return { items: withKind(items, kind, (x) => ({ ...x, presets: [...(x.presets ?? []), { name: name.trim(), values: [] }] })) };
 }
 
+// A preset's value for a field: the field becomes one of its rows (blank: it sets the field blank).
 export function setPresetValue(items: Item[], kind: string, preset: string, of: string, field: string, value: string): Item[] {
-  return withKind(items, kind, (k) => ({ ...k, presets: (k.presets ?? []).map((p) => (p.name === preset ? { ...p, values: setIn(p.values, of, field, value) } : p)) }));
+  const id = `${of}|${field}`;
+  return withKind(items, kind, (k) => ({ ...k, presets: (k.presets ?? []).map((p) => {
+    if (p.name !== preset) return p;
+    const rows = presetRows(p, kind);
+    return { ...p, values: setIn(p.values, of, field, value), rows: rows.includes(id) ? rows : [...rows, id] };
+  }) }));
+}
+
+// A preset's rows set (Add all, Remove all, one added or taken off): a row added starts at the value
+// it reads now (`start`), so nothing changes until it's changed; a row taken off goes with its value.
+export function setPresetRows(items: Item[], kind: string, preset: string, rows: string[], start: (of: string, field: string) => string = () => ""): Item[] {
+  return withKind(items, kind, (k) => ({ ...k, presets: (k.presets ?? []).map((p) => {
+    if (p.name !== preset) return p;
+    const before = presetRows(p, kind);
+    let values = p.values.filter((v) => v.copy || rows.includes(`${v.of ?? kind}|${v.field}`));
+    for (const id of rows.filter((r) => !before.includes(r))) {
+      const [of, field] = splitRow(id);
+      values = setIn(values, of, field, start(of, field));
+    }
+    return { ...p, values, rows };
+  }) }));
+}
+
+export function splitRow(id: string): [string, string] {
+  const at = id.indexOf("|");
+  return [id.slice(0, at), id.slice(at + 1)];
 }
 
 // Renames a preset; the items that picked it follow.
@@ -164,7 +204,7 @@ export function renameKindField(items: Item[], kind: string, from: string, to: s
   return items.map((i) => {
     if (i.kind === "thing-kind") {
       const fields = i.key === kind ? i.fields.map((f) => (f.name === from ? { ...f, name: to } : f)) : i.fields;
-      return tidyUndefined({ ...i, fields, values: fix(i.values), presets: i.presets?.map((p) => ({ ...p, values: fix(p.values) ?? [] })), fieldsHidden: fixHidden(i.fieldsHidden) });
+      return tidyUndefined({ ...i, fields, values: fix(i.values), presets: i.presets?.map((p) => tidyUndefined({ ...p, values: fix(p.values) ?? [], rows: fixHidden(p.rows) })), fieldsHidden: fixHidden(i.fieldsHidden) });
     }
     if (i.kind === "thing") return tidyUndefined({ ...i, fields: fix(i.fields) ?? [], fieldsHidden: fixHidden(i.fieldsHidden) });
     return i;
@@ -177,10 +217,10 @@ function tidyUndefined<T extends object>(item: T): T {
   return out as T;
 }
 
-// The fields a preset sets (those with a value), as "of|field".
+// The fields a preset sets (its rows), each { of, field }.
 export function presetFields(items: Item[], kind: string, preset: string): { of: string; field: string }[] {
   const p = kindsOf(items).get(kind)?.presets?.find((x) => x.name === preset);
-  return (p?.values ?? []).filter((v) => (v.value || v.word) && !v.copy).map((v) => ({ of: v.of ?? kind, field: v.field }));
+  return p ? presetRows(p, kind).map((id) => splitRow(id)).map(([of, field]) => ({ of, field })) : [];
 }
 
 // Back to the preset's values: the item's own values for the fields it sets go (as Revert all on a

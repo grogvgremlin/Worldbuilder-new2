@@ -55,7 +55,7 @@ export function isWorldItem(item: Item): boolean {
 // A world item's key reads world.kind.name: "averland-borders.thing.averheim". The world keeps
 // two worlds' Averheims apart; the kind keeps a thing and a kind of the same name apart.
 
-const KIND_IN_KEY: Record<string, string> = { thing: "thing", "thing-kind": "kind", "link-kind": "link-kind", link: "link", feature: "feature", model: "model", event: "event" };
+const KIND_IN_KEY: Record<string, string> = { thing: "thing", "thing-kind": "kind", "link-kind": "link-kind", link: "link", feature: "feature", model: "model", event: "event", "field-package": "fields" };
 
 export function newKey(items: Item[], world: string, kind: keyof typeof KIND_IN_KEY | string, name: string): string {
   const base = `${world}.${KIND_IN_KEY[kind] ?? kind}.${slug(name) || "unnamed"}`;

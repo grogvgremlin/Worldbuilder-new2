@@ -4,6 +4,7 @@
 // src/world/features.ts ("6 Dec 2026: World — F1a, the stored shape").
 // A feature's card: its group and fields, its presets; a preset's card: its values; a package's
 // card: what it has. Each lists where it's on, and the items that differ from it, to relink.
+import { fieldPackagesIn, knownFields } from "../../../world/field-lists";
 import { ChildCards } from "./child-cards";
 import { useState } from "react";
 import type { Feature, Item } from "../../../items/items";
@@ -242,7 +243,8 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
               </div>
             );
           })}
-          <FieldRows fields={fields} set={(next) => setFields(next)} asks={{}} what={feature.name || "this feature"} locked={!editing} />
+          <FieldRows fields={fields} set={(next) => setFields(next)} asks={{}} what={feature.name || "this feature"} locked={!editing}
+            known={knownFields(data.items, feature.world)} packages={fieldPackagesIn(data.items, feature.world)} />
         </CardFold>
       )}
 

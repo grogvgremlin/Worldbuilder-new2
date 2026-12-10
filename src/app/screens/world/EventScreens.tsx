@@ -21,6 +21,8 @@ import { Locked, rememberBeforeMade, useCardEdit } from "./card-edit";
 import { CardFold } from "./card-fold";
 import { FlagIcon } from "./misfit-list";
 import { openDiagramOnNetworks, showRoute, startRoutePick } from "./route-pick";
+import { settle, whenMade } from "./pending";
+import { moverChoices, transportChoices } from "../../../world/movers";
 
 // --- The lists, under Kinds → Events --------------------------------------------------------------
 
@@ -94,7 +96,7 @@ function usesModel(j: Journey | undefined, model: string): boolean {
 }
 
 // A card held until it has a name, then saved (as kinds and features are: owner, 28 Nov).
-function useDraftCard<T extends Model | WorldEvent>(data: AppData, nav: Nav, key: string | undefined, draft: T | undefined, screen: "model" | "event") {
+function useDraftCard<T extends Model | WorldEvent>(data: AppData, nav: Nav, key: string | undefined, draft: T | undefined, screen: "model" | "event", token?: string) {
   const [, setChanged] = useState(0);
   const [local, setLocal] = useState<T | undefined>(draft);
   const saved = key ? (data.items.find((i) => i.key === key && i.kind === screen) as T | undefined) : undefined;
@@ -106,7 +108,7 @@ function useDraftCard<T extends Model | WorldEvent>(data: AppData, nav: Nav, key
     if (!next.name.trim()) return setLocal(next);
     const made = { ...next, key: newKey(data.items, next.world, screen, next.name), name: next.name.trim() } as T;
     rememberBeforeMade(made.key, data.items);
-    await data.setItems([...data.items, made]);
+    await data.setItems(settle(token, [...data.items, made], made.key)); // what waited on it (picked on an event)
     nav.back();
     nav.open({ name: screen, key: made.key, edit: true });
   };
@@ -115,14 +117,14 @@ function useDraftCard<T extends Model | WorldEvent>(data: AppData, nav: Nav, key
 
 // --- A model's card ----------------------------------------------------------------------------------
 
-export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing }: { data: AppData; nav: Nav; modelKey?: string; world?: string; copyOf?: string; startEditing?: boolean }) {
+export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, token }: { data: AppData; nav: Nav; modelKey?: string; world?: string; copyOf?: string; startEditing?: boolean; token?: string }) {
   const [draft] = useState<Model | undefined>(() => {
     if (modelKey) return undefined;
     const source = data.items.find((i): i is Model => i.kind === "model" && i.key === copyOf);
     if (source) return { ...structuredClone(source), key: "", name: "" };
     return newModel(data.items, world ?? "", "");
   });
-  const { item: model, isDraft, change } = useDraftCard<Model>(data, nav, modelKey, draft, "model");
+  const { item: model, isDraft, change } = useDraftCard<Model>(data, nav, modelKey, draft, "model", token);
   const { editing, bar } = useCardEdit(data, isDraft, startEditing, modelKey, () => nav.back());
   if (!model) return <p className="hint">This model isn't in the world any more.</p>;
   const problems = modelProblems(model);
@@ -239,7 +241,8 @@ export function EventScreen({ data, nav, eventKey, world, draft: given, startEdi
 function JourneyPart({ data, nav, event, journey: j, set, editing }: { data: AppData; nav: Nav; event: WorldEvent; journey: Journey; set: (patch: Partial<Journey>) => void; editing: boolean }) {
   const world = event.world;
   const result = workOutJourney(data.items, j);
-  const things = thingsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
+  // Made only once the event is saved: what's made is then picked on it.
+  const made = data.items.some((i) => i.kind === "event" && i.key === event.key);
   const all = modelsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
   const models = all.filter((m) => m.measure !== "wait"); // for travelling
   const waitModels = all.filter((m) => m.measure === "wait"); // for stops (owner, 10 Dec)
@@ -250,14 +253,19 @@ function JourneyPart({ data, nav, event, journey: j, set, editing }: { data: App
   return (
     <>
       <CardFold card="event" id="journey-what" title="The journey" startOpen>
-        <PickField nav={nav} label="What moves" editing={editing} value={j.what} none="(nothing chosen)" options={things} screen="place" set={(what) => set({ what })} />
-        <PickField nav={nav} label="Transport" editing={editing} value={j.transport} none="(none named)" options={things} screen="place" set={(transport) => set({ transport })} />
-        <PickField nav={nav} label="Model" editing={editing} value={j.model} none="(none chosen)" options={models} screen="model" set={(model) => set({ model })} />
+        {/* Those that can move, and the transports, first (owner, 10 Dec); "+ New…" makes one and picks it. */}
+        <PickField nav={nav} label="What moves" editing={editing} value={j.what} none="(nothing chosen)" options={moverChoices(data.items, world)} screen="place" set={(what) => set({ what })}
+          onNew={!made ? undefined : (() => nav.open({ name: "new-item", world, title: "Something that moves, for this journey", token: whenMade(pickOnEvent(event.key, "what", { canMove: true })) }))} newLabel="+ New item that moves…" />
+        <PickField nav={nav} label="Transport" editing={editing} value={j.transport} none="(none named)" options={transportChoices(data.items, world)} screen="place" set={(transport) => set({ transport })}
+          onNew={!made ? undefined : (() => nav.open({ name: "new-item", world, title: "A transport, for this journey: give it a transport type under Journeys", token: whenMade(pickOnEvent(event.key, "transport", {})) }))} newLabel="+ New transport…" />
+        <PickField nav={nav} label="Model" editing={editing} value={j.model} none="(none chosen)" options={models} screen="model" set={(model) => set({ model })}
+          onNew={!made ? undefined : (() => nav.open({ name: "new-model", world, token: whenMade(pickOnEvent(event.key, "model")) }))} newLabel="+ New model…" />
         {models.length === 0 && <Locked editing={editing}><div className="buttons"><button onClick={() => data.setItems(addReadyMadeModels(data.items, world))}>+ Add the ready-made models</button></div></Locked>}
         {tripModel?.about && <p className="sub">{tripModel.about}</p>}
         {tripModel && <Locked editing={editing}><ValueBoxes model={tripModel} values={j.values} set={(values) => set({ values })} hint={(input) => usedFor(result, input, (k) => nameOf(k))} /></Locked>}
         {/* How long each stop takes, from the place and its features (owner, 10 Dec). */}
-        <PickField nav={nav} label="Wait model" editing={editing} value={j.waitModel} none="(none: no waits worked out)" options={waitModels} screen="model" set={(waitModel) => set({ waitModel })} />
+        <PickField nav={nav} label="Wait model" editing={editing} value={j.waitModel} none="(none: no waits worked out)" options={waitModels} screen="model" set={(waitModel) => set({ waitModel })}
+          onNew={!made ? undefined : (() => nav.open({ name: "new-model", world, token: whenMade(pickOnEvent(event.key, "waitModel")) }))} newLabel="+ New model (set How long to wait)…" />
         {waitModels.length === 0 && all.length > 0 && <Locked editing={editing}><div className="buttons"><button onClick={() => data.setItems(addReadyMadeModels(data.items, world))}>+ Add the ready-made wait model</button></div></Locked>}
       </CardFold>
 
@@ -276,6 +284,16 @@ function JourneyPart({ data, nav, event, journey: j, set, editing }: { data: App
       <JourneyResults data={data} nav={nav} result={result} nameOf={nameOf} />
     </>
   );
+}
+
+// Once a new item or model is saved, it's picked on the event (what moves, transport, a model); a new
+// item for what moves is ticked as one that can move.
+function pickOnEvent(eventKey: string, field: "what" | "transport" | "model" | "waitModel", thingPatch?: { canMove?: boolean }) {
+  return (items: Item[], key: string): Item[] => items.map((i) => {
+    if (i.kind === "event" && i.key === eventKey) return { ...i, journey: { ...(i.journey ?? { places: [], links: [] }), [field]: key } };
+    if (thingPatch?.canMove && i.kind === "thing" && i.key === key) return { ...i, canMove: true };
+    return i;
+  });
 }
 
 // What a trip-wide input comes to on the first stretch that reads it, as a hint: "10 (the model's default)".

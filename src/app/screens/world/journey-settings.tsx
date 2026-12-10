@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import type { Journey, JourneyValue, Link, Model } from "../../../items/items";
 import { featuresAtNode, featuresOnStretch, characteristicsOf, connectorsBetween, kindSettingsFor, nodeCharacteristics, offAtNode, offOnStretch, partsWords, routeName, splitPoints, SOURCE_WORDS, type Characteristic, type InputValue, type Leg, type NodeWait, type StretchFeature } from "../../../world/journeys";
 import { linkKindsIn, thingKindsIn, thingsIn } from "../../../world/world";
+import { transportChoices, type Choice } from "../../../world/movers";
 import { linkKindOf } from "../../../world/links";
 import { kindLine, linkKindIs } from "../../../world/kinds";
 import { alongParts } from "../../../world/along";
@@ -42,25 +43,31 @@ export function OpenName({ nav, screen, item }: { nav: Nav; screen: "model" | "p
 // A choice of a model, transport or what moves, with Open beside it (owner, 10 Dec: "accessible from
 // wherever it's selected … go to the transport and transported cards wherever they pop up"). Open
 // works without Edit; left on "as the journey", it opens what the journey uses (`inherited`).
-export function PickField({ nav, label, editing, value, none, options, screen, set, inherited }: {
-  nav: Nav; label: string; editing: boolean; value: string | undefined; none: string; options: { key: string; name: string }[];
+export function PickField({ nav, label, editing, value, none, options, screen, set, inherited, onNew, newLabel }: {
+  nav: Nav; label: string; editing: boolean; value: string | undefined; none: string; options: Choice[];
   screen: "model" | "place"; set: (key: string | undefined) => void; inherited?: string;
+  onNew?: () => void; newLabel?: string; // "+ New…" at the foot of the list (owner, 10 Dec: "build objects if needed")
 }) {
   const target = value || inherited;
   const name = options.find((o) => o.key === target)?.name;
+  // Options under headings where they have them ("Can move", then "Other items").
+  const headings = [...new Set(options.map((o) => o.group))];
+  const row = (o: Choice) => <option key={o.key} value={o.key}>{o.name}</option>;
   return (
     <div className="field pick-field">
       <span className="label">{label}</span>
       <Locked editing={editing}>
-        <select value={value ?? ""} onChange={(e) => set(e.target.value || undefined)}>
+        <select value={value ?? ""} onChange={(e) => (e.target.value === NEW ? onNew?.() : set(e.target.value || undefined))}>
           <option value="">{none}</option>
-          {options.map((o) => <option key={o.key} value={o.key}>{o.name}</option>)}
+          {headings.map((h) => (h ? <optgroup key={h} label={h}>{options.filter((o) => o.group === h).map(row)}</optgroup> : options.filter((o) => !o.group).map(row)))}
+          {onNew && <option value={NEW}>{newLabel ?? "+ New…"}</option>}
         </select>
       </Locked>
       {target && name && <button className="link pick-open" onClick={() => nav.open({ name: screen, key: target })}>Open{value ? "" : ` ${name}`}</button>}
     </div>
   );
 }
+const NEW = "__new__";
 
 // The value boxes for a model's inputs at one level: blank is "not set here" (the next level down is
 // used, shown as the placeholder).
@@ -192,7 +199,7 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
           <summary>This stretch's own settings{own ? " ◆" : ""}</summary>
           <Sub title="Model, transport and values" says={[model?.name, transportUsed ? `by ${nameOf(transportUsed)}` : ""].filter(Boolean).join(" · ")} changed={!!(own?.model || own?.transport || own?.values?.length)}>
           <PickField nav={nav} label="Model" editing={editing} value={own?.model} none="(as the journey)" options={models} screen="model" set={(m) => setOwn({ model: m })} inherited={leg?.model?.key} />
-          <PickField nav={nav} label="Transport" editing={editing} value={own?.transport} none={`(as the journey${networkTransport ? `'s ${kindName(linkOf?.linkKind ?? "")}: ${nameOf(networkTransport)}` : ""})`} options={things} screen="place" set={(x) => setOwn({ transport: x })} inherited={networkTransport ?? j.transport} />
+          <PickField nav={nav} label="Transport" editing={editing} value={own?.transport} none={`(as the journey${networkTransport ? `'s ${kindName(linkOf?.linkKind ?? "")}: ${nameOf(networkTransport)}` : ""})`} options={transportChoices(data.items, world)} screen="place" set={(x) => setOwn({ transport: x })} inherited={networkTransport ?? j.transport} />
           <Locked editing={editing}>
             {model && <ValueBoxes model={model} values={own?.values} set={(values) => setOwn({ values })} hint={(input) => {
               // Split: the length is the whole connector's, its parts added up.
@@ -299,7 +306,7 @@ export function NetworkSettings({ data, nav, world, journey: j, set, models, edi
             <summary>{t.name}{own ? " ◆" : ""}</summary>
             <Sub title="Model, transport and values" says={[model?.name, (own?.transport || j.transport) ? `by ${things.find((x) => x.key === (own?.transport || j.transport))?.name ?? "?"}` : ""].filter(Boolean).join(" · ")} changed={!!(own?.model || own?.transport || own?.values?.length)}>
               <PickField nav={nav} label="Model" editing={editing} value={own?.model} none="(as the journey)" options={models} screen="model" set={(model) => put(t.key, { model })} inherited={j.model} />
-              <PickField nav={nav} label="Transport" editing={editing} value={own?.transport} none="(as the journey)" options={things} screen="place" set={(transport) => put(t.key, { transport })} inherited={j.transport} />
+              <PickField nav={nav} label="Transport" editing={editing} value={own?.transport} none="(as the journey)" options={transportChoices(data.items, world)} screen="place" set={(transport) => put(t.key, { transport })} inherited={j.transport} />
               <Locked editing={editing}>
                 {model && <ValueBoxes model={model} values={own?.values} set={(values) => put(t.key, { values })} withLength />}
               </Locked>

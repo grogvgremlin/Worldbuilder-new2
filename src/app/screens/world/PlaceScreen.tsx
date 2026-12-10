@@ -26,6 +26,7 @@ import { stepsAround, viewOrder, type ViewSpec } from "../../../world/views";
 import { Breadcrumb, ContainerSection, DraftContainer, firstGroupKind, FormattingSection, NetworksSection, WhereItSits } from "./card-sections";
 import { CardFold, useCardFolds } from "./card-fold";
 import { FeaturesSection } from "./features-viewer";
+import { JourneysFold } from "./movers-fold";
 import { rememberBeforeMade, useCardEdit } from "./card-edit";
 
 // A new item (owner, 30 Nov: "one step, not two"): this same card, open for editing, held here and saved
@@ -119,6 +120,8 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
         <Fields data={data} nav={nav} thing={thing} editing={editing} change={change} />
         <OtherNames data={data} thing={thing} editing={editing} change={change} />
       </CardFold>
+
+      <JourneysFold data={data} holder={thing} editing={editing} change={change} />
 
       {(editing || (thing.tags ?? []).length > 0) && (
         <CardFold card="item" id="tags" title="Tags">

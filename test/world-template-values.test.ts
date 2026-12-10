@@ -102,3 +102,18 @@ describe("renaming a template's field", () => {
     expect(ThingKind.parse(person)).toBeTruthy();
   });
 });
+
+describe("a picked preset, as a feature preset", () => {
+  it("Revert all goes back to the preset; Detach keeps its values as the item's own and stops following", async () => {
+    const { revertToPreset, detachPreset } = await import("../src/world/template-values");
+    const w = world();
+    let items = addPreset(w.items, w.person, "Peasant").items;
+    items = setPresetValue(items, w.person, "Peasant", w.person, "walking pace", "8");
+    items = items.map((i) => (i.key === w.bob ? { ...pickPreset(i as Thing, w.person, "Peasant"), fields: [{ of: w.person, field: "walking pace", value: "7" }] } : i));
+    expect(revertToPreset(items, thing(items, w.bob), w.person).fields).toEqual([]);
+    const reverted = items.map((i) => (i.key === w.bob ? revertToPreset(items, i as Thing, w.person) : i));
+    const detached = detachPreset(reverted, thing(reverted, w.bob), w.person);
+    expect(detached.presets).toBeUndefined();
+    expect(detached.fields).toEqual([{ of: w.person, field: "walking pace", value: "8" }]);
+  });
+});

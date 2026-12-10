@@ -66,6 +66,14 @@ export function viewKeyOf(view: DiagramView): string | undefined {
   return view.trees.length > 1 ? treesViewKey(view.trees) : view.tree;
 }
 
+// Every tree, network type or group of the view's type ticked (owner, 10 Dec: "a 'Show All' button").
+export function allOfView(data: AppData, world: string, type: ViewType): Partial<DiagramView> {
+  if (type === "tree") return { trees: linkKindsOf(data.items, world, "one parent").map((k) => k.key) };
+  if (type === "network") return { networks: linkKindsOf(data.items, world, "none").map((k) => k.key) };
+  if (type === "group") return { groups: groupsIn(data.items, world).map((g) => g.key) };
+  return {};
+}
+
 export function ViewPicker({ data, world, view, onChange, onOpen }: { data: AppData; world: string; view: DiagramView; onChange: (v: Partial<DiagramView>) => void; onOpen: (key: string) => void }) {
   const [open, setOpen] = useState(false);
   const trees = linkKindsOf(data.items, world, "one parent");
@@ -98,6 +106,7 @@ export function ViewPicker({ data, world, view, onChange, onOpen }: { data: AppD
               <div className="menu-catcher" onClick={() => setOpen(false)} />
               <div className="filter-panel view-choices">
                 <div className="sub">{view.type === "tree" ? "Trees shown together" : view.type === "network" ? "Network types shown together" : "Groups shown together"}</div>
+                <div className="sub"><button className="link" onClick={() => onChange(allOfView(data, world, view.type))}>Show all</button></div>
                 {list.map((c) => (
                   <div key={c.key} className="view-choice">
                     <label className="choice"><input type="checkbox" checked={chosen.includes(c.key)} onChange={() => toggle(c.key)} /> {c.name}</label>

@@ -18,7 +18,10 @@ import { SwipeRow } from "../../swipe";
 import type { Nav } from "../../App";
 import { FieldRows } from "./field-popup";
 import { TemplateValuesFold } from "./template-values-fold";
-import { renameKindField } from "../../../world/template-values";
+import { inheritedOnTemplate, renameKindField, setTemplateValue } from "../../../world/template-values";
+import { fieldPackagesIn, knownFields, newFieldPackage } from "../../../world/field-lists";
+import { shownValue } from "../../../world/kinds";
+import { ValueBox } from "./text-box";
 import { TextBox, asList } from "./text-box";
 import { SELECTED_COLOUR } from "./selected-look";
 import { settle, whenMade } from "./pending";
@@ -66,6 +69,15 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
   if (!kind) return <p className="hint">This item template isn't in the world any more.</p>;
   const used = thingsIn(data.items, kind.world).filter((t) => hasKind(data.items, kind.world, t.kinds, kind.key));
   const inherited = fieldsOffered(data.items, kind.world, kind.key).filter((f) => f.inherited);
+  // A template's own value for a field, in line with the field (owner, 11 Dec): its own, else the value
+  // it reads from a template above, as the placeholder; ◆ where its own differs from that.
+  const valueOf = (of: string, name: string) => {
+    const mine = kind.values?.find((v) => v.of === of && v.field === name && !v.copy)?.value ?? "";
+    const above = inheritedOnTemplate(data.items, kind, of, name);
+    const aboveWords = above ? shownValue({ field: name, value: above.value, word: above.word }) : "";
+    return { value: mine, hint: above ? `${aboveWords} (from ${above.by})` : "", diff: above && mine ? `Differs: ${above.by} has "${aboveWords}"` : undefined };
+  };
+  const putValue = (of: string, name: string, v: string) => save(setTemplateValue(data.items, kind.key, of, name, v));
   const allFlavours = flavoursOf(data.items, kind.world, kind.key);
   const flavours = allFlavours.filter((f) => f.flavourOf === kind.key);
   const below = new Set(flavoursOf(data.items, kind.world, kind.key).map((k) => k.key));
@@ -121,12 +133,31 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
             <span className="label">{f.field.name}</span>
             <span className="sub">from {nameOf(f.of)}{f.hidden ? (mine ? " · ◆ hidden here" : " · hidden above") : ""}</span>
             {(mine || !f.hidden) && <button className="link" onClick={() => change({ fieldsHidden: mine ? (hiddenHere.length ? hiddenHere : undefined) : [...hiddenHere, id] })}>{mine ? "Show here" : "Hide here"}</button>}
+            {!isDraft && !f.hidden && <InheritedValue field={f.field} got={valueOf(f.of, f.field.name)} editing={editing} put={(v) => putValue(f.of, f.field.name, v)} />}
           </div>
         );
       })}
       <p className="sub">Every {kind.name.toLowerCase()} is offered these; any item can still have fields of its own.</p>
       <FieldRows fields={kind.fields} set={(fields) => change({ fields })} asks={{}} what={kind.name || "this template"} locked={!editing}
-        renamed={(fields, from, to) => (isDraft ? change({ fields }) : save(renameKindField(data.items.map((i) => (i.key === kind.key ? { ...kind, fields } : i)), kind.key, from, to)))} />
+        renamed={(fields, from, to) => (isDraft ? change({ fields }) : save(renameKindField(data.items.map((i) => (i.key === kind.key ? { ...kind, fields } : i)), kind.key, from, to)))}
+        known={knownFields(data.items, kind.world)} packages={fieldPackagesIn(data.items, kind.world)}
+        values={isDraft ? undefined : { get: (name) => valueOf(kind.key, name), put: (name, v) => putValue(kind.key, name, v), label: "Value on the template" }}
+        saveWithValue={(fields, from, name, v) => {
+          const withFields = data.items.map((i) => (i.key === kind.key ? { ...kind, fields } : i));
+          const renamedItems = from ? renameKindField(withFields, kind.key, from, name) : withFields;
+          return save(setTemplateValue(renamedItems, kind.key, kind.key, name, v));
+        }} />
+      {!isDraft && editing && kind.fields.length > 0 && (
+        <div className="buttons">
+          <button className="link" onClick={async () => {
+            const name = prompt("The new field package's name", `${kind.name} fields`);
+            if (!name?.trim()) return;
+            const made = newFieldPackage(data.items, kind.world, name.trim(), kind.fields);
+            await save([...data.items, made]);
+            nav.open({ name: "field-package", key: made.key });
+          }}>Make a field package from these</button>
+        </div>
+      )}
       </CardFold>
       {!isDraft && <TemplateValuesFold data={data} kind={kind} editing={editing} save={save} />}
       {/* A kind is a template (owner, 5 Dec): the same features viewer as an item's, its features
@@ -263,7 +294,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token, startEditing 
       {cardFolds.controls}
       {/* What its links carry, and how they're drawn (owner, 27 Nov): connections only. */}
       {isConnection && kind.flavourOf && !isDraft && <DerivedSettings data={data} kind={kind} change={change} save={save} />}
-      {isConnection && <LinkFields kind={kind} change={change} isDraft={isDraft || matchOnLeaving.has(kind.key)} />}
+      {isConnection && <LinkFields data={data} kind={kind} change={change} isDraft={isDraft || matchOnLeaving.has(kind.key)} />}
       {isConnection && !isDraft && <MatchingItemKind data={data} nav={nav} kind={kind} change={change} save={save} />}
       {isConnection && !isDraft && <ConnectorFeaturesFold data={data} kind={kind} change={change} />}
       {isConnection ? (
@@ -434,7 +465,7 @@ function SelectedLook({ kind, change, own }: { kind: LinkKind; change: (patch: P
 // The fields its links carry (owner, 27 Nov: "links may carry multiple values … asymmetrical"): each
 // the same both ways (distance) or kept each way (speed: uphill and down). Swipe one left to remove
 // it from the kind; values already on links stay, as fields of their own.
-function LinkFields({ kind, change, isDraft }: { kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void>; isDraft?: boolean }) {
+function LinkFields({ data, kind, change, isDraft }: { data: AppData; kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void>; isDraft?: boolean }) {
   const fields = kind.fields ?? [];
   const set = (next: LinkKind["fields"]) => change({ fields: next && next.length ? next : undefined });
   // Laid out as a kind of item's fields (owner, 1 Dec: "up front … so those values can also transfer"),
@@ -442,7 +473,8 @@ function LinkFields({ kind, change, isDraft }: { kind: LinkKind; change: (patch:
   return (
     <CardFold card="link-kind" id="carries" title="What its connectors carry" startOpen={isDraft}>
       {fields.length === 0 && <p className="sub">Nothing yet. Add a field (distance, loyalty, toll); tick "each way" for one that differs by direction (speed uphill and down), and "measures position" for those a place along it is measured by (length, elevation: any number; none ticked: any field kept the same both ways). A matching item template gets these, with their hints and allowed values.</p>}
-      <FieldRows fields={fields} set={(next) => set(next)} asks={{ names: false, eachWay: true, measures: true }} what={kind.name || "this network type"} />
+      <FieldRows fields={fields} set={(next) => set(next)} asks={{ names: false, eachWay: true, measures: true }} what={kind.name || "this network type"}
+        known={knownFields(data.items, kind.world)} packages={fieldPackagesIn(data.items, kind.world)} />
     </CardFold>
   );
 }
@@ -773,5 +805,15 @@ function DerivedSettings({ data, kind, change, save }: { data: AppData; kind: Li
       </div>
       <p className="sub">Fields: {parent.name}'s{kind.fields?.length ? `, and its own (${kind.fields.map((f) => f.name).join(", ")})` : ""}.</p>
     </CardFold>
+  );
+}
+
+// An inherited field's value on this template, in line with it (owner, 11 Dec).
+function InheritedValue({ field, got, editing, put }: { field: { name: string; choices?: string[] }; got: { value: string; hint?: string; diff?: string }; editing: boolean; put: (v: string) => void }) {
+  return (
+    <span className="row-value">
+      {got.diff && got.value ? <span className="diff-mark" title={got.diff}>◆ </span> : null}
+      {editing ? <ValueBox value={got.value} choices={field.choices} placeholder={got.hint || "value"} onSave={put} /> : got.value || <span className="sub">{got.hint || "—"}</span>}
+    </span>
   );
 }

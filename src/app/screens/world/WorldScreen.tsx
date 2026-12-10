@@ -4,6 +4,7 @@
 // Design: design/world-structure.md §1 (one kind of node: a thing, here a "world item": owner,
 // 25 Nov), §2 (kinds as world content), §3 (several trees: "different views are different link
 // kinds"), §4 (containment; groups as area things); spec/session-20-notes-3.md §0.1.
+import { FieldPackageList } from "./field-package-screen";
 import { differencesOf } from "../../../world/places";
 import { useState } from "react";
 import type { Item, LinkKind, ThingKind } from "../../../items/items";
@@ -65,10 +66,10 @@ function OrderArrows({ onMove }: { onMove: (by: number) => void }) {
 //   - Events: events, and the models their journeys are worked out by (owner, 9 Dec: "Put events in
 //     their own place in kinds for now").
 // Each kind opens its card; Add goes straight to a new card, saved once it has a name.
-type KindsTab = "templates" | "containers" | "features" | "packages" | "networks" | "connector-templates" | "events" | "models";
+type KindsTab = "field-packages" | "templates" | "containers" | "features" | "packages" | "networks" | "connector-templates" | "events" | "models";
 type Side = "items" | "connectors" | "features" | "events";
 const TABS: Record<Side, [KindsTab, string][]> = {
-  items: [["templates", "Item templates"], ["containers", "Containers"]],
+  items: [["templates", "Item templates"], ["containers", "Containers"], ["field-packages", "Field packages"]],
   connectors: [["networks", "Network types"], ["connector-templates", "Connector item templates"]],
   features: [["features", "Features"], ["packages", "Packages"]],
   events: [["events", "Events"], ["models", "Models"]],
@@ -126,6 +127,7 @@ function Kinds({ data, nav, world, save }: Part) {
           )}
         </>
       )}
+      {tab === "field-packages" && <FieldPackageList data={data} nav={nav} world={world} />}
       {tab === "containers" && (
         <>
           <p className="sub">Hold items, always one way: a tree (in one container at a time) or a group (in many at once).</p>

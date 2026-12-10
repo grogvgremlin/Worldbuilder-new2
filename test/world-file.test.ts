@@ -23,7 +23,7 @@ describe("a world to a file and back", () => {
 
   it("is in readable sections", () => {
     const parsed = YAML.parse(text(worldFile(sample(), "averland-borders")));
-    expect(Object.keys(parsed)).toEqual(["format", "world", "thingKinds", "linkKinds", "features", "things", "links", "models", "events"]);
+    expect(Object.keys(parsed)).toEqual(["format", "world", "thingKinds", "linkKinds", "features", "things", "links", "models", "events", "fieldPackages"]);
   });
 
   it("carries features, presets and packages (owner, 5 Dec), and what's activated on items", async () => {

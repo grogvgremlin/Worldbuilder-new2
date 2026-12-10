@@ -717,3 +717,16 @@ fieldset.locked:disabled button.on { opacity: 1; }
 .wire-row select { flex: 1; min-width: 45%; }
 .wire-needed { color: var(--warn, #a15c00); }
 .wire-for { display: block; font-size: 0.8em; }
+
+/* A field's value in line with its name (field-popup.tsx, KindScreens.tsx) */
+.field-rows .ordered-row { flex-wrap: nowrap; align-items: center; }
+.field-rows .field-row-open { min-width: 0; }
+.row-value { display: inline-flex; align-items: center; flex: 0 1 34%; min-width: 5em; }
+.list li.ordered-row > .row-value { margin-right: 4px; }
+/* Not editing: the fields still listed, with their values (only their buttons go). */
+fieldset.locked:disabled .field-rows .field-row-open { display: flex; }
+.row-value .field-box { width: 100%; }
+.kind-field.inherited .row-value { margin-left: auto; }
+.add-package { max-width: 100%; }
+.preset-row .field-box { flex: 1; }
+.preset-rows-buttons select { max-width: 50%; }

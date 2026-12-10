@@ -83,12 +83,14 @@ function labelOf(screen: Screen, data: AppData): string {
     case "feature":
     case "model":
     case "event":
+    case "field-package":
       return nameOf(screen.key);
     case "new-feature":
     case "new-kind":
     case "new-item":
     case "new-model":
     case "new-event":
+    case "new-field-package":
       return "New";
     case "link": {
       const link = data.items.find((i) => i.key === screen.key);

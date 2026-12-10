@@ -10,21 +10,33 @@
 // each opening the pop-up.
 // Build log "8 Dec 2026: World — one field pop-up".
 
+// Owner, 11 Dec: "lists of fields that would come up in the 'add a new field'. Packages of fields as
+// well"; "Move setting a template value of a field in line with the name of the field … and allow it to
+// be set in the pop up". A new field can start from one the world has already (`known`); FieldRows adds
+// a package of fields in one go, and shows each field's value in line where the place has one
+// (`values`). field-lists.ts.
+
 import { useState } from "react";
-import { asList } from "./text-box";
+import type { FieldPackage } from "../../../items/items";
+import type { KnownField } from "../../../world/field-lists";
+import { addFields } from "../../../world/field-lists";
+import { ValueBox, asList } from "./text-box";
 
 // Everything a field can say; each place uses the parts it has.
 export type FieldShape = { name: string; about?: string; otherNames?: string[]; words?: string[]; choices?: string[]; byDirection?: boolean; measures?: boolean };
 // Which extra parts to ask for here.
-export type FieldAsks = { names?: boolean; eachWay?: boolean; measures?: boolean; value?: boolean };
+export type FieldAsks = { names?: boolean; eachWay?: boolean; measures?: boolean; value?: boolean; valueLabel?: string };
 
 const joined = (list?: string[]) => (list ?? []).join(", ");
 
-export function FieldPopup({ title, start, asks, value, onSave, onRemove, onClose }: {
+export function FieldPopup({ title, start, asks, value, valueHint, known, taken, onSave, onRemove, onClose }: {
   title: string;
   start?: FieldShape;
   asks: FieldAsks;
   value?: string;
+  valueHint?: string; // the value box's placeholder: what it reads now when blank
+  known?: KnownField[]; // the world's fields, to start a new one from
+  taken?: string[]; // names already in the list (not offered from `known`)
   onSave: (field: FieldShape, value?: string) => string | void | Promise<string | void>; // a problem back keeps it open
   onRemove?: () => void;
   onClose: () => void;
@@ -39,6 +51,19 @@ export function FieldPopup({ title, start, asks, value, onSave, onRemove, onClos
   const [val, setVal] = useState(value ?? "");
   const [problem, setProblem] = useState("");
   const allowed = asList(choices);
+  // Starting from one of the world's fields: its parts filled in, to keep or change.
+  const fromKnown = (name: string) => {
+    const f = known?.find((k) => k.field.name === name)?.field;
+    if (!f) return;
+    setName(f.name);
+    setAbout(f.about ?? "");
+    setOtherNames(joined(f.otherNames));
+    setWords(joined(f.words));
+    setChoices(joined(f.choices));
+    setByDirection(!!f.byDirection);
+    setMeasures(!!f.measures);
+  };
+  const offered = (known ?? []).filter((k) => !(taken ?? []).includes(k.field.name.toLowerCase()));
 
   const save = async () => {
     if (!name.trim()) return setProblem("It needs a name.");
@@ -63,6 +88,15 @@ export function FieldPopup({ title, start, asks, value, onSave, onRemove, onClos
       <div className="popup field-popup" onClick={(e) => e.stopPropagation()}>
         <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
         <h3>{title}</h3>
+        {!start && offered.length > 0 && (
+          <label className="popup-field">
+            <span className="label">One the world has</span>
+            <select className="field-box" value="" onChange={(e) => fromKnown(e.target.value)}>
+              <option value="">(a new one: fill in below)</option>
+              {offered.map((k) => <option key={k.field.name} value={k.field.name}>{k.field.name}{k.field.about ? ` · ${k.field.about}` : ""} ({k.where.slice(0, 3).join(", ")}{k.where.length > 3 ? " …" : ""})</option>)}
+            </select>
+          </label>
+        )}
         <label className="popup-field"><span className="label">Name</span><input className="field-box" autoFocus={!start} value={name} onChange={(e) => setName(e.target.value)} placeholder="depth" /></label>
         <label className="popup-field"><span className="label">Hint</span><input className="field-box" value={about} onChange={(e) => setAbout(e.target.value)} placeholder="what goes in it (in fathoms)" /></label>
         {asks.names !== false && (
@@ -76,13 +110,13 @@ export function FieldPopup({ title, start, asks, value, onSave, onRemove, onClos
         {asks.measures && !byDirection && <label className="choice"><input type="checkbox" checked={measures} onChange={() => setMeasures(!measures)} /> measures position: a place along it is measured by this (length, elevation)</label>}
         {asks.value && !byDirection && (
           <label className="popup-field">
-            <span className="label">Value here</span>
+            <span className="label">{asks.valueLabel ?? "Value here"}</span>
             {allowed ? (
               <select className="field-box" value={val} onChange={(e) => setVal(e.target.value)}>
-                <option value="">(none yet)</option>
+                <option value="">{valueHint ? `(${valueHint})` : "(none yet)"}</option>
                 {allowed.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
-            ) : <input className="field-box" value={val} onChange={(e) => setVal(e.target.value)} placeholder="(none yet)" onKeyDown={(e) => e.key === "Enter" && save()} />}
+            ) : <input className="field-box" value={val} onChange={(e) => setVal(e.target.value)} placeholder={valueHint ?? "(none yet)"} onKeyDown={(e) => e.key === "Enter" && save()} />}
           </label>
         )}
         {problem && <p className="sub warn">{problem}</p>}
@@ -112,8 +146,28 @@ export function fieldSummary(f: FieldShape): string {
 // "+ Add a field". `set` gets the whole list back.
 // `renamed`: called instead of `set` when a field's name changes, so the values filled in under the old
 // name can follow it (owner, 10 Dec: "the name on the instance didn't change").
-export function FieldRows<F extends FieldShape>({ fields, set, asks, what, locked, renamed }: { fields: F[]; set: (fields: F[]) => void; asks: FieldAsks; what: string; locked?: boolean; renamed?: (fields: F[], from: string, to: string) => void }) {
+// `known`, `packages`: the world's fields and field packages, to add from. `values`: a value for each
+// field here (a template's own value), shown in line and set in the pop-up too; `saveWithValue` gets the
+// list, the name it had (when renamed) and the value, as one change.
+export type RowValues = {
+  get: (name: string) => { value: string; hint?: string; diff?: string };
+  put: (name: string, value: string) => void;
+  label?: string;
+};
+
+export function FieldRows<F extends FieldShape>({ fields, set, asks, what, locked, renamed, known, packages, values, saveWithValue }: {
+  fields: F[]; set: (fields: F[]) => void; asks: FieldAsks; what: string; locked?: boolean; renamed?: (fields: F[], from: string, to: string) => void;
+  known?: KnownField[]; packages?: FieldPackage[]; values?: RowValues; saveWithValue?: (fields: F[], from: string | undefined, name: string, value: string) => void;
+}) {
   const [open, setOpen] = useState<number | "new" | null>(null);
+  const [note, setNote] = useState("");
+  const addPackage = (key: string) => {
+    const p = packages?.find((x) => x.key === key);
+    if (!p) return;
+    const done = addFields(fields, p.fields);
+    set(done.fields);
+    setNote(done.skipped.length ? `From ${p.name}: ${done.skipped.join(", ")} ${done.skipped.length === 1 ? "was" : "were"} here already, left as ${done.skipped.length === 1 ? "it was" : "they were"}.` : "");
+  };
   const taken = (except?: number) => fields.filter((_, i) => i !== except).map((f) => f.name.toLowerCase());
   const move = (n: number, by: number) => {
     const next = [...fields];
@@ -121,13 +175,15 @@ export function FieldRows<F extends FieldShape>({ fields, set, asks, what, locke
     next.splice(n + by, 0, f);
     set(next);
   };
-  const save = (n: number | "new") => (f: FieldShape): string | void => {
+  const save = (n: number | "new") => (f: FieldShape, value?: string): string | void => {
     if (taken(n === "new" ? undefined : n).includes(f.name.toLowerCase())) return `There's a field called ${f.name} already.`;
     // Only the parts this place has are kept (a network type's field has no other names).
     const kept = { ...(n === "new" ? {} : fields[n]), ...f } as F;
     for (const k of ["about", "otherNames", "words", "choices", "byDirection", "measures"] as const) if (!(k in f)) delete (kept as FieldShape)[k];
     const next = n === "new" ? [...fields, kept] : fields.map((g, i) => (i === n ? kept : g));
-    if (n !== "new" && renamed && fields[n].name !== kept.name) return renamed(next, fields[n].name, kept.name);
+    const from = n !== "new" && fields[n].name !== kept.name ? fields[n].name : undefined;
+    if (values && saveWithValue && value !== undefined && value !== (n === "new" ? "" : values.get(fields[n].name).value)) return saveWithValue(next, from, kept.name, value);
+    if (from && renamed) return renamed(next, from, kept.name);
     set(next);
   };
   return (
@@ -139,6 +195,7 @@ export function FieldRows<F extends FieldShape>({ fields, set, asks, what, locke
               <span className="title">{f.name}</span>
               <span className="sub">{fieldSummary(f) || "no hint, any value"}</span>
             </button>
+            {values && <RowValue f={f} values={values} locked={locked} />}
             {!locked && (
               <span className="row-buttons">
                 <button className="link" disabled={n === 0} onClick={() => move(n, -1)} aria-label="Up">↑</button>
@@ -149,17 +206,44 @@ export function FieldRows<F extends FieldShape>({ fields, set, asks, what, locke
           </li>
         ))}
       </ul>
-      {!locked && <div className="buttons"><button onClick={() => setOpen("new")}>+ Add a field</button></div>}
+      {!locked && (
+        <div className="buttons">
+          <button onClick={() => setOpen("new")}>+ Add a field</button>
+          {packages && packages.length > 0 && (
+            <select className="add-package" value="" onChange={(e) => addPackage(e.target.value)} aria-label="Add a package of fields">
+              <option value="">+ Add a package of fields…</option>
+              {packages.map((p) => <option key={p.key} value={p.key}>{p.name} ({p.fields.map((f) => f.name).join(", ") || "empty"})</option>)}
+            </select>
+          )}
+        </div>
+      )}
+      {note && <p className="sub">{note}</p>}
       {open !== null && (
         <FieldPopup
           title={open === "new" ? `A new field for ${what}` : `${fields[open].name}, on ${what}`}
           start={open === "new" ? undefined : fields[open]}
-          asks={asks}
+          asks={values ? { ...asks, value: true, valueLabel: values.label } : asks}
+          value={values && open !== "new" ? values.get(fields[open].name).value : undefined}
+          valueHint={values && open !== "new" ? values.get(fields[open].name).hint : undefined}
+          known={known}
+          taken={fields.map((f) => f.name.toLowerCase())}
           onSave={save(open)}
           onRemove={open === "new" ? undefined : () => set(fields.filter((_, i) => i !== open))}
           onClose={() => setOpen(null)}
         />
       )}
     </>
+  );
+}
+
+// A field's value in line with its name (owner, 11 Dec): a box while editing, else the value as it reads.
+function RowValue({ f, values, locked }: { f: FieldShape; values: RowValues; locked?: boolean }) {
+  const { value, hint, diff } = values.get(f.name);
+  if (locked) return <span className="row-value">{diff && value ? <span className="diff-mark" title={diff}>◆ </span> : null}{value || <span className="sub">{hint || "—"}</span>}</span>;
+  return (
+    <span className="row-value">
+      {diff && value ? <span className="diff-mark" title={diff}>◆ </span> : null}
+      <ValueBox value={value} choices={f.choices} placeholder={hint || "value"} onSave={(v) => values.put(f.name, v)} />
+    </span>
   );
 }

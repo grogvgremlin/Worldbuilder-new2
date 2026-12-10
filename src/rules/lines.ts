@@ -8,7 +8,8 @@
 
 import { dimensionsOf, gameOf, profileKey, profileName } from "../items/race-dimensions";
 import type { Equipment, Item, RaceProfile, Stat, Stats, Term, Unit, UnitRow } from "../items/items";
-import { itemKey } from "../items/keys";
+import { itemKey, matchName } from "../items/keys";
+import { ignoredPenalties, raceCellRules, withoutIgnored } from "./penalties";
 
 export const STATS = ["M", "WS", "BS", "S", "T", "W", "I", "A", "Ld"];
 
@@ -92,10 +93,15 @@ function workOutOwnLine(unit: Unit, chain: Unit[], byKey: Map<string, Item>): Wo
   }
   const differs = STATS.filter((s) => cell && line[s] !== fromRace[s]).map((s) => `${s} ${difference(fromRace[s], line[s])}`);
 
+  // Penalties the unit ignores (its own rules or its race cell's): "Ignores Armour Penalties".
+  const ownRules = nearest(chain, (r) => (r.rules.length > 0 ? r.rules : undefined)) ?? [];
+  const ignored = ignoredPenalties([...ownRules, ...raceCellRules(cell)], [...byKey.values()]);
   for (const term of ownEquipment(chain)) {
     const kit = term.item ? byKey.get(term.item) : undefined;
     if (kit?.kind !== "equipment" || (kit as Equipment).type?.includes("weapon")) continue;
-    const changes = plainChanges(kit.stats);
+    const changes = plainChanges(withoutIgnored(kit.stats, (kit as Equipment).type, ignored));
+    const skipped = plainChanges(kit.stats).length > changes.length ? ignored.get(matchName((kit as Equipment).type ?? "")) : undefined;
+    if (skipped) steps.push(`${kit.name}: penalty ignored (${skipped})`);
     if (changes.length === 0) continue;
     for (const [s, n] of changes) if (typeof line[s] === "number") line[s] = (line[s] as number) + n;
     steps.push(`${kit.name}: ${changes.map(([s, n]) => `${s} ${n > 0 ? "+" : ""}${n}`).join(", ")}`);

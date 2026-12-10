@@ -709,3 +709,11 @@ fieldset.locked:disabled button.on { opacity: 1; }
 /* The Diagram list's "+ New" on a template heading, and its new-item picker (owner, 10 Dec). */
 .diagram-list summary .row-new { margin-left: 10px; font-size: 0.85em; }
 .diagram-list .new-item-pick { margin: 4px 0 8px; max-width: 100%; }
+
+/* A journey's models and which model gives what (journey-models-fold.tsx) */
+.journey-models li { padding: 2px 0; }
+.wire-head { font-weight: 600; margin: 10px 0 2px; }
+.wire-row { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; }
+.wire-row select { flex: 1; min-width: 45%; }
+.wire-needed { color: var(--warn, #a15c00); }
+.wire-for { display: block; font-size: 0.8em; }

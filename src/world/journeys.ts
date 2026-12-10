@@ -20,7 +20,8 @@ import { featuresOf } from "./features";
 import { featureLineKeys } from "./feature-flavours";
 import { alongEntryOf, alongFeatureValues, alongKey, alongName, isAlongKey } from "./along";
 import { valueByName } from "./template-values";
-import { carriedFormulas, carriedInPlay, modelsUsedBy, type CarriedPlan, type CarriedValues } from "./carried";
+import { carriedFormulas, wiringFor, type CarriedPlan, type CarriedValues, type Wiring } from "./carried";
+import { neededWires, variableWords, type Wire } from "./journey-models";
 
 // --- Making and finding ------------------------------------------------------------------------------
 
@@ -142,6 +143,28 @@ READY_MADE.push(
   },
 );
 
+// Ready-made packages (owner, 11 Dec: "models should also be able to come as packages/dependencies so I
+// don't need to load a bunch individually (e.g. vanilla speed, speed with weariness)"). `has` names the
+// ready-made models here; they're turned into the world's keys as they're added.
+READY_MADE.push(
+  {
+    name: "Speed (vanilla)",
+    about: "A set speed, nothing else.",
+    measure: "package",
+    rate: "",
+    has: ["Speed"],
+    inputs: [],
+  },
+  {
+    name: "Speed with weariness",
+    about: "A speed slowed by weariness carried along: weariness grows on the move and falls away at rest.",
+    measure: "package",
+    rate: "",
+    has: ["Speed, slowed by weariness", "Weariness, carried"],
+    inputs: [],
+  },
+);
+
 // The ready-made models not in the world yet (by name), added.
 // Ready-made models added before 11 Dec, under their earlier names: already there, not added again.
 const EARLIER_NAMES: Record<string, string> = { "Places per day": "Places per unit time", "Distance per day": "Distance per unit time" };
@@ -149,7 +172,13 @@ const EARLIER_NAMES: Record<string, string> = { "Places per day": "Places per un
 export function addReadyMadeModels(items: Item[], world: string): Item[] {
   const have = new Set(modelsIn(items, world).map((m) => EARLIER_NAMES[m.name] ?? m.name));
   const out = [...items];
-  for (const m of READY_MADE) if (!have.has(m.name)) out.push({ ...structuredClone(m), key: newKey(out, world, "model", m.name), kind: "model", world });
+  const keyOf = (name: string) => modelsIn(out, world).find((x) => (EARLIER_NAMES[x.name] ?? x.name) === name)?.key ?? name;
+  for (const m of READY_MADE) {
+    if (have.has(m.name)) continue;
+    const copy = structuredClone(m);
+    if (copy.has) copy.has = copy.has.map(keyOf);
+    out.push({ ...copy, key: newKey(out, world, "model", m.name), kind: "model", world });
+  }
   return out;
 }
 
@@ -168,6 +197,7 @@ export const BUILT_IN: { name: string; about: string }[] = [
 export function modelProblems(model: Model, carried: string[] = []): string[] {
   const out: string[] = [];
   const known = new Set([...BUILT_IN.map((b) => b.name), ...model.inputs.map((i) => i.name), ...carried]);
+  if (model.measure === "package") return out; // a list of models: no formula of its own
   if (model.measure === "carried") {
     const name = model.carries?.trim() ?? "";
     if (!name) out.push("Give the value a name (weariness, money): other models read it by that name.");
@@ -246,6 +276,7 @@ export type JourneyResult = {
   unit: string; // always "unit time" (owner, 11 Dec: time in the world is for later; everything is per unit time)
   whole: boolean; // read at whole units (the trip model's steps)
   carried: CarriedResult; // the values carried (none when no model reads one)
+  wires: Wire[]; // which model gives each reader each variable (journey-models.ts)
 };
 
 const STEP = 1 / 256; // the slice of time a rate is worked out over (a power of two, so whole units fall on it)
@@ -253,11 +284,13 @@ const LIMIT = 10000; // units: a section not done by then never ends (a rate of 
 
 export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
   const flags: JourneyFlag[] = [];
-  const tripModel = modelOf(items, journey.model);
+  const wiring = wiringFor(items, journeyWorld(items, journey), journey);
+  const tripModel = wiring.howFast;
   const unit = UNIT_TIME;
-  const { plan, notes } = carriedInPlay(items, journeyWorld(items, journey), journey, modelsUsedBy(items, journey));
-  for (const why of notes) flags.push({ level: "info", why });
-  const result: JourneyResult = { legs: [], arrivals: [], nodes: [], flags, unit, whole: tripModel?.steps === "whole", carried: { plan, at: [] } };
+  const plan = wiring.plan;
+  for (const p of plan) for (const why of carriedFormulas(p.model).problems) flags.push({ level: "warn", why: `${p.model.name}: ${why}` });
+  for (const w of neededWires(wiring.wires)) if (w.variable !== "how fast") flags.push({ level: "warn", why: `${w.readerName} reads ${variableWords(w.variable)}, which no model on the journey gives${w.potential.length ? ` (${w.potential.map((m) => m.name).join(", ")} could: add one)` : ""}.` });
+  const result: JourneyResult = { legs: [], arrivals: [], nodes: [], flags, unit, whole: tripModel?.steps === "whole", carried: { plan, at: [] }, wires: wiring.wires };
   if (journey.places.length < 2) {
     flags.push({ level: "info", why: journey.places.length ? "The route has one place: add where he goes next." : "No route yet." });
     if (journey.places[0]) result.arrivals.push({ place: journey.places[0], time: 0 });
@@ -268,21 +301,20 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
   result.arrivals.push({ place: journey.places[0], time: 0 });
   // The carried values, worked forward with time (owner, 11 Dec): set off with their start values;
   // changed on arriving at a place, while waiting there and while moving.
-  const names = plan.map((p) => p.name);
-  let carried = startValues(items, journey, plan, journey.places[0], flags);
+  let carried = startValues(items, journey, wiring, journey.places[0], flags);
   const sections = sectionsOf(items, journey, flags);
   sections.forEach((section, n) => {
-    const leg = workOutLeg(items, journey, section, n, flags, names);
-    if (known && n > 0) carried = arriving(items, journey, plan, section.from, now, carried, flags, n);
+    const leg = workOutLeg(items, journey, section, n, flags, wiring);
+    if (known && n > 0) carried = arriving(items, journey, wiring, section.from, now, carried, flags, n);
     const arrived = known ? carried : undefined;
-    const node = nodeWait(items, journey, section.from, n === 0, known ? now : undefined, flags, n, carried);
+    const node = nodeWait(items, journey, section.from, n === 0, known ? now : undefined, flags, n, carried, wiring);
     result.nodes.push(node);
     leg.wait = node.wait;
-    if (known && node.wait > 0) carried = waitWith(carried, changeAtNode(items, journey, plan, section.from, node.wait, flags, n), now, now + node.wait);
+    if (known && node.wait > 0) carried = waitWith(carried, changeAtNode(items, journey, wiring, section.from, node.wait, flags, n), now, now + node.wait);
     result.carried.at.push({ place: section.from, index: n, ...(arrived ? { arrived, left: carried } : {}) });
     if (known && leg.rate !== undefined) {
       leg.start = now + leg.wait;
-      const went = travel(leg, leg.start, carried, changeOnLeg(items, journey, plan, section, leg, flags, n));
+      const went = travel(leg, leg.start, carried, changeOnLeg(items, journey, wiring, section, leg, flags, n));
       leg.track = went.track;
       if (went.end === undefined) {
         flags.push({ level: "break", leg: n, why: `${nameOf(items, leg.from)} to ${nameOf(items, leg.to)}: never reached (the rate stays at 0 or below).` });
@@ -299,7 +331,7 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
   if (known) {
     result.end = now;
     const last = journey.places[journey.places.length - 1];
-    carried = arriving(items, journey, plan, last, now, carried, flags, sections.length);
+    carried = arriving(items, journey, wiring, last, now, carried, flags, sections.length);
     result.carried.at.push({ place: last, index: sections.length, arrived: carried });
     result.carried.end = carried;
   }
@@ -352,7 +384,7 @@ export function splitPoints(items: Item[], link: Link, from: string, flags: Jour
 }
 
 // One section: its connector, model and inputs, and how its progress goes; flags for what's missing.
-function workOutLeg(items: Item[], journey: Journey, section: Section, i: number, flags: JourneyFlag[], carriedNames: string[] = []): Leg {
+function workOutLeg(items: Item[], journey: Journey, section: Section, i: number, flags: JourneyFlag[], wiring: Wiring): Leg {
   const { from, to, linkKey } = section;
   const leg: Leg = { index: i, route: section.route, ...(section.part !== undefined ? { part: section.part } : {}), from, to, wait: 0, inputs: [], rateText: "" };
   const where = `${nameOf(items, from)} to ${nameOf(items, to)}`;
@@ -371,7 +403,7 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
   if (leg.direction === "to from" && linkKindAsRead(items, link.linkKind)?.direction === "one-way") {
     flags.push({ level: "warn", leg: i, why: `${where}: goes against the way the ${linkKindAsRead(items, link.linkKind)?.name ?? "connector"} runs.` });
   }
-  const model = modelOf(items, stretchOf(journey, link)?.model ?? networkOf(items, journey, link)?.model ?? journey.model);
+  const model = modelOf(items, stretchOf(journey, link)?.model ?? networkOf(items, journey, link)?.model) ?? wiring.howFast;
   if (!model) {
     flags.push({ level: "break", leg: i, why: `${where}: no model chosen.` });
     return leg;
@@ -407,16 +439,16 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
     } else flags.push({ level: "info", leg: i, why: `${where}: no value for ${input.name} (not read by the formula).` });
   }
   for (const v of leg.inputs) if (v.from === "default") flags.push({ level: "info", leg: i, why: `${where}: ${v.input} ${plain(v.value)} assumed (${model.name}'s default).` });
-  const unknown = namesIn(read.formula).filter((name) => !BUILT_IN.some((b) => b.name === name) && !model.inputs.some((x) => x.name === name) && !carriedNames.includes(name));
+  const unknown = namesIn(read.formula).filter((name) => !BUILT_IN.some((b) => b.name === name) && !model.inputs.some((x) => x.name === name) && !wiring.gives(model, name));
   if (unknown.length) {
-    flags.push({ level: "break", leg: i, why: `${where}: ${model.name} reads ${unknown.join(", ")}, which isn't an input or a value carried on the journey.` });
+    flags.push({ level: "break", leg: i, why: `${where}: ${model.name} reads ${unknown.join(", ")}, which isn't an input, and no model on the journey gives it.` });
     return leg;
   }
   const values = Object.fromEntries(leg.inputs.map((v) => [v.input, v.value]));
   leg.rateText = readBack(model.rate, values);
   const need = model.measure === "length" ? leg.length! : 1;
   const formula = read.formula;
-  leg.rate = (t: number, carried: CarriedValues) => workOut(formula, { ...values, ...carried, t }) / need; // a share of the stretch per unit
+  leg.rate = (t: number, carried: CarriedValues) => workOut(formula, { ...values, ...wiring.env(model, carried), t }) / need; // a share of the stretch per unit
   leg.progressAt = (t: number) => doneAt(leg.track ?? [], t);
   return leg;
 }
@@ -505,22 +537,23 @@ function carriedFormula(p: CarriedPlan, part: string, value: number, where: stri
 }
 
 // Setting off: each value's start (a formula, read at the first place), else 0.
-function startValues(items: Item[], journey: Journey, plan: CarriedPlan[], place: string, flags: JourneyFlag[]): CarriedValues {
+function startValues(items: Item[], journey: Journey, wiring: Wiring, place: string, flags: JourneyFlag[]): CarriedValues {
   const out: CarriedValues = {};
   const off = offAtNode(items, journey, place);
-  for (const p of plan) {
-    out[p.name] = 0;
+  for (const p of wiring.plan) {
+    out[p.key] = 0;
     if (!p.formulas.start) continue;
     const inputs = carriedInputs(p, (input) => nodeInput(items, journey, place, off, input), `Setting off (${p.name})`, flags, 0);
     if (!inputs) continue;
     const v = carriedFormula(p, "start", workOut(p.formulas.start, { ...inputs, t: 0 }), `Setting off (${p.name})`, flags, 0);
-    if (v !== undefined) out[p.name] = v;
+    if (v !== undefined) out[p.key] = v;
   }
   return out;
 }
 
 // Reaching a place: each value's arriving formula, then any value set for that place on the journey.
-function arriving(items: Item[], journey: Journey, plan: CarriedPlan[], place: string, t: number, carried: CarriedValues, flags: JourneyFlag[], leg: number): CarriedValues {
+function arriving(items: Item[], journey: Journey, wiring: Wiring, place: string, t: number, carried: CarriedValues, flags: JourneyFlag[], leg: number): CarriedValues {
+  const plan = wiring.plan;
   if (plan.length === 0) return carried;
   const out = { ...carried };
   const off = offAtNode(items, journey, place);
@@ -529,39 +562,41 @@ function arriving(items: Item[], journey: Journey, plan: CarriedPlan[], place: s
     if (!p.formulas.arriving) continue;
     const inputs = carriedInputs(p, (input) => nodeInput(items, journey, place, off, input), where, flags, leg);
     if (!inputs) continue;
-    const v = carriedFormula(p, "arriving value", workOut(p.formulas.arriving, { ...inputs, ...carried, t, length: 0 }), where, flags, leg);
-    if (v !== undefined) out[p.name] = v;
+    const v = carriedFormula(p, "arriving value", workOut(p.formulas.arriving, { ...inputs, ...wiring.env(p.model, carried), t, length: 0 }), where, flags, leg);
+    if (v !== undefined) out[p.key] = v;
   }
   for (const set of (journey.stops ?? []).find((s) => s.place === place)?.carried ?? []) {
     const n = numberIn(set.value);
-    if (n !== undefined && !Number.isNaN(n) && plan.some((p) => p.name === set.input)) out[set.input] = n;
+    // Set by its model's key, or (as first written) by its name where one model carries it.
+    const p = plan.find((x) => x.key === set.input) ?? (plan.filter((x) => x.name === set.input).length === 1 ? plan.find((x) => x.name === set.input) : undefined);
+    if (n !== undefined && !Number.isNaN(n) && p) out[p.key] = n;
   }
   return out;
 }
 
 // While waiting at a place: each value's waiting rate, reading the place (`wait`: how long the stop is).
-function changeAtNode(items: Item[], journey: Journey, plan: CarriedPlan[], place: string, wait: number, flags: JourneyFlag[], leg: number): Change {
+function changeAtNode(items: Item[], journey: Journey, wiring: Wiring, place: string, wait: number, flags: JourneyFlag[], leg: number): Change {
   const off = offAtNode(items, journey, place);
-  const parts = plan.flatMap((p) => {
+  const parts = wiring.plan.flatMap((p) => {
     if (!p.formulas.waiting) return [];
     const inputs = carriedInputs(p, (input) => nodeInput(items, journey, place, off, input), nameOf(items, place), flags, leg);
     return inputs ? [{ p, inputs, formula: p.formulas.waiting }] : [];
   });
-  return (t, carried) => Object.fromEntries(parts.map(({ p, inputs, formula }) => [p.name, workOut(formula, { ...inputs, ...carried, t, wait, length: 0 })]));
+  return (t, carried) => Object.fromEntries(parts.map(({ p, inputs, formula }) => [p.key, workOut(formula, { ...inputs, ...wiring.env(p.model, carried), t, wait, length: 0 })]));
 }
 
 // While moving along a section: each value's moving rate, reading the stretch as a travel model does.
-function changeOnLeg(items: Item[], journey: Journey, plan: CarriedPlan[], section: Section, leg: Leg, flags: JourneyFlag[], n: number): Change {
+function changeOnLeg(items: Item[], journey: Journey, wiring: Wiring, section: Section, leg: Leg, flags: JourneyFlag[], n: number): Change {
   if (!leg.link || !leg.direction) return () => ({});
   const [link, direction] = [leg.link, leg.direction];
   const where = `${nameOf(items, leg.from)} to ${nameOf(items, leg.to)}`;
-  const parts = plan.flatMap((p) => {
+  const parts = wiring.plan.flatMap((p) => {
     if (!p.formulas.rate) return [];
     const inputs = carriedInputs(p, (input) => inputValue(items, journey, link, direction, input, section.skip), where, flags, n);
     return inputs ? [{ p, inputs, formula: p.formulas.rate }] : [];
   });
   const length = leg.length ?? 0;
-  return (t, carried) => Object.fromEntries(parts.map(({ p, inputs, formula }) => [p.name, workOut(formula, { ...inputs, ...carried, t, length })]));
+  return (t, carried) => Object.fromEntries(parts.map(({ p, inputs, formula }) => [p.key, workOut(formula, { ...inputs, ...wiring.env(p.model, carried), t, length })]));
 }
 
 // The carried values at a time, read from what was worked out: between places as the stretch's track
@@ -892,7 +927,7 @@ export function offAtNode(items: Item[], journey: Journey, place: string): Featu
   return { ids: own?.featuresOff ?? [], allHere: !!own?.allOff, keys: kind?.featuresOff ?? [], allAbove: !!kind?.allOff, above: "item type" };
 }
 
-function nodeWait(items: Item[], journey: Journey, place: string, first: boolean, arrived: number | undefined, flags: JourneyFlag[], index: number, carried: CarriedValues = {}): NodeWait {
+function nodeWait(items: Item[], journey: Journey, place: string, first: boolean, arrived: number | undefined, flags: JourneyFlag[], index: number, carried: CarriedValues, wiring: Wiring): NodeWait {
   const out: NodeWait = { place, index, wait: 0, how: "none", inputs: [], rateText: "" };
   const own = (journey.stops ?? []).find((s) => s.place === place);
   const kind = kindSettingsFor(items, journey, place);
@@ -906,7 +941,7 @@ function nodeWait(items: Item[], journey: Journey, place: string, first: boolean
     return { ...out, wait: n, how };
   }
   if (first) return out;
-  const model = modelOf(items, own?.model ?? kind?.model ?? journey.waitModel);
+  const model = modelOf(items, own?.model ?? kind?.model) ?? wiring.wait;
   if (!model) return out;
   out.model = model;
   const read = readFormula(model.rate);
@@ -926,7 +961,7 @@ function nodeWait(items: Item[], journey: Journey, place: string, first: boolean
   const values = Object.fromEntries(out.inputs.map((v) => [v.input, v.value]));
   out.rateText = readBack(model.rate, values);
   if (arrived === undefined) return out;
-  const wait = workOut(read.formula, { ...values, ...carried, t: arrived, length: 0 });
+  const wait = workOut(read.formula, { ...values, ...wiring.env(model, carried), t: arrived, length: 0 });
   if (!Number.isFinite(wait) || wait < 0) {
     flags.push({ level: "warn", leg: index, why: `${nameOf(items, place)}: ${model.name} gives a wait of ${plain(wait)}: taken as none.` });
     return out;

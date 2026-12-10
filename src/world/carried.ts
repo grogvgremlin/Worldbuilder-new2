@@ -12,17 +12,18 @@
 // any model's are), t, length (moving) or wait (at a place), its own value and other carried values.
 // Other models (travel, wait) read a carried value by its name.
 //
-// Ringfenced: a value is carried on a journey only if a model the journey uses reads it, or a carried
-// value that is carried reads it. Each slice of time reads the values as they stood at the end of the
+// Ringfenced: a value is carried on a journey only if the journey's wiring reaches it (journey-models.ts):
+// a model the journey uses reads it, through the model chosen for that reader. Each slice of time reads the values as they stood at the end of the
 // previous slice, so nothing goes round in a circle. journeys.ts runs it.
 // Build log "11 Dec 2026: World — carried values".
 
 import type { Item, Journey, Model } from "../items/items";
 import { namesIn, readFormula, type Formula } from "./formula";
+import { boundModel, HOW_FAST, JOURNEY, journeyPool, journeyWiring, variablesRead, WAIT, wiredModels, type Wire } from "./journey-models";
 
 export type CarriedFormulas = { start?: Formula; rate?: Formula; waiting?: Formula; arriving?: Formula };
-export type CarriedPlan = { name: string; model: Model; formulas: CarriedFormulas };
-export type CarriedValues = Record<string, number>;
+export type CarriedPlan = { key: string; name: string; model: Model; formulas: CarriedFormulas }; // key: the model's; state is kept by it
+export type CarriedValues = Record<string, number>; // by carried model key
 
 export function carriedModelsIn(items: Item[], world: string): Model[] {
   return items.filter((i): i is Model => i.kind === "model" && i.world === world && i.measure === "carried" && !!i.carries?.trim());
@@ -61,36 +62,55 @@ export function carriedFormulas(model: Model): { formulas: CarriedFormulas; prob
   return { formulas, problems };
 }
 
-// The model carrying a name on this journey: the one chosen, else the only one (or the first, flagged).
-export function carrierOf(items: Item[], world: string, journey: Journey, name: string): { model?: Model; others: Model[] } {
-  const all = carriedModelsIn(items, world).filter((m) => m.carries!.trim() === name).sort((a, b) => a.name.localeCompare(b.name));
-  const chosen = all.find((m) => m.key === journey.carried?.find((c) => c.name === name)?.model);
-  const model = chosen ?? all[0];
-  return { model, others: all.filter((m) => m !== model) };
+// --- On a journey: the wiring (journey-models.ts) decides which model gives each reader each variable ---
+
+// What a journey carries: every carried model its wiring reaches, each once (by model: two models giving
+// weariness are two values; the same model read by two readers is one). `env` gives a reader's formula its
+// variables: each from the model wired to it for that reader (a carried model also reads its own value).
+export type Wiring = {
+  plan: CarriedPlan[];
+  howFast?: Model;
+  wait?: Model;
+  wires: Wire[];
+  env: (reader: Model, state: CarriedValues) => Record<string, number>;
+  gives: (reader: Model, variable: string) => boolean;
+};
+
+export function wiringFor(items: Item[], world: string, journey: Journey): Wiring {
+  const more = modelsChosenElsewhere(items, journey);
+  const wires = journeyWiring(items, world, journey, more);
+  const pool = journeyPool(items, journey);
+  const plan: CarriedPlan[] = wiredModels(wires).filter((m) => m.measure === "carried").map((model) => ({ key: model.key, name: model.carries!.trim(), model, formulas: carriedFormulas(model).formulas }));
+  const pairs = new Map<string, [string, string][]>(); // reader key → [variable, model key]
+  const pairsOf = (reader: Model) => {
+    let got = pairs.get(reader.key);
+    if (!got) {
+      got = variablesRead(reader).flatMap((v): [string, string][] => {
+        const m = boundModel(items, journey, reader.key, v, pool);
+        return m ? [[v, m.key]] : [];
+      });
+      pairs.set(reader.key, got);
+    }
+    return got;
+  };
+  const env = (reader: Model, state: CarriedValues) => {
+    const out: Record<string, number> = {};
+    for (const [v, key] of pairsOf(reader)) if (state[key] !== undefined) out[v] = state[key];
+    if (reader.measure === "carried" && reader.carries && state[reader.key] !== undefined) out[reader.carries.trim()] = state[reader.key];
+    return out;
+  };
+  const gives = (reader: Model, variable: string) => pairsOf(reader).some(([v, key]) => v === variable && plan.some((p) => p.key === key));
+  const top = (v: string) => wires.find((w) => w.reader === JOURNEY && w.variable === v)?.model;
+  return { plan, howFast: top(HOW_FAST), wait: top(WAIT), wires, env, gives };
 }
 
-// What's carried on a journey whose models are `readers`: what they read, and what that reads, in turn.
-export function carriedInPlay(items: Item[], world: string, journey: Journey, readers: Model[]): { plan: CarriedPlan[]; notes: string[] } {
-  const names = new Set(carriedNamesIn(items, world));
-  const plan: CarriedPlan[] = [];
-  const notes: string[] = [];
-  const wanted = readers.flatMap(namesReadBy).filter((n) => names.has(n));
-  for (let i = 0; i < wanted.length; i++) {
-    const name = wanted[i];
-    if (plan.some((p) => p.name === name)) continue;
-    const { model, others } = carrierOf(items, world, journey, name);
-    if (!model) continue;
-    if (others.length && !journey.carried?.some((c) => c.name === name)) notes.push(`${name}: carried by ${model.name}; ${others.map((m) => m.name).join(", ")} also carry it (choose under Carried values).`);
-    const { formulas, problems } = carriedFormulas(model);
-    for (const p of problems) notes.push(`${model.name}: ${p}`);
-    plan.push({ name, model, formulas });
-    for (const more of namesReadBy(model)) if (names.has(more) && !wanted.includes(more)) wanted.push(more);
-  }
-  return { plan, notes };
-}
-
-// The models a journey uses anywhere: its trip, network, stretch, wait, node and item-type models.
-export function modelsUsedBy(items: Item[], journey: Journey): Model[] {
-  const keys = [journey.model, journey.waitModel, ...(journey.networks ?? []).map((n) => n.model), ...(journey.stretches ?? []).map((s) => s.model), ...(journey.stops ?? []).map((s) => s.model), ...(journey.kinds ?? []).map((k) => k.model)];
+// Models chosen for one stretch, network type, node or item type: they read too.
+export function modelsChosenElsewhere(items: Item[], journey: Journey): Model[] {
+  const keys = [...(journey.networks ?? []).map((n) => n.model), ...(journey.stretches ?? []).map((s) => s.model), ...(journey.stops ?? []).map((s) => s.model), ...(journey.kinds ?? []).map((k) => k.model)];
   return items.filter((i): i is Model => i.kind === "model" && keys.includes(i.key));
+}
+
+// Every model a journey uses: on its list, and chosen anywhere on it.
+export function modelsUsedBy(items: Item[], journey: Journey): Model[] {
+  return [...journeyPool(items, journey), ...modelsChosenElsewhere(items, journey)];
 }

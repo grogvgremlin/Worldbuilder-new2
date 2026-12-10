@@ -18,6 +18,7 @@ import { namesIn, plain, readBack, readFormula, workOut } from "./formula";
 import { alongLinks, plainLinksBetween } from "./links";
 import { featuresOf } from "./features";
 import { alongEntryOf, alongFeatureValues, alongKey, alongName, isAlongKey } from "./along";
+import { valueByName } from "./template-values";
 
 // --- Making and finding ------------------------------------------------------------------------------
 
@@ -327,9 +328,11 @@ function given(values: JourneyValue[] | undefined, input: string): number | unde
   return n === undefined || Number.isNaN(n) ? undefined : n;
 }
 
+// A number on an item, by its field's name: its own value, else its preset's or template's
+// (template-values.ts, owner 10 Dec).
 function thingNumber(items: Item[], key: string | undefined, field: string): number | undefined {
   const thing = key ? items.find((i): i is Thing => i.kind === "thing" && i.key === key) : undefined;
-  const v = thing?.fields.find((f) => same(f.field, field) && !f.copy)?.value;
+  const v = thing ? valueByName(items, thing, field) : undefined;
   const n = v === undefined ? undefined : numberIn(v);
   return n === undefined || Number.isNaN(n) ? undefined : n;
 }
@@ -430,20 +433,29 @@ function connectorNumber(items: Item[], journey: Journey, link: Link, direction:
 // transport (this stretch's), what's moved, the connector's characteristics (this way first), the
 // model's default.
 export function inputValue(items: Item[], journey: Journey, link: Link, direction: "from to" | "to from", input: ModelInput): InputValue | undefined {
-  const field = input.reads?.trim() || input.name;
+  const fields = readsOf(input);
   const transport = transportFor(items, journey, link);
   let parts: string | undefined;
+  let field = fields[0];
+  // The first of the fields it reads found on this holder (owner, 10 Dec: "Moving pace and walking pace").
+  const firstOf = (read: (f: string) => number | undefined): number | undefined => {
+    for (const f of fields) {
+      const n = read(f);
+      if (n !== undefined) return (field = f), n;
+    }
+    return undefined;
+  };
   const levels: [Source, () => number | undefined][] = [
     ["stretch", () => given(stretchOf(journey, link)?.values, input.name)],
     ["network", () => given(networkOf(items, journey, link)?.values, input.name)],
     ["trip", () => given(journey.values, input.name)],
-    ["transport", () => thingNumber(items, transport, field)],
-    ["moved", () => thingNumber(items, journey.what, field)],
-    ["connector", () => {
-      const c = connectorNumber(items, journey, link, direction, field);
+    ["transport", () => firstOf((f) => thingNumber(items, transport, f))],
+    ["moved", () => firstOf((f) => thingNumber(items, journey.what, f))],
+    ["connector", () => firstOf((f) => {
+      const c = connectorNumber(items, journey, link, direction, f);
       parts = c?.parts;
       return c?.value;
-    }],
+    })],
     ["default", () => (input.default === undefined ? undefined : numberOrUndefined(input.default))],
   ];
   for (const [from, read] of levels) {
@@ -453,6 +465,12 @@ export function inputValue(items: Item[], journey: Journey, link: Link, directio
     return { input: input.name, value, from, ...(from === "transport" || from === "moved" || from === "connector" ? { field } : {}), ...(holder ? { holder } : {}), ...(from === "connector" && parts ? { parts } : {}) };
   }
   return undefined;
+}
+
+// The fields an input reads, in order: those named, else a field of its own name.
+export function readsOf(input: ModelInput): string[] {
+  const named = (input.reads ?? []).map((r) => r.trim()).filter(Boolean);
+  return named.length ? named : [input.name];
 }
 
 function numberOrUndefined(text: string): number | undefined {

@@ -603,7 +603,12 @@ export const ThingKind = z.strictObject({
   copies: z.array(z.strictObject({ feature: z.string(), from: z.string(), nth: z.number().optional(), name: z.string() })).optional(),
   // Its own values for its features' fields (owner, 6 Dec): set on the template without a preset;
   // its items and flavours read them, and their own values win. `of` is the feature's key.
+  // Also its values for its own and its parents' fields (owner, 10 Dec: "Fields in item templates need
+  // to be able to take a preset"): `of` is then the template the field is from (template-values.ts).
   values: z.array(z.lazy(() => ThingField)).optional(),
+  // Named presets of its fields (owner, 10 Dec: Peasant, Soldier): an item picks one (Thing.presets) and
+  // reads its values, linked. Each value's `of` is the template the field is from.
+  presets: z.array(z.strictObject({ name: z.string(), values: z.array(z.lazy(() => ThingField)) })).optional(),
   // Inherited fields hidden here, as "of|field" (owner, 6 Dec: "drop or hide fields that don't apply").
   fieldsHidden: z.array(z.string()).optional(),
   // Other names it goes by (owner, 6 Dec: "one 'political area' card known variously as Country,
@@ -820,6 +825,7 @@ export const Thing = z.strictObject({
   // only ("Old well"), with no fields or values ("what's the point"); flagged until made an item.
   stubFeatures: z.array(z.string()).optional(),
   kindNames: z.array(z.strictObject({ kind: z.string(), name: z.string() })).optional(), // a template shown by another of its names here
+  presets: z.array(z.strictObject({ kind: z.string(), preset: z.string() })).optional(), // the preset picked on a template (owner, 10 Dec)
 });
 export type Thing = z.infer<typeof Thing>;
 
@@ -933,7 +939,9 @@ export const ModelInput = z.strictObject({
   name: z.string(), // a plain word, used in the formula: speed, start, drop
   about: z.string().optional(),
   default: z.string().optional(), // the model's own value; blank: none (missing is flagged)
-  reads: z.string().optional(), // the field it reads; absent: a field of the input's own name
+  // The fields it reads, the first found (owner, 10 Dec: "Moving pace and walking pace"); absent: a
+  // field of the input's own name. One name, as first written, still reads.
+  reads: z.preprocess((v) => (typeof v === "string" ? (v.trim() ? [v.trim()] : undefined) : v), z.array(z.string()).optional()),
 });
 export type ModelInput = z.infer<typeof ModelInput>;
 

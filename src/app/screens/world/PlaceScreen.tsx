@@ -18,6 +18,7 @@ import { settle } from "./pending";
 import { TextBox, ValueBox } from "./text-box";
 import { FieldPopup, type FieldShape } from "./field-popup";
 import { removeOwnField, setOwnField } from "../../../world/own-fields";
+import { fieldValue, pickPreset, presetPicked, type TemplateValue } from "../../../world/template-values";
 import { useChosenTree, useDiagramView } from "./tree-picker";
 import { stepsAround, viewOrder, type ViewSpec } from "../../../world/views";
 import { Breadcrumb, ContainerSection, DraftContainer, firstGroupKind, FormattingSection, NetworksSection, WhereItSits } from "./card-sections";
@@ -260,21 +261,42 @@ function Fields({ data, thing, editing, change }: { data: AppData; thing: Thing;
     change({ fieldsHidden: byItem.has(id) ? (rest.length ? rest : undefined) : [...rest, id] });
   };
   const groups = kinds.map((k) => ({ title: kinds.length > 1 ? k.name : "", of: k.key as string | undefined, fields: k.fields.filter((f) => !byTemplate.has(`${k.key}|${f.name}`)).map((f) => ({ name: f.name, about: f.about, choices: f.choices, words: f.words })) }));
-  const rows = groups.map((g) => ({ ...g, fields: editing ? g.fields : g.fields.filter((f) => (valueOf(g.of, f.name) || wordOf(g.of, f.name)) && !byItem.has(`${g.of}|${f.name}`)) })).filter((g) => g.fields.length > 0);
-  if (!editing && rows.length === 0 && others.length === 0 && !own.some((o) => valueOf(undefined, o.name))) return null;
+  // As it reads: its own value, else its preset's or template's (owner, 10 Dec: template-values.ts).
+  const read = (of: string | undefined, field: string) => fieldValue(data.items, thing, of ?? "", field);
+  const rows = groups.map((g) => ({ ...g, fields: editing ? g.fields : g.fields.filter((f) => (read(g.of, f.name).value || read(g.of, f.name).word) && !byItem.has(`${g.of}|${f.name}`)) })).filter((g) => g.fields.length > 0);
+  // The presets it can pick, on each template that has some (owner, 10 Dec: Peasant, Soldier).
+  const withPresets = kinds.filter((k) => (k.presets ?? []).length > 0);
+  const picked = withPresets.filter((k) => presetPicked(data.items, thing, k.key));
+  if (!editing && rows.length === 0 && others.length === 0 && picked.length === 0 && !own.some((o) => valueOf(undefined, o.name))) return null;
   const opened = open && open !== "new" ? own.find((o) => o.name === open) : undefined;
 
   return (
     <CardFold card="item" id="details" title="Details">
+      {(editing ? withPresets : picked).map((k) => (
+        <div className="field" key={`preset|${k.key}`}>
+          <span className="label">Preset{kinds.length > 1 ? ` (${k.name})` : ""}</span>
+          {editing ? (
+            <select className="field-box" aria-label={`Preset of ${k.name}`} value={presetPicked(data.items, thing, k.key) ?? ""} onChange={(e) => change({ presets: pickPreset(thing, k.key, e.target.value || undefined).presets })}>
+              <option value="">(none: the template's values)</option>
+              {(k.presets ?? []).map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
+            </select>
+          ) : <span>{presetPicked(data.items, thing, k.key)}</span>}
+        </div>
+      ))}
       {rows.map((g) => (
         <div key={g.of}>
           {g.title && <div className="sub field-group">{g.title}</div>}
-          {g.fields.map((f) => (
+          {g.fields.map((f) => {
+            const r = read(g.of, f.name);
+            return (
             <div className={"field" + (byItem.has(`${g.of}|${f.name}`) ? " hidden-field" : "")} key={f.name}>
-              <span className="label">{f.name}</span>
-              {editing ? <ValueBox value={valueOf(g.of, f.name)} choices={f.choices} placeholder={f.about ?? ""} onSave={(v) => setValue(g.of, f.name, v)} /> : <span>{shownValue({ field: f.name, value: valueOf(g.of, f.name), word: wordOf(g.of, f.name) })}</span>}
+              <span className="label">{r.own && r.inherited && <span className="diff-mark" title={`Differs: it follows "${r.inherited.value}" (${fromWords(r.inherited)})`}>◆ </span>}{f.name}</span>
+              {editing
+                ? <ValueBox value={valueOf(g.of, f.name)} choices={f.choices} placeholder={r.inherited ? `${r.inherited.value} (${fromWords(r.inherited)})` : f.about ?? ""} onSave={(v) => setValue(g.of, f.name, v)} />
+                : <span>{shownValue({ field: f.name, value: r.value, word: r.word })}{!r.own && r.inherited && <span className="sub"> · {fromWords(r.inherited)}</span>}</span>}
               {editing && (
                 <span className="field-extras">
+                  {r.own && r.inherited && <button className="link" onClick={() => setParts(g.of, f.name, "", undefined)}>Revert</button>}
                   {f.words?.length ? (
                     <select className="word-box" aria-label={`${f.name} in a word`} value={wordOf(g.of, f.name) ?? ""} onChange={(e) => setParts(g.of, f.name, valueOf(g.of, f.name), e.target.value || undefined)}>
                       <option value="">(a word)</option>
@@ -285,7 +307,8 @@ function Fields({ data, thing, editing, change }: { data: AppData; thing: Thing;
                 </span>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
       ))}
       {others.map((f) => (
@@ -389,4 +412,9 @@ function Steps({ data, nav, thing, view }: { data: AppData; nav: Nav; thing: Thi
       <button className="link" onClick={() => nav.replace({ name: "place", key: after })}>{nameOf(after)} ›</button>
     </nav>
   );
+}
+
+// Where an inherited value comes from: "from Person", or "preset Peasant".
+function fromWords(v: TemplateValue): string {
+  return v.from === "preset" ? `preset ${v.preset}` : `from ${v.by}`;
 }

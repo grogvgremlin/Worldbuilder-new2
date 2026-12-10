@@ -17,6 +17,8 @@ import { linkContainersIn } from "./link-lines";
 import { SwipeRow } from "../../swipe";
 import type { Nav } from "../../App";
 import { FieldRows } from "./field-popup";
+import { TemplateValuesFold } from "./template-values-fold";
+import { renameKindField } from "../../../world/template-values";
 import { TextBox, asList } from "./text-box";
 import { SELECTED_COLOUR } from "./selected-look";
 import { settle, whenMade } from "./pending";
@@ -122,8 +124,10 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
         );
       })}
       <p className="sub">Every {kind.name.toLowerCase()} is offered these; any item can still have fields of its own.</p>
-      <FieldRows fields={kind.fields} set={(fields) => change({ fields })} asks={{}} what={kind.name || "this template"} locked={!editing} />
+      <FieldRows fields={kind.fields} set={(fields) => change({ fields })} asks={{}} what={kind.name || "this template"} locked={!editing}
+        renamed={(fields, from, to) => (isDraft ? change({ fields }) : save(renameKindField(data.items.map((i) => (i.key === kind.key ? { ...kind, fields } : i)), kind.key, from, to)))} />
       </CardFold>
+      {!isDraft && <TemplateValuesFold data={data} kind={kind} editing={editing} save={save} />}
       {/* A kind is a template (owner, 5 Dec): the same features viewer as an item's, its features
           reaching its items and flavours. The kind card is always open for editing. */}
       {!isDraft && <FeaturesSection data={data} nav={nav} holder={kind} editing={editing} save={save} card="thing-kind" />}

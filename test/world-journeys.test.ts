@@ -262,3 +262,88 @@ describe("a connector's characteristics, fed by its features (owner, 9 Dec)", ()
     expect(arrivals(w.items, w.journey("Speed", { networks: [{ networkType: w.road, transport: key("bessie") }] }))).toEqual([0.33, 0.5, 1.33]);
   });
 });
+
+describe("nodes, splits and switching features off (owner, 10 Dec)", () => {
+  // A rest house (rest 0.5, speed 2) sitting along the second stretch (Kleindorf – Hof, 5 miles), 2 miles
+  // from Kleindorf; and Paved (speed 2) on the first.
+  async function withBell() {
+    const { newFeature } = await import("../src/world/world");
+    const { activateFeature, setFeatureValue } = await import("../src/world/features");
+    const { addAlong } = await import("../src/world/along");
+    const w = world();
+    const rest = newFeature(w.items, W, "Rest house", "feature", { on: ["connectors"], sitsOn: true, fields: [{ name: "rest" }, { name: "speed" }] });
+    const paved = newFeature([...w.items, rest], W, "Paved", "feature", { on: ["connectors"], fields: [{ name: "speed" }] });
+    let items = [...w.items, rest, paved];
+    items = activateFeature(items, w.links[0], paved.key).items;
+    items = setFeatureValue(items, w.links[0], paved.key, "speed", "2");
+    const made = addAlong(items, w.links[1], { feature: rest.key, text: "The Bell", measuredFrom: key("kleindorf"), towards: key("hof"), fields: [{ field: "length", value: "2" }], values: [{ field: "rest", value: "0.5" }, { field: "speed", value: "2" }] });
+    expect(made.problem).toBeUndefined();
+    w.items = made.items;
+    return { w, rest, paved, bell: made.key };
+  }
+  const speedOn = (r: ReturnType<typeof workOutJourney>, n: number) => r.legs[n].inputs.find((v) => v.input === "speed");
+
+  it("a network type can switch a feature off on all its stretches, or every feature", async () => {
+    const { w, paved } = await withBell();
+    const j = w.journey("Speed");
+    expect(speedOn(workOutJourney(w.items, j), 0)).toMatchObject({ value: 2, from: "connector" });
+    expect(speedOn(workOutJourney(w.items, j), 1)).toMatchObject({ value: 2, from: "connector" }); // the Bell's
+    const byKey = workOutJourney(w.items, { ...j, networks: [{ networkType: w.road, featuresOff: [paved.key] }] });
+    expect(speedOn(byKey, 0)).toMatchObject({ value: 10, from: "default" });
+    expect(speedOn(byKey, 1)).toMatchObject({ value: 2 });
+    const all = workOutJourney(w.items, { ...j, networks: [{ networkType: w.road, allOff: true }] });
+    expect([speedOn(all, 0)?.from, speedOn(all, 1)?.from]).toEqual(["default", "default"]);
+  });
+
+  it("a stretch can switch all its features off", async () => {
+    const { w } = await withBell();
+    const r = workOutJourney(w.items, w.journey("Speed", { stretches: [{ link: w.links[1], allOff: true }] }));
+    expect(speedOn(r, 0)?.value).toBe(2);
+    expect(speedOn(r, 1)).toMatchObject({ value: 10, from: "default" });
+  });
+
+  it("a connector splits at what sits on it: the Bell becomes a node, the parts share its length", async () => {
+    const { w, bell } = await withBell();
+    const { routeName } = await import("../src/world/journeys");
+    const r = workOutJourney(w.items, w.journey("Speed", { stretches: [{ link: w.links[1], split: true }] }));
+    expect(r.legs.map((l) => [routeName(w.items, l.from), routeName(w.items, l.to), l.route, l.part ?? null, l.length])).toEqual([
+      ["Averheim", "Kleindorf", 0, null, 10],
+      ["Kleindorf", "The Bell (Rest house)", 1, 0, 2],
+      ["The Bell (Rest house)", "Hof", 1, 1, 3],
+      ["Hof", "Streissen", 2, null, 25],
+    ]);
+    expect(r.arrivals.map((a) => a.place)).toContain(bell);
+    // At the Bell it's a node: its speed no longer feeds the stretch (the model's 10 instead).
+    expect(speedOn(r, 1)).toMatchObject({ value: 10, from: "default" });
+    expect(r.end).toBeCloseTo(8); // 10 miles at Paved's 2, then 5 at 10, then 25 at 10
+    // Split everything: the same, as only the second stretch has something on it.
+    expect(workOutJourney(w.items, w.journey("Speed", { splitAll: true })).legs.length).toBe(4);
+  });
+
+  it("a node's wait: given (overriding), else its wait model reading the place's features", async () => {
+    const { w, bell } = await withBell();
+    const { addReadyMadeModels, modelsIn } = await import("../src/world/journeys");
+    w.items = addReadyMadeModels(w.items, W);
+    const rest = modelsIn(w.items, W).find((m) => m.name === "Rest at stops")!;
+    const split = { stretches: [{ link: w.links[1], split: true }], waitModel: rest.key };
+    const r = workOutJourney(w.items, w.journey("Speed", split));
+    const atBell = r.nodes.find((n) => n.place === bell)!;
+    expect(atBell).toMatchObject({ wait: 0.5, how: "worked out" });
+    expect(atBell.inputs[0]).toMatchObject({ value: 0.5, from: "place", field: "rest" });
+    expect(r.nodes.find((n) => n.place === key("kleindorf"))).toMatchObject({ wait: 0, how: "worked out" }); // its default
+    expect(r.end).toBeCloseTo(8.5);
+    // Given on the node: overrides.
+    const given = workOutJourney(w.items, w.journey("Speed", { ...split, stops: [{ place: bell, wait: "1" }] }));
+    expect(given.nodes.find((n) => n.place === bell)).toMatchObject({ wait: 1, how: "given here" });
+    // Its features switched off: nothing to rest for.
+    const off = workOutJourney(w.items, w.journey("Speed", { ...split, stops: [{ place: bell, allOff: true }] }));
+    expect(off.nodes.find((n) => n.place === bell)?.wait).toBe(0);
+  });
+
+  it("an item type's settings reach each of its nodes; the node's own win", async () => {
+    const { w } = await withBell();
+    const place = thingKindsIn(w.items, W)[0].key;
+    const r = workOutJourney(w.items, w.journey("Speed", { kinds: [{ kind: place, wait: "0.25" }], stops: [{ place: key("hof"), wait: "1" }] }));
+    expect(r.nodes.map((n) => [n.wait, n.how])).toEqual([[0.25, "given on its item type"], [0.25, "given on its item type"], [1, "given here"]]);
+  });
+});

@@ -12,8 +12,8 @@
 
 import type { Item, Journey, JourneyValue, Link, Model, ModelInput, Thing, WorldEvent } from "../items/items";
 import { newKey } from "./world";
-import { linkKindIs, linkKindAsRead } from "./kinds";
-import { measuresAlong, numberIn, type Level } from "./positions";
+import { kindLine, linkKindIs, linkKindAsRead } from "./kinds";
+import { measuresAlong, numberIn, sittersOnStretch, type Level } from "./positions";
 import { namesIn, plain, readBack, readFormula, workOut } from "./formula";
 import { alongLinks, plainLinksBetween } from "./links";
 import { featuresOf } from "./features";
@@ -101,6 +101,16 @@ export const READY_MADE: Omit<Model, "key" | "kind" | "world">[] = [
   },
 ];
 
+// The ready-made wait model (owner, 10 Dec: a node's wait from "different fields on different features,
+// effectively a model of its own"): as long as the place's rest adds up to, its own and its features'.
+READY_MADE.push({
+  name: "Rest at stops",
+  about: "Waits at a place on the way as long as its rest adds up to: its own rest field and its features' (a rest house's), else none.",
+  measure: "wait",
+  rate: "rest",
+  inputs: [{ name: "rest", about: "days spent there", default: "0" }],
+});
+
 // The ready-made models not in the world yet (by name), added.
 export function addReadyMadeModels(items: Item[], world: string): Item[] {
   const have = new Set(modelsIn(items, world).map((m) => m.name));
@@ -133,7 +143,7 @@ export function modelProblems(model: Model): string[] {
 // --- Working a journey out ---------------------------------------------------------------------------
 
 // Where a value came from (§7's order: the first found wins; the card says which).
-export type Source = "stretch" | "network" | "trip" | "transport" | "moved" | "connector" | "default";
+export type Source = "stretch" | "network" | "trip" | "transport" | "moved" | "connector" | "node" | "kind" | "place" | "default";
 export const SOURCE_WORDS: Record<Source, string> = {
   stretch: "this stretch, on the journey",
   network: "this network type, on the journey",
@@ -141,6 +151,9 @@ export const SOURCE_WORDS: Record<Source, string> = {
   transport: "the transport",
   moved: "what's moved",
   connector: "the connector",
+  node: "this place, on the journey",
+  kind: "this item type, on the journey",
+  place: "the place",
   default: "the model's default",
 };
 
@@ -150,7 +163,9 @@ export type JourneyFlag = { level: Level; why: string; leg?: number };
 
 // One section: a stretch of the route, from one place to the next.
 export type Leg = {
-  index: number;
+  index: number; // its place in the legs
+  route: number; // the route's stretch it's (part of): links[route]
+  part?: number; // when that stretch is split at what sits on it: which part, from 0
   from: string; // place keys
   to: string;
   link?: Link;
@@ -169,6 +184,7 @@ export type Leg = {
 export type JourneyResult = {
   legs: Leg[];
   arrivals: { place: string; time?: number }[]; // the first place at 0, then each place reached
+  nodes: NodeWait[]; // each place set off from, with its wait and how it came
   end?: number; // when it reaches the last place
   flags: JourneyFlag[];
   unit: string; // the trip model's unit: day
@@ -182,7 +198,7 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
   const flags: JourneyFlag[] = [];
   const tripModel = modelOf(items, journey.model);
   const unit = tripModel?.unit || "day";
-  const result: JourneyResult = { legs: [], arrivals: [], flags, unit, whole: tripModel?.steps === "whole" };
+  const result: JourneyResult = { legs: [], arrivals: [], nodes: [], flags, unit, whole: tripModel?.steps === "whole" };
   if (journey.places.length < 2) {
     flags.push({ level: "info", why: journey.places.length ? "The route has one place: add where he goes next." : "No route yet." });
     if (journey.places[0]) result.arrivals.push({ place: journey.places[0], time: 0 });
@@ -191,46 +207,87 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
   let now = 0;
   let known = true;
   result.arrivals.push({ place: journey.places[0], time: 0 });
-  for (let i = 0; i < journey.places.length - 1; i++) {
-    const leg = workOutLeg(items, journey, i, flags);
-    leg.wait = waitAt(journey, leg.from, flags);
+  const sections = sectionsOf(items, journey, flags);
+  sections.forEach((section, n) => {
+    const leg = workOutLeg(items, journey, section, n, flags);
+    const node = nodeWait(items, journey, section.from, n === 0, known ? now : undefined, flags, n);
+    result.nodes.push(node);
+    leg.wait = node.wait;
     if (known && leg.progressAt !== undefined) {
       leg.start = now + leg.wait;
       const took = timeToFinish(leg, leg.start);
       if (took === undefined) {
-        flags.push({ level: "break", leg: i, why: `${nameOf(items, leg.from)} to ${nameOf(items, leg.to)}: never reached (the rate stays at 0 or below).` });
+        flags.push({ level: "break", leg: n, why: `${nameOf(items, leg.from)} to ${nameOf(items, leg.to)}: never reached (the rate stays at 0 or below).` });
         known = false;
       } else {
         leg.end = took;
         now = took;
       }
     } else known = false;
-    if (leg.model && tripModel && (leg.model.unit || "day") !== unit) flags.push({ level: "warn", leg: i, why: `${leg.model.name} is per ${leg.model.unit || "day"}, the journey per ${unit}: not converted yet.` });
+    if (leg.model && tripModel && (leg.model.unit || "day") !== unit) flags.push({ level: "warn", leg: n, why: `${leg.model.name} is per ${leg.model.unit || "day"}, the journey per ${unit}: not converted yet.` });
     result.legs.push(leg);
     result.arrivals.push({ place: leg.to, time: known ? leg.end : undefined });
-  }
+  });
   if (known) result.end = now;
   return result;
 }
 
-// One stretch: its connector, model and inputs, and how its progress goes; flags for what's missing.
-function workOutLeg(items: Item[], journey: Journey, i: number, flags: JourneyFlag[]): Leg {
-  const from = journey.places[i];
-  const to = journey.places[i + 1];
-  const leg: Leg = { index: i, from, to, wait: 0, inputs: [], rateText: "" };
+// --- Sections: the route's stretches, each split at what sits on it where asked (owner, 10 Dec) -------
+
+// One section worked out: from one node to the next along links[route], over the share of the
+// connector from `a` to `b` (0 to 1 in the way travelled); `skip`: what sits on it that's a node here.
+export type Section = { route: number; part?: number; from: string; to: string; linkKey: string; a: number; b: number; skip: string[] };
+
+export function sectionsOf(items: Item[], journey: Journey, flags: JourneyFlag[] = []): Section[] {
+  const out: Section[] = [];
+  for (let i = 0; i < journey.places.length - 1; i++) {
+    const from = journey.places[i];
+    const to = journey.places[i + 1];
+    const linkKey = journey.links[i] ?? "";
+    const link = items.find((x): x is Link => x.kind === "link" && x.key === linkKey);
+    const split = link && (journey.splitAll || stretchOf(journey, link)?.split) ? splitPoints(items, link, from, flags) : [];
+    if (split.length === 0) {
+      out.push({ route: i, from, to, linkKey, a: 0, b: 1, skip: [] });
+      continue;
+    }
+    const skip = split.map((p) => p.place);
+    const marks = [{ place: from, at: 0 }, ...split, { place: to, at: 1 }];
+    for (let k = 0; k < marks.length - 1; k++) out.push({ route: i, part: k, from: marks[k].place, to: marks[k + 1].place, linkKey, a: marks[k].at, b: marks[k + 1].at, skip });
+  }
+  return out;
+}
+
+// What sits on a connector with a known place on it, in the order met travelling from `from`.
+export function splitPoints(items: Item[], link: Link, from: string, flags: JourneyFlag[] = []): { place: string; at: number }[] {
+  const out: { place: string; at: number }[] = [];
+  for (const s of sittersOnStretch(items, link.world, link)) {
+    if (s.share === undefined) {
+      flags.push({ level: "info", why: `${nameOf(items, s.place)} sits on ${nameOf(items, link.from)} – ${nameOf(items, link.to)}, but where on it isn't known: not split there.` });
+      continue;
+    }
+    const at = link.from === from ? s.share : 1 - s.share;
+    if (at > 0 && at < 1 && !out.some((o) => o.place === s.place)) out.push({ place: s.place, at });
+  }
+  return out.sort((x, y) => x.at - y.at);
+}
+
+// One section: its connector, model and inputs, and how its progress goes; flags for what's missing.
+function workOutLeg(items: Item[], journey: Journey, section: Section, i: number, flags: JourneyFlag[]): Leg {
+  const { from, to, linkKey } = section;
+  const leg: Leg = { index: i, route: section.route, ...(section.part !== undefined ? { part: section.part } : {}), from, to, wait: 0, inputs: [], rateText: "" };
   const where = `${nameOf(items, from)} to ${nameOf(items, to)}`;
-  const linkKey = journey.links[i] ?? "";
   const link = items.find((x): x is Link => x.kind === "link" && x.key === linkKey);
   if (!link) {
     flags.push({ level: "break", leg: i, why: `${where}: no connector chosen (a gap). He stops at ${nameOf(items, from)}.` });
     return leg;
   }
   leg.link = link;
-  if (!((link.from === from && link.to === to) || (link.from === to && link.to === from))) {
+  const ends = [journey.places[section.route], journey.places[section.route + 1]];
+  if (!((link.from === ends[0] && link.to === ends[1]) || (link.from === ends[1] && link.to === ends[0]))) {
     flags.push({ level: "break", leg: i, why: `${where}: the connector chosen doesn't join them.` });
     return leg;
   }
-  leg.direction = link.from === from ? "from to" : "to from";
+  leg.direction = link.from === ends[0] ? "from to" : "to from";
   if (leg.direction === "to from" && linkKindAsRead(items, link.linkKind)?.direction === "one-way") {
     flags.push({ level: "warn", leg: i, why: `${where}: goes against the way the ${linkKindAsRead(items, link.linkKind)?.name ?? "connector"} runs.` });
   }
@@ -239,14 +296,21 @@ function workOutLeg(items: Item[], journey: Journey, i: number, flags: JourneyFl
     flags.push({ level: "break", leg: i, why: `${where}: no model chosen.` });
     return leg;
   }
+  if (model.measure === "wait") {
+    flags.push({ level: "break", leg: i, why: `${where}: ${model.name} is a wait model (for stops), not one for travelling.` });
+    return leg;
+  }
   leg.model = model;
   const read = readFormula(model.rate);
   if (!read.formula) {
     flags.push({ level: "break", leg: i, why: `${where}: ${model.name}'s formula can't be read (${read.problem}).` });
     return leg;
   }
-  // Length: given on the journey, else the connector's measuring field.
-  const length = lengthOf(items, journey, link);
+  // Length: given on the journey, else the connector's measuring field; a part of a split connector,
+  // its share of it.
+  const whole = lengthOf(items, journey, link);
+  const share = section.b - section.a;
+  const length = whole && share < 1 ? { ...whole, value: whole.value * share, parts: `${plain(whole.value)} × ${plain(share)} (this part of it)` } : whole;
   if (length) leg.inputs.push(length);
   leg.length = length?.value;
   if (model.measure === "length" && !length) {
@@ -255,7 +319,7 @@ function workOutLeg(items: Item[], journey: Journey, i: number, flags: JourneyFl
     return leg;
   }
   for (const input of model.inputs) {
-    const found = inputValue(items, journey, link, leg.direction, input);
+    const found = inputValue(items, journey, link, leg.direction, input, section.skip);
     if (found) leg.inputs.push(found);
     else if (namesIn(read.formula).includes(input.name)) {
       flags.push({ level: "break", leg: i, why: `${where}: no value for ${input.name} (give one on the journey, the transport, what's moved or the connector; or a default on ${model.name}).` });
@@ -353,17 +417,39 @@ export function transportFor(items: Item[], journey: Journey, link: Link): strin
 // themselves feeding the model") ------------------------------------------------------------------------
 
 // A feature that feeds a stretch: one on the connector, or sitting along it (an entry or an item, on
-// the connector or on a road it's a stretch of). `id` is what a journey switches off.
-export type StretchFeature = { id: string; name: string; where: string; values: { field: string; value: string }[]; off: boolean };
+// the connector or on a road it's a stretch of). `id` is what a stretch or node switches off; `key`,
+// the feature, what a network type or item type switches off (owner, 10 Dec). `offBy`: where it was
+// switched off.
+export type StretchFeature = { id: string; key: string; name: string; where: string; values: { field: string; value: string }[]; off: boolean; offBy?: OffBy };
+export type OffBy = "here" | "all here" | "network type" | "all on the network type" | "item type" | "all on the item type";
 
-export function featuresOnStretch(items: Item[], link: Link, offHere: string[] = []): StretchFeature[] {
+// What's switched off for one stretch or node: by id (here), by feature key (its network or item type),
+// or all; `skip`: what sits on it that's a node of its own (a split), left out altogether.
+export type FeaturesOff = { ids?: string[]; allHere?: boolean; keys?: string[]; allAbove?: boolean; above?: "network type" | "item type"; skip?: string[] };
+
+function offReason(off: FeaturesOff, id: string, key: string): OffBy | undefined {
+  if (off.allHere) return "all here";
+  if (off.ids?.includes(id)) return "here";
+  const above = off.above ?? "network type";
+  if (off.allAbove) return above === "network type" ? "all on the network type" : "all on the item type";
+  if (off.keys?.includes(key)) return above;
+  return undefined;
+}
+
+function asOff(off: FeaturesOff | string[]): FeaturesOff {
+  return Array.isArray(off) ? { ids: off } : off;
+}
+
+export function featuresOnStretch(items: Item[], link: Link, offHere: FeaturesOff | string[] = []): StretchFeature[] {
+  const off = asOff(offHere);
   const out: StretchFeature[] = [];
-  const add = (id: string, name: string, where: string, values: { field: string; value: string }[]) => {
+  const add = (id: string, key: string, name: string, where: string, values: { field: string; value: string }[]) => {
     if (out.some((f) => f.id === id)) return;
-    out.push({ id, name, where, values: values.filter((v) => v.value.trim() !== ""), off: offHere.includes(id) });
+    const offBy = offReason(off, id, key);
+    out.push({ id, key, name, where, values: values.filter((v) => v.value.trim() !== ""), off: !!offBy, ...(offBy ? { offBy } : {}) });
   };
   const fromHolder = (holder: string, where: string) => {
-    for (const r of featuresOf(items, holder)) if (!r.off) add(`${holder}|${r.id}`, r.name || r.copy || r.feature.name, where, r.values);
+    for (const r of featuresOf(items, holder)) if (!r.off) add(`${holder}|${r.id}`, r.feature.key, r.name || r.copy || r.feature.name, where, r.values);
   };
   fromHolder(link.key, "on the connector");
   // What sits along it: entries and items on the connector itself, or placed on this stretch of a road.
@@ -373,35 +459,75 @@ export function featuresOnStretch(items: Item[], link: Link, offHere: string[] =
     for (const m of measuresAlong(items, link.world, whole)) for (const sat of m.sitting) if (!sat.stretch || sat.stretch.key === link.key) if (sat.stretch || whole === link.asThing) sitters.add(sat.place);
   }
   for (const key of sitters) {
+    if (off.skip?.includes(key)) continue; // a node of its own here
     if (isAlongKey(key)) {
       const entry = alongEntryOf(items, key);
-      if (entry?.feature) add(key, alongName(items, key), "along it", alongFeatureValues(items, entry));
+      if (entry?.feature) add(key, entry.feature, alongName(items, key), "along it", alongFeatureValues(items, entry));
     } else fromHolder(key, `along it, at ${nameOf(items, key)}`);
   }
   return out;
+}
+
+// The features at a node (owner, 10 Dec: "each node should have the same treatment as each
+// connection"): an item's, or the feature of an entry along a connector.
+export function featuresAtNode(items: Item[], place: string, offHere: FeaturesOff | string[] = []): StretchFeature[] {
+  const off = { above: "item type" as const, ...asOff(offHere) };
+  const make = (id: string, key: string, name: string, where: string, values: { field: string; value: string }[]): StretchFeature => {
+    const offBy = offReason(off, id, key);
+    return { id, key, name, where, values: values.filter((v) => v.value.trim() !== ""), off: !!offBy, ...(offBy ? { offBy } : {}) };
+  };
+  if (isAlongKey(place)) {
+    const entry = alongEntryOf(items, place);
+    return entry?.feature ? [make(place, entry.feature, alongName(items, place), "here", alongFeatureValues(items, entry))] : [];
+  }
+  return featuresOf(items, place).filter((r) => !r.off).map((r) => make(`${place}|${r.id}`, r.feature.key, r.name || r.copy || r.feature.name, "here", r.values));
 }
 
 // One characteristic of a connector, as the journey reads it: its own value (or its item's), with what
 // each feature feeding it adds (or the value it creates).
 export type Characteristic = { name: string; value: string; number?: number; parts: { from: string; value: string }[] };
 
-export function characteristicsOf(items: Item[], link: Link, direction: "from to" | "to from", offHere: string[] = []): Characteristic[] {
+export function characteristicsOf(items: Item[], link: Link, direction: "from to" | "to from", offHere: FeaturesOff | string[] = []): Characteristic[] {
   const out: Characteristic[] = [];
-  const find = (name: string) => out.find((c) => same(c.name, name));
-  const base = (name: string, value: string, from: string) => {
-    if (!value.trim() || find(name)) return;
-    const n = numberIn(value);
-    out.push({ name, value, ...(n !== undefined && !Number.isNaN(n) ? { number: n } : {}), parts: [{ from, value }] });
-  };
+  const base = baseAdder(out);
   const fields = link.fields ?? [];
   for (const f of fields.filter((x) => x.direction === direction)) base(f.field, f.value, "the connector");
   for (const f of fields.filter((x) => !x.direction)) base(f.field, f.value, "the connector");
   const item = link.asThing ? items.find((i): i is Thing => i.kind === "thing" && i.key === link.asThing) : undefined;
   for (const f of item?.fields ?? []) if (!f.of && !f.copy) base(f.field, f.value, "the connector's item");
-  for (const feature of featuresOnStretch(items, link, offHere)) {
+  addFeatures(out, featuresOnStretch(items, link, offHere));
+  return out;
+}
+
+// A node's characteristics (owner, 10 Dec: "features in general may be read"): its own fields (and its
+// templates' and presets' values), with its features' fields feeding them as on a connector.
+export function nodeCharacteristics(items: Item[], place: string, offHere: FeaturesOff | string[] = []): Characteristic[] {
+  const out: Characteristic[] = [];
+  const base = baseAdder(out);
+  const thing = items.find((i): i is Thing => i.kind === "thing" && i.key === place);
+  if (thing) {
+    const features = new Set(items.filter((i) => i.kind === "feature").map((i) => i.key));
+    for (const f of thing.fields) if (!f.copy && !(f.of && features.has(f.of))) base(f.field, f.value, "the place");
+    for (const k of thing.kinds.flatMap((k) => kindLine(items, thing.world, k))) for (const f of k.fields) base(f.name, valueByName(items, thing, f.name) ?? "", "the place");
+  }
+  addFeatures(out, featuresAtNode(items, place, offHere));
+  return out;
+}
+
+function baseAdder(out: Characteristic[]) {
+  return (name: string, value: string, from: string) => {
+    if (!value.trim() || out.some((c) => same(c.name, name))) return;
+    const n = numberIn(value);
+    out.push({ name, value, ...(n !== undefined && !Number.isNaN(n) ? { number: n } : {}), parts: [{ from, value }] });
+  };
+}
+
+// Features feed characteristics: a field not there yet is made; a number adds to a number.
+function addFeatures(out: Characteristic[], features: StretchFeature[]): void {
+  for (const feature of features) {
     if (feature.off) continue;
     for (const v of feature.values) {
-      const there = find(v.field);
+      const there = out.find((c) => same(c.name, v.field));
       const n = numberIn(v.value);
       const isNumber = n !== undefined && !Number.isNaN(n);
       if (!there) out.push({ name: v.field, value: v.value, ...(isNumber ? { number: n } : {}), parts: [{ from: feature.name, value: v.value }] });
@@ -412,7 +538,6 @@ export function characteristicsOf(items: Item[], link: Link, direction: "from to
       }
     }
   }
-  return out;
 }
 
 // How a characteristic was made, in words: "10 (the connector) + 2 (Rest house)".
@@ -420,19 +545,22 @@ export function partsWords(c: Characteristic): string {
   return c.parts.map((p) => `${p.value} (${p.from})`).join(" + ");
 }
 
-function featuresOffOn(journey: Journey, link: Link): string[] {
-  return stretchOf(journey, link)?.featuresOff ?? [];
+// What's switched off on one stretch for this journey: its own, and its network type's (owner, 10 Dec).
+export function offOnStretch(items: Item[], journey: Journey, link: Link, skip: string[] = []): FeaturesOff {
+  const own = stretchOf(journey, link);
+  const network = networkOf(items, journey, link);
+  return { ids: own?.featuresOff ?? [], allHere: !!own?.allOff, keys: network?.featuresOff ?? [], allAbove: !!network?.allOff, above: "network type", skip };
 }
 
-function connectorNumber(items: Item[], journey: Journey, link: Link, direction: "from to" | "to from", field: string): { value: number; parts: string } | undefined {
-  const c = characteristicsOf(items, link, direction, featuresOffOn(journey, link)).find((x) => same(x.name, field));
+function connectorNumber(items: Item[], journey: Journey, link: Link, direction: "from to" | "to from", field: string, skip: string[] = []): { value: number; parts: string } | undefined {
+  const c = characteristicsOf(items, link, direction, offOnStretch(items, journey, link, skip)).find((x) => same(x.name, field));
   return c?.number === undefined ? undefined : { value: c.number, parts: partsWords(c) };
 }
 
 // One input's value for one stretch: the first found of the stretch, its network type, the trip, the
 // transport (this stretch's), what's moved, the connector's characteristics (this way first), the
 // model's default.
-export function inputValue(items: Item[], journey: Journey, link: Link, direction: "from to" | "to from", input: ModelInput): InputValue | undefined {
+export function inputValue(items: Item[], journey: Journey, link: Link, direction: "from to" | "to from", input: ModelInput, skip: string[] = []): InputValue | undefined {
   const fields = readsOf(input);
   const transport = transportFor(items, journey, link);
   let parts: string | undefined;
@@ -452,7 +580,7 @@ export function inputValue(items: Item[], journey: Journey, link: Link, directio
     ["transport", () => firstOf((f) => thingNumber(items, transport, f))],
     ["moved", () => firstOf((f) => thingNumber(items, journey.what, f))],
     ["connector", () => firstOf((f) => {
-      const c = connectorNumber(items, journey, link, direction, f);
+      const c = connectorNumber(items, journey, link, direction, f, skip);
       parts = c?.parts;
       return c?.value;
     })],
@@ -513,16 +641,115 @@ export function characteristicNames(items: Item[], link: Link): string[] {
   return characteristicsOf(items, link, "from to").map((c) => c.name);
 }
 
-function waitAt(journey: Journey, place: string, flags: JourneyFlag[]): number {
-  const stop = (journey.stops ?? []).find((s) => s.place === place);
-  if (!stop) return 0;
-  const n = numberIn(stop.wait);
-  if (n === undefined) return 0;
-  if (Number.isNaN(n) || n < 0) return (flags.push({ level: "warn", why: `A wait of "${stop.wait}" isn't a number of days: taken as none.` }), 0);
-  return n;
+// --- Nodes: each place set off from, with its wait (owner, 10 Dec) -------------------------------------
+// "an overall wait (overrides), [else the] sum of waits from components (may be different fields on
+// different features, effectively may be a model of its own), features in general may be read": a
+// wait given on the node (or its item type) wins; else a wait model, reading the node's characteristics.
+// Not at the last place (nothing sets off from it); a wait model not at the first (setting off).
+
+export type NodeWait = {
+  place: string;
+  index: number; // the leg that sets off from it
+  wait: number;
+  how: "given here" | "given on its item type" | "worked out" | "none";
+  model?: Model;
+  inputs: InputValue[];
+  rateText: string;
+};
+
+// The journey's settings for a node's item type: the first of its templates (or the templates they're
+// flavours of, nearest first) that has some.
+export function kindSettingsFor(items: Item[], journey: Journey, place: string) {
+  const thing = items.find((i): i is Thing => i.kind === "thing" && i.key === place);
+  if (!thing) return undefined;
+  for (const k of thing.kinds.flatMap((k) => kindLine(items, thing.world, k))) {
+    const own = (journey.kinds ?? []).find((x) => x.kind === k.key);
+    if (own) return own;
+  }
+  return undefined;
+}
+
+// What's switched off at one node: its own, and its item type's.
+export function offAtNode(items: Item[], journey: Journey, place: string): FeaturesOff {
+  const own = (journey.stops ?? []).find((s) => s.place === place);
+  const kind = kindSettingsFor(items, journey, place);
+  return { ids: own?.featuresOff ?? [], allHere: !!own?.allOff, keys: kind?.featuresOff ?? [], allAbove: !!kind?.allOff, above: "item type" };
+}
+
+function nodeWait(items: Item[], journey: Journey, place: string, first: boolean, arrived: number | undefined, flags: JourneyFlag[], index: number): NodeWait {
+  const out: NodeWait = { place, index, wait: 0, how: "none", inputs: [], rateText: "" };
+  const own = (journey.stops ?? []).find((s) => s.place === place);
+  const kind = kindSettingsFor(items, journey, place);
+  for (const [text, how] of [[own?.wait, "given here"], [kind?.wait, "given on its item type"]] as const) {
+    if (!text?.trim()) continue;
+    const n = numberIn(text);
+    if (n === undefined || Number.isNaN(n) || n < 0) {
+      flags.push({ level: "warn", leg: index, why: `${nameOf(items, place)}: a wait of "${text}" isn't a number: taken as none.` });
+      return out;
+    }
+    return { ...out, wait: n, how };
+  }
+  if (first) return out;
+  const model = modelOf(items, own?.model ?? kind?.model ?? journey.waitModel);
+  if (!model) return out;
+  out.model = model;
+  const read = readFormula(model.rate);
+  if (!read.formula) {
+    flags.push({ level: "warn", leg: index, why: `${nameOf(items, place)}: ${model.name}'s formula can't be read (${read.problem}): no wait taken.` });
+    return out;
+  }
+  const off = offAtNode(items, journey, place);
+  for (const input of model.inputs) {
+    const found = nodeInput(items, journey, place, off, input);
+    if (found) out.inputs.push(found);
+    else if (namesIn(read.formula).includes(input.name)) {
+      flags.push({ level: "warn", leg: index, why: `${nameOf(items, place)}: no value for ${input.name} (give one on the journey, the place or its features; or a default on ${model.name}): no wait taken.` });
+      return out;
+    }
+  }
+  const values = Object.fromEntries(out.inputs.map((v) => [v.input, v.value]));
+  out.rateText = readBack(model.rate, values);
+  if (arrived === undefined) return out;
+  const wait = workOut(read.formula, { ...values, t: arrived, length: 0 });
+  if (!Number.isFinite(wait) || wait < 0) {
+    flags.push({ level: "warn", leg: index, why: `${nameOf(items, place)}: ${model.name} gives a wait of ${plain(wait)}: taken as none.` });
+    return out;
+  }
+  return { ...out, wait, how: "worked out" };
+}
+
+// One input of a wait model at a node: the node, its item type, the trip, the transport, what's moved,
+// the place's characteristics (its own fields and its features'), the model's default.
+function nodeInput(items: Item[], journey: Journey, place: string, off: FeaturesOff, input: ModelInput): InputValue | undefined {
+  const fields = readsOf(input);
+  const own = (journey.stops ?? []).find((s) => s.place === place);
+  const kind = kindSettingsFor(items, journey, place);
+  for (const [from, values] of [["node", own?.values], ["kind", kind?.values], ["trip", journey.values]] as const) {
+    const n = given(values, input.name);
+    if (n !== undefined) return { input: input.name, value: n, from };
+  }
+  for (const [from, holder] of [["transport", journey.transport], ["moved", journey.what]] as const) {
+    for (const f of fields) {
+      const n = thingNumber(items, holder, f);
+      if (n !== undefined) return { input: input.name, value: n, from, field: f, holder: holder! };
+    }
+  }
+  const chars = nodeCharacteristics(items, place, off);
+  for (const f of fields) {
+    const c = chars.find((x) => same(x.name, f));
+    if (c?.number !== undefined) return { input: input.name, value: c.number, from: "place", field: f, ...(c.parts.length > 1 ? { parts: partsWords(c) } : {}) };
+  }
+  const d = input.default === undefined ? undefined : numberOrUndefined(input.default);
+  return d === undefined ? undefined : { input: input.name, value: d, from: "default" };
 }
 
 function nameOf(items: Item[], key: string): string {
+  return routeName(items, key);
+}
+
+// A node's name: an item's, or an entry along a connector's (The Bell).
+export function routeName(items: Item[], key: string): string {
+  if (isAlongKey(key)) return alongName(items, key);
   return items.find((i) => i.key === key)?.name ?? key;
 }
 

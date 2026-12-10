@@ -128,8 +128,11 @@ describe("where each value comes from (§7)", () => {
     expect(workOutJourney(w.items, { ...w.journey("Speed"), model: own.key }).legs[0].inputs.find((v) => v.input === "pace")).toMatchObject({ from: "moved", field: "walking pace" });
     w.items = w.items.map((i) => (i.key === key("bob") ? { ...(i as Thing), fields: [{ field: "Walking pace", value: "10" }, { field: "moving pace", value: "5" }] } : i));
     expect(arrivals(w.items, { ...w.journey("Speed"), model: own.key })).toEqual([2, 3, 8]);
-    // As first written, one name.
+    // As first written, one name: through the schema, and as saved before (not upgraded on loading).
     expect(ModelInput.parse({ name: "pace", reads: "travel speed" }).reads).toEqual(["travel speed"]);
+    const saved = { ...own, inputs: [{ name: "pace", reads: "walking pace" as unknown as string[] }] };
+    w.items = [...w.items.filter((i) => i.key !== own.key), saved];
+    expect(arrivals(w.items, { ...w.journey("Speed"), model: own.key })).toEqual([1, 1.5, 4]);
   });
 
   it("a stretch can have its own model (horse from Kleindorf), carrying time forward", () => {

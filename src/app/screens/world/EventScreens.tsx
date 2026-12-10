@@ -12,7 +12,7 @@ import type { Nav } from "../../App";
 import { linkKindsIn, newKey, thingsIn } from "../../../world/world";
 import { linkKindOf, plainLinks } from "../../../world/links";
 import { linkKindIs } from "../../../world/kinds";
-import { BUILT_IN, READY_MADE, SOURCE_WORDS, addReadyMadeModels, characteristicsOf, connectorsBetween, featuresOnStretch, partsWords, dayWords, eventsIn, modelProblems, modelsIn, newEvent, newModel, positionAt, reversedRoute, routeFromRoad, workOutJourney, type JourneyResult, type Leg } from "../../../world/journeys";
+import { BUILT_IN, READY_MADE, SOURCE_WORDS, addReadyMadeModels, readsNamed, characteristicsOf, connectorsBetween, featuresOnStretch, partsWords, dayWords, eventsIn, modelProblems, modelsIn, newEvent, newModel, positionAt, reversedRoute, routeFromRoad, workOutJourney, type JourneyResult, type Leg } from "../../../world/journeys";
 import { plain, readFormula, workOut } from "../../../world/formula";
 import { SwipeRow } from "../../swipe";
 import { TextBox } from "./text-box";
@@ -163,7 +163,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing }
             <div className="model-input" key={n}>
               <TextBox className="field-box input-name" value={input.name} placeholder="name" onSave={(v) => setInput(n, { name: v })} />
               <TextBox className="field-box" value={input.default ?? ""} placeholder="default" onSave={(v) => setInput(n, { default: v || undefined })} />
-              <TextBox className="field-box" value={(input.reads ?? []).join(", ")} placeholder={`reads field ${input.name || "…"} (several: commas, first found)`} onSave={(v) => setInput(n, { reads: readsList(v) })} />
+              <TextBox className="field-box" value={readsNamed(input).join(", ")} placeholder={`reads field ${input.name || "…"} (several: commas, first found)`} onSave={(v) => setInput(n, { reads: readsList(v) })} />
               <TextBox className="field-box input-about" value={input.about ?? ""} placeholder="what it is" onSave={(v) => setInput(n, { about: v || undefined })} />
               <button className="link" onClick={() => change({ inputs: model.inputs.filter((_, i) => i !== n) })}>✕</button>
             </div>

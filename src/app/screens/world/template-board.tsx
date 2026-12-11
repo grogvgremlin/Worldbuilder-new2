@@ -119,6 +119,9 @@ export function TemplateBoard({ data, nav, world, save, showTucked }: { data: Ap
       <span className="kind-lead">{k.icon ?? "•"}</span>
       <span className="board-chip-name">{k.name}</span>
       {k.tucked && <span className="sub"> · tucked</span>}
+      {!tuckMode && (
+        <button className="link board-chip-x" aria-label={`New ${k.name}`} title={`New ${k.name}`} onPointerDown={(e) => e.stopPropagation()} onClick={() => nav.open({ name: "new-item", world, kind: k.key, title: `A new ${k.name}` })}>+</button>
+      )}
       {from !== ALL && !tuckMode && (
         <button className="link board-chip-x" aria-label={`Take ${k.name} out of the group`} onPointerDown={(e) => e.stopPropagation()} onClick={() => save(removeFromKindGroup(data.items, world, from, k.key))}>✕</button>
       )}

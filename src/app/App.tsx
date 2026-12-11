@@ -213,7 +213,7 @@ function render(screen: Screen, data: AppData, nav: Nav, draft: Draft | null, se
     case "place":
       return <PlaceScreen key={screen.key} data={data} nav={nav} thingKey={screen.key} startEditing={screen.edit} />;
     case "new-item":
-      return <PlaceScreen key={screen.token ?? screen.copyOf ?? "new"} data={data} nav={nav} made={{ world: screen.world, kind: screen.kind, only: screen.only, title: screen.title, token: screen.token, container: screen.container, copyOf: screen.copyOf }} />;
+      return <PlaceScreen key={screen.token ?? screen.copyOf ?? `new|${screen.kind ?? ""}`} data={data} nav={nav} made={{ world: screen.world, kind: screen.kind, only: screen.only, title: screen.title, token: screen.token, container: screen.container, copyOf: screen.copyOf }} />;
     case "thing-kind":
       return <ThingKindScreen key={screen.key} data={data} nav={nav} kindKey={screen.key} startEditing={screen.edit} />;
     case "new-kind":

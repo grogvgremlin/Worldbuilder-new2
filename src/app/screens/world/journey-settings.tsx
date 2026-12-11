@@ -45,10 +45,11 @@ export function OpenName({ nav, screen, item }: { nav: Nav; screen: "model" | "p
 // A choice of a model, transport or what moves, with Open beside it (owner, 10 Dec: "accessible from
 // wherever it's selected … go to the transport and transported cards wherever they pop up"). Open
 // works without Edit; left on "as the journey", it opens what the journey uses (`inherited`).
-export function PickField({ nav, label, editing, value, none, options, screen, set, inherited, onNew, newLabel }: {
+export function PickField({ nav, label, editing, value, none, options, screen, set, inherited, onNew, newLabel, build }: {
   nav: Nav; label: string; editing: boolean; value: string | undefined; none: string; options: Choice[];
   screen: "model" | "place"; set: (key: string | undefined) => void; inherited?: string;
   onNew?: () => void; newLabel?: string; // "+ New…" at the foot of the list (owner, 10 Dec: "build objects if needed")
+  build?: string; // and a button beside it to build one (owner, 11 Dec: "needs to have a build item next to it")
 }) {
   const target = value || inherited;
   const name = options.find((o) => o.key === target)?.name;
@@ -66,6 +67,7 @@ export function PickField({ nav, label, editing, value, none, options, screen, s
         </select>
       </Locked>
       {target && name && <button className="link pick-open" onClick={() => nav.open({ name: screen, key: target })}>Open{value ? "" : ` ${name}`}</button>}
+      {build && onNew && editing && <button className="link pick-open" onClick={onNew}>{build}</button>}
     </div>
   );
 }

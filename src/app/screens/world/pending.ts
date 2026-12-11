@@ -22,3 +22,16 @@ export function settle(token: string | undefined, items: Item[], key: string): I
   waiting.delete(token);
   return then ? then(items, key) : items;
 }
+
+// A card not yet saved (no name) kept while you go elsewhere and come back (owner, 11 Dec: "Clicking
+// the model on an unsaved (or at least unnamed) event sent it back to a completely fresh page"). Held
+// against its screen on the stack, so it goes when that screen does.
+const drafts = new WeakMap<object, Item>();
+
+export function holdDraft(screen: object | undefined, item: Item): void {
+  if (screen) drafts.set(screen, item);
+}
+
+export function heldDraft<T extends Item>(screen: object | undefined): T | undefined {
+  return screen ? (drafts.get(screen) as T | undefined) : undefined;
+}

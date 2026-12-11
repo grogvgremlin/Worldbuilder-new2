@@ -229,7 +229,7 @@ function render(screen: Screen, data: AppData, nav: Nav, draft: Draft | null, se
     case "model":
       return <ModelScreen key={screen.key} data={data} nav={nav} modelKey={screen.key} startEditing={screen.edit} />;
     case "new-model":
-      return <ModelScreen key={`new|${screen.copyOf ?? ""}|${screen.token ?? ""}`} data={data} nav={nav} world={screen.world} copyOf={screen.copyOf} token={screen.token} />;
+      return <ModelScreen key={`new|${screen.copyOf ?? ""}|${screen.token ?? ""}`} data={data} nav={nav} world={screen.world} copyOf={screen.copyOf} token={screen.token} holder={screen} />;
     case "field-package":
       return <FieldPackageScreen key={screen.key} data={data} nav={nav} packageKey={screen.key} startEditing={screen.edit} />;
     case "new-field-package":
@@ -237,7 +237,7 @@ function render(screen: Screen, data: AppData, nav: Nav, draft: Draft | null, se
     case "event":
       return <EventScreen key={screen.key} data={data} nav={nav} eventKey={screen.key} startEditing={screen.edit} />;
     case "new-event":
-      return <EventScreen key="new" data={data} nav={nav} world={screen.world} draft={screen.draft} />;
+      return <EventScreen key="new" data={data} nav={nav} world={screen.world} draft={screen.draft} holder={screen} />;
     case "library":
       return <LibraryScreen data={data} nav={nav} onDraft={(d) => (setDraft(d), nav.open({ name: "draft" }))} />;
     case "game":

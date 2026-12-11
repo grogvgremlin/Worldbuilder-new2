@@ -169,6 +169,13 @@ READY_MADE.push(
 // Ready-made models added before 11 Dec, under their earlier names: already there, not added again.
 const EARLIER_NAMES: Record<string, string> = { "Places per day": "Places per unit time", "Distance per day": "Distance per unit time" };
 
+// The ready-made models the world hasn't got (earlier names count as having it). The "+ Add the
+// ready-made" buttons show only while this has any, so they go once all are added (owner, 11 Dec).
+export function missingReadyMade(items: Item[], world: string): typeof READY_MADE {
+  const have = new Set(modelsIn(items, world).map((m) => EARLIER_NAMES[m.name] ?? m.name));
+  return READY_MADE.filter((m) => !have.has(m.name));
+}
+
 export function addReadyMadeModels(items: Item[], world: string): Item[] {
   const have = new Set(modelsIn(items, world).map((m) => EARLIER_NAMES[m.name] ?? m.name));
   const out = [...items];

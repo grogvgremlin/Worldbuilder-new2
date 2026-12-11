@@ -12,7 +12,7 @@ import type { Nav } from "../../App";
 import { linkKindsIn, newKey, thingsIn } from "../../../world/world";
 import { linkKindOf, plainLinks } from "../../../world/links";
 import { linkKindIs } from "../../../world/kinds";
-import { BUILT_IN, READY_MADE, addReadyMadeModels, carriedAtTime, readsNamed, connectorsBetween, timeWords, eventsIn, modelProblems, modelsIn, newEvent, newModel, positionAt, reversedRoute, routeFromRoad, routeName, workOutJourney, type JourneyResult } from "../../../world/journeys";
+import { BUILT_IN, addReadyMadeModels, missingReadyMade, carriedAtTime, readsNamed, connectorsBetween, timeWords, eventsIn, modelProblems, modelsIn, newEvent, newModel, positionAt, reversedRoute, routeFromRoad, routeName, workOutJourney, type JourneyResult } from "../../../world/journeys";
 import { KindSettings, NetworkSettings, NodeFold, OpenName, PickField, SourceWords, StretchRow, Sub, ValueBoxes, sourceWords } from "./journey-settings";
 import { plain, readFormula, workOut } from "../../../world/formula";
 import { SwipeRow } from "../../swipe";
@@ -62,7 +62,7 @@ export function EventList({ data, nav, world }: { data: AppData; nav: Nav; world
 
 export function ModelList({ data, nav, world }: { data: AppData; nav: Nav; world: string }) {
   const models = modelsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
-  const missing = READY_MADE.filter((m) => !models.some((x) => x.name === m.name));
+  const missing = missingReadyMade(data.items, world);
   const used = (m: Model) => eventsIn(data.items, world).filter((e) => usesModel(e.journey, m.key, data.items)).length;
   const remove = async (m: Model) => {
     const n = used(m);

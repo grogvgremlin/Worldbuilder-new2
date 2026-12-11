@@ -14,7 +14,7 @@ import type { Item, Journey, Model } from "../../../items/items";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import type { Choice } from "../../../world/movers";
-import { addReadyMadeModels, modelsIn, READY_MADE, type JourneyResult } from "../../../world/journeys";
+import { addReadyMadeModels, missingReadyMade, modelsIn, type JourneyResult } from "../../../world/journeys";
 import { addJourneyModel, bindJourneyModel, groupOrder, journeyModelKeys, modelGroups, openModels, PACKAGES, removeJourneyModel, variableOf, variableWords, wiredModels, type Wire } from "../../../world/journey-models";
 import { PickField, Sub, ValueBoxes } from "./journey-settings";
 import { Locked } from "./card-edit";
@@ -56,7 +56,7 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
   const all = modelsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
   const keys = journeyModelKeys(j, data.items);
   const listed = keys.map((k) => all.find((m) => m.key === k)).filter((m): m is Model => !!m);
-  const missing = READY_MADE.filter((r) => !all.some((m) => m.name === r.name));
+  const missing = missingReadyMade(data.items, world);
   const used = wiredModels(result.wires).filter((m) => m.inputs.length > 0);
   // The add list by group, to keep it short (owner, 11 Dec): starts on the first thing still needed.
   const groups = groupsOf(data.items, all, keys);

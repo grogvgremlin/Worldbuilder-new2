@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { Item, Journey, Model, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
-import { addReadyMadeModels, modelsIn, newModel, workOutJourney } from "../src/world/journeys";
+import { addReadyMadeModels, missingReadyMade, modelsIn, newModel, workOutJourney } from "../src/world/journeys";
 import { addJourneyModel, bindJourneyModel, groupOrder, modelGroups, journeyModelKeys, journeyPool, journeyWiring, neededWires, openModels, removeJourneyModel } from "../src/world/journey-models";
 
 const W = "mine";
@@ -166,5 +166,17 @@ describe("A journey's models: groups to add from", () => {
     const groups = [...new Set(modelsIn(items, W).flatMap((m) => modelGroups(items, m)))].sort(groupOrder);
     expect(groups[0]).toBe("How fast");
     expect(groups[groups.length - 1]).toBe("Packages");
+  });
+});
+
+// The "+ Add the ready-made" buttons go once they're all there, earlier names included (owner, 11 Dec:
+// it stayed after adding them).
+describe("Ready-made models: what's missing", () => {
+  it("is nothing once added, even where some were added under their earlier names", () => {
+    const fresh = world().items.filter((i) => i.kind !== "model"); // the test world comes with them
+    expect(missingReadyMade(fresh, W).length).toBeGreaterThan(0);
+    expect(missingReadyMade(addReadyMadeModels(fresh, W), W)).toEqual([]);
+    const earlier = addReadyMadeModels(fresh, W).map((i) => (i.kind === "model" && i.name === "Places per unit time" ? { ...i, name: "Places per day" } : i));
+    expect(missingReadyMade(earlier, W)).toEqual([]);
   });
 });

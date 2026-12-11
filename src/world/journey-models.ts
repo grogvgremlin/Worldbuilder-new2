@@ -36,6 +36,25 @@ export function variableWords(variable: string): string {
   return variable === HOW_FAST ? "How fast" : variable === WAIT ? "Wait at places" : variable;
 }
 
+// The groups a model is offered under when adding one to a journey (owner, 11 Dec: "your model groups
+// as a dropdown … collect packages under their main purpose as well, although maybe they could fall
+// into multiple groups"): a model, the variable it gives; a package, each variable its models give
+// (Speed with weariness: How fast and weariness), and Packages.
+export const PACKAGES = "Packages";
+export const NOT_NAMED = "Not named yet";
+export function modelGroups(items: Item[], model: Model): string[] {
+  if (model.measure !== "package") return [variableWords(variableOf(model) ?? NOT_NAMED)];
+  const gives = openModels(items, [model.key]).map((m) => variableOf(m)).filter((v): v is string => !!v);
+  return [...new Set(gives.map(variableWords)), PACKAGES];
+}
+
+// Groups in the order they're offered: How fast, Wait at places, carried values A–Z, Not named yet,
+// Packages.
+export function groupOrder(a: string, b: string): number {
+  const rank = (g: string) => (g === "How fast" ? 0 : g === "Wait at places" ? 1 : g === NOT_NAMED ? 3 : g === PACKAGES ? 4 : 2);
+  return rank(a) - rank(b) || a.localeCompare(b);
+}
+
 function modelOf(items: Item[], key: string): Model | undefined {
   return items.find((i): i is Model => i.kind === "model" && i.key === key);
 }

@@ -10,7 +10,7 @@ import type { Item, Journey, Model, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
 import { addReadyMadeModels, modelsIn, newModel, workOutJourney } from "../src/world/journeys";
-import { addJourneyModel, bindJourneyModel, journeyModelKeys, journeyPool, journeyWiring, neededWires, openModels, removeJourneyModel } from "../src/world/journey-models";
+import { addJourneyModel, bindJourneyModel, groupOrder, modelGroups, journeyModelKeys, journeyPool, journeyWiring, neededWires, openModels, removeJourneyModel } from "../src/world/journey-models";
 
 const W = "mine";
 const key = (name: string) => `${W}.thing.${name}`;
@@ -152,5 +152,19 @@ describe("a journey's models", () => {
     const moved = { ...earlier, ...addJourneyModel(w.items, earlier, w.model("Rest at stops")) };
     expect(moved.model).toBeUndefined();
     expect(moved.models).toEqual([w.model("Speed, slowed by weariness"), w.model("Weariness, carried"), w.model("Rest at stops")]);
+  });
+});
+
+// The add-a-model list by group (owner, 11 Dec: "model groups as a dropdown … collect packages under
+// their main purpose as well, although maybe they could fall into multiple groups").
+describe("A journey's models: groups to add from", () => {
+  it("puts a model under what it gives, and a package under each thing its models give and Packages", () => {
+    const items = addReadyMadeModels(world().items, W);
+    const named = (n: string) => modelsIn(items, W).find((m) => m.name === n)!;
+    expect(modelGroups(items, named("Speed with weariness"))).toEqual(["How fast", "weariness", "Packages"]);
+    expect(modelGroups(items, named("Speed (vanilla)"))).toEqual(["How fast", "Packages"]);
+    const groups = [...new Set(modelsIn(items, W).flatMap((m) => modelGroups(items, m)))].sort(groupOrder);
+    expect(groups[0]).toBe("How fast");
+    expect(groups[groups.length - 1]).toBe("Packages");
   });
 });

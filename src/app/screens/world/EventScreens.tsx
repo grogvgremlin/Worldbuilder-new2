@@ -21,7 +21,7 @@ import { Locked, rememberBeforeMade, useCardEdit } from "./card-edit";
 import { CardFold } from "./card-fold";
 import { FlagIcon } from "./misfit-list";
 import { openDiagramOnNetworks, showRoute, startRoutePick } from "./route-pick";
-import { settle, whenMade } from "./pending";
+import { heldDraft, holdDraft, settle, whenMade } from "./pending";
 import { moverChoices, transportChoices } from "../../../world/movers";
 import { carriedFormulas, carriedNamesIn } from "../../../world/carried";
 import { addJourneyModel, journeyModelKeys, journeyPool } from "../../../world/journey-models";
@@ -102,9 +102,16 @@ function usesModel(j: Journey | undefined, model: string, items?: Item[]): boole
 }
 
 // A card held until it has a name, then saved (as kinds and features are: owner, 28 Nov).
-function useDraftCard<T extends Model | WorldEvent>(data: AppData, nav: Nav, key: string | undefined, draft: T | undefined, screen: "model" | "event", token?: string) {
+// Unsaved, it's held against its screen (`holder`), so going to a model and back finds it as it was.
+function useDraftCard<T extends Model | WorldEvent>(data: AppData, nav: Nav, key: string | undefined, draft: T | undefined, screen: "model" | "event", token?: string, holder?: object) {
   const [, setChanged] = useState(0);
-  const [local, setLocal] = useState<T | undefined>(draft);
+  const [local, setKept] = useState<T | undefined>(() => {
+    if (key || !draft) return draft;
+    const held = heldDraft<T>(holder) ?? draft;
+    holdDraft(holder, held); // held from the start, so what's made elsewhere can be picked on it
+    return held;
+  });
+  const setLocal = (next: T) => (holdDraft(holder, next), setKept(next));
   const saved = key ? (data.items.find((i) => i.key === key && i.kind === screen) as T | undefined) : undefined;
   const item = saved ?? local;
   const change = async (patch: Partial<T>) => {
@@ -123,14 +130,14 @@ function useDraftCard<T extends Model | WorldEvent>(data: AppData, nav: Nav, key
 
 // --- A model's card ----------------------------------------------------------------------------------
 
-export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, token }: { data: AppData; nav: Nav; modelKey?: string; world?: string; copyOf?: string; startEditing?: boolean; token?: string }) {
+export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, token, holder }: { data: AppData; nav: Nav; modelKey?: string; world?: string; copyOf?: string; startEditing?: boolean; token?: string; holder?: object }) {
   const [draft] = useState<Model | undefined>(() => {
     if (modelKey) return undefined;
     const source = data.items.find((i): i is Model => i.kind === "model" && i.key === copyOf);
     if (source) return { ...structuredClone(source), key: "", name: "" };
     return newModel(data.items, world ?? "", "");
   });
-  const { item: model, isDraft, change } = useDraftCard<Model>(data, nav, modelKey, draft, "model", token);
+  const { item: model, isDraft, change } = useDraftCard<Model>(data, nav, modelKey, draft, "model", token, holder);
   const { editing, bar } = useCardEdit(data, isDraft, startEditing, modelKey, () => nav.back());
   if (!model) return <p className="hint">This model isn't in the world any more.</p>;
   const problems = modelProblems(model, carriedNamesIn(data.items, model.world).filter((n) => n !== model.carries));
@@ -314,9 +321,9 @@ function ModelTry({ model }: { model: Model }) {
 
 // --- An event's card, with its journey -----------------------------------------------------------------
 
-export function EventScreen({ data, nav, eventKey, world, draft: given, startEditing }: { data: AppData; nav: Nav; eventKey?: string; world?: string; draft?: Partial<WorldEvent>; startEditing?: boolean }) {
+export function EventScreen({ data, nav, eventKey, world, draft: given, startEditing, holder }: { data: AppData; nav: Nav; eventKey?: string; world?: string; draft?: Partial<WorldEvent>; startEditing?: boolean; holder?: object }) {
   const [draft] = useState<WorldEvent | undefined>(() => (eventKey ? undefined : newEvent(data.items, world ?? "", "", { journey: { places: [], links: [] }, ...given })));
-  const { item: event, isDraft, change } = useDraftCard<WorldEvent>(data, nav, eventKey, draft, "event");
+  const { item: event, isDraft, change } = useDraftCard<WorldEvent>(data, nav, eventKey, draft, "event", undefined, holder);
   const { editing, bar } = useCardEdit(data, isDraft, startEditing, eventKey, () => nav.back());
   if (!event) return <p className="hint">This event isn't in the world any more.</p>;
   const j = event.journey;
@@ -333,17 +340,19 @@ export function EventScreen({ data, nav, eventKey, world, draft: given, startEdi
       {!j ? (
         <Locked editing={editing}><div className="buttons"><button onClick={() => setJourney({})}>+ A journey</button></div></Locked>
       ) : (
-        <JourneyPart data={data} nav={nav} event={event} journey={j} set={setJourney} editing={editing} />
+        <JourneyPart data={data} nav={nav} event={event} journey={j} set={setJourney} editing={editing} holder={isDraft ? holder : undefined} />
       )}
     </article>
   );
 }
 
-function JourneyPart({ data, nav, event, journey: j, set, editing }: { data: AppData; nav: Nav; event: WorldEvent; journey: Journey; set: (patch: Partial<Journey>) => void; editing: boolean }) {
+function JourneyPart({ data, nav, event, journey: j, set, editing, holder }: { data: AppData; nav: Nav; event: WorldEvent; journey: Journey; set: (patch: Partial<Journey>) => void; editing: boolean; holder?: object }) {
   const world = event.world;
   const result = workOutJourney(data.items, j);
-  // Made only once the event is saved: what's made is then picked on it.
-  const made = data.items.some((i) => i.kind === "event" && i.key === event.key);
+  // What's made from here is picked on the event: the saved one, or the draft held for when you're back.
+  const newMover = () => nav.open({ name: "new-item", world, title: "Something that moves, for this journey", token: whenMade(onEvent(event, holder, (_, key) => ({ what: key }), true)) });
+  const newTransport = () => nav.open({ name: "new-item", world, title: "A transport, for this journey: give it a transport type under Journeys", token: whenMade(onEvent(event, holder, (_, key) => ({ transport: key }))) });
+  const newModelHere = () => nav.open({ name: "new-model", world, token: whenMade(onEvent(event, holder, (journey, key, items) => addJourneyModel(items, journey, key))) });
   const all = modelsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
   const models = all.filter((m) => m.measure === "length" || m.measure === "places"); // for travelling
   const waitModels = all.filter((m) => m.measure === "wait"); // for stops (owner, 10 Dec)
@@ -354,16 +363,17 @@ function JourneyPart({ data, nav, event, journey: j, set, editing }: { data: App
     <>
       <CardFold card="event" id="journey-what" title="The journey" startOpen>
         {/* Those that can move, and the transports, first (owner, 10 Dec); "+ New…" makes one and picks it. */}
+        {/* A button beside each to build one (owner, 11 Dec: "needs to have a build item next to it"). */}
         <PickField nav={nav} label="What moves" editing={editing} value={j.what} none="(nothing chosen)" options={moverChoices(data.items, world)} screen="place" set={(what) => set({ what })}
-          onNew={!made ? undefined : (() => nav.open({ name: "new-item", world, title: "Something that moves, for this journey", token: whenMade(pickOnEvent(event.key, "what", { canMove: true })) }))} newLabel="+ New item that moves…" />
+          onNew={newMover} newLabel="+ New item that moves…" build="+ New" />
         <PickField nav={nav} label="Transport" editing={editing} value={j.transport} none="(none named)" options={transportChoices(data.items, world)} screen="place" set={(transport) => set({ transport })}
-          onNew={!made ? undefined : (() => nav.open({ name: "new-item", world, title: "A transport, for this journey: give it a transport type under Journeys", token: whenMade(pickOnEvent(event.key, "transport", {})) }))} newLabel="+ New transport…" />
+          onNew={newTransport} newLabel="+ New transport…" build="+ New" />
       </CardFold>
 
       {/* Models added freely, keyed to what each reads (owner, 11 Dec). */}
       <CardFold card="event" id="journey-models" title={`Models (${journeyModelKeys(j, data.items).length})`} startOpen>
         <JourneyModels data={data} nav={nav} world={world} journey={j} set={set} result={result} editing={editing}
-          onNew={!made ? undefined : (() => nav.open({ name: "new-model", world, token: whenMade(addOnEvent(event.key)) }))} hint={(input) => usedFor(result, input, (k) => nameOf(k))} />
+          onNew={newModelHere} hint={(input) => usedFor(result, input, (k) => nameOf(k))} />
       </CardFold>
 
       {/* Above the route (owner, 9 Dec: "By network type should be further up"). */}
@@ -385,19 +395,24 @@ function JourneyPart({ data, nav, event, journey: j, set, editing }: { data: App
   );
 }
 
-// Once a new item or model is saved, it's picked on the event (what moves, transport, a model); a new
-// item for what moves is ticked as one that can move.
-function pickOnEvent(eventKey: string, field: "what" | "transport", thingPatch?: { canMove?: boolean }) {
-  return (items: Item[], key: string): Item[] => items.map((i) => {
-    if (i.kind === "event" && i.key === eventKey) return { ...i, journey: { ...(i.journey ?? { places: [], links: [] }), [field]: key } };
-    if (thingPatch?.canMove && i.kind === "thing" && i.key === key) return { ...i, canMove: true };
-    return i;
-  });
-}
-
-// A new model, once saved, is added to the journey's list.
-function addOnEvent(eventKey: string) {
-  return (items: Item[], key: string): Item[] => items.map((i) => (i.kind === "event" && i.key === eventKey ? { ...i, journey: { ...(i.journey ?? { places: [], links: [] }), ...addJourneyModel(items, i.journey ?? { places: [], links: [] }, key) } } : i));
+// Once a new item or model is saved, it's picked on the event (what moves, transport, a model): on the
+// saved event, or, while the event has no name, on its held draft. A new item for what moves is ticked as
+// one that can move.
+type JourneyPatch = (journey: Journey, key: string, items: Item[]) => Partial<Journey>;
+function onEvent(event: WorldEvent, holder: object | undefined, patch: JourneyPatch, canMove = false) {
+  const patched = (e: WorldEvent, items: Item[], key: string): WorldEvent => {
+    const journey = e.journey ?? { places: [], links: [] };
+    return { ...e, journey: { ...journey, ...patch(journey, key, items) } };
+  };
+  return (items: Item[], key: string): Item[] => {
+    const draft = heldDraft<WorldEvent>(holder);
+    if (draft) holdDraft(holder, patched(draft, items, key));
+    return items.map((i) => {
+      if (!draft && i.kind === "event" && i.key === event.key) return patched(i, items, key);
+      if (canMove && i.kind === "thing" && i.key === key) return { ...i, canMove: true };
+      return i;
+    });
+  };
 }
 
 // What a trip-wide input comes to on the first stretch that reads it, as a hint: "10 (the model's default)".

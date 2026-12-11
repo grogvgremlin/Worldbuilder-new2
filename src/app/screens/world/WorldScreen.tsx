@@ -208,6 +208,8 @@ function ItemKindRow({ data, nav, world, save, kind: k, siblings, depth, onRemov
             <span className="sub">{[flavours.length ? `${flavours.length} flavour${flavours.length === 1 ? "" : "s"}` : "", k.about, k.fields.map((f) => f.name).join(", ")].filter(Boolean).join(" · ") || (depth > 0 ? "its parent's fields" : "no fields yet")}</span>
           </button>
         </SwipeRow>
+        {/* A new item of this template, straight from the list (owner, 11 Dec). */}
+        <button className="link new-of-kind" aria-label={`New ${k.name}`} title={`New ${k.name}`} onClick={() => nav.open({ name: "new-item", world, kind: k.key, title: `A new ${k.name}` })}>+</button>
         <OrderArrows onMove={(by) => save(moveInOrder(data.items, world, siblings, k.key, by))} />
       </div>
       {open && <ItemKindRows data={data} nav={nav} world={world} save={save} parent={k.key} depth={depth + 1} onRemove={onRemove} showTucked={showTucked} />}

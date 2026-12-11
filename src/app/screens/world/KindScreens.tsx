@@ -84,6 +84,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
   const below = new Set(flavoursOf(data.items, kind.world, kind.key).map((k) => k.key));
   const parentChoices = kindTree(data.items, kind.world).filter(({ kind: k }) => k.key !== kind.key && !below.has(k.key));
   const nameOf = (key: string) => thingKindsIn(data.items, kind.world).find((k) => k.key === key)?.name ?? key;
+  const newItemOf = (key: string, name: string) => nav.open({ name: "new-item", world: kind.world, kind: key, title: `A new ${name}` });
   const setParentKind = async (to: string) => {
     if (isDraft) return change({ flavourOf: to || undefined });
     const result = setFlavourOf(data.items, kind.world, kind.key, to || null);
@@ -115,6 +116,19 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
       </Locked>
       {flavours.length > 0 && (
         <p className="sub">Its flavours: {flavours.map((f, n) => <span key={f.key}>{n > 0 && ", "}<button className="link" onClick={() => nav.open({ name: "thing-kind", key: f.key })}>{f.name}</button></span>)}</p>
+      )}
+      {/* Making an item from the template (owner, 11 Dec: "a build a version option … an easy way to build
+          an item instance"): it, or one of its flavours. */}
+      {!isDraft && (
+        <div className="buttons new-from-template">
+          <button className="primary" onClick={() => newItemOf(kind.key, kind.name)}>+ New {kind.name}</button>
+          {allFlavours.length > 0 && (
+            <select value="" aria-label="A new item of one of its flavours" onChange={(e) => e.target.value && newItemOf(e.target.value, nameOf(e.target.value))}>
+              <option value="">+ New of a flavour…</option>
+              {allFlavours.map((f) => <option key={f.key} value={f.key}>{f.name}</option>)}
+            </select>
+          )}
+        </div>
       )}
       {cardFolds.controls}
       <CardFold card="thing-kind" id="formatting" title="Formatting" locked={!editing}>
@@ -179,6 +193,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
             <ul className="plain">
               {g.list.map((t) => <li key={t.key}><button className="link" onClick={() => nav.open({ name: "place", key: t.key })}>{t.name}</button></li>)}
             </ul>
+            {!isDraft && <button className="link" onClick={() => newItemOf(g.key, g.key === kind.key ? kind.name : g.name)}>+ New {g.key === kind.key ? kind.name : g.name}</button>}
           </details>
         ))}
       </CardFold>

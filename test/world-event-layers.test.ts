@@ -9,7 +9,7 @@ import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
 import { addReadyMadeModels, modelsIn, workOutJourney } from "../src/world/journeys";
 import { journeyLiveSetup, setSlotInput, setupOfPackage } from "../src/world/model-setup";
-import { differsHere, effectiveJourney, followersOf, linkedToPackage, linkedToTemplate, lowerOf, ownPatch, templateJourneyFrom, topBoxOf } from "../src/world/event-layers";
+import { differsHere, effectiveJourney, followersOf, linkedToPackage, linkedToTemplate, lowerOf, ownPatch, samePackages, sameTemplates, templateJourneyFrom, topBoxOf } from "../src/world/event-layers";
 
 const W = "mine";
 const key = (name: string) => `${W}.thing.${name}`;
@@ -181,5 +181,29 @@ describe("a template is the lower part, and points at a package", () => {
     const live = journeyLiveSetup(w.items, linked);
     expect([flat(live, "slowing"), flat(live, "lowest")]).toEqual(["4", "3"]);
     expect(workOutJourney(w.items, linked).end).toBeCloseTo(workOutJourney(w.items, j).end!, 6);
+  });
+});
+
+describe("the same as a package or template already there (owner, 12 Dec: offer to link)", () => {
+  it("a top box set by hand that works out as a package's is found; once linked, it isn't offered again", () => {
+    const w = world();
+    const pkg = boxed(w);
+    const byHand = w.journey({ ...structuredClone(pkg.box) });
+    expect(samePackages(w.items, byHand, W).map((p) => p.key)).toEqual([pkg.key]);
+    expect(samePackages(w.items, { ...byHand, slice: "1/2" }, W)).toEqual([]);
+    expect(samePackages(w.items, w.journey({ setupFrom: pkg.key }), W)).toEqual([]);
+    // Set back by hand to match it, after following another.
+    const set = { ...structuredClone(pkg.box), setupFrom: undefined };
+    expect(samePackages(w.items, w.journey(set), W).map((p) => p.key)).toEqual([pkg.key]);
+  });
+
+  it("an event set up as a template's lower part and top box is found", () => {
+    const w = world();
+    const pkg = boxed(w);
+    const t = template(w, pkg.key);
+    const byHand = w.journey({ setupFrom: pkg.key, what: key("bob"), networks: [{ networkType: w.road, transport: key("bob") }] });
+    expect(sameTemplates(w.items, byHand, W).map((x) => x.key)).toEqual([t.key]);
+    expect(sameTemplates(w.items, { ...byHand, what: undefined }, W)).toEqual([]);
+    expect(sameTemplates(w.items, w.journey({ template: t.key }), W)).toEqual([]);
   });
 });

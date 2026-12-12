@@ -14,7 +14,7 @@
 // from above. `effectiveJourney` gives the journey as worked out: every layer merged, the set-up as it is
 // now. The engine and the screens read that; changes are written back as differences (`ownPatch`).
 
-import type { EventTemplate, Item, Journey, JourneyValue, Model, TopBox } from "../items/items";
+import type { EventTemplate, Item, Journey, JourneyValue, Model, ModelSlot, TopBox } from "../items/items";
 import { diffsBetween, followedSetup, follows, journeyLiveSetup, setupOfPackage } from "./model-setup";
 
 // The event card's top box (a package's fields), and its lower part (a template's).
@@ -265,4 +265,64 @@ export function followersOf(items: Item[], key: string): (Model | EventTemplate 
     if (j && (j.setupFrom === key || j.template === key)) out.push(i as Model | EventTemplate | (Item & { kind: "event" }));
   }
   return out;
+}
+
+// --- The same as a package or template already there: offer to link (owner, 12 Dec: "if a set-up becomes
+// the same as an existing package or template, offer to link to it"; exact matches only for now) ------------
+
+// A set-up in a form that compares: each slot by its model and each name's setting, feeders written out,
+// an instance shared with another slot named by that slot's model (ids differ between copies).
+function canonSetup(top: ModelSlot | undefined): unknown {
+  if (!top) return null;
+  const all = new Map<string, ModelSlot>();
+  const walk = (s: ModelSlot) => {
+    all.set(s.id, s);
+    for (const i of s.inputs ?? []) if (i.model) walk(i.model);
+  };
+  walk(top);
+  const canon = (s: ModelSlot): unknown => ({
+    model: s.model,
+    inputs: [...(s.inputs ?? [])]
+      .filter((i) => i.value !== undefined || i.model || i.same)
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((i) => ({ name: i.name, value: i.value ?? null, model: i.model ? canon(i.model) : null, same: i.same ? all.get(i.same)?.model ?? i.same : null })),
+  });
+  return canon(top);
+}
+
+function sortedValues(values: JourneyValue[] | undefined): JourneyValue[] {
+  return [...(values ?? [])].sort((a, b) => a.input.localeCompare(b.input));
+}
+
+// A level's top box as it works out, comparable.
+function topSignature(items: Item[], j: Journey): string {
+  const eff = effectiveJourney(items, j);
+  return JSON.stringify({ setup: canonSetup(eff.setup), wait: eff.waitModel || null, values: sortedValues(eff.values), splitAll: !!eff.splitAll, slice: eff.slice ?? null, sliceBy: eff.sliceBy ?? null });
+}
+
+// A level's lower part as it works out, comparable.
+function lowerSignature(items: Item[], j: Journey): string {
+  const eff = effectiveJourney(items, j);
+  const entries = <T extends Record<string, unknown>>(list: T[] | undefined, key: string) => [...(list ?? [])].map((e) => ({ ...e, values: e.values ? sortedValues(e.values as JourneyValue[]) : undefined })).sort((a, b) => String(a[key]).localeCompare(String(b[key])));
+  return JSON.stringify({ what: eff.what ?? null, transport: eff.transport ?? null, networks: entries(eff.networks, "networkType"), kinds: entries(eff.kinds, "kind") });
+}
+
+// The packages whose top box this level's works out the same as (not the one it already follows as it is).
+export function samePackages(items: Item[], j: Journey, world: string, self?: string): Model[] {
+  const mine = topSignature(items, j);
+  const following = topParent(items, j);
+  const ownTop = TOP_FIELDS.some((f) => f !== "setupFrom" && j[f] !== undefined);
+  return items.filter((i): i is Model => i.kind === "model" && i.world === world && i.measure === "package" && i.key !== self)
+    .filter((p) => !(following?.via === "package" && following.key === p.key && !ownTop))
+    .filter((p) => topSignature(items, packageJourney(items, p)) === mine);
+}
+
+// The templates this level works out the same as, top box and lower part (not the one it follows as it is).
+export function sameTemplates(items: Item[], j: Journey, world: string, self?: string): EventTemplate[] {
+  const top = topSignature(items, j);
+  const low = lowerSignature(items, j);
+  const ownAny = [...TOP_FIELDS, ...LOWER_FIELDS].some((f) => j[f] !== undefined);
+  return templatesIn(items, world)
+    .filter((t) => t.key !== self && !(j.template === t.key && !ownAny))
+    .filter((t) => topSignature(items, t.journey) === top && lowerSignature(items, t.journey) === low);
 }

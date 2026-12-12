@@ -35,7 +35,7 @@ import { namesToHand, readLine, writeLine, type NameToHand } from "../../../worl
 import { carriedFormulas, carriedNamesIn } from "../../../world/carried";
 import { addJourneyModel, fixClash, journeyModelKeys, journeyPool, outputClash, outputOf } from "../../../world/journey-models";
 import { derivedSetup, JourneyModels } from "./journey-models-fold";
-import { differsHere, effectiveJourney, linkedToTemplate, ownPatch, packageJourney, templateJourneyFrom, templateOf, templatesIn, TOP_FIELDS } from "../../../world/event-layers";
+import { sameTemplates as sameTemplatesIn, differsHere, effectiveJourney, linkedToTemplate, ownPatch, packageJourney, templateJourneyFrom, templateOf, templatesIn, TOP_FIELDS } from "../../../world/event-layers";
 
 // --- The lists, under Kinds → Events --------------------------------------------------------------
 
@@ -517,6 +517,9 @@ function TemplatePick({ data, nav, world, own, set, editing }: { data: AppData; 
     <>
       <PickField nav={nav} label="Template" editing={editing} value={own.template} none="(none: everything set here)" options={templates.map((t) => ({ key: t.key, name: t.name }))} screen="event-template" set={choose}
         onNew={() => nav.open({ name: "new-event-template", world })} newLabel="+ New template…" />
+      {sameTemplatesIn(data.items, own, world).map((t) => (
+        <p key={t.key} className="sub same-as">The same as the template {t.name}. {editing && <button className="link" onClick={() => set(linkedToTemplate(t.key))}>Link to it</button>}</p>
+      ))}
       {editing && <div className="buttons"><button className="link" onClick={saveAsTemplate}>Save as a template…</button></div>}
     </>
   );

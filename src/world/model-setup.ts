@@ -51,7 +51,7 @@ export function feederOf(slots: Map<string, ModelSlot>, input: SlotInput | undef
 }
 
 // A new id, not used in the set-up.
-export function newSlotId(top: ModelSlot | undefined, base = "m"): string {
+function newSlotId(top: ModelSlot | undefined, base = "m"): string {
   const used = slotsIn(top);
   let n = used.size + 1;
   while (used.has(`${base}${n}`)) n++;
@@ -96,7 +96,7 @@ export function setupFrom(top: Model, giver: (name: string, reader: Model) => Mo
 // --- Changing a set-up (each change gives a new tree) ---------------------------------------------------
 
 // Changes one slot (by id) anywhere in the tree.
-export function changeSlot(top: ModelSlot, id: string, change: (s: ModelSlot) => ModelSlot): ModelSlot {
+function changeSlot(top: ModelSlot, id: string, change: (s: ModelSlot) => ModelSlot): ModelSlot {
   if (top.id === id) return change(top);
   if (!top.inputs) return top;
   return { ...top, inputs: top.inputs.map((i) => (i.model ? { ...i, model: changeSlot(i.model, id, change) } : i)) };
@@ -158,7 +158,7 @@ function mendSames(before: ModelSlot, after: ModelSlot): ModelSlot {
 
 // --- Working it out --------------------------------------------------------------------------------------
 
-export type FindInput = (input: Model["inputs"][number]) => { value: number } | undefined;
+type FindInput = (input: Model["inputs"][number]) => { value: number } | undefined;
 // What a formula is worked out with, beyond its inputs: t, and length (moving) or wait (at a place).
 export type SlotContext = { find: FindInput; t: number; length?: number; wait?: number };
 
@@ -213,7 +213,7 @@ export function slotGives(slots: Map<string, ModelSlot>, slot: ModelSlot | undef
 // like I have to reset every event"): a name a model reads now that its slot doesn't set (a new input, or a
 // formula that reads another value) is fed by a model in `pool` giving that name, as choosing the model
 // would have done. A name set to be found on the way ({ name } alone) is left so; what's set stays.
-export function mendSetup(items: Item[], top: ModelSlot, pool: Model[]): ModelSlot {
+function mendSetup(items: Item[], top: ModelSlot, pool: Model[]): ModelSlot {
   const byModel = new Map<string, string>(); // model key → its first slot's id
   for (const s of slotsIn(top).values()) if (!byModel.has(s.model)) byModel.set(s.model, s.id);
   let ids = slotsIn(top).size + 1;
@@ -246,7 +246,7 @@ export function mendSetup(items: Item[], top: ModelSlot, pool: Model[]): ModelSl
 // --- Following a model or package, with differences (owner, 12 Dec: the 5 Dec rule, "follow with
 // differences, or detach", for set-ups too) ------------------------------------------------------------
 
-export type SetupDiff = NonNullable<Journey["setupDiffs"]>[number];
+type SetupDiff = NonNullable<Journey["setupDiffs"]>[number];
 
 // What a journey's set-up follows: the package or model it was set up from (an older journey: its top model).
 export function setupOrigin(items: Item[], journey: Journey): Model | undefined {

@@ -90,7 +90,7 @@ function branchOf(links: Link[], top: string): Set<string> {
 }
 
 // What a derived tree's base says an item's parent is (null at the top or with no base).
-export function baseParentOf(items: Item[], world: string, thing: string, tree: string): string | null {
+function baseParentOf(items: Item[], world: string, thing: string, tree: string): string | null {
   const base = storedTree(items, tree)?.basedOn;
   return base ? parentOf(items, world, thing, base) : null;
 }
@@ -319,7 +319,7 @@ function sameAsBase(items: Item[], world: string, thing: string, parent: string 
   return base === parent;
 }
 
-export type Difference = { thing: string; what: "moved" | "top" | "out"; to?: string; base: string | null };
+type Difference = { thing: string; what: "moved" | "top" | "out"; to?: string; base: string | null };
 
 export function differencesOf(items: Item[], world: string, tree: string): Difference[] {
   const kind = storedTree(items, tree);

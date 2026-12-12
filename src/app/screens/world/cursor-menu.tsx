@@ -4,11 +4,11 @@
 // typed. ↑ ↓ choose, Enter or Tab takes one, Esc closes; a tap takes one too.
 import { useState, type KeyboardEvent, type RefObject } from "react";
 
-export type CursorOption = { label: string; insert: string; note?: string };
+type CursorOption = { label: string; insert: string; note?: string };
 
 // Where a character of a text box sits, in pixels from the box's top left (its scroll taken off): a copy
 // of the box, laid out the same, measured up to that character.
-export function caretAt(box: HTMLTextAreaElement | HTMLInputElement, index: number): { top: number; left: number; height: number } {
+function caretAt(box: HTMLTextAreaElement | HTMLInputElement, index: number): { top: number; left: number; height: number } {
   const style = getComputedStyle(box);
   const mirror = document.createElement("div");
   const copy = ["fontFamily", "fontSize", "fontWeight", "fontStyle", "letterSpacing", "lineHeight", "textTransform", "wordSpacing", "textIndent", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "boxSizing", "tabSize"] as const;

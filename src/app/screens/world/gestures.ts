@@ -2,8 +2,8 @@
 // be a double tap. Owner, 26 Nov: "the double tap is very finicky, one in 3 or 4 tries": 6 px and
 // 350 ms were tight for a thumb, so a wobbling tap became a small drag. Shared by the
 // Diagram so they behave the same.
-export const TAP_SLOP_TOUCH = 14; // px
-export const TAP_SLOP_MOUSE = 5; // px
+const TAP_SLOP_TOUCH = 14; // px
+const TAP_SLOP_MOUSE = 5; // px
 export const DOUBLE_TAP_MS = 450;
 
 export function tapSlop(pointerType: string): number {

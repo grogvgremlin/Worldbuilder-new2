@@ -96,7 +96,7 @@ function addPlain(items: Item[], world: string, from: string, linkKind: string, 
 }
 
 // The link containers holding a connector of one of these network types (by its key).
-export function containersHolding(items: Item[], world: string, kinds: string[]): string[] {
+function containersHolding(items: Item[], world: string, kinds: string[]): string[] {
   const holding = items.filter((i): i is Link => i.kind === "link" && i.world === world && kinds.includes(i.linkKind)).flatMap((l) => l.partOf ?? []);
   return [...new Set(holding)];
 }
@@ -193,7 +193,7 @@ export function plainLinksBetween(items: Item[], world: string, a: string, b: st
 }
 
 // An item's plain links, read from its end: "rules" one way, "ruled by" the other; both ways, the same.
-export type LinkFromHere = { link: Link; kind?: LinkKind; word: string; other: string; outward: boolean };
+type LinkFromHere = { link: Link; kind?: LinkKind; word: string; other: string; outward: boolean };
 
 export function linksFrom(items: Item[], world: string, thing: string): LinkFromHere[] {
   return plainLinks(items, world)
@@ -206,7 +206,7 @@ export function linksFrom(items: Item[], world: string, thing: string): LinkFrom
 }
 
 // A link kind's name read from one end.
-export function wordFrom(kind: LinkKind | undefined, key: string, outward: boolean): string {
+function wordFrom(kind: LinkKind | undefined, key: string, outward: boolean): string {
   const name = kind?.name ?? key;
   if (outward || kind?.direction === "both ways") return name;
   return kind?.reverseName || `(${name}) from`;
@@ -221,7 +221,7 @@ export function linkTitle(items: Item[], link: Link): string {
 // From the link, else its link kind, else a colour from its place among the plain link kinds and a
 // solid line (owner, 27 Nov: configurable on the link kind and on the link).
 
-export const LINK_COLOURS = ["#b4541f", "#2f6f8f", "#6b8f2f", "#8f2f6b", "#5b4fb0", "#8f7a2f"];
+const LINK_COLOURS = ["#b4541f", "#2f6f8f", "#6b8f2f", "#8f2f6b", "#5b4fb0", "#8f7a2f"];
 
 export type LinkStyle = { colour: string; line: "solid" | "dashed" | "dotted"; arrow: boolean; ends: "edge" | "side"; curve: "curved" | "straight" };
 
@@ -601,7 +601,7 @@ export function holdsAll(items: Item[], world: string, keys: string[], itemKind:
 
 // A link container kind made to fit (pre-filled): it holds these links' kinds, in items of this kind.
 // Named "made of …" after the connection kinds.
-export function newLinkContainerKindFor(items: Item[], world: string, keys: string[], itemKind: string): LinkKind {
+function newLinkContainerKindFor(items: Item[], world: string, keys: string[], itemKind: string): LinkKind {
   const linkKinds = [...new Set(keys.map((k) => linkOf(items, k)?.linkKind).filter((k): k is string => !!k))];
   const name = `made of ${linkKinds.map((k) => linkKindOf(items, k)?.name ?? k).join(" and ")}`;
   return newLinkKind(items, world, name, "links", { expectsFrom: linkKinds, expectsTo: [itemKind] });

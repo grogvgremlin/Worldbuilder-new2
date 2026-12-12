@@ -34,7 +34,7 @@ import { IconField, joinLook, splitLook } from "./icon-look";
 // only once it has a name. What was waiting on it (put inside a box, connected, added to a group) runs
 // as it's saved. `only`: the kinds the place it's made from takes; `kind`: the one it starts as.
 // `copyOf`: a copy of that item (owner, 2 Dec), its content carried over, named here.
-export type NewItem = { world: string; kind?: string; only?: string[]; title?: string; token?: string; container?: "group"; copyOf?: string };
+type NewItem = { world: string; kind?: string; only?: string[]; title?: string; token?: string; container?: "group"; copyOf?: string };
 
 export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data: AppData; nav: Nav; thingKey?: string; startEditing?: boolean; made?: NewItem }) {
   // Edit, then Save or Cancel (owner, 6 Dec): just made, or opened with Edit, it starts open.

@@ -13,7 +13,7 @@ import { addGroup, addToGroup, groupsOn, removeFromGroup, removeGroup, renameGro
 import { flavoursOf, kindTree } from "./kinds";
 import { thingKindsIn } from "./world";
 
-export type KindGroup = BoardGroup;
+type KindGroup = BoardGroup;
 const T = "templates";
 
 // The world's groups, each holding only templates still in the world.

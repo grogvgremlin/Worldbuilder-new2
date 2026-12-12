@@ -19,7 +19,7 @@ import { diffsBetween, followedSetup, follows, journeyLiveSetup, setupOfPackage 
 
 // The event card's top box (a package's fields), and its lower part (a template's).
 export const TOP_FIELDS = ["setupFrom", "setup", "setupFollows", "setupDiffs", "models", "bindings", "waitModel", "values", "splitAll", "slice", "sliceBy"] as const;
-export const LOWER_FIELDS = ["what", "transport", "networks", "kinds"] as const;
+const LOWER_FIELDS = ["what", "transport", "networks", "kinds"] as const;
 // The top box's single choices, taken from above where a level leaves them unset.
 const TOP_CHOICES = ["waitModel", "splitAll", "slice", "sliceBy"] as const;
 const DEPTH = 8; // a package following a package following …: stop there (a loop)
@@ -56,7 +56,7 @@ export function topParent(items: Item[], j: Journey): Parent | undefined {
 }
 
 // What a level's lower part follows: its template.
-export function lowerParent(items: Item[], j: Journey): Parent | undefined {
+function lowerParent(items: Item[], j: Journey): Parent | undefined {
   const t = templateOf(items, j.template);
   return t ? { journey: t.journey, key: t.key, name: t.name, via: "template" } : undefined;
 }
@@ -207,7 +207,7 @@ export function lowerOf(items: Item[], j: Journey): Partial<Journey> {
 // A level's top box to keep on a template saved from it (owner, 12 Dec: "an event should have the ability to
 // do the same for a template"): still following the package it follows (directly or through its template),
 // with the differences it comes to; with no package, its set-up as it works out, its own.
-export function topToKeep(items: Item[], j: Journey, depth = 0): Partial<Journey> {
+function topToKeep(items: Item[], j: Journey, depth = 0): Partial<Journey> {
   const parent = topParent(items, j);
   const own: Partial<Journey> = {};
   for (const f of TOP_FIELDS) if (j[f] !== undefined) (own as Record<string, unknown>)[f] = structuredClone(j[f]);
@@ -332,7 +332,7 @@ export type FollowerChoice = "keep-differences" | "exact" | "as-it-was";
 export type Follower = Model | EventTemplate | WorldEvent;
 
 // The journey a follower holds: an event's or template's, a package's box.
-export function followerJourney(items: Item[], f: Follower): Journey | undefined {
+function followerJourney(items: Item[], f: Follower): Journey | undefined {
   if (f.kind === "model") return packageJourney(items, f);
   return f.journey;
 }

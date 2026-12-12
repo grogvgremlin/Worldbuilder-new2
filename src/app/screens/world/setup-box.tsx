@@ -21,7 +21,7 @@ function modelOf(items: Item[], key: string | undefined): Model | undefined {
 }
 
 // Open · edit, inline after a model's name.
-export function ModelLinks({ nav, model }: { nav: Nav; model: Model }) {
+function ModelLinks({ nav, model }: { nav: Nav; model: Model }) {
   return (
     <span className="setup-links">
       <button className="link" onClick={() => nav.open({ name: "model", key: model.key })}>{model.name}</button>

@@ -22,7 +22,7 @@ export const ALL = "__all__";
 const HOLD_MS = 300;
 
 export type BoardEntry = { key: string; name: string; icon?: string; look?: Omit<IconLook, "symbol">; parent?: string; tucked?: boolean; note?: string };
-export type BoardBox = { key: string; name: string; kinds: string[] };
+type BoardBox = { key: string; name: string; kinds: string[] };
 
 export type BoardSource = {
   id: string; // what's remembered (which groups are shown) is kept under it

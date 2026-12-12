@@ -13,7 +13,7 @@ const SHAPES: { shape: Shape; name: string }[] = [
 ];
 
 // The stored icons, in groups: picked with one tap; anything else can be typed.
-export const STORED_ICONS: { group: string; icons: string[] }[] = [
+const STORED_ICONS: { group: string; icons: string[] }[] = [
   { group: "Pins and marks", icons: ["📍", "📌", "★", "●", "◆", "▲", "■", "✚", "✖", "⚑"] },
   { group: "Places", icons: ["🏰", "🏯", "🏛️", "⛪", "🏠", "🏘️", "🗼", "⛺", "🛖", "⚓"] },
   { group: "Rule and war", icons: ["👑", "⚔️", "🛡️", "🏹", "🗡️", "⚜️", "🚩", "☠️"] },
@@ -69,7 +69,7 @@ function tidy(look: IconLook): IconLook | undefined {
 }
 
 // The one pop-up: a preview, the stored icons, a typed symbol, the shape, fill and border.
-export function IconPopup({ title, look, set, onClose, fallback, inherited }: {
+function IconPopup({ title, look, set, onClose, fallback, inherited }: {
   title: string; look: IconLook | undefined; set: (look: IconLook | undefined) => void; onClose: () => void;
   fallback?: Shape; inherited?: IconLook; // what shows when nothing is set here (an item's template)
 }) {

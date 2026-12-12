@@ -24,7 +24,7 @@ export const WAIT = "wait";
 const BUILT_IN = ["t", "length", "wait"];
 
 // The variable a model gives.
-export function variableOf(model: Model): string | undefined {
+function variableOf(model: Model): string | undefined {
   if (model.measure === "length" || model.measure === "places") return HOW_FAST;
   if (model.measure === "wait") return WAIT;
   if (model.measure === "carried") return model.carries?.trim() || undefined;
@@ -82,7 +82,7 @@ export function variableWords(variable: string): string {
 // into multiple groups"): a model, the variable it gives; a package, each variable its models give
 // (Speed with weariness: How fast and weariness), and Packages.
 export const PACKAGES = "Packages";
-export const NOT_NAMED = "Not named yet";
+const NOT_NAMED = "Not named yet";
 export function modelGroups(items: Item[], model: Model): string[] {
   if (model.measure !== "package") return [variableWords(variableOf(model) ?? NOT_NAMED)];
   const gives = openModels(items, [model.key]).map((m) => variableOf(m)).filter((v): v is string => !!v);

@@ -10,16 +10,16 @@ type Stack = { past: Item[][]; future: Item[][]; lastAt: number; lastKey: string
 const MOST = 100; // steps kept per world
 const TOGETHER_MS = 1200; // changes to the same item this close together are one step
 
-export function belongsTo(item: Item, world: string): boolean {
+function belongsTo(item: Item, world: string): boolean {
   return item.key === world || (isWorldItem(item) && (item as { world: string }).world === world);
 }
 
-export function worldItemsOf(items: Item[], world: string): Item[] {
+function worldItemsOf(items: Item[], world: string): Item[] {
   return items.filter((i) => belongsTo(i, world));
 }
 
 // Everything outside the world as it is now, and the world as it was in the snapshot.
-export function restoreWorld(items: Item[], world: string, snap: Item[]): Item[] {
+function restoreWorld(items: Item[], world: string, snap: Item[]): Item[] {
   return [...items.filter((i) => !belongsTo(i, world)), ...snap];
 }
 

@@ -3,7 +3,7 @@
 // tick list opens under it.
 import { useEffect, useRef, useState } from "react";
 
-export type PickOption = { key: string; name: string; note?: string };
+type PickOption = { key: string; name: string; note?: string };
 
 export function MultiPick({ label, options, chosen, set, none = "(none)", disabled, all }: {
   label?: string; options: PickOption[]; chosen: string[]; set: (keys: string[]) => void; none?: string; disabled?: boolean;

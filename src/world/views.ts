@@ -28,7 +28,7 @@ export function isLoose(key: string | undefined): boolean {
 
 // Several network types shown at once (owner, 28 Nov) are one view, keyed "networks:a,b" (its hand
 // placing is kept under that key); one alone is keyed by its own key, as before.
-export const NETWORKS = "networks:";
+const NETWORKS = "networks:";
 
 export function networksViewKey(kinds: string[]): string {
   const sorted = [...new Set(kinds)].sort();
@@ -48,7 +48,7 @@ export function isNetwork(items: Item[], world: string, key: string | undefined)
 }
 
 // Items joined to one another by this link kind, each with who it's joined to.
-export function neighbours(items: Item[], world: string, kind: string | string[]): Map<string, Set<string>> {
+function neighbours(items: Item[], world: string, kind: string | string[]): Map<string, Set<string>> {
   const kinds = withLinkFlavours(items, world, kindsOfView(kind)); // a network type shows its flavours too (owner, 1 Dec)
   const out = new Map<string, Set<string>>();
   for (const l of linksIn(items, world).filter((l) => kinds.includes(l.linkKind))) {

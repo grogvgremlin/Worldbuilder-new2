@@ -67,7 +67,7 @@ function featureOf(items: Item[], key: string): Feature | undefined {
 }
 
 // Whether a feature or preset can sit along a connector (a preset follows its feature).
-export function canSitAlong(items: Item[], key: string): boolean {
+function canSitAlong(items: Item[], key: string): boolean {
   const f = featureOf(items, key);
   if (!f) return false;
   if (f.form === "preset") return !!(f.of && featureOf(items, f.of)?.sitsOn);

@@ -11,7 +11,7 @@ import { membersOf } from "./groups";
 import { childrenOf } from "./places";
 import { linkKindsIn, thingKindsIn } from "./world";
 
-export type Children = { label: string; keys: string[] };
+type Children = { label: string; keys: string[] };
 
 export function madeFromThis(items: Item[], key: string): Children[] {
   const card = items.find((i) => i.key === key);

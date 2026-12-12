@@ -20,7 +20,7 @@ import { featureAsRead, featureLineKeys } from "./feature-flavours";
 
 // Where a feature can go (owner, 7 Dec: tick boxes, either or both): its `on`, else the earlier `for`
 // (absent: items). A preset follows its feature.
-export type FeatureFor = "items" | "connectors";
+type FeatureFor = "items" | "connectors";
 export function appliesTo(items: Item[], feature: Feature, which: FeatureFor): boolean {
   const stored = feature.form === "preset" && feature.of ? (items.find((i): i is Feature => i.kind === "feature" && i.key === feature.of) ?? feature) : feature;
   const base = featureAsRead(items, stored); // a flavour without its own: its parent's
@@ -44,7 +44,7 @@ const isHolder = (i: Item): i is Holder => i.kind === "thing" || i.kind === "thi
 // preset it came by, and the groups it sits in, from the top (By type folds it under them).
 // `extra`: a field this holder added to the feature for itself (owner, 8 Dec: "add fields to the instance
 // … specific to the card"), not one of the feature's own.
-export type ValueRead = { field: string; value: string; own: boolean; inherited?: string; extra?: boolean; def?: KindField };
+type ValueRead = { field: string; value: string; own: boolean; inherited?: string; extra?: boolean; def?: KindField };
 // `backOn`: switched off on a template above (its key) and back on here by hand: a difference.
 // A second copy of a feature (owner, 6 Dec) reads on its own: `copy`, its name here, or `needsName`;
 // `nth`, which of its activation's copies it is. `id` tells reads apart (the feature key, or key#name).

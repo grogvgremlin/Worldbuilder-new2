@@ -12,7 +12,7 @@ import type { Item, Journey, JourneyValue, Link, Model, ModelSlot } from "../../
 import type { CarriedPlan } from "../../../world/carried";
 import { boundModel, HOW_FAST, JOURNEY, WAIT } from "../../../world/journey-models";
 import { featuresAtNode, featuresOnStretch, characteristicsOf, connectorsBetween, kindSettingsFor, nodeCharacteristics, offAtNode, offOnStretch, partsWords, routeName, splitPoints, splitsAt, SOURCE_WORDS, type CarriedResult, type Characteristic, type InputValue, type Leg, type NodeWait, type StretchFeature } from "../../../world/journeys";
-import { linkKindsIn, thingKindsIn, thingsIn } from "../../../world/world";
+import { linkKindsIn, thingKindsIn } from "../../../world/world";
 import { type Choice } from "../../../world/movers";
 import { linkKindOf } from "../../../world/links";
 import { kindLine, linkKindIs } from "../../../world/kinds";
@@ -179,7 +179,6 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
   const linkKey = j.links[n] ?? "";
   const own = (j.stretches ?? []).find((s) => s.link === linkKey);
   const leg = legs[0];
-  const model = leg?.model;
   const setOwn = (patch: Partial<Stretch>) => set({ stretches: putEntry<Stretch>(j.stretches, (s) => s.link === linkKey, { link: linkKey }, patch) });
   // A place on it: stop or go past, set on the place (the stretch's older "left out" list is cleared for it).
   const setInteract = (place: string, interact: "yes" | "no") => set({
@@ -188,7 +187,6 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
   });
   const kindName = (key: string) => linkKindOf(data.items, key)?.name ?? "connector";
   const nameOf = (key: string) => routeName(data.items, key);
-  const things = thingsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
   const linkOf = data.items.find((i): i is Link => i.kind === "link" && i.key === linkKey);
   const networkTransport = linkOf ? (j.networks ?? []).find((x) => linkKindIs(data.items, linkOf.linkKind, x.networkType))?.transport : undefined;
   const points = linkOf ? splitPoints(data.items, linkOf, j.places[n]) : [];
@@ -378,7 +376,7 @@ function CarriedHere({ carried, place, index, own, editing, set }: { carried: Ca
 // from its template); `template` the one it follows, to flag what the route uses and the template doesn't
 // cover; `standalone` a template's card, with no route: its own network types, added from any in the world
 // (owner: "the template needs to be able to select connectors of its own accord").
-export type Layering = { mine?: Journey; template?: { key: string; name: string; journey: Journey }; standalone?: boolean };
+type Layering = { mine?: Journey; template?: { key: string; name: string; journey: Journey }; standalone?: boolean };
 
 // A level's own entry differs from its template's: ◆, and Revert takes it away.
 function EntryDiff({ layering, has, revert, editing }: { layering?: Layering; has: boolean; revert: () => void; editing: boolean }) {
@@ -400,7 +398,6 @@ export function NetworkSettings({ data, nav, world, journey: j, set, models, edi
   const covered = (key: string) => (layering?.template?.journey.networks ?? []).some((n) => n.networkType === key);
   // On an event, what the route uses (and what it sets itself); on a template, what it covers.
   const shown = types.filter((t) => (layering?.standalone ? false : onRoute.has(t.key)) || (layering?.standalone ? (j.networks ?? []) : (layering?.mine ?? j).networks ?? []).some((n) => n.networkType === t.key));
-  const things = thingsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
   const put = (networkType: string, patch: Partial<NetworkEntry>) => set({ networks: putEntry<NetworkEntry>(j.networks, (n) => n.networkType === networkType, { networkType }, patch) });
   const mineOf = (key: string) => (layering?.mine?.networks ?? []).find((n) => n.networkType === key);
   const revert = (key: string) => layering?.mine && set({ networks: (j.networks ?? []).filter((n) => n.networkType !== key || covered(key)).map((n) => (n.networkType === key ? (layering.template!.journey.networks ?? []).find((x) => x.networkType === key)! : n)) });

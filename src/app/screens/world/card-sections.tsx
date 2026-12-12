@@ -43,7 +43,7 @@ const NEW = "(new)";
 const SHOWN = 40; // at most this many rows; type to narrow the rest
 
 // One thing from a list: the list, searched once it's long.
-export function PickOne({ choices, onPick, empty }: { choices: Choice[]; onPick: (key: string) => void; empty: string }) {
+function PickOne({ choices, onPick, empty }: { choices: Choice[]; onPick: (key: string) => void; empty: string }) {
   const [text, setText] = useState("");
   const q = text.trim().toLowerCase();
   const shown = choices.filter((c) => !q || c.name.toLowerCase().includes(q));

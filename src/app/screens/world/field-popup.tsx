@@ -26,7 +26,7 @@ import { SuggestInput } from "./suggest-box";
 // Everything a field can say; each place uses the parts it has.
 export type FieldShape = { name: string; about?: string; otherNames?: string[]; words?: string[]; choices?: string[]; byDirection?: boolean; measures?: boolean };
 // Which extra parts to ask for here.
-export type FieldAsks = { names?: boolean; eachWay?: boolean; measures?: boolean; value?: boolean; valueLabel?: string };
+type FieldAsks = { names?: boolean; eachWay?: boolean; measures?: boolean; value?: boolean; valueLabel?: string };
 
 const joined = (list?: string[]) => (list ?? []).join(", ");
 
@@ -154,7 +154,7 @@ export function fieldSummary(f: FieldShape): string {
 // `known`, `packages`: the world's fields and field packages, to add from. `values`: a value for each
 // field here (a template's own value), shown in line and set in the pop-up too; `saveWithValue` gets the
 // list, the name it had (when renamed) and the value, as one change.
-export type RowValues = {
+type RowValues = {
   get: (name: string) => { value: string; hint?: string; diff?: string };
   put: (name: string, value: string) => void;
   label?: string;

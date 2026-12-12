@@ -99,7 +99,7 @@ export function arrangedLayout(items: Item[], world: string, tree: string | unde
 // A network: each part in layers out from its best-joined item (across: layers run right, an item's
 // layer down the page; down: the other way round); parts one after another; loose items in a last
 // row (across: column) after them. No world box: a network has no top.
-export function networkLayout(items: Item[], world: string, kind: string, direction: Direction, workspace: string[] = []): Box[] {
+function networkLayout(items: Item[], world: string, kind: string, direction: Direction, workspace: string[] = []): Box[] {
   const step = direction === "across" ? ACROSS : DOWN;
   const boxes: Box[] = [];
   const put = (thing: Thing, along: number, spot: number) =>
@@ -250,7 +250,7 @@ export type Frame = { group: Thing; x: number; y: number; w: number; h: number }
 export type GroupLook = { trees: boolean; repeatLines: boolean; nestedLines: boolean; borderColour?: string; borderLine: "solid" | "dashed" | "dotted" };
 // `hub`: a group in the group drawn in the frame itself; its rings are joined to it (owner, 1 Dec).
 // Without one, the rings are joined one after another.
-export type FrameRing = { boxes: string[]; why: "repeat" | "nested"; name: string; hub?: string };
+type FrameRing = { boxes: string[]; why: "repeat" | "nested"; name: string; hub?: string };
 export const GROUP_FRAME = "group:"; // a frame's hand placing, as a diagram on the world
 const FRAME_PAD = 14;
 const FRAME_TITLE = 40; // room for the group's name tab above its boxes
@@ -265,7 +265,7 @@ export function groupLookOf(items: Item[], world: string, group: Thing): GroupLo
 }
 
 // The stored settings (only what differs from the defaults) as a full look.
-export function lookFromStored(look: LinkKind["groupLook"]): GroupLook {
+function lookFromStored(look: LinkKind["groupLook"]): GroupLook {
   return { trees: look?.broughtTrees !== "as items", repeatLines: look?.repeatLines !== false, nestedLines: look?.nestedLines !== false, borderColour: look?.borderColour, borderLine: look?.borderLine ?? "dashed" };
 }
 
@@ -303,7 +303,7 @@ function blockSpots(block: TreeBlock): { along: number; spot: number }[] {
   return out;
 }
 
-export type GroupDrawing = { frames: Frame[]; boxes: Box[]; rings: FrameRing[]; notes: { box: string; text: string }[]; treeOf: Map<string, string> };
+type GroupDrawing = { frames: Frame[]; boxes: Box[]; rings: FrameRing[]; notes: { box: string; text: string }[]; treeOf: Map<string, string> };
 
 export function groupLayout(items: Item[], world: string, groups: string[], direction: Direction, lookFor: (group: Thing) => GroupLook = (g) => groupLookOf(items, world, g)): GroupDrawing {
   const frames: Frame[] = [];

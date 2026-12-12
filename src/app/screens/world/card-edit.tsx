@@ -66,7 +66,7 @@ export function useCardEdit(data: AppData, alwaysEditing: boolean, startEditing 
 // Tapping a locked part pulses Edit (owner, 6 Dec: "I can't actually tick any feature boxes"): it says
 // where to press, rather than nothing happening.
 const NUDGE = "card-edit-nudge";
-export function nudgeEdit() {
+function nudgeEdit() {
   window.dispatchEvent(new Event(NUDGE));
 }
 

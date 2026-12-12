@@ -1047,6 +1047,12 @@ export const Model = z.strictObject({
   arriving: z.string().optional(), // carried: its new value on reaching a place (blank: unchanged)
   unit: z.string().optional(), // no longer read (owner, 11 Dec: everything is per unit time); kept so older saves still load
   steps: z.enum(["continuous", "whole"]).optional(), // whole: progress is read at each whole unit; absent: continuous
+  // How finely it's worked out (owner, 12 Dec: "where do I see and change this 1/256 … a setting on each
+  // model's card … alongside which variable is sliced"): a slice's size ("1/256", "0.5") and what's sliced,
+  // time (units of time) or distance (the connector's measure; for a model by places, a share of a stretch).
+  // Absent: 1/256 of a unit of time. An event's own setting wins.
+  slice: z.string().optional(),
+  sliceBy: z.enum(["time", "distance"]).optional(),
   inputs: z.array(ModelInput),
 });
 export type Model = z.infer<typeof Model>;
@@ -1101,6 +1107,8 @@ export const Journey = z.strictObject({
   setupFrom: z.string().optional(),
   // Following the package's set-up as it changes (owner, 12 Dec: "if I make a change to a model it also
   // seems like I have to reset every event"); a change made on the journey stops it.
+  slice: z.string().optional(), // as a model's; the event's wins over its models'
+  sliceBy: z.enum(["time", "distance"]).optional(),
   setupFollows: z.boolean().optional(), // false: detached (its own `setup`); absent: follows
   // Where it differs from what it follows: one name of one slot (by slot id), set as here.
   setupDiffs: z.array(z.strictObject({ slot: z.string(), name: z.string(), input: z.lazy(() => SlotInputSchema) })).optional(),

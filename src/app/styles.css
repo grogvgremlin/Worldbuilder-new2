@@ -859,3 +859,6 @@ fieldset.locked:disabled .field-rows .field-row-open { display: flex; }
 .board-fold { margin-right: 4px; font-size: .95em; min-width: 1.4em; }
 .board-box.folded { min-height: 0; }
 .board-box.folded h4 { margin-bottom: 0; }
+
+.breakdown-scroll { overflow-x: auto; max-height: 60vh; overflow-y: auto; }
+.slice-field .slice-size { width: 6em; margin-right: 6px; }

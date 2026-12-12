@@ -8,6 +8,7 @@ import { Fragment, useState } from "react";
 import type { Item, Journey, JourneyValue, Link, Model, ModelInput, ModelSlot, Thing, WorldEvent } from "../../../items/items";
 import { follows, journeyDiffs, journeyLiveSetup, setupFrom, setupModels, setupOfPackage } from "../../../world/model-setup";
 import { SetupBox } from "./setup-box";
+import { SliceField } from "./slice-field";
 import { IconField, IconMark } from "./icon-look";
 import { ItemPickField } from "./item-pick-popup";
 import type { InputValue } from "../../../world/journeys";
@@ -16,7 +17,7 @@ import type { Nav } from "../../App";
 import { linkKindsIn, newKey, thingsIn } from "../../../world/world";
 import { linkKindOf, plainLinks } from "../../../world/links";
 import { linkKindIs } from "../../../world/kinds";
-import { BUILT_IN, addReadyMadeModels, missingReadyMade, carriedAtTime, readsNamed, connectorsBetween, timeWords, eventsIn, modelProblems, modelsIn, newEvent, newModel, positionAt, reversedRoute, routeFromRoad, routeName, workOutJourney, legBreakdown, type JourneyResult, type Leg } from "../../../world/journeys";
+import { BUILT_IN, addReadyMadeModels, missingReadyMade, carriedAtTime, readsNamed, connectorsBetween, timeWords, eventsIn, modelProblems, modelsIn, newEvent, newModel, positionAt, reversedRoute, routeFromRoad, routeName, workOutJourney, legBreakdown, MAX_ROWS, readSlice, sliceWords, slicingFor, type JourneyResult, type Leg } from "../../../world/journeys";
 import { KindSettings, NetworkSettings, NodeFold, OpenName, PickField, SourceWords, StretchRow, Sub, ValueBoxes, sourceWords } from "./journey-settings";
 import { plain, readFormula, workOut } from "../../../world/formula";
 import { SwipeRow } from "../../swipe";
@@ -231,6 +232,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
         <p className="sub">{measureWords(model)} Time is a plain count of units of time from setting off. Names to hand: {editing ? "beside this (or below on a phone); start typing one and it's offered" : "its inputs, t, length and the values carried"}. Use + − × ÷ ^, brackets, and {"min, max, floor, ceil, round, abs, sqrt, exp, ln"}.</p>
         </>}
         {(model.measure === "length" || model.measure === "places") && <label className="choice"><input type="checkbox" checked={model.steps === "whole"} onChange={() => change({ steps: model.steps === "whole" ? undefined : "whole" })} /> <span>Read at each whole unit of time: where he is at the end of each, arriving "during time unit 2"</span></label>}
+        {(model.measure === "length" || model.measure === "places") && <SliceField slice={model.slice} by={model.sliceBy} above="1/256 of a unit of time (the default)" set={(p) => change(p)} hint="An event can set its own." />}
       </Locked>
       {model.measure === "package" && <PackageParts data={data} nav={nav} model={model} change={change} editing={editing} />}
       {model.measure === "package" && <PackageSetup data={data} nav={nav} model={model} change={change} editing={editing} />}
@@ -730,7 +732,12 @@ function JourneyResults({ data, nav, result, nameOf, dot }: { data: AppData; nav
 // underneath the summary as it's the same stuff"): the formula with its values, where each value came from,
 // then a row on setting off, at the end of each whole unit of time, and on arriving.
 function LegBreakdown({ nav, leg, carriedCols, nameOf }: { nav: Nav; leg: Leg; carriedCols: { key: string; label: string }[]; nameOf: (key: string | undefined) => string }) {
-  const rows = legBreakdown(leg);
+  const [every, setEvery] = useState<"unit" | "slice">("unit");
+  const rows = legBreakdown(leg, every);
+  // Every name the formula read, in each row (owner, 12 Dec: "all the inputs … as well as the result").
+  const names = [...new Set(rows.flatMap((r) => Object.keys(r.env ?? {})))].filter((n) => n !== "t" && n !== "length");
+  const extraCarried = carriedCols.filter((c) => !names.includes(c.label));
+  const slices = leg.track ? leg.track.length - 1 : 0;
   const n2 = (v: number | undefined) => (v === undefined ? "?" : plain(Math.round(v * 100) / 100));
   const perWord = leg.model?.measure === "places" ? "places per unit" : "per unit";
   return (
@@ -738,22 +745,31 @@ function LegBreakdown({ nav, leg, carriedCols, nameOf }: { nav: Nav; leg: Leg; c
       {leg.model && <p><b>{leg.model.name}</b>: {leg.rateText}</p>}
       {leg.inputs.length > 0 && <ul className="plain sub">{leg.inputs.map((v) => <li key={v.input}>{v.input} {plain(v.value)}: <SourceWords nav={nav} v={v} nameOf={(k) => nameOf(k)} /></li>)}</ul>}
       {rows.length > 0 && (
+        <>
+        <nav className="segments small">
+          <button className={every === "unit" ? "on" : ""} onClick={() => setEvery("unit")}>Each unit of time</button>
+          <button className={every === "slice" ? "on" : ""} onClick={() => setEvery("slice")}>Each slice ({slices}{slices > MAX_ROWS ? `: the first ${MAX_ROWS}` : ""})</button>
+        </nav>
+        <div className="breakdown-scroll">
         <table className="grid breakdown-table">
-          <thead><tr><th>Time</th><th>Along{leg.length !== undefined ? ` (of ${plain(leg.length)})` : ""}</th><th>This unit</th><th>Speed ({perWord})</th>{carriedCols.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
+          <thead><tr><th>Time</th><th>Along{leg.length !== undefined ? ` (of ${plain(leg.length)})` : ""}</th><th>{every === "unit" ? "This unit" : "This slice"}</th>{names.map((n) => <th key={n}>{n}</th>)}<th>= {leg.model ? outputOf(leg.model) : "speed"} ({perWord})</th>{extraCarried.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
           <tbody>
             {rows.map((r, i) => (
               <tr key={i}>
                 <td>{n2(r.t)}{i === 0 ? " (sets off)" : i === rows.length - 1 && leg.end !== undefined ? " (arrives)" : ""}</td>
                 <td>{r.along !== undefined ? n2(r.along) : `${Math.round(r.done * 100)}%`}</td>
                 <td>{r.gone !== undefined ? n2(r.gone) : ""}</td>
-                <td>{n2(r.speed)}</td>
-                {carriedCols.map((c) => <td key={c.key}>{n2(r.carried[c.key])}</td>)}
+                {names.map((n) => <td key={n}>{n2(r.env?.[n])}</td>)}
+                <td><b>{n2(r.speed)}</b></td>
+                {extraCarried.map((c) => <td key={c.key}>{n2(r.carried[c.key])}</td>)}
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
+        </>
       )}
-      <p className="sub">Worked in slices of 1/256 of a unit of time; the speed in each row is as it was at that moment (it changes as the carried values do).</p>
+      <p className="sub">Worked out in slices of {leg.slicing ? sliceWords(leg.slicing) : "1/256 of a unit of time"}{leg.slicing?.from === "event" ? " (set on this event)" : leg.slicing?.from === "model" ? ` (set on ${leg.model?.name})` : " (the default: set it on the event's models, or on the model's card)"}. Each row is as it was at that moment: what the formula read, and what it gave.</p>
     </div>
   );
 }

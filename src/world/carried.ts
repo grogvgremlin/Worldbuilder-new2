@@ -191,8 +191,3 @@ export function modelsChosenElsewhere(items: Item[], journey: Journey): Model[] 
   const keys = [...(journey.networks ?? []).map((n) => n.model), ...(journey.stretches ?? []).map((s) => s.model), ...(journey.stops ?? []).map((s) => s.model), ...(journey.kinds ?? []).map((k) => k.model)];
   return items.filter((i): i is Model => i.kind === "model" && keys.includes(i.key));
 }
-
-// Every model a journey uses: on its list, and chosen anywhere on it.
-export function modelsUsedBy(items: Item[], journey: Journey): Model[] {
-  return [...journeyPool(items, journey), ...modelsChosenElsewhere(items, journey)];
-}

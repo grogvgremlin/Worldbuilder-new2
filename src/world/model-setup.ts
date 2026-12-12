@@ -209,11 +209,6 @@ export function slotGives(slots: Map<string, ModelSlot>, slot: ModelSlot | undef
   return !!input && (input.value !== undefined || !!feederOf(slots, input));
 }
 
-// The journey's set-up: its own, if it has one.
-export function journeySetup(journey: Journey): ModelSlot | undefined {
-  return journey.setup;
-}
-
 // A set-up brought up to date with its models (owner, 12 Dec: "if I make a change to a model it also seems
 // like I have to reset every event"): a name a model reads now that its slot doesn't set (a new input, or a
 // formula that reads another value) is fed by a model in `pool` giving that name, as choosing the model

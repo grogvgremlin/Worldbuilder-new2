@@ -36,10 +36,6 @@ function modelOf(items: Item[], key: string | undefined): Model | undefined {
   return key ? items.find((i): i is Model => i.kind === "model" && i.key === key) : undefined;
 }
 
-export function isPackage(items: Item[], key: string | undefined): boolean {
-  return modelOf(items, key)?.measure === "package";
-}
-
 // A package's top box as a journey (no route). One from before (a list of models, `has`, and perhaps a
 // set-up) reads as its set-up worked out from them.
 export function packageJourney(items: Item[], pkg: Model): Journey {

@@ -425,8 +425,8 @@ main:has(.diagram-wrap) { max-width: none; }
 .container-name { fill: currentColor; text-anchor: middle; font-weight: 600; pointer-events: none; paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
 
 /* Allowed values beside a field on a kind's card (owner, 27 Nov). */
-.kind-field { flex-wrap: wrap; } .kind-field > .field-box { flex: 1 1 90px; min-width: 0; } .kind-field > .row-buttons { order: 2; } .kind-field > .choices-box { order: 3; flex: 1 1 100%; }
-.link-field-row { flex-wrap: wrap; gap: 8px; } .link-field-row .choices-box { flex: 1 1 140px; }
+.kind-field { flex-wrap: wrap; } .kind-field > .field-box { flex: 1 1 90px; min-width: 0; } .kind-field > .row-buttons { order: 2; }
+.link-field-row { flex-wrap: wrap; gap: 8px; }
 /* Items: the type row wraps on a phone rather than running off the screen (owner, 27 Nov). */
 .tree-select.which { margin: 6px 0; }
 /* Kinds: sections fold; a kind's flavours fold under it (owner, 28 Nov). */
@@ -817,11 +817,6 @@ fieldset.locked:disabled .field-rows .field-row-open { display: flex; }
 .route-sidebar-list li.drop-here { border-top: 3px solid #f2c200; }
 .drag-grip { color: #999; }
 
-/* Events on the Diagram (events-on-diagram.tsx): routes, dots, one slider. */
-.event-route { fill: none; stroke-width: 6; stroke-opacity: 0.35; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-.event-dot { cursor: pointer; }
-.events-slider { display: flex; gap: 0.6em; align-items: center; margin: 0.3em 0; flex-wrap: wrap; }
-.events-slider input[type="range"] { flex: 1; min-width: 10em; }
 .setup-fold { margin: 0.5em 0; }
 .setup-fold > summary { font-weight: 600; }
 .setup-head .warn { color: #a33; }
@@ -863,12 +858,14 @@ fieldset.locked:disabled .field-rows .field-row-open { display: flex; }
 .breakdown-scroll { overflow-x: auto; max-height: 60vh; overflow-y: auto; }
 .slice-field .slice-size { width: 6em; margin-right: 6px; }
 
-/* Events on the Diagram (owner, 12 Dec): routes along their connectors, labels, a key, speeds */
-.event-route { fill: none; stroke-width: 7; stroke-linecap: butt; opacity: .75; pointer-events: none; }
+/* Events on the Diagram (events-on-diagram.tsx; owner, 12 Dec): routes along their connectors, dots and
+   labels, a key, the slider with steps and speeds. */
+.event-route { fill: none; stroke-width: 7; stroke-opacity: 0.35; stroke-linecap: butt; stroke-linejoin: round; opacity: .75; pointer-events: none; }
+.event-dot { cursor: pointer; }
 .event-dot-label { font-size: 12px; font-weight: 600; paint-order: stroke; stroke: var(--ground); stroke-width: 3px; pointer-events: none; }
+.events-slider { display: flex; gap: 0.6em; align-items: center; margin: 0.3em 0; flex-wrap: wrap; }
 .events-slider-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .events-slider-row input[type=range] { flex: 1; min-width: 140px; }
-.events-tick input { width: 4.5em; }
 .events-key { margin: 6px 0; }
 .events-key li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 2px 0; }
 .events-key-route { display: inline-block; width: 22px; height: 6px; border-radius: 3px; }

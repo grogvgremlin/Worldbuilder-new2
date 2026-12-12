@@ -24,6 +24,7 @@ import { groupKindFor } from "../../../world/bulk";
 import { GROUP_FRAME, groupLayout, groupLookOf, moveFrames, moveGroupBoxes, type GroupLook } from "../../../world/diagram";
 import { containersGoingWith, join, joinPairs, linkKindStyle, plainLinks as connectorsOf, removeLink } from "../../../world/links";
 import { ScopePanel } from "./scope-panel";
+import { RouteSidebar } from "./route-sidebar";
 import { groupOutlines, treeOutlines, type Outline } from "../../../world/outlines";
 import { colourOf } from "./area-colours";
 import { OverlayList, OverlayMenu, type OverlayRow, type OverlaySet } from "./overlays";
@@ -94,7 +95,13 @@ type Gesture =
 // how much, and (Move inside) the box it would drop into, or one it's over that can't take it.
 type Drag = { key: string; dragged: string[]; moving: string[]; dx: number; dy: number; over: string | null; refused: string | null };
 
-export function TreeDiagram({ data, nav, world, save }: Part) {
+// `local`: the diagram opened on an event's card (owner, 12 Dec: "the show on a diagram section should
+// either open it locally … The route should also be able to be built on this local copy of the diagram by
+// laying an already constructed route out in a sidebar and being able to drag new items in and drag and
+// drop the order"): the route picked for that event, laid out in a side bar; done goes back to the card.
+export type LocalDiagram = { event: string; onDone: () => void };
+
+export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & { local?: LocalDiagram }) {
   // What's shown (owner, 28 Nov): a tree, or networks or groups, several at once.
   const [dview, setDview] = useDiagramView(data, world);
   const tree = viewKeyOf(dview);
@@ -587,6 +594,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
     if (!done) return;
     // Dropped on the Out of scope panel: out of scope (owner, 28 Nov).
     if (document.elementFromPoint(e.clientX, e.clientY)?.closest(".scope-panel")) return takeOutOfScope(done.dragged.filter((k) => !isRoot(k)));
+    // Onto the route's side bar (a local diagram): onto the end of the route.
+    if (localTo && document.elementFromPoint(e.clientX, e.clientY)?.closest(".route-sidebar")) return setSelected([...selected, ...done.dragged.filter((k) => !isRoot(k) && !selected.includes(k))]);
     if (done.refused) return; // dropped on a box that can't take it: back where it was
     // Everything held, onto one (owner, 30 Nov: "it should just offer up the connect and connect both").
     const froms = [...new Set(done.dragged.filter((k) => k !== done.over).map(itemOf))].filter((k) => k !== itemOf(done.over ?? ""));
@@ -894,7 +903,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       endRoutePick();
       setSelected([]);
       setPickedLinks([]);
-      return nav.open({ name: "event", key: pickingFor });
+      return localTo ? localTo.onDone() : nav.open({ name: "event", key: pickingFor });
     }
     nav.open({ name: "new-event", world, draft: { journey: route } });
   };
@@ -1380,7 +1389,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
   // Which group Bring in puts them in: one shown, said; several, chosen.
   const intoChoice = { groups: frames.map((f) => ({ key: f.group.key, name: f.group.name })), value: target, onChange: setIntoGroup };
 
-  return (
+  const body = (
     <>
       <div className="diagram-bar">
         <nav className="segments small">
@@ -1490,7 +1499,7 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
       {picking && (
         <p className="route-picking">
           {pickingFor ? <>Picking the route for <b>{pickingName ?? "the event"}</b></> : <>A new journey</>}: tap the places in order, or the connectors, then <b>{pickingFor ? "Use as the route" : "Make the journey"}</b>. A connector tapped on the way can be opened to edit; the places stay picked.{" "}
-          <button className="link" onClick={() => (endRoutePick(), setSelected([]), pickingFor ? nav.open({ name: "event", key: pickingFor }) : undefined)}>Cancel</button>
+          <button className="link" onClick={() => (endRoutePick(), setSelected([]), localTo ? localTo.onDone() : pickingFor ? nav.open({ name: "event", key: pickingFor }) : undefined)}>Cancel</button>
         </p>
       )}
       <div className="selection-bar diagram-selection">
@@ -1803,6 +1812,14 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
         />
       )}
     </>
+  );
+  if (!localTo) return body;
+  return (
+    <div className="local-diagram">
+      <RouteSidebar data={data} world={world} places={selected.map(itemOf)} set={(places) => setSelected(places)}
+        use={() => useAsRoute(routeFromPlaces(data.items, world, selected.map(itemOf), shownKinds))} />
+      <div className="local-diagram-main">{body}</div>
+    </div>
   );
 }
 

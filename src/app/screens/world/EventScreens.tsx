@@ -8,6 +8,7 @@ import { useState } from "react";
 import type { Item, Journey, JourneyValue, Link, Model, ModelInput, ModelSlot, Thing, WorldEvent } from "../../../items/items";
 import { setupFrom, setupModels, setupOfPackage } from "../../../world/model-setup";
 import { SetupBox } from "./setup-box";
+import { ItemPickField } from "./item-pick-popup";
 import type { InputValue } from "../../../world/journeys";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
@@ -22,11 +23,10 @@ import { TextBox } from "./text-box";
 import { Locked, rememberBeforeMade, useCardEdit } from "./card-edit";
 import { CardFold } from "./card-fold";
 import { FlagIcon } from "./misfit-list";
-import { openDiagramOnNetworks, showRoute, startRoutePick } from "./route-pick";
+import { openDiagramOnNetworks, showRoute } from "./route-pick";
 import { heldDraft, holdDraft, settle, whenMade } from "./pending";
 import { FormulaBox, NamesToHand } from "./formula-box";
 import { namesToHand, readLine, writeLine, type NameToHand } from "../../../world/model-lines";
-import { moverChoices, transportChoices } from "../../../world/movers";
 import { carriedFormulas, carriedNamesIn } from "../../../world/carried";
 import { addJourneyModel, journeyModelKeys, journeyPool, outputOf } from "../../../world/journey-models";
 import { JourneyModels } from "./journey-models-fold";
@@ -398,6 +398,12 @@ export function EventScreen({ data, nav, eventKey, world, draft: given, startEdi
       ) : (
         <JourneyPart data={data} nav={nav} event={event} journey={j} set={setJourney} editing={editing} holder={isDraft ? holder : undefined} />
       )}
+      {/* A wiki section as everything else has (owner, 12 Dec). */}
+      <CardFold card="event" id="wiki" title="Wiki entry" big>
+        {editing ? (
+          <TextBox multiline className="description-box" value={event.description ?? ""} placeholder="Its entry: what happened, who was there, what came of it…" onSave={(v) => change({ description: v || undefined })} />
+        ) : event.description ? <div className="description">{event.description}</div> : <p className="sub">No entry yet: Edit to write one.</p>}
+      </CardFold>
     </article>
   );
 }
@@ -407,7 +413,7 @@ function JourneyPart({ data, nav, event, journey: j, set, editing, holder }: { d
   const result = workOutJourney(data.items, j);
   // What's made from here is picked on the event: the saved one, or the draft held for when you're back.
   const newMover = () => nav.open({ name: "new-item", world, title: "Something that moves, for this journey", token: whenMade(onEvent(event, holder, (_, key) => ({ what: key }), true)) });
-  const newTransport = () => nav.open({ name: "new-item", world, title: "A transport, for this journey: give it a transport type under Journeys", token: whenMade(onEvent(event, holder, (_, key) => ({ transport: key }))) });
+  const newTransport = () => nav.open({ name: "new-item", world, title: "A transport, for this journey", token: whenMade(onEvent(event, holder, (_, key) => ({ transport: key }))) });
   const newModelHere = () => nav.open({ name: "new-model", world, token: whenMade(onEvent(event, holder, (journey, key, items) => addJourneyModel(items, journey, key))) });
   const all = modelsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
   const models = all.filter((m) => m.measure === "length" || m.measure === "places"); // for travelling
@@ -420,10 +426,9 @@ function JourneyPart({ data, nav, event, journey: j, set, editing, holder }: { d
       <CardFold card="event" id="journey-what" title="The journey" startOpen>
         {/* Those that can move, and the transports, first (owner, 10 Dec); "+ New…" makes one and picks it. */}
         {/* A button beside each to build one (owner, 11 Dec: "needs to have a build item next to it"). */}
-        <PickField nav={nav} label="What moves" editing={editing} value={j.what} none="(nothing chosen)" options={moverChoices(data.items, world)} screen="place" set={(what) => set({ what })}
-          onNew={newMover} newLabel="+ New item that moves…" build="+ New" />
-        <PickField nav={nav} label="Transport" editing={editing} value={j.transport} none="(none named)" options={transportChoices(data.items, world)} screen="place" set={(transport) => set({ transport })}
-          onNew={newTransport} newLabel="+ New transport…" build="+ New" />
+        <ItemPickField items={data.items} nav={nav} world={world} label="What moves" use="what" editing={editing} value={j.what} none="(nothing chosen)" set={(what) => set({ what })} onNew={newMover} />
+        <ItemPickField items={data.items} nav={nav} world={world} label="Transport" use="transport" editing={editing} value={j.transport} none="(none named)" set={(transport) => set({ transport })} onNew={newTransport} />
+        <DotField dot={j.dot} set={(dot) => set({ dot })} editing={editing} />
       </CardFold>
 
       {/* Models added freely, keyed to what each reads (owner, 11 Dec). */}
@@ -446,7 +451,7 @@ function JourneyPart({ data, nav, event, journey: j, set, editing, holder }: { d
         <RouteEditor data={data} nav={nav} event={event} journey={j} set={set} result={result} editing={editing} models={models} waitModels={waitModels} />
       </CardFold>
 
-      <JourneyResults data={data} nav={nav} result={result} nameOf={nameOf} />
+      <JourneyResults data={data} nav={nav} result={result} nameOf={nameOf} dot={j.dot} />
     </>
   );
 }
@@ -534,7 +539,11 @@ function RouteEditor({ data, nav, event, journey: j, set, result, editing, model
 
   return (
     <>
-      {j.places.length > 1 && <p className="sub"><button className="link" onClick={() => (showRoute(world, j.places), openDiagramOnNetworks(data.items, world, j), nav.home())}>Show on the Diagram</button></p>}
+      {/* On a diagram of its own (owner, 12 Dec: "open it locally … or have the back option back into the card"). */}
+      <p className="sub route-diagram-links">
+        {event.key && <button className="link" onClick={() => nav.open({ name: "event-diagram", key: event.key })}>{j.places.length ? "Open on a diagram (build the route there)" : "Build the route on a diagram"}</button>}
+        {j.places.length > 1 && <> · <button className="link" onClick={() => (showRoute(world, j.places), openDiagramOnNetworks(data.items, world, j), nav.home())}>Show on the Diagram tab</button></>}
+      </p>
       <ol className="route-list">
         {j.places.map((place, n) => {
           const reached = reachedAt(n);
@@ -584,7 +593,7 @@ function RouteEditor({ data, nav, event, journey: j, set, result, editing, model
         )}
         <div className="buttons">
           {/* On the Diagram, showing the networks (owner, 9 Dec): tap the places or connectors in order. */}
-          <button disabled={!event.key} onClick={() => (startRoutePick(world, event.key), openDiagramOnNetworks(data.items, world, j), nav.home())}>Pick on the Diagram</button>
+          <button disabled={!event.key} onClick={() => nav.open({ name: "event-diagram", key: event.key })}>Pick on a diagram</button>
           {j.places.length > 1 && <button onClick={() => set(reversedRoute(j))}>Reverse</button>}
           {j.places.length > 0 && <button onClick={() => confirm("Clear the route?") && set({ places: [], links: [] })}>Clear</button>}
         </div>
@@ -595,7 +604,7 @@ function RouteEditor({ data, nav, event, journey: j, set, result, editing, model
 
 // --- What it shows (§9): where he is now, the evolution, how it adds up ---------------------------------
 
-function JourneyResults({ data, nav, result, nameOf }: { data: AppData; nav: Nav; result: JourneyResult; nameOf: (key: string | undefined) => string }) {
+function JourneyResults({ data, nav, result, nameOf, dot }: { data: AppData; nav: Nav; result: JourneyResult; nameOf: (key: string | undefined) => string; dot?: Journey["dot"] }) {
   // A flag opens what it's about (owner, 9 Dec: "be able to go to a connector with error"): the
   // connector of its stretch; a gap, the place it stops at.
   const flagLink = (leg: number | undefined) => {
@@ -632,7 +641,7 @@ function JourneyResults({ data, nav, result, nameOf }: { data: AppData; nav: Nav
           </div>
           <p className="journey-where"><b>{at.text}</b></p>
           {nowCarried && <p className="sub journey-carried">{carriedCols.map((c) => `${c.label} ${num(nowCarried[c.key])}`).join(" · ")}</p>}
-          <RouteStrip result={result} t={t} nameOf={nameOf} />
+          <RouteStrip result={result} t={t} nameOf={nameOf} dot={dot} />
           <p className="sub">{result.end !== undefined ? `Started ${nameOf(result.arrivals[0]?.place)}, at time 0 · arrives ${nameOf(result.arrivals[result.arrivals.length - 1]?.place)}, ${timeWords(result, result.end)}.` : "The arrival isn't known: see the flags."}</p>
         </section>
       )}
@@ -670,7 +679,7 @@ function JourneyResults({ data, nav, result, nameOf }: { data: AppData; nav: Nav
 
 // The route drawn as a line, its places spaced by when he reaches them (the evolution, §9): solid up
 // to where he is, dashed after, a dot where he is. Places past a gap are spaced evenly.
-function RouteStrip({ result, t, nameOf }: { result: JourneyResult; t: number; nameOf: (key: string | undefined) => string }) {
+function RouteStrip({ result, t, nameOf, dot }: { result: JourneyResult; t: number; nameOf: (key: string | undefined) => string; dot?: Journey["dot"] }) {
   const W = 400;
   const pad = 16;
   const known = result.arrivals.map((a) => a.time);
@@ -705,8 +714,40 @@ function RouteStrip({ result, t, nameOf }: { result: JourneyResult; t: number; n
           <text x={x} y={n % 2 ? 62 : 18} textAnchor={n === 0 ? "start" : n === xs.length - 1 ? "end" : "middle"}>{nameOf(result.arrivals[n]?.place)}</text>
         </g>
       ))}
-      <circle cx={dotX} cy={35} r={8} className="route-dot" />
+      <JourneyDot x={dotX} y={35} dot={dot} />
     </svg>
+  );
+}
+
+// The dot showing where it is: its colour, and a symbol on it if it has one (owner, 12 Dec).
+export function JourneyDot({ x, y, dot, r = 8 }: { x: number; y: number; dot?: Journey["dot"]; r?: number }) {
+  const symbol = dot?.symbol?.trim();
+  return (
+    <g className="journey-dot">
+      <circle cx={x} cy={y} r={symbol ? r * 1.4 : r} className="route-dot" style={dot?.colour ? { fill: dot.colour } : undefined} />
+      {symbol && <text x={x} y={y} textAnchor="middle" dominantBaseline="central" className="route-dot-symbol">{symbol}</text>}
+    </g>
+  );
+}
+
+// The dot's look, on the journey (owner, 12 Dec: "make the slider dot icon configurable").
+function DotField({ dot, set, editing }: { dot: Journey["dot"]; set: (dot: Journey["dot"]) => void; editing: boolean }) {
+  const patch = (p: Partial<NonNullable<Journey["dot"]>>) => {
+    const next = { ...dot, ...p };
+    if (!next.symbol?.trim()) delete next.symbol;
+    if (!next.colour) delete next.colour;
+    set(Object.keys(next).length ? next : undefined);
+  };
+  return (
+    <div className="field dot-field">
+      <span className="label">Its dot</span>
+      <svg width={30} height={30} viewBox="0 0 30 30" aria-hidden><JourneyDot x={15} y={15} dot={dot} /></svg>
+      <Locked editing={editing}>
+        <input className="dot-symbol" maxLength={3} value={dot?.symbol ?? ""} placeholder="symbol" aria-label="A symbol on the dot" onChange={(e) => patch({ symbol: e.target.value })} />
+        <input type="color" value={dot?.colour ?? "#f2c200"} aria-label="The dot's colour" onChange={(e) => patch({ colour: e.target.value })} />
+        {dot && <button className="link" onClick={() => set(undefined)}>As it was</button>}
+      </Locked>
+    </div>
   );
 }
 

@@ -464,6 +464,9 @@ export function sectionsOf(items: Item[], journey: Journey, flags: JourneyFlag[]
 // that point left out on the stretch; else the stretch's own yes or no; else the sitter's item type's; else
 // its network type's; else the journey's (every connector).
 export function splitsAt(items: Item[], journey: Journey, link: Link, place: string): boolean {
+  // The place's own first (owner, 12 Dec: "same at each node").
+  const atNode = (journey.stops ?? []).find((s) => s.place === place)?.interact;
+  if (atNode) return atNode === "yes";
   const own = stretchOf(journey, link);
   if (own?.noSplitAt?.includes(place)) return false;
   if (own?.split === true || own?.split === "yes") return true;
@@ -701,10 +704,15 @@ function startValues(items: Item[], journey: Journey, wiring: Wiring, place: str
   return out;
 }
 
+// A place on the route the journey goes straight past (owner, 12 Dec: "a traveller bypassing the town").
+export function passesBy(journey: Journey, place: string): boolean {
+  return (journey.stops ?? []).find((s) => s.place === place)?.interact === "no";
+}
+
 // Reaching a place: each value's arriving formula, then any value set for that place on the journey.
 function arriving(items: Item[], journey: Journey, wiring: Wiring, place: string, t: number, carried: CarriedValues, flags: JourneyFlag[], leg: number): CarriedValues {
   const plan = wiring.plan;
-  if (plan.length === 0) return carried;
+  if (plan.length === 0 || passesBy(journey, place)) return carried;
   const out = { ...carried };
   const off = offAtNode(items, journey, place);
   const where = `${nameOf(items, place)}`;
@@ -1055,7 +1063,7 @@ export type NodeWait = {
   place: string;
   index: number; // the leg that sets off from it
   wait: number;
-  how: "given here" | "given on its item type" | "worked out" | "none";
+  how: "given here" | "given on its item type" | "worked out" | "none" | "passed by";
   model?: Model;
   inputs: InputValue[];
   rateText: string;
@@ -1082,6 +1090,7 @@ export function offAtNode(items: Item[], journey: Journey, place: string): Featu
 
 function nodeWait(items: Item[], journey: Journey, place: string, first: boolean, arrived: number | undefined, flags: JourneyFlag[], index: number, carried: CarriedValues, wiring: Wiring): NodeWait {
   const out: NodeWait = { place, index, wait: 0, how: "none", inputs: [], rateText: "" };
+  if (!first && passesBy(journey, place)) return { ...out, how: "passed by" };
   const own = (journey.stops ?? []).find((s) => s.place === place);
   const kind = kindSettingsFor(items, journey, place);
   for (const [text, how] of [[own?.wait, "given here"], [kind?.wait, "given on its item type"]] as const) {

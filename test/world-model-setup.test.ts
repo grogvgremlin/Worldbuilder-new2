@@ -176,6 +176,9 @@ describe("split at what sits on a connector, by level (owner, 12 Dec)", () => {
     expect(splitsAt(items, { ...base, splitAll: true, networks: [{ networkType: "road", split: "no" }] }, link, "bell")).toBe(false);
     expect(splitsAt(items, { ...base, networks: [{ networkType: "road", split: "no" }], stretches: [{ link: "l", split: "yes" }] }, link, "bell")).toBe(true);
     expect(splitsAt(items, { ...base, stretches: [{ link: "l", split: "yes", noSplitAt: ["bell"] }] }, link, "bell")).toBe(false);
+    // The place's own wins over every level (owner, 12 Dec: "same at each node").
+    expect(splitsAt(items, { ...base, stops: [{ place: "bell", interact: "yes" }] }, link, "bell")).toBe(true);
+    expect(splitsAt(items, { ...base, splitAll: true, stretches: [{ link: "l", split: "yes" }], stops: [{ place: "bell", interact: "no" }] }, link, "bell")).toBe(false);
   });
 });
 

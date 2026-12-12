@@ -56,16 +56,21 @@ export function LevelModel({ items, nav, world, own, above, aboveWord, set, edit
 
 export type Split = "yes" | "no" | undefined;
 
-// Split connectors at what sits on them: as the level above, yes or no.
+// Places on the way (owner, 12 Dec: "could it be a bit more explicit … 'interact with nodes'"): whether
+// the journey stops at a place sitting on a connector (a town on a road: its wait, features and carried
+// values count) or goes straight past it. As the level above, stop, or go past. Stored as split yes / no.
+export const ON_THE_WAY = "Places on the way";
+export const ON_THE_WAY_WORDS = "A place sitting on a connector (a town on a road) is a node: stopping there, the journey takes its wait, reads its features and sets its carried values; going straight past, it does none of that.";
+export const stopWords = (v: boolean) => (v ? "stop at them" : "go straight past");
 export function SplitChoice({ label, value, above, set, editing }: { label: string; value: Split; above: boolean; set: (v: Split) => void; editing: boolean }) {
   return (
     <div className="field">
       <span className="label">{value ? "◆ " : ""}{label}</span>
       <Locked editing={editing}>
         <select value={value ?? ""} onChange={(e) => set((e.target.value || undefined) as Split)}>
-          <option value="">(as above: {above ? "split" : "not split"})</option>
-          <option value="yes">Split</option>
-          <option value="no">Not split</option>
+          <option value="">(as above: {stopWords(above)})</option>
+          <option value="yes">Stop at them</option>
+          <option value="no">Go straight past</option>
         </select>
       </Locked>
     </div>

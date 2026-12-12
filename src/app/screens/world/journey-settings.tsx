@@ -22,7 +22,7 @@ import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { TextBox } from "./text-box";
 import { Locked } from "./card-edit";
-import { LevelModel, SplitChoice } from "./level-settings";
+import { LevelModel, ON_THE_WAY, ON_THE_WAY_WORDS, SplitChoice, stopWords } from "./level-settings";
 import { ItemPickField } from "./item-pick-popup";
 
 // --- Small pieces ----------------------------------------------------------------------------------
@@ -162,6 +162,7 @@ function putEntry<T extends Record<string, unknown>>(list: T[] | undefined, isIt
 
 type Stretch = NonNullable<Journey["stretches"]>[number];
 type Stop = NonNullable<Journey["stops"]>[number];
+const stopOf = (j: Journey, place: string): Stop | undefined => (j.stops ?? []).find((s) => s.place === place);
 type NetworkEntry = NonNullable<Journey["networks"]>[number];
 type KindEntry = NonNullable<Journey["kinds"]>[number];
 
@@ -180,6 +181,11 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
   const leg = legs[0];
   const model = leg?.model;
   const setOwn = (patch: Partial<Stretch>) => set({ stretches: putEntry<Stretch>(j.stretches, (s) => s.link === linkKey, { link: linkKey }, patch) });
+  // A place on it: stop or go past, set on the place (the stretch's older "left out" list is cleared for it).
+  const setInteract = (place: string, interact: "yes" | "no") => set({
+    stops: putEntry<Stop>(j.stops, (s) => s.place === place, { place }, { interact }),
+    ...(own?.noSplitAt?.includes(place) ? { stretches: putEntry<Stretch>(j.stretches, (s) => s.link === linkKey, { link: linkKey }, { noSplitAt: own.noSplitAt.filter((x) => x !== place) }) } : {}),
+  });
   const kindName = (key: string) => linkKindOf(data.items, key)?.name ?? "connector";
   const nameOf = (key: string) => routeName(data.items, key);
   const things = thingsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
@@ -228,15 +234,15 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
             <ItemPickField items={data.items} nav={nav} world={world} label="Transport" use="transport" editing={editing} value={own?.transport} none={`(as ${networkTransport ? `its ${kindName(linkOf?.linkKind ?? "")}` : "the journey"}${networkTransport || j.transport ? `: ${nameOf(networkTransport ?? j.transport!)}` : ": none"})`} set={(x) => setOwn({ transport: x })} />
           </Sub>
           {points.length > 0 && (
-            <Sub title="Split at what sits on it" says={splitHere.length ? `at ${splitHere.map(nameOf).join(", ")}` : "not split"} changed={!!(own?.split || own?.noSplitAt?.length)}>
+            <Sub title={ON_THE_WAY} says={splitHere.length ? `stops at ${splitHere.map(nameOf).join(", ")}` : "goes straight past"} changed={!!(own?.split || own?.noSplitAt?.length || points.some((p) => stopOf(j, p.place)?.interact))}>
+              <p className="sub">{ON_THE_WAY_WORDS}</p>
               <SplitChoice label="This connector" value={own?.split === true ? "yes" : own?.split || undefined} above={splitAbove} set={(v) => setOwn({ split: v })} editing={editing} />
               <Locked editing={editing}>
-                <p className="sub">Each thing on it (untick to go straight past it):</p>
+                <p className="sub">Each place on it (tick to stop there; untick to go straight past). Set on the place, so it holds whatever the levels above say:</p>
                 {points.map((p) => (
                   <label key={p.place} className="choice">
-                    <input type="checkbox" checked={splitHere.includes(p.place)} disabled={!splitHere.includes(p.place) && !own?.noSplitAt?.includes(p.place)}
-                      onChange={() => setOwn({ noSplitAt: own?.noSplitAt?.includes(p.place) ? own.noSplitAt.filter((x) => x !== p.place) : [...(own?.noSplitAt ?? []), p.place] })} />
-                    <span>{nameOf(p.place)}</span>
+                    <input type="checkbox" checked={splitHere.includes(p.place)} onChange={() => setInteract(p.place, splitHere.includes(p.place) ? "no" : "yes")} />
+                    <span>{stopOf(j, p.place)?.interact || own?.noSplitAt?.includes(p.place) ? "◆ " : ""}{nameOf(p.place)}</span>
                   </label>
                 ))}
               </Locked>
@@ -282,12 +288,31 @@ export function NodeFold({ data, nav, journey: j, place, node, set, editing, wai
   const model = node?.model ?? waitModels.find((m) => m.key === (own?.model ?? kind?.model ?? topModel(data.items, j, WAIT)));
   const nameOf = (key: string) => routeName(data.items, key);
   const holder = alongParts(place)?.holder; // an entry along a road or connector: what it sits along
+  const passing = own?.interact === "no";
+  const first = j.places[0] === place && !node?.index;
+  const sits = !j.places.includes(place);
   const howWords = node ? (node.how === "worked out" ? `${plain(node.wait)}, worked out` : node.how === "given on its item type" ? `${plain(node.wait)}, from its item type` : "") : "";
   return (
     <details className="fold node-own">
-      <summary>Settings at {nameOf(place)}{own ? " ◆" : ""}</summary>
+      <summary>Settings at {nameOf(place)}{own ? " ◆" : ""}{passing ? <span className="sub"> · goes straight past</span> : null}</summary>
+      {/* Each node (owner, 12 Dec: "same at each node (represents a traveller bypassing the town)"). */}
+      {!end && !first && (
+        <Sub title="Stop here" says={passing ? "no: goes straight past" : own?.interact === "yes" ? "yes" : "yes, as above"} changed={!!own?.interact}>
+          <Locked editing={editing}>
+            <div className="field">
+              <span className="label">{own?.interact ? "◆ " : ""}At {nameOf(place)}</span>
+              <select value={own?.interact ?? ""} aria-label={`Stop at ${nameOf(place)}`} onChange={(e) => setOwn({ interact: (e.target.value || undefined) as Stop["interact"] })}>
+                <option value="">{sits ? "(as above)" : "(as above: stop here)"}</option>
+                <option value="yes">Stop here</option>
+                <option value="no">Go straight past (bypass it)</option>
+              </select>
+            </div>
+          </Locked>
+          <p className="sub">Going straight past: no wait here, its features aren't read and no carried value is set on arriving, as if the traveller bypassed it.{sits ? " It sits on a connector: going past, it's no longer a stop at all (tick it again under the connector's places on the way)." : ""}</p>
+        </Sub>
+      )}
       {holder && <p className="sub">Sits along {nameOf(holder)}. <button className="link" onClick={() => nav.open({ name: data.items.find((i) => i.key === holder)?.kind === "link" ? "link" : "place", key: holder })}>Open {nameOf(holder)}</button></p>}
-      {end ? <p className="sub">The end of the journey: no wait here.</p> : (
+      {end ? <p className="sub">The end of the journey: no wait here.</p> : passing ? null : (
         <Sub title="Wait" says={node ? (node.wait ? `${plain(node.wait)}${node.how === "given here" ? "" : node.how === "worked out" ? `, by ${node.model?.name}` : ", from its item type"}` : "none") : undefined} changed={!!(own?.wait || own?.model || own?.values?.length)}>
           <Locked editing={editing}>
             <div className="field">
@@ -306,9 +331,9 @@ export function NodeFold({ data, nav, journey: j, place, node, set, editing, wai
           )}
         </Sub>
       )}
-      {carried && carried.plan.length > 0 && <CarriedHere carried={carried} place={place} index={end ? undefined : node?.index} own={own?.carried} editing={editing} set={(v) => setOwn({ carried: v })} />}
-      <FeatureSwitches editing={editing} what="here" features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => setOwn({ featuresOff })} setAll={(allOff) => setOwn({ allOff })} />
-      {charsLine("The place", chars)}
+      {carried && carried.plan.length > 0 && !passing && <CarriedHere carried={carried} place={place} index={end ? undefined : node?.index} own={own?.carried} editing={editing} set={(v) => setOwn({ carried: v })} />}
+      {!passing && <FeatureSwitches editing={editing} what="here" features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => setOwn({ featuresOff })} setAll={(allOff) => setOwn({ allOff })} />}
+      {!passing && charsLine("The place", chars)}
     </details>
   );
 }
@@ -373,7 +398,8 @@ export function NetworkSettings({ data, nav, world, journey: j, set, models, edi
             <Sub title="Transport" says={own?.transport ? things.find((x) => x.key === own.transport)?.name : "as the journey"} changed={!!own?.transport}>
               <ItemPickField items={data.items} nav={nav} world={world} label="Transport" use="transport" editing={editing} value={own?.transport} none={`(as the journey${j.transport ? `: ${things.find((x) => x.key === j.transport)?.name ?? "?"}` : ": none"})`} set={(transport) => put(t.key, { transport })} />
             </Sub>
-            <Sub title="Split at what sits on them" says={own?.split ? (own.split === "yes" ? "split" : "not split") : "as the journey"} changed={!!own?.split}>
+            <Sub title={ON_THE_WAY} says={own?.split ? stopWords(own.split === "yes") : `as the journey: ${stopWords(!!j.splitAll)}`} changed={!!own?.split}>
+              <p className="sub">{ON_THE_WAY_WORDS}</p>
               <SplitChoice label={`Every ${t.name}`} value={own?.split} above={!!j.splitAll} set={(split) => put(t.key, { split })} editing={editing} />
             </Sub>
             <FeatureSwitches editing={editing} what={`on every ${t.name}`} byKey features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => put(t.key, { featuresOff })} setAll={(allOff) => put(t.key, { allOff })} />
@@ -418,9 +444,9 @@ export function KindSettings({ data, nav, world, journey: j, set, editing, waitM
                 {model && <ValueBoxes model={model} values={own?.values} set={(values) => put(k.key, { values })} />}
               </Locked>
             </Sub>
-            <Sub title="Split connectors where one sits" says={own?.split ? (own.split === "yes" ? "split" : "not split") : "as its network type or the journey"} changed={!!own?.split}>
+            <Sub title={ON_THE_WAY} says={own?.split ? stopWords(own.split === "yes") : "as its network type or the journey"} changed={!!own?.split}>
               <SplitChoice label={`At every ${k.name}`} value={own?.split} above={!!j.splitAll} set={(split) => put(k.key, { split })} editing={editing} />
-              <p className="sub">Where a {k.name} sits on a connector, the journey stops there as a node (or goes straight past). A connector's own setting still wins.</p>
+              <p className="sub">Where a {k.name} sits on a connector (a town on a road), does the journey stop there (its wait, features and carried values count) or go straight past? A connector's or the place's own setting still wins. A {k.name} you put on the route yourself is always a stop, unless set to go past at the place.</p>
             </Sub>
             <FeatureSwitches editing={editing} what={`at every ${k.name}`} byKey features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => put(k.key, { featuresOff })} setAll={(allOff) => put(k.key, { allOff })} />
           </details>

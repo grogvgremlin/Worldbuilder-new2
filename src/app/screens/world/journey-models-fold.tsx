@@ -80,7 +80,7 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
     if (!m) return set({ ...clear, setupFrom: undefined, models: keepWait });
     // Followed from now (owner, 12 Dec); a model keeps what fed its names before (they stay on the list).
     const before = m.measure === "package" ? [] : setup ? setupModels(data.items, setup).filter((x) => x.key !== m.key).map((x) => x.key) : [];
-    set({ ...clear, setupFrom: m.key, ...(m.measure === "package" ? { splitAll: m.splitAll } : {}), models: [...new Set([m.key, ...before, ...keepWait])] });
+    set({ ...clear, setupFrom: m.key, splitAll: m.splitAll, models: [...new Set([m.key, ...before, ...keepWait])] });
   };
   const chooseWait = (key: string | undefined) => {
     const rest = keys.filter((k) => all.find((x) => x.key === k)?.measure !== "wait");
@@ -133,7 +133,7 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
       <Locked editing={editing}>
         <label className="choice">
           <input type="checkbox" checked={!!j.splitAll} onChange={() => set({ splitAll: !j.splitAll || undefined })} />
-          <span>Split every connector at what sits on it <span className="sub">· each becomes a stop with its own settings; a network type, item type or connector can change this</span></span>
+          <span>Stop at places on the way (interact with nodes) <span className="sub">· a place sitting on a connector (a town on a road) becomes a stop: its wait, features and carried values count; unticked, the journey goes straight past. A network type, item type, connector or the place itself can change this; places you put on the route are always stops unless set at the place</span></span>
         </label>
       </Locked>
       <PickField nav={nav} label="Wait at places" editing={editing} value={wait?.key} none="(no wait model: only the waits set on places)" options={waits.map((m) => ({ key: m.key, name: m.name }))} screen="model" set={chooseWait} />

@@ -44,7 +44,7 @@ export type BoardSource = {
   hint?: string;
 };
 
-type Drag = { kind: string; from: string; x: number; y: number; moved: boolean; armed: boolean; pointer: number };
+type Drag = { kind: string; from: string; x: number; y: number; moved: boolean; armed: boolean; pointer: number; touch: boolean };
 
 export function Board({ source: s, items, save }: { source: BoardSource; items: Item[]; save: (items: Item[]) => Promise<unknown> }) {
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -52,6 +52,9 @@ export function Board({ source: s, items, save }: { source: BoardSource; items: 
   const [tuckMode, setTuckMode] = useState(false);
   // Which boxes show: hidden ones are remembered, so a new group shows.
   const [hidden, setHidden] = useRemembered<string[]>(`board-hidden|${s.id}`, []);
+  // Folded boxes (owner, 12 Dec: "Be able to collapse them"): only the heading shows; still a place to drop.
+  const [folded, setFolded] = useRemembered<string[]>(`board-folded|${s.id}`, []);
+  const fold = (key: string) => setFolded(folded.includes(key) ? folded.filter((k) => k !== key) : [...folded, key]);
   const dragRef = useRef<Drag | null>(null);
   useEffect(() => {
     const stop = (e: TouchEvent) => dragRef.current?.armed && e.preventDefault(); // a finger dragging: no scroll
@@ -108,12 +111,17 @@ export function Board({ source: s, items, save }: { source: BoardSource; items: 
     if (e.button !== 0) return;
     const mouse = e.pointerType === "mouse";
     if (mouse) (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    const d = { kind, from, x: e.clientX, y: e.clientY, moved: false, armed: mouse, pointer: e.pointerId };
+    const d = { kind, from, x: e.clientX, y: e.clientY, moved: false, armed: mouse, pointer: e.pointerId, touch: !mouse };
     dragRef.current = d;
     setDrag(d);
     if (!mouse) setTimeout(() => {
       const now = dragRef.current;
-      if (now && now.pointer === d.pointer && !now.moved) (dragRef.current = { ...now, armed: true }, setDrag(dragRef.current));
+      if (now && now.pointer === d.pointer && !now.moved) {
+        // Ready (owner, 12 Dec: "not clear when it's ready" on a phone): outlined, and its thumbnail lifts.
+        dragRef.current = { ...now, armed: true };
+        setDrag(dragRef.current);
+        navigator.vibrate?.(15);
+      }
     }, HOLD_MS);
   };
   const onMove = (e: React.PointerEvent) => {
@@ -173,7 +181,7 @@ export function Board({ source: s, items, save }: { source: BoardSource; items: 
   const shownEntries = s.entries.filter(shown);
 
   return (
-    <div className="template-board" ref={boardRef}>
+    <div className={"template-board" + (drag?.armed && drag.moved ? " dragging" : "")} ref={boardRef}>
       <p className="sub">{s.hint ?? `Drag one into a ${word} (one can be in several); between ${word}s to move it; back to ${s.allName} to take it out. Tap one to open it.`}</p>
       <div className="buttons board-head">
         <MultiPick options={boxes.map((b) => ({ key: b.key, name: b.name }))} chosen={boxes.map((b) => b.key).filter(showing)} set={(keys) => setHidden(boxes.map((b) => b.key).filter((k) => !keys.includes(k)))} all={`Every ${word}`} none={`(no ${word}s shown)`} label="Show" />
@@ -182,10 +190,10 @@ export function Board({ source: s, items, save }: { source: BoardSource; items: 
       </div>
       <div className="board-boxes">
         {showing(ALL) && (
-          <section className={"board-box board-all" + (over === ALL ? " over" : "")} data-group={ALL}>
-            <h4>{s.allName} <span className="sub">({s.entries.length}{inAGroup.size < s.entries.length ? `, ${s.entries.filter((e) => !inAGroup.has(e.key)).length} in no ${word}` : ""})</span></h4>
-            {shownEntries.map((e) => chip(e, ALL, depthIn(e.key, null)))}
-            {s.entries.length === 0 && <p className="sub">None yet.</p>}
+          <section className={"board-box board-all" + (over === ALL ? " over" : "") + (folded.includes(ALL) ? " folded" : "")} data-group={ALL}>
+            <h4><FoldButton open={!folded.includes(ALL)} onClick={() => fold(ALL)} />{s.allName} <span className="sub">({s.entries.length}{inAGroup.size < s.entries.length ? `, ${s.entries.filter((e) => !inAGroup.has(e.key)).length} in no ${word}` : ""})</span></h4>
+            {!folded.includes(ALL) && shownEntries.map((e) => chip(e, ALL, depthIn(e.key, null)))}
+            {!folded.includes(ALL) && s.entries.length === 0 && <p className="sub">None yet.</p>}
           </section>
         )}
         {s.groups.filter((g) => showing(g.key)).map((g) => {
@@ -193,22 +201,39 @@ export function Board({ source: s, items, save }: { source: BoardSource; items: 
           // In list order, so a flavour comes under its parent.
           const inside = shownEntries.filter((e) => members.has(e.key));
           return (
-            <section key={g.key} className={"board-box" + (over === g.key ? " over" : "")} data-group={g.key}>
+            <section key={g.key} className={"board-box" + (over === g.key ? " over" : "") + (folded.includes(g.key) ? " folded" : "")} data-group={g.key}>
               <h4>
-                {g.name} <span className="sub">({g.kinds.length})</span>
+                <FoldButton open={!folded.includes(g.key)} onClick={() => fold(g.key)} />{g.name} <span className="sub">({g.kinds.length})</span>
                 <span className="board-box-actions">
                   {s.openGroup && <button className="link" onClick={() => s.openGroup!(g.key)}>Open</button>}
                   {s.renameGroup && <button className="link" onClick={async () => { const name = prompt(`Rename the ${word}`, g.name); if (name) await save(s.renameGroup!(items, g.key, name)); }}>Rename</button>}
                   {s.removeGroup && <button className="link" onClick={() => confirm(`Remove the ${word} ${g.name}? What's in it stays as it is.`) && save(s.removeGroup!(items, g.key))}>Remove</button>}
                 </span>
               </h4>
-              {g.kinds.length === 0 && <p className="sub">Empty: drag here.</p>}
-              {inside.map((e) => chip(e, g.key, depthIn(e.key, members)))}
+              {!folded.includes(g.key) && g.kinds.length === 0 && <p className="sub">Empty: drag here.</p>}
+              {!folded.includes(g.key) && inside.map((e) => chip(e, g.key, depthIn(e.key, members)))}
             </section>
           );
         })}
       </div>
-      {drag?.moved && <div className="board-ghost" style={{ left: drag.x + 8, top: drag.y + 8 }}>{nameOf(drag.kind)}</div>}
+      {/* The thumbnail that moves with the drag: from the moment it's ready on a finger, above it so it shows. */}
+      {drag?.armed && (drag.moved || drag.touch) && byKey.get(drag.kind) && (
+        <DragThumb x={drag.x} y={drag.y} touch={drag.touch} icon={<KindLead icon={byKey.get(drag.kind)!.icon} look={byKey.get(drag.kind)!.look} />} name={nameOf(drag.kind)} />
+      )}
+    </div>
+  );
+}
+
+function FoldButton({ open, onClick }: { open: boolean; onClick: () => void }) {
+  return <button className="link board-fold" aria-label={open ? "Fold" : "Unfold"} aria-expanded={open} onClick={onClick}>{open ? "▾" : "▸"}</button>;
+}
+
+// What's being dragged, as a small card under (mouse) or above (finger) the pointer: the same on boards
+// and diagrams (owner, 12 Dec: "Apply this to diagrams as well").
+export function DragThumb({ x, y, touch, icon, name }: { x: number; y: number; touch: boolean; icon?: React.ReactNode; name: string }) {
+  return (
+    <div className={"drag-thumb" + (touch ? " finger" : "")} style={touch ? { left: x, top: y - 56 } : { left: x + 12, top: y + 12 }}>
+      {icon}<span>{name}</span>
     </div>
   );
 }

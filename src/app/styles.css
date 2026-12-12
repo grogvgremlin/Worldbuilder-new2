@@ -847,3 +847,15 @@ fieldset.locked:disabled .field-rows .field-row-open { display: flex; }
 .icon-mark-symbol { pointer-events: none; }
 .place-head .icon-field .icon-button { width: 52px; height: 52px; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: var(--panel); }
 .place-head .icon-field .icon-preview { width: 40px; height: 40px; }
+
+/* Dragging (owner, 12 Dec: "outline then thumbnail going to move with drag once it's activated") */
+.board-chip.lifted { opacity: 1; border-style: solid; outline: 2px solid var(--accent, #b0412e); outline-offset: 1px; animation: drag-ready .25s ease-out; }
+.template-board.dragging .board-chip.lifted { opacity: .45; outline-style: dashed; animation: none; }
+@keyframes drag-ready { from { transform: scale(1); } 50% { transform: scale(1.06); } to { transform: scale(1); } }
+.drag-thumb { position: fixed; z-index: 1000; pointer-events: none; display: flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 10px; background: var(--ground); border: 2px solid var(--accent, #b0412e); box-shadow: 0 6px 16px rgba(0,0,0,.28); font-weight: 600; font-size: .92rem; white-space: nowrap; max-width: 70vw; overflow: hidden; text-overflow: ellipsis; }
+.drag-thumb.finger { transform: translateX(-50%) scale(1.05); }
+.drag-thumb .kind-lead { display: inline-flex; }
+.drag-ready { outline: 2px solid var(--accent, #b0412e); outline-offset: 1px; border-radius: 6px; opacity: .55; }
+.board-fold { margin-right: 4px; font-size: .95em; min-width: 1.4em; }
+.board-box.folded { min-height: 0; }
+.board-box.folded h4 { margin-bottom: 0; }

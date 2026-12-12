@@ -16,6 +16,8 @@ import type { Item, LinkKind, ThingKind } from "../../../items/items";
 import { LinkKindScreen, ThingKindScreen } from "./KindScreens";
 import { FeatureList } from "./FeatureScreen";
 import { EventList, ModelList } from "./EventScreens";
+import { TemplateList } from "./event-template-screen";
+import { templatesIn } from "../../../world/event-layers";
 import { featuresIn, linkKindsIn, linksIn, newLinkKind, newThingKind, removeThingKind, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
 import { SwipeRow } from "../../swipe";
 import type { AppData } from "../../app-data";
@@ -72,13 +74,13 @@ function OrderArrows({ onMove }: { onMove: (by: number) => void }) {
 //   - Events: events, and the models their journeys are worked out by (owner, 9 Dec: "Put events in
 //     their own place in kinds for now").
 // Each kind opens its card; Add goes straight to a new card, saved once it has a name.
-type KindsTab = "field-packages" | "templates" | "containers" | "features" | "packages" | "networks" | "connector-templates" | "events" | "models" | "model-packages";
+type KindsTab = "field-packages" | "templates" | "containers" | "features" | "packages" | "networks" | "connector-templates" | "events" | "event-templates" | "models" | "model-packages";
 type Side = "items" | "connectors" | "features" | "events";
 const TABS: Record<Side, [KindsTab, string][]> = {
   items: [["templates", "Item templates"], ["containers", "Containers"], ["field-packages", "Field packages"]],
   connectors: [["networks", "Network types"], ["connector-templates", "Connector item templates"]],
   features: [["features", "Features"], ["packages", "Packages"]],
-  events: [["events", "Events"], ["models", "Models"], ["model-packages", "Model packages"]],
+  events: [["events", "Events"], ["event-templates", "Event templates"], ["models", "Models"], ["model-packages", "Model packages"]],
 };
 // The old connector feature tabs (remembered from before 7 Dec) open the one list.
 const OLD_TABS: Record<string, KindsTab> = { "connector-features": "features", "connector-packages": "packages" };
@@ -187,6 +189,10 @@ function Kinds({ data, nav, world, save }: Part) {
       {tab === "events" && (
         <ListOrBoard id={`${world}|events`} list={<EventList data={data} nav={nav} world={world} />} newButton={<button onClick={() => nav.open({ name: "new-event", world })}>+ New event (a journey)</button>}
           board={() => storedSource(world, "events", data.items, eventsIn(data.items, world).map((e) => ({ key: e.key, name: e.name, icon: "🧭" })).sort(byName), "All events", (key) => nav.open({ name: "event", key }))} data={data} save={save} />
+      )}
+      {tab === "event-templates" && (
+        <ListOrBoard id={`${world}|event-templates`} list={<TemplateList data={data} nav={nav} world={world} />} newButton={<button onClick={() => nav.open({ name: "new-event-template", world })}>+ New event template</button>}
+          board={() => storedSource(world, "event-templates", data.items, templatesIn(data.items, world).map((t) => ({ key: t.key, name: t.name, icon: "▤" })).sort(byName), "All event templates", (key) => nav.open({ name: "event-template", key }))} data={data} save={save} />
       )}
       {(tab === "models" || tab === "model-packages") && (
         <ListOrBoard key={tab} id={`${world}|${tab}`} list={<ModelList data={data} nav={nav} world={world} show={tab === "models" ? "models" : "packages"} />} newButton={<button onClick={() => nav.open({ name: "new-model", world, ...(tab === "model-packages" ? { asPackage: true } : {}) })}>{tab === "models" ? "+ New model" : "+ New model package"}</button>}

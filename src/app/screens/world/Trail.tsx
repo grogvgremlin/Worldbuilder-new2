@@ -83,6 +83,7 @@ function labelOf(screen: Screen, data: AppData): string {
     case "feature":
     case "model":
     case "event":
+    case "event-template":
     case "field-package":
       return nameOf(screen.key);
     case "new-feature":
@@ -90,6 +91,7 @@ function labelOf(screen: Screen, data: AppData): string {
     case "new-item":
     case "new-model":
     case "new-event":
+    case "new-event-template":
     case "new-field-package":
       return "New";
     case "link": {

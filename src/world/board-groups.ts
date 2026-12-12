@@ -8,7 +8,7 @@
 
 import type { Item, Sandbox } from "../items/items";
 
-export type Board = "templates" | "feature-packages" | "field-packages" | "events" | "models" | "model-packages";
+export type Board = "templates" | "feature-packages" | "field-packages" | "events" | "event-templates" | "models" | "model-packages";
 export type BoardGroup = { key: string; name: string; kinds: string[] };
 
 function worldOf(items: Item[], world: string): Sandbox | undefined {

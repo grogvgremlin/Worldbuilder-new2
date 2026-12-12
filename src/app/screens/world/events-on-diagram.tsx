@@ -7,6 +7,7 @@
 // … have the base tick setting somewhere? … round the point used to 2dp".
 // A dot goes along its connector as drawn (the curve), by how much of the stretch is done at that time;
 // while waiting it sits where the stretch starts.
+import { effectiveJourney } from "../../../world/event-layers";
 import { useEffect, useRef, useState } from "react";
 import type { Item, Journey, WorldEvent } from "../../../items/items";
 import { workOutJourney, type JourneyResult, type Leg } from "../../../world/journeys";
@@ -25,7 +26,7 @@ const SPEEDS = [0.5, 1, 1.5, 2, 4, 8];
 
 // Each event shown, worked out.
 export function eventRuns(items: Item[], keys: string[]): EventRun[] {
-  return items.filter((i): i is WorldEvent => i.kind === "event" && keys.includes(i.key) && !!i.journey).map((event) => ({ event, result: workOutJourney(items, event.journey!), places: event.journey!.places }));
+  return items.filter((i): i is WorldEvent => i.kind === "event" && keys.includes(i.key) && !!i.journey).map((event) => ({ event: { ...event, journey: effectiveJourney(items, event.journey!) }, result: workOutJourney(items, event.journey!), places: event.journey!.places }));
 }
 
 // Every place on the events' routes.

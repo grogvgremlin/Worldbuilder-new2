@@ -6,7 +6,7 @@
 import { FieldPackageScreen } from "./screens/world/field-package-screen";
 import { useEffect, useState } from "react";
 import { AppData, type Draft } from "./app-data";
-import type { Feature, LinkKind, WorldEvent } from "../items/items";
+import type { EventTemplate, Feature, LinkKind, WorldEvent } from "../items/items";
 import type { TabId } from "../packages/package-sheets";
 import { LibraryScreen } from "./screens/LibraryScreen";
 import { GameScreen } from "./screens/GameScreen";
@@ -34,6 +34,7 @@ import { LinkKindScreen, ThingKindScreen } from "./screens/world/KindScreens";
 import { FeatureScreen } from "./screens/world/FeatureScreen";
 import { LinkScreen } from "./screens/world/LinkScreen";
 import { EventScreen, ModelScreen } from "./screens/world/EventScreens";
+import { EventTemplateScreen } from "./screens/world/event-template-screen";
 import { newFeature, worldOf } from "../world/world";
 import { WorldBar } from "./screens/world/Trail";
 
@@ -70,7 +71,9 @@ export type Screen =
   | { name: "new-field-package"; world: string }
   | { name: "event"; key: string; edit?: boolean }
   | { name: "event-diagram"; key: string }
-  | { name: "new-event"; world: string; draft?: Partial<WorldEvent> };
+  | { name: "new-event"; world: string; draft?: Partial<WorldEvent> }
+  | { name: "event-template"; key: string; edit?: boolean }
+  | { name: "new-event-template"; world: string; draft?: Partial<EventTemplate> };
 
 // `replace`: this screen swapped for another, so Back skips it (stepping through a view's items: owner, 8 Dec).
 export type Nav = { open: (s: Screen) => void; back: () => void; home: () => void; popTo: (index: number) => void; replace: (s: Screen) => void };
@@ -242,6 +245,10 @@ function render(screen: Screen, data: AppData, nav: Nav, draft: Draft | null, se
       return <EventDiagramScreen key={screen.key} data={data} nav={nav} eventKey={screen.key} />;
     case "new-event":
       return <EventScreen key="new" data={data} nav={nav} world={screen.world} draft={screen.draft} holder={screen} />;
+    case "event-template":
+      return <EventTemplateScreen key={screen.key} data={data} nav={nav} templateKey={screen.key} startEditing={screen.edit} />;
+    case "new-event-template":
+      return <EventTemplateScreen key="new" data={data} nav={nav} world={screen.world} draft={screen.draft} holder={screen} />;
     case "library":
       return <LibraryScreen data={data} nav={nav} onDraft={(d) => (setDraft(d), nav.open({ name: "draft" }))} />;
     case "game":

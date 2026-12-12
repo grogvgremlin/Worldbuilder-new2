@@ -9,7 +9,7 @@ import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
 import { addReadyMadeModels, modelsIn, workOutJourney } from "../src/world/journeys";
 import { journeyLiveSetup, setSlotInput, setupOfPackage } from "../src/world/model-setup";
-import { differsHere, effectiveJourney, followersOf, linkedToPackage, linkedToTemplate, lowerOf, ownPatch, topBoxOf } from "../src/world/event-layers";
+import { differsHere, effectiveJourney, followersOf, linkedToPackage, linkedToTemplate, lowerOf, ownPatch, templateJourneyFrom, topBoxOf } from "../src/world/event-layers";
 
 const W = "mine";
 const key = (name: string) => `${W}.thing.${name}`;
@@ -165,5 +165,21 @@ describe("a template is the lower part, and points at a package", () => {
     expect(linked.what).toBeUndefined();
     expect(workOutJourney(w.items, linked).end).toBeCloseTo(workOutJourney(w.items, j).end!, 6);
     expect(followersOf([...w.items, { key: "e", kind: "event", world: W, name: "E", journey: linked }], t.key).map((i) => i.key)).toEqual(["e"]);
+  });
+
+  it("an event following a template saved as a template: still following the package, with every difference", () => {
+    const w = world();
+    const pkg = boxed(w);
+    const t = template(w, pkg.key, { setupDiffs: [{ slot: "m1", name: "lowest", input: { name: "lowest", value: "3" } }], slice: "1/8" });
+    const j = w.journey({ template: t.key, splitAll: false, setupDiffs: [{ slot: "m1", name: "slowing", input: { name: "slowing", value: "4" } }] });
+    const saved = templateJourneyFrom(w.items, j);
+    expect(saved.setupFrom).toBe(pkg.key);
+    expect([saved.slice, saved.splitAll, saved.what]).toEqual(["1/8", false, key("bob")]);
+    const t2: EventTemplate = { ...t, key: `${W}.event-template.two`, name: "Two", journey: saved };
+    w.set([...w.items, t2]);
+    const linked = { ...j, ...linkedToTemplate(t2.key) };
+    const live = journeyLiveSetup(w.items, linked);
+    expect([flat(live, "slowing"), flat(live, "lowest")]).toEqual(["4", "3"]);
+    expect(workOutJourney(w.items, linked).end).toBeCloseTo(workOutJourney(w.items, j).end!, 6);
   });
 });

@@ -15,7 +15,7 @@
 // now. The engine and the screens read that; changes are written back as differences (`ownPatch`).
 
 import type { EventTemplate, Item, Journey, JourneyValue, Model, TopBox } from "../items/items";
-import { journeyLiveSetup, setupOfPackage } from "./model-setup";
+import { diffsBetween, followedSetup, follows, journeyLiveSetup, setupOfPackage } from "./model-setup";
 
 // The event card's top box (a package's fields), and its lower part (a template's).
 export const TOP_FIELDS = ["setupFrom", "setup", "setupFollows", "setupDiffs", "models", "bindings", "waitModel", "values", "splitAll", "slice", "sliceBy"] as const;
@@ -206,6 +206,41 @@ export function lowerOf(items: Item[], j: Journey): Partial<Journey> {
   const out: Partial<Journey> = {};
   for (const f of LOWER_FIELDS) if (eff[f] !== undefined) (out as Record<string, unknown>)[f] = structuredClone(eff[f]);
   return out;
+}
+
+// A level's top box to keep on a template saved from it (owner, 12 Dec: "an event should have the ability to
+// do the same for a template"): still following the package it follows (directly or through its template),
+// with the differences it comes to; with no package, its set-up as it works out, its own.
+export function topToKeep(items: Item[], j: Journey, depth = 0): Partial<Journey> {
+  const parent = topParent(items, j);
+  const own: Partial<Journey> = {};
+  for (const f of TOP_FIELDS) if (j[f] !== undefined) (own as Record<string, unknown>)[f] = structuredClone(j[f]);
+  if (!parent || parent.via === "package" || depth > DEPTH) return own;
+  const above = topToKeep(items, parent.journey, depth + 1);
+  const out: Partial<Journey> = {};
+  for (const f of TOP_CHOICES) {
+    const v = j[f] ?? above[f];
+    if (v !== undefined) (out as Record<string, unknown>)[f] = v;
+  }
+  const values = mergeValues(above.values, j.values);
+  if (values) out.values = values;
+  const models = union(above.models, j.models);
+  if (models) out.models = models;
+  const live = journeyLiveSetup(items, j);
+  if (above.setupFrom && follows(j) && follows({ places: [], links: [], ...above })) {
+    out.setupFrom = above.setupFrom;
+    const base = followedSetup(items, { places: [], links: [], setupFrom: above.setupFrom });
+    if (base && live) out.setupDiffs = diffsBetween(base, live);
+  } else if (live) {
+    out.setup = live;
+    out.setupFollows = false;
+  }
+  return out;
+}
+
+// A template saved from a level: its lower part as it works out, its top box as above. No route.
+export function templateJourneyFrom(items: Item[], j: Journey): Journey {
+  return { places: [], links: [], ...lowerOf(items, j), ...topToKeep(items, j) };
 }
 
 // The top box following a package from now, with nothing of its own (Link to it).

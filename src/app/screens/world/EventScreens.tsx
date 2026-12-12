@@ -60,8 +60,10 @@ export function EventList({ data, nav, world }: { data: AppData; nav: Nav; world
   );
 }
 
-export function ModelList({ data, nav, world }: { data: AppData; nav: Nav; world: string }) {
-  const models = modelsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
+// Models and model packages each have their own tab (owner, 12 Dec: "model packages should be split in the
+// same way as features and their packages").
+export function ModelList({ data, nav, world, show = "models" }: { data: AppData; nav: Nav; world: string; show?: "models" | "packages" }) {
+  const models = modelsIn(data.items, world).filter((m) => (m.measure === "package") === (show === "packages")).sort((a, b) => a.name.localeCompare(b.name));
   const missing = missingReadyMade(data.items, world);
   const used = (m: Model) => eventsIn(data.items, world).filter((e) => usesModel(e.journey, m.key, data.items)).length;
   const remove = async (m: Model) => {
@@ -71,7 +73,7 @@ export function ModelList({ data, nav, world }: { data: AppData; nav: Nav; world
   };
   return (
     <>
-      <p className="sub">How a journey is worked out: how fast (a formula over its inputs and t, the time since setting off) and how far (along each connector's length, or by places); how long a stop takes; and values carried along (weariness, money) that the others can read. Your own, to change and play with; copy one as a start for another.</p>
+      {show === "packages" ? <p className="sub">Several models that go together (a speed and the weariness it reads), added to a journey in one go.</p> : <p className="sub">How a journey is worked out: how fast (a formula over its inputs and t, the time since setting off) and how far (along each connector's length, or by places); how long a stop takes; and values carried along (weariness, money) that the others can read. Your own, to change and play with; copy one as a start for another.</p>}
       {models.length === 0 && <p className="sub">None yet.</p>}
       <ul className="list kind-rows">
         {models.map((m) => (
@@ -86,7 +88,7 @@ export function ModelList({ data, nav, world }: { data: AppData; nav: Nav; world
         ))}
       </ul>
       <div className="buttons">
-        <button onClick={() => nav.open({ name: "new-model", world })}>+ New model</button>
+        {show === "packages" ? <button onClick={() => nav.open({ name: "new-model", world, asPackage: true })}>+ New model package</button> : <button onClick={() => nav.open({ name: "new-model", world })}>+ New model</button>}
         {missing.length > 0 && <button onClick={() => data.setItems(addReadyMadeModels(data.items, world))}>+ Add the ready-made ones ({missing.map((m) => m.name).join(", ")})</button>}
       </div>
     </>
@@ -130,12 +132,12 @@ function useDraftCard<T extends Model | WorldEvent>(data: AppData, nav: Nav, key
 
 // --- A model's card ----------------------------------------------------------------------------------
 
-export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, token, holder }: { data: AppData; nav: Nav; modelKey?: string; world?: string; copyOf?: string; startEditing?: boolean; token?: string; holder?: object }) {
+export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, token, holder, asPackage }: { data: AppData; nav: Nav; modelKey?: string; world?: string; copyOf?: string; startEditing?: boolean; token?: string; holder?: object; asPackage?: boolean }) {
   const [draft] = useState<Model | undefined>(() => {
     if (modelKey) return undefined;
     const source = data.items.find((i): i is Model => i.kind === "model" && i.key === copyOf);
     if (source) return { ...structuredClone(source), key: "", name: "" };
-    return newModel(data.items, world ?? "", "");
+    return newModel(data.items, world ?? "", "", asPackage ? { measure: "package", rate: "", inputs: [], has: [] } : {});
   });
   const { item: model, isDraft, change } = useDraftCard<Model>(data, nav, modelKey, draft, "model", token, holder);
   const { editing, bar } = useCardEdit(data, isDraft, startEditing, modelKey, () => nav.back());

@@ -2,7 +2,9 @@
 // configuration in the app"). Design: design/world-structure.md §2 (kinds are world content; their
 // fields are offered, not exclusive; several kinds per thing), §3 (each link kind declared once:
 // direction, hierarchy, what it expects at each end; the app warns, never blocks).
-import { groupsOfKind } from "../../../world/kind-groups";
+import { groupsOfKind, kindGroupsOf } from "../../../world/kind-groups";
+import { setGroupsOf } from "../../../world/board-groups";
+import { MultiPick } from "./multi-pick";
 import { ChildCards } from "./child-cards";
 import { useEffect, useRef, useState } from "react";
 import type { Feature, Item, LinkKind, ThingKind } from "../../../items/items";
@@ -112,8 +114,14 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
         </select>
       </label>
       <label className="choice"><input type="checkbox" checked={!!kind.tucked} onChange={() => change({ tucked: kind.tucked ? undefined : true })} /> <span>Tuck away in Kinds: a generic parent, left out of the lists unless asked (its flavours still show)</span></label>
-      {!isDraft && groupsOfKind(data.items, kind.world, kind.key).length > 0 && <p className="sub">In the groups {groupsOfKind(data.items, kind.world, kind.key).map((g) => g.name).join(", ")} (Kinds → Board).</p>}
       </Locked>
+      {/* Its groups, several at once (owner, 12 Dec: "allow it to select multiple, add the same to items builds"). */}
+      {!isDraft && (editing ? (
+        <div className="field">
+          <MultiPick label="In groups" options={kindGroupsOf(data.items, kind.world).map((g) => ({ key: g.key, name: g.name }))} none="(none: Kinds → Board makes groups)" chosen={groupsOfKind(data.items, kind.world, kind.key).map((g) => g.key)}
+            set={(groups) => save(setGroupsOf(data.items, kind.world, "templates", kind.key, groups))} />
+        </div>
+      ) : groupsOfKind(data.items, kind.world, kind.key).length > 0 && <p className="sub">In the groups {groupsOfKind(data.items, kind.world, kind.key).map((g) => g.name).join(", ")}.</p>)}
       {flavours.length > 0 && (
         <p className="sub">Its flavours: {flavours.map((f, n) => <span key={f.key}>{n > 0 && ", "}<button className="link" onClick={() => nav.open({ name: "thing-kind", key: f.key })}>{f.name}</button></span>)}</p>
       )}

@@ -492,6 +492,9 @@ export const Sandbox = z.strictObject({
   // sort to broadly categorise them … templates may be part of more than 1 group"): only how Kinds
   // shows them. kind-groups.ts.
   kindGroups: z.array(z.strictObject({ key: z.string(), name: z.string(), kinds: z.array(z.string()) })).optional(),
+  // The same groups on the other Kinds boards (owner, 12 Dec: packages, events, models, model packages
+  // "get the board view as well"), by board. board-groups.ts.
+  boardGroups: z.record(z.string(), z.array(z.strictObject({ key: z.string(), name: z.string(), kinds: z.array(z.string()) }))).optional(),
   // Where boxes were dragged in the Diagram (owner, 25 Nov: arrange by hand), per tree and per
   // direction. A box with no position here is laid out automatically. Only how it's drawn.
   diagrams: z.array(z.strictObject({
@@ -932,6 +935,9 @@ export const Feature = z.strictObject({
   on: z.array(z.enum(["items", "connectors"])).optional(),
   for: z.enum(["items", "connectors"]).optional(),
   in: z.string().optional(), // a group or feature: the group it sits in
+  // Other types it's in too (owner, 12 Dec: types "the same sort of thing" as template groups, a feature in
+  // several). Read with featureTypes (features.ts).
+  alsoIn: z.array(z.string()).optional(),
   // A feature can be a flavour of another (owner, 10 Dec: "Gate house a subclass of wall"): it has the
   // parent's fields (less those hidden here, "parent|field") and its own, and is taken wherever the
   // parent is named. feature-flavours.ts.

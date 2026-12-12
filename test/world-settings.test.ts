@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import type { Item, Journey, Model, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
-import { modelsIn, workOutJourney } from "../src/world/journeys";
+import { workOutJourney } from "../src/world/journeys";
+import { modelsIn } from "../src/world/models";
 import { playSpeeds, playSteps, playTick, setWorldSettings, STARTING_VARIABLES, worldSettings, withWorldVariables } from "../src/world/world-settings";
 
 const W = "mine";
@@ -67,7 +68,7 @@ describe("a world's settings", () => {
 
   it("waits are worked out in the same slices: the event's where it slices time, else the world's", async () => {
     const { items, journey } = world();
-    const { addReadyMadeModels } = await import("../src/world/journeys");
+    const { addReadyMadeModels } = await import("../src/world/models");
     let all = addReadyMadeModels(items, W);
     const weary = modelsIn(all, W).find((m) => m.name === "Weariness, carried")!;
     const rest = modelsIn(all, W).find((m) => m.name === "Rest at stops")!;

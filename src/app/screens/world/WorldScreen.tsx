@@ -11,7 +11,7 @@ import { useState, type ReactNode } from "react";
 import { Board, type BoardSource } from "./board";
 import { featureSource, storedSource } from "./board-sources";
 import { fieldPackagesIn } from "../../../world/field-lists";
-import { eventsIn, modelsIn } from "../../../world/journeys";
+import { eventsIn, modelsIn } from "../../../world/models";
 import type { Item, LinkKind, ThingKind } from "../../../items/items";
 import { LinkKindScreen, ThingKindScreen } from "./KindScreens";
 import { FeatureList } from "./FeatureScreen";

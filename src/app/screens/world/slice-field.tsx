@@ -1,7 +1,7 @@
 // How finely a journey is worked out (owner, 12 Dec: "where do I see and change this 1/256 - can you put a
 // setting on each model's card as well (alongside which variable is sliced)"). Engine: slicingFor in
 // src/world/journeys.ts.
-import { readSlice } from "../../../world/journeys";
+import { readSlice } from "../../../world/slices";
 import { TextBox } from "./text-box";
 
 // A slice's size, and whether time or distance is sliced. On a model's card and an event's; blank: as above.

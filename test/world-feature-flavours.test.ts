@@ -6,7 +6,7 @@ import type { Feature, Item, Thing } from "../src/items/items";
 import { newFeature, newThing, newWorld } from "../src/world/world";
 import { featureFieldsOffered, featureLineKeys, makeFeatureItsOwn, setFeatureFlavourOf } from "../src/world/feature-flavours";
 import { activateFeature, appliesTo, featureMisfits, featureOf, featuresOf } from "../src/world/features";
-import { featuresAtNode } from "../src/world/journeys";
+import { featuresAtNode } from "../src/world/journey-inputs";
 
 const W = "mine";
 

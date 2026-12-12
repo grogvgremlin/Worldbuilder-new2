@@ -12,7 +12,8 @@ import type { Item, Journey, Model, ModelSlot } from "../../../items/items";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import type { Choice } from "../../../world/movers";
-import { addReadyMadeModels, missingReadyMade, modelsIn, type JourneyResult } from "../../../world/journeys";
+import { type JourneyResult } from "../../../world/journeys";
+import { addReadyMadeModels, missingReadyMade, modelsIn } from "../../../world/models";
 import { bindJourneyModel, groupOrder, HOW_FAST, JOURNEY, journeyModelKeys, modelGroups, PACKAGES, WAIT, type Wire } from "../../../world/journey-models";
 import { diffsBetween, followedSetup, follows, journeyDiffs, journeyLiveSetup, setupFrom, setupModels, setupOrigin, withDiffs } from "../../../world/model-setup";
 import { differsHere, effectiveJourney, linkedToPackage, ownPatch, samePackages, topBoxOf, topParent } from "../../../world/event-layers";
@@ -22,7 +23,7 @@ import { SetupBox } from "./setup-box";
 import { PickField, Sub, ValueBoxes } from "./journey-settings";
 import { Locked } from "./card-edit";
 import { SliceField } from "./slice-field";
-import { sliceWords, slicingFor } from "../../../world/journeys";
+import { sliceWords, slicingFor } from "../../../world/slices";
 import { modelOf, itemName } from "../../../world/lookups";
 
 const ALL = "All";

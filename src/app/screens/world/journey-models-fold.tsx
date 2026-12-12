@@ -68,7 +68,7 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
     if (!m) return set({ setup: undefined, setupFrom: undefined, models: keepWait, model: undefined, waitModel: undefined, carried: undefined });
     const before = setup ? setupModels(data.items, setup) : [];
     const next = m.measure === "package" ? setupOfPackage(data.items, m) : setupFrom(m, (name) => before.find((x) => x.key !== m.key && outputOf(x) === name));
-    set({ setup: next, setupFrom: m.measure === "package" ? m.key : undefined, models: [m.key, ...keepWait.filter((k) => k !== m.key)], model: undefined, waitModel: undefined, carried: undefined });
+    set({ setup: next, setupFrom: m.measure === "package" ? m.key : undefined, ...(m.measure === "package" ? { splitAll: m.splitAll } : {}), models: [m.key, ...keepWait.filter((k) => k !== m.key)], model: undefined, waitModel: undefined, carried: undefined });
   };
   const chooseWait = (key: string | undefined) => {
     const rest = keys.filter((k) => all.find((x) => x.key === k)?.measure !== "wait");
@@ -97,6 +97,13 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
           set={(top) => set({ setup: top, models: [...new Set([topKey ?? top.model, ...keys.filter((k) => all.find((x) => x.key === k)?.measure === "wait")])], model: undefined, waitModel: undefined, carried: undefined })} />
       )}
       {!setup && <p className="sub">None yet: choose one above.</p>}
+      {/* The top of the split settings (owner, 12 Dec): network types, item types and each connector can change it. */}
+      <Locked editing={editing}>
+        <label className="choice">
+          <input type="checkbox" checked={!!j.splitAll} onChange={() => set({ splitAll: !j.splitAll || undefined })} />
+          <span>Split every connector at what sits on it <span className="sub">· each becomes a stop with its own settings; a network type, item type or connector can change this</span></span>
+        </label>
+      </Locked>
       <PickField nav={nav} label="Wait at places" editing={editing} value={wait?.key} none="(no wait model: only the waits set on places)" options={waits.map((m) => ({ key: m.key, name: m.name }))} screen="model" set={chooseWait} />
       {wait && wait.inputs.length > 0 && (
         <Sub title={`Values: ${wait.name}`} changed={wait.inputs.some((i) => (j.values ?? []).some((v) => v.input === i.name))}>
@@ -109,7 +116,7 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
 }
 
 // A journey from before set-ups: its tree as its list wired it (how fast, then what fed each name).
-function derivedSetup(wires: Wire[]): ModelSlot | undefined {
+export function derivedSetup(wires: Wire[]): ModelSlot | undefined {
   const top = wires.find((w) => w.reader === JOURNEY && w.variable === HOW_FAST)?.model;
   return top ? setupFrom(top, (name, reader) => wires.find((w) => w.reader === reader.key && w.variable === name)?.model) : undefined;
 }

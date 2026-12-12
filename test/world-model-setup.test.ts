@@ -117,3 +117,45 @@ describe("a package's set-up", () => {
     expect(setupOfPackage(w.items, stored)?.inputs?.find((i) => i.name === "speed")?.value).toBe("20");
   });
 });
+
+describe("settings at each level (owner, 12 Dec)", () => {
+  it("a stretch's own set-up: its model and flat values on that stretch only", () => {
+    const w = world();
+    const speed = w.model("Speed");
+    const base = w.journey({ setup: { id: "m1", model: speed.key } });
+    const own = setSlotInput({ id: "m1", model: speed.key }, "m1", "base_speed", { value: "5" });
+    const j = { ...base, stretches: [{ link: base.links[2], setup: own }] };
+    const r = workOutJourney(w.items, j);
+    expect(r.legs[2].end! - r.legs[2].start!).toBeCloseTo(5, 6); // 25 at 5
+    expect(r.legs[0].end! - r.legs[0].start!).toBeCloseTo(1, 6); // 10 at 10, as the journey
+  });
+
+  it("a stretch's own set-up reads the journey's carried weariness", () => {
+    const w = world();
+    const slowed = w.model("Speed, slowed by weariness");
+    const weary = w.model("Weariness, carried");
+    const setup = setupFrom(slowed, (name) => (name === "weariness" ? weary : undefined));
+    const base = w.journey({ setup });
+    const own = setSlotInput(setup, "m1", "lowest", { value: "1" });
+    const a = workOutJourney(w.items, base);
+    const b = workOutJourney(w.items, { ...base, stretches: [{ link: base.links[2], setup: own }] });
+    expect(b.legs[2].end).toBeCloseTo(a.legs[2].end!, 6); // lowest never reached here: the same
+    expect(b.carried.plan).toHaveLength(1);
+  });
+});
+
+describe("split at what sits on a connector, by level (owner, 12 Dec)", () => {
+  it("the point, then the stretch, then the sitter's item type, then the network type, then the journey", async () => {
+    const { splitsAt } = await import("../src/world/journeys");
+    const link = { key: "l", kind: "link", world: W, from: "a", to: "b", linkKind: "road" } as unknown as import("../src/items/items").Link;
+    const bell = { key: "bell", kind: "thing", world: W, name: "Bell", kinds: [], fields: [] } as Item;
+    const road = { key: "road", kind: "link-kind", world: W, name: "road", hierarchy: "none", fields: [] } as unknown as Item;
+    const items = [link, bell, road] as Item[];
+    const base = { places: ["a", "b"], links: ["l"] };
+    expect(splitsAt(items, base, link, "bell")).toBe(false);
+    expect(splitsAt(items, { ...base, splitAll: true }, link, "bell")).toBe(true);
+    expect(splitsAt(items, { ...base, splitAll: true, networks: [{ networkType: "road", split: "no" }] }, link, "bell")).toBe(false);
+    expect(splitsAt(items, { ...base, networks: [{ networkType: "road", split: "no" }], stretches: [{ link: "l", split: "yes" }] }, link, "bell")).toBe(true);
+    expect(splitsAt(items, { ...base, stretches: [{ link: "l", split: "yes", noSplitAt: ["bell"] }] }, link, "bell")).toBe(false);
+  });
+});

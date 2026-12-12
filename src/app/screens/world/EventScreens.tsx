@@ -29,7 +29,7 @@ import { FormulaBox, NamesToHand } from "./formula-box";
 import { namesToHand, readLine, writeLine, type NameToHand } from "../../../world/model-lines";
 import { carriedFormulas, carriedNamesIn } from "../../../world/carried";
 import { addJourneyModel, journeyModelKeys, journeyPool, outputClash, outputOf } from "../../../world/journey-models";
-import { JourneyModels } from "./journey-models-fold";
+import { derivedSetup, JourneyModels } from "./journey-models-fold";
 
 // --- The lists, under Kinds → Events --------------------------------------------------------------
 
@@ -296,6 +296,13 @@ function PackageSetup({ data, nav, model, change, editing }: { data: AppData; na
           save(m ? setupFrom(m, (name) => before.find((x) => x.key !== m.key && outputOf(x) === name)) : undefined);
         }} />
       {setup && <SetupBox items={data.items} nav={nav} top={setup} set={save} editing={editing} models={all} />}
+      {/* Owner, 12 Dec: splitting "should be a top level setting (and in the model itself)". */}
+      <Locked editing={editing}>
+        <label className="choice">
+          <input type="checkbox" checked={!!model.splitAll} onChange={() => change({ splitAll: !model.splitAll || undefined })} />
+          <span>Split every connector at what sits on it <span className="sub">· a journey taking this package starts this way</span></span>
+        </label>
+      </Locked>
       {model.setup && editing && <div className="buttons"><button onClick={() => change({ setup: undefined })}>Work it out from the models again</button></div>}
     </CardFold>
   );
@@ -419,6 +426,7 @@ export function EventScreen({ data, nav, eventKey, world, draft: given, startEdi
 function JourneyPart({ data, nav, event, journey: j, set, editing, holder }: { data: AppData; nav: Nav; event: WorldEvent; journey: Journey; set: (patch: Partial<Journey>) => void; editing: boolean; holder?: object }) {
   const world = event.world;
   const result = workOutJourney(data.items, j);
+  const topSetup = j.setup ?? derivedSetup(result.wires); // what each level starts from
   // What's made from here is picked on the event: the saved one, or the draft held for when you're back.
   const newMover = () => nav.open({ name: "new-item", world, title: "Something that moves, for this journey", token: whenMade(onEvent(event, holder, (_, key) => ({ what: key }), true)) });
   const newTransport = () => nav.open({ name: "new-item", world, title: "A transport, for this journey", token: whenMade(onEvent(event, holder, (_, key) => ({ transport: key }))) });
@@ -447,7 +455,7 @@ function JourneyPart({ data, nav, event, journey: j, set, editing, holder }: { d
 
       {/* Above the route (owner, 9 Dec: "By network type should be further up"). */}
       <CardFold card="event" id="journey-networks" title="By network type">
-        <NetworkSettings data={data} nav={nav} world={world} journey={j} set={set} models={models} editing={editing} />
+        <NetworkSettings data={data} nav={nav} world={world} journey={j} set={set} models={models} editing={editing} topSetup={topSetup} />
       </CardFold>
       <CardFold card="event" id="journey-kinds" title="By item type">
         <KindSettings data={data} nav={nav} world={world} journey={j} set={set} editing={editing} waitModels={waitModels} nodes={nodes} />
@@ -570,7 +578,7 @@ function RouteEditor({ data, nav, event, journey: j, set, result, editing, model
                 </Locked>
               </div>
               <NodeFold data={data} nav={nav} journey={j} place={place} node={node} set={set} editing={editing} waitModels={waitModels} end={n === j.places.length - 1} carried={result.carried} />
-              {n < j.places.length - 1 && <StretchRow data={data} nav={nav} world={world} journey={j} n={n} legs={legsOf(n)} nodes={result.nodes} set={set} setLink={setLink} editing={editing} models={models} waitModels={waitModels} carried={result.carried} />}
+              {n < j.places.length - 1 && <StretchRow data={data} nav={nav} world={world} journey={j} n={n} legs={legsOf(n)} nodes={result.nodes} set={set} setLink={setLink} editing={editing} waitModels={waitModels} carried={result.carried} models={models} topSetup={j.setup ?? derivedSetup(result.wires)} />}
             </li>
           );
         })}
@@ -592,12 +600,6 @@ function RouteEditor({ data, nav, event, journey: j, set, result, editing, model
               {roads.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
             </select>
           </div>
-        )}
-        {j.places.length > 1 && (
-          <label className="choice">
-            <input type="checkbox" checked={!!j.splitAll} onChange={() => set({ splitAll: !j.splitAll || undefined })} />
-            <span>Split every connector at what sits on it <span className="sub">· each becomes a stop with its own settings</span></span>
-          </label>
         )}
         <div className="buttons">
           {/* On the Diagram, showing the networks (owner, 9 Dec): tap the places or connectors in order. */}

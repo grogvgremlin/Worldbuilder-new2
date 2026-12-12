@@ -21,6 +21,7 @@ import type { FieldPackage } from "../../../items/items";
 import type { KnownField } from "../../../world/field-lists";
 import { addFields } from "../../../world/field-lists";
 import { ValueBox, asList } from "./text-box";
+import { SuggestInput } from "./suggest-box";
 
 // Everything a field can say; each place uses the parts it has.
 export type FieldShape = { name: string; about?: string; otherNames?: string[]; words?: string[]; choices?: string[]; byDirection?: boolean; measures?: boolean };
@@ -64,6 +65,9 @@ export function FieldPopup({ title, start, asks, value, valueHint, known, taken,
     setMeasures(!!f.measures);
   };
   const offered = (known ?? []).filter((k) => !(taken ?? []).includes(k.field.name.toLowerCase()));
+  // The words the world's fields use, for each list part.
+  const gather = (part: "otherNames" | "words" | "choices") => [...new Set((known ?? []).flatMap((k) => k.field[part] ?? []))].sort((a, b) => a.localeCompare(b));
+  const words_ = { otherNames: gather("otherNames"), words: gather("words"), choices: gather("choices") };
 
   const save = async () => {
     if (!name.trim()) return setProblem("It needs a name.");
@@ -97,15 +101,16 @@ export function FieldPopup({ title, start, asks, value, valueHint, known, taken,
             </select>
           </label>
         )}
-        <label className="popup-field"><span className="label">Name</span><input className="field-box" autoFocus={!start} value={name} onChange={(e) => setName(e.target.value)} placeholder="depth" /></label>
+        {/* As you type, the world's fields (owner, 12 Dec: "autocomplete in things like the add fields"): one taken fills in its parts. */}
+        <label className="popup-field"><span className="label">Name</span><SuggestInput className="field-box" autoFocus={!start} value={name} setValue={setName} placeholder="depth" options={start ? [] : offered.map((k) => ({ label: k.field.name, note: [k.field.about, k.where.slice(0, 2).join(", ")].filter(Boolean).join(" · ") }))} onPick={fromKnown} /></label>
         <label className="popup-field"><span className="label">Hint</span><input className="field-box" value={about} onChange={(e) => setAbout(e.target.value)} placeholder="what goes in it (in fathoms)" /></label>
         {asks.names !== false && (
           <>
-            <label className="popup-field"><span className="label">Also called</span><input className="field-box" value={otherNames} onChange={(e) => setOtherNames(e.target.value)} placeholder="draught, draft" /></label>
-            <label className="popup-field"><span className="label">Words</span><input className="field-box" value={words} onChange={(e) => setWords(e.target.value)} placeholder="shallow, deep (or a number)" /></label>
+            <label className="popup-field"><span className="label">Also called</span><SuggestInput className="field-box" value={otherNames} setValue={setOtherNames} placeholder="draught, draft" list options={words_.otherNames} /></label>
+            <label className="popup-field"><span className="label">Words</span><SuggestInput className="field-box" value={words} setValue={setWords} placeholder="shallow, deep (or a number)" list options={words_.words} /></label>
           </>
         )}
-        <label className="popup-field"><span className="label">Allowed values</span><input className="field-box" value={choices} onChange={(e) => setChoices(e.target.value)} placeholder="a, b, c (blank: anything)" /></label>
+        <label className="popup-field"><span className="label">Allowed values</span><SuggestInput className="field-box" value={choices} setValue={setChoices} placeholder="a, b, c (blank: anything)" list options={words_.choices} /></label>
         {asks.eachWay && <label className="choice"><input type="checkbox" checked={byDirection} onChange={() => setByDirection(!byDirection)} /> each way: a value for each direction (speed uphill and down)</label>}
         {asks.measures && !byDirection && <label className="choice"><input type="checkbox" checked={measures} onChange={() => setMeasures(!measures)} /> measures position: a place along it is measured by this (length, elevation)</label>}
         {asks.value && !byDirection && (
@@ -243,7 +248,7 @@ function RowValue({ f, values, locked }: { f: FieldShape; values: RowValues; loc
   return (
     <span className="row-value">
       {diff && value ? <span className="diff-mark" title={diff}>◆ </span> : null}
-      <ValueBox value={value} choices={f.choices} placeholder={hint || "value"} onSave={(v) => values.put(f.name, v)} />
+      <ValueBox field={f.name} value={value} choices={f.choices} placeholder={hint || "value"} onSave={(v) => values.put(f.name, v)} />
     </span>
   );
 }

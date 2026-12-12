@@ -1,16 +1,19 @@
 // A text box that saves when you leave it (or press Enter on one line), not on every key, so a
 // long entry isn't written to the device letter by letter.
 import { useEffect, useState } from "react";
+import { SuggestInput, useValueSuggestions, type Suggestion } from "./suggest-box";
 
 // onSave can say no (false): the box goes back to what's saved, so it never shows text that wasn't kept
 // (owner, 12 Dec: "the error messages in models lag").
-export function TextBox({ value, onSave, placeholder, className, multiline, autoFocus, list }: { value: string; onSave: (v: string) => unknown; placeholder?: string; className?: string; multiline?: boolean; autoFocus?: boolean; list?: string }) {
+// `suggest`: what to offer as you type (suggest-box.tsx); `commas`: a list, each part offered on its own.
+export function TextBox({ value, onSave, placeholder, className, multiline, autoFocus, list, suggest, commas }: { value: string; onSave: (v: string) => unknown; placeholder?: string; className?: string; multiline?: boolean; autoFocus?: boolean; list?: string; suggest?: (string | Suggestion)[]; commas?: boolean }) {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
   const done = () => {
     if (text.trim() !== value.trim() && onSave(text.trim()) === false) setText(value);
   };
   if (multiline) return <textarea className={className} value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} onBlur={done} />;
+  if (suggest?.length) return <SuggestInput className={className} value={text} setValue={setText} options={suggest} list={commas} placeholder={placeholder} autoFocus={autoFocus} onBlur={done} onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()} />;
   return (
     <input
       className={className}
@@ -27,8 +30,10 @@ export function TextBox({ value, onSave, placeholder, className, multiline, auto
 
 // A field's value: a dropdown when its kind lists allowed values (owner, 27 Nov), else a text box. A
 // value from before the list (not on it) stays, shown as such, until changed.
-export function ValueBox({ value, choices, placeholder, onSave }: { value: string; choices?: string[]; placeholder?: string; onSave: (v: string) => void }) {
-  if (!choices?.length) return <TextBox className="field-box" value={value} placeholder={placeholder} onSave={onSave} />;
+// `field`: its name, so the values used for it elsewhere in the world are offered as you type (owner, 12 Dec).
+export function ValueBox({ value, choices, placeholder, onSave, field }: { value: string; choices?: string[]; placeholder?: string; onSave: (v: string) => void; field?: string }) {
+  const used = useValueSuggestions();
+  if (!choices?.length) return <TextBox className="field-box" value={value} placeholder={placeholder} onSave={onSave} suggest={field ? used(field) : undefined} />;
   return (
     <select className="field-box" value={value} onChange={(e) => onSave(e.target.value)}>
       <option value="">{placeholder ? `(${placeholder})` : "(none)"}</option>

@@ -35,6 +35,8 @@ import { FeatureScreen } from "./screens/world/FeatureScreen";
 import { LinkScreen } from "./screens/world/LinkScreen";
 import { EventScreen, ModelScreen } from "./screens/world/EventScreens";
 import { EventTemplateScreen } from "./screens/world/event-template-screen";
+import { ValueSuggestions } from "./screens/world/suggest-box";
+import { valuesUsed } from "../world/suggestions";
 import { newFeature, worldOf } from "../world/world";
 import { WorldBar } from "./screens/world/Trail";
 
@@ -193,7 +195,10 @@ export function App({ data }: { data: AppData }) {
                 <button className={screen.name === "data" ? "on" : ""} onClick={() => setStack(() => [{ name: "data" }])}>Data</button>
               </nav>
             )}
-            {render(screen, data, nav, draft, setDraft, refresh, openWorld)}
+            {/* The values used for each field in the open world, offered in every value box (owner, 12 Dec). */}
+            <ValueSuggestions.Provider value={(field) => valuesUsed(data.items, data.openWorld ?? "", field)}>
+              {render(screen, data, nav, draft, setDraft, refresh, openWorld)}
+            </ValueSuggestions.Provider>
           </>
         )}
       </main>

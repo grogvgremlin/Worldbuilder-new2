@@ -3,6 +3,7 @@
 // or the kind goes through the same check as joining; a link that no longer fits says so.
 // Design: design/world-structure.md §3 (direction, carries), §7 (start and end readable on any
 // dated link). Core: src/world/links.ts.
+import { knownFields } from "../../../world/field-lists";
 import { useState } from "react";
 import type { Item, Link, Thing } from "../../../items/items";
 import { changeEnd, fieldsOfLink, linkValue, removeLinkField, setLinkValue, type LinkDirection, changeLink, changeLinkKind, copyLink, linkKindOf, linkKindStyle, linkStyle, removeLink, swapEnds } from "../../../world/links";
@@ -186,7 +187,7 @@ function Carries({ data, nav, link, name, save, editing }: { data: AppData; nav:
   };
   const opened = open && open !== "new" ? fields.find((f) => f.name === open && !f.offered) : undefined;
   const box = (field: string, direction?: LinkDirection) => (
-    <ValueBox value={linkValue(link, field, direction)} choices={fields.find((f) => f.name === field)?.choices} placeholder="e.g. 40 miles, +2" onSave={(v) => save(setLinkValue(data.items, link.key, field, v, direction))} />
+    <ValueBox field={field} value={linkValue(link, field, direction)} choices={fields.find((f) => f.name === field)?.choices} placeholder="e.g. 40 miles, +2" onSave={(v) => save(setLinkValue(data.items, link.key, field, v, direction))} />
   );
   return (
     <CardFold card="link" id="carries" title="What it carries">
@@ -215,7 +216,7 @@ function Carries({ data, nav, link, name, save, editing }: { data: AppData; nav:
         );
       })}
       <div className="buttons"><button onClick={() => setOpen("new")}>+ A field just for this connector…</button></div>
-      {open === "new" && <FieldPopup title="A field just for this connector" asks={{ value: true, eachWay: true }} onClose={() => setOpen(null)} onSave={(f, value) => saveOwn(f, value)} />}
+      {open === "new" && <FieldPopup title="A field just for this connector" known={knownFields(data.items, link.world)} asks={{ value: true, eachWay: true }} onClose={() => setOpen(null)} onSave={(f, value) => saveOwn(f, value)} />}
       {typeField && (() => {
         const owner = linkFieldOwner(data.items, link.linkKind, typeField);
         const def = owner?.fields?.find((x) => x.name === typeField);

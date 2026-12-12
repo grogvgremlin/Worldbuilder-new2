@@ -8,6 +8,8 @@ import { Fragment, useState } from "react";
 import type { Item, Journey, JourneyValue, Link, Model, ModelInput, ModelSlot, Thing, WorldEvent } from "../../../items/items";
 import { follows, journeyDiffs, journeyLiveSetup, setupFrom, setupModels, setupOfPackage } from "../../../world/model-setup";
 import { SetupBox } from "./setup-box";
+import { JourneyGraph } from "./journey-graph-view";
+import { useRemembered } from "./remembered";
 import { routeColour } from "./events-on-diagram";
 import { SliceField } from "./slice-field";
 import { IconField, IconMark } from "./icon-look";
@@ -156,9 +158,18 @@ function useDraftCard<T extends Model | WorldEvent>(data: AppData, nav: Nav, key
   const saved = key ? (data.items.find((i) => i.key === key && i.kind === screen) as T | undefined) : undefined;
   const item = saved ?? local;
   const change = async (patch: Partial<T>) => {
-    if (!item) return;
-    const next = { ...item, ...patch } as T;
-    if (saved) return (await data.setItems(data.items.map((i) => (i.key === saved.key ? next : i))), setChanged((n) => n + 1));
+    // From the item as it is now, not as this screen last drew it (owner, 12 Dec: "every key press it
+    // flicks on and off and doesn't always register"; a sub-model just chosen was lost the same way).
+    const current = saved ? ((data.items.find((i) => i.key === saved.key && i.kind === screen) as T | undefined) ?? item) : item;
+    if (!current) return;
+    const next = { ...current, ...patch } as T;
+    if (saved) {
+      // Drawn at once: the items change before they're written to the device, so the box keeps up.
+      const writing = data.setItems(data.items.map((i) => (i.key === saved.key ? next : i)));
+      setChanged((n) => n + 1);
+      await writing;
+      return;
+    }
     if (!next.name.trim()) return setLocal(next);
     const made = { ...next, key: newKey(data.items, next.world, screen, next.name), name: next.name.trim() } as T;
     rememberBeforeMade(made.key, data.items);
@@ -679,6 +690,7 @@ function JourneyResults({ data, nav, result, nameOf, dot }: { data: AppData; nav
   const num = (v: number | undefined) => (v === undefined ? "?" : plain(Math.round(v * 100) / 100));
   const carriedAt = (index: number) => result.carried.at.find((a) => a.index === index);
   const [openLegs, setOpenLegs] = useState<number[]>([]);
+  const [addsUpAs, setAddsUpAs] = useRemembered<"table" | "graph">("adds-up-as", "table");
   const flipLeg = (n: number) => setOpenLegs(openLegs.includes(n) ? openLegs.filter((x) => x !== n) : [...openLegs, n]);
 
   return (
@@ -703,6 +715,11 @@ function JourneyResults({ data, nav, result, nameOf, dot }: { data: AppData; nav
       )}
       {result.legs.length > 0 && (
         <CardFold card="event" id="journey-adds-up" title="How it adds up" startOpen>
+          <nav className="segments small" aria-label="Show as">
+            <button className={addsUpAs === "table" ? "on" : ""} onClick={() => setAddsUpAs("table")}>Table</button>
+            <button className={addsUpAs === "graph" ? "on" : ""} onClick={() => setAddsUpAs("graph")}>Graph</button>
+          </nav>
+          {addsUpAs === "graph" ? <JourneyGraph result={result} t={t} /> : (
           <div className="grid-wrap">
             <table className="grid journey-table">
               <thead><tr><th>Stretch, and how</th><th>Wait</th><th>Takes</th><th>Arrives</th>{carriedCols.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
@@ -729,6 +746,7 @@ function JourneyResults({ data, nav, result, nameOf, dot }: { data: AppData; nav
               </tbody>
             </table>
           </div>
+          )}
           {flags.some((f) => f.level === "info") && (
             <ul className="plain sub">{flags.filter((f) => f.level === "info").map((f, n) => <li key={n}><FlagIcon level="info" /> {f.why} {flagLink(f.leg)}</li>)}</ul>
           )}

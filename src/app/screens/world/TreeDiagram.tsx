@@ -34,7 +34,9 @@ import { containerOf } from "../../../world/containers";
 import { thingKindsIn, shownAs } from "../../../world/world";
 import type { AppData } from "../../app-data";
 import { FlagButtons, MisfitList, type FlagView } from "./misfit-list";
-import { iconOf } from "../../../world/kinds";
+import { iconOf, lookOf as iconLookOf } from "../../../world/kinds";
+import { DragThumb } from "./board";
+import { KindLead } from "./icon-look";
 import { linkKindsIn, removeThing, thingsIn, worldOf } from "../../../world/world";
 import { arrangedLayout, compactLayout, boxesThatMove, hasHandPlacing, LOOSE_BLOCK, moveBoxes, NODE_H, NODE_W, ROOT, setThumbOffset, thumbOffsets, tidyLayout, type Box, type Direction } from "../../../world/diagram";
 import { allOfView, drawnView, useDiagramView, viewKeyOf, ViewPicker, type DiagramView } from "./tree-picker";
@@ -113,6 +115,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
   const groupView = dview.type === "group";
   // A box's item: in a group view a box key is "group::member".
   const itemOf = (boxKey: string) => memberOfBox(boxKey);
+  const thingOfKey = (key: string) => data.items.find((i): i is Thing => i.kind === "thing" && i.key === itemOf(key));
   // A network (a connection link kind) instead of a tree (owner, 27 Nov): no world box, no branches,
   // nothing to move inside; its own links drawn between the boxes.
   const network = isNetwork(data.items, world, tree);
@@ -232,7 +235,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
   // Several trees: in none of those shown; a new item kept in the view's loose row is listed too (owner, 6 Dec).
   const outside = !tree || dview.type === "loose" ? [] : multi ? outOfScope(data.items, world, "tree", multiTrees) : outOfScope(data.items, world, dview.type, network ? kindsOfView(tree) : groupView ? dview.groups : [tree], workspace);
   // Carrying items out of the panel onto the diagram: where the pointer is, until let go.
-  const [carry, setCarry] = useState<{ keys: string[]; at: { x: number; y: number }; moved: boolean } | null>(null);
+  const [carry, setCarry] = useState<{ keys: string[]; at: { x: number; y: number }; moved: boolean; touch?: boolean } | null>(null);
   const lastTap = useRef<{ key: string; time: number; before: string[] } | null>(null);
   const undo = useUndo(data, world, save);
   const wrap = useRef<HTMLDivElement | null>(null);
@@ -1119,11 +1122,19 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
   const startCarry = (keys: string[], e: ReactPointerEvent, holdMs = 0) => {
     if (keys.length === 0) return;
     const start = { x: e.clientX, y: e.clientY };
-    let current = { keys, at: start, moved: false };
+    let current = { keys, at: start, moved: false, touch: holdMs > 0 };
     let armed = holdMs === 0;
+    // The row it came from is outlined once it's ready (owner, 12 Dec: as on the boards).
+    const source = e.currentTarget as HTMLElement;
     let scroll = 0; // page scroll per frame while near an edge
     let frame = 0;
-    const hold = holdMs ? window.setTimeout(() => ((armed = true), (current = { ...current, moved: true }), setCarry(current)), holdMs) : 0;
+    const hold = holdMs ? window.setTimeout(() => {
+      armed = true;
+      current = { ...current, moved: true };
+      setCarry(current);
+      source.classList.add("drag-ready");
+      navigator.vibrate?.(15);
+    }, holdMs) : 0;
     const edgeScroll = () => {
       if (scroll) window.scrollBy(0, scroll);
       frame = requestAnimationFrame(edgeScroll);
@@ -1134,12 +1145,14 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
       const far = Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > tapSlop(ev.pointerType);
       if (!armed) return far ? stop() : undefined; // moved before the hold: a scroll, not a carry
       const moved = current.moved || far;
-      current = { keys, at: { x: ev.clientX, y: ev.clientY }, moved };
+      current = { ...current, keys, at: { x: ev.clientX, y: ev.clientY }, moved };
+      if (moved) source.classList.add("drag-ready");
       scroll = !moved ? 0 : ev.clientY < 80 ? -12 : ev.clientY > window.innerHeight - 110 ? 12 : 0;
       if (moved) setCarry(current);
     };
     const stop = () => {
       window.clearTimeout(hold);
+      source.classList.remove("drag-ready");
       cancelAnimationFrame(frame);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
@@ -1671,7 +1684,10 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
         )}
         <OverlayList heading="Key" sets={outlineSets} picked={outlineHover} onRow={pickRow} onHover={setOutlineHover} onOpen={(row) => nav.open({ name: row.opens, key: row.key })} />
       </div>
-      {carry?.moved && <div className="carry-ghost" style={{ left: carry.at.x + 12, top: carry.at.y + 12 }}>{carry.keys.length === 1 ? nameOfKey(carry.keys[0]) : `${carry.keys.length} items`}</div>}
+      {carry?.moved && (
+        <DragThumb x={carry.at.x} y={carry.at.y} touch={!!carry.touch} name={carry.keys.length === 1 ? nameOfKey(carry.keys[0]) : `${carry.keys.length} items`}
+          icon={carry.keys.length === 1 && thingOfKey(carry.keys[0]) ? <KindLead icon={iconOf(data.items, thingOfKey(carry.keys[0])!)} look={iconLookOf(data.items, thingOfKey(carry.keys[0])!)} /> : undefined} />
+      )}
       </div>
       </>}
       {looseEnd && (() => {

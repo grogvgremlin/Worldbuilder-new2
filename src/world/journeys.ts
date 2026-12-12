@@ -24,6 +24,7 @@ import { carriedFormulas, levelWiring, wiringFor, type CarriedPlan, type Carried
 import { neededWires, variablesRead, variableWords, type Wire } from "./journey-models";
 import { journeyLiveSetup, levelLiveSetup, slotsIn } from "./model-setup";
 import { effectiveJourney } from "./event-layers";
+import { holderOf } from "./generic-items";
 import { withWorldVariables, worldSettings, type WorldSettings } from "./world-settings";
 
 // --- Making and finding ------------------------------------------------------------------------------
@@ -832,7 +833,7 @@ function given(values: JourneyValue[] | undefined, input: string): number | unde
 // A number on an item, by its field's name: its own value, else its preset's or template's
 // (template-values.ts, owner 10 Dec).
 function thingNumber(items: Item[], key: string | undefined, field: string): number | undefined {
-  const thing = key ? items.find((i): i is Thing => i.kind === "thing" && i.key === key) : undefined;
+  const thing = holderOf(items, key); // an item, or a generic template read as one (generic-items.ts)
   const v = thing ? valueByName(items, thing, field) : undefined;
   const n = v === undefined ? undefined : numberIn(v);
   return n === undefined || Number.isNaN(n) ? undefined : n;

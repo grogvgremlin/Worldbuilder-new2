@@ -656,6 +656,12 @@ export const ThingKind = z.strictObject({
   // Tucked away in Kinds (owner, 11 Dec: "a flag on the template to be able to hide certain ones -
   // mainly … generic parents"): left out of the lists and board unless asked; its flavours still show.
   tucked: z.boolean().optional(),
+  // A generic item (owner, 12 Dec: "item templates need the option to become generic stubs - for example
+  // for journeys, building a horse for every journey doesn't really work. likewise if you have tracking on
+  // items, 'horse' may end up in about 50 places at once"): it can stand wherever an item is picked (what
+  // moves, transport), read through its own values; never placed, tracked or counted. Its flavours too,
+  // unless they say otherwise. generic-items.ts.
+  generic: z.boolean().optional(),
   // Other names it goes by (owner, 6 Dec: "one 'political area' card known variously as Country,
   // Barony"): Quick add takes any; each item can show the one it was given (Thing.kindNames).
   otherNames: z.array(z.string()).optional(),

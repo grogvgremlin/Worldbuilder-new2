@@ -23,6 +23,7 @@ import { valueByName } from "./template-values";
 import { carriedFormulas, levelWiring, wiringFor, type CarriedPlan, type CarriedValues, type Wiring } from "./carried";
 import { neededWires, variablesRead, variableWords, type Wire } from "./journey-models";
 import { journeyLiveSetup, levelLiveSetup, slotsIn } from "./model-setup";
+import { effectiveJourney } from "./event-layers";
 
 // --- Making and finding ------------------------------------------------------------------------------
 
@@ -365,7 +366,8 @@ const LIMIT = 10000; // units: a section not done by then never ends (a rate of 
 
 export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
   // The set-up as its models and package are now (owner, 12 Dec: no resetting every event).
-  if (journey.setup || journey.setupFrom) journey = { ...journey, setup: journeyLiveSetup(items, journey) };
+  // Every layer merged (event-layers.ts: its template and package, owner 12 Dec), the set-up as it is now.
+  journey = effectiveJourney(items, journey);
   const flags: JourneyFlag[] = [];
   const wiring = wiringFor(items, journeyWorld(items, journey), journey);
   const tripModel = wiring.howFast;

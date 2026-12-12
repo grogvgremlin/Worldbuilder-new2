@@ -1,0 +1,169 @@
+// An event in layers (owner, 12 Dec): "I have the top box on an event card, this is basically the packages,
+// so let's make them equivalent. Then I have down to networks and items. This is the templates." A package is
+// the top box; a template the lower part, pointing at a package; an event follows a template; each level
+// keeps its own differences. src/world/event-layers.ts.
+// The map: Averheim → Kleindorf 10 → Hof 5 → Streissen 25 (40 in all), all by "adjacent to".
+import { describe, expect, it } from "vitest";
+import type { EventTemplate, Item, Journey, Model, ModelSlot, Thing } from "../src/items/items";
+import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
+import { join, setLinkValue } from "../src/world/links";
+import { addReadyMadeModels, modelsIn, workOutJourney } from "../src/world/journeys";
+import { journeyLiveSetup, setSlotInput, setupOfPackage } from "../src/world/model-setup";
+import { differsHere, effectiveJourney, followersOf, linkedToPackage, linkedToTemplate, lowerOf, ownPatch, topBoxOf } from "../src/world/event-layers";
+
+const W = "mine";
+const key = (name: string) => `${W}.thing.${name}`;
+
+function world() {
+  const start = newWorld([], "Mine", "starter");
+  const place = thingKindsIn(start, W)[0].key;
+  const thing = (name: string): Thing => ({ key: key(name), kind: "thing", world: W, name, kinds: [place], fields: [] });
+  let items: Item[] = [...start, ...["averheim", "kleindorf", "hof", "streissen", "bob"].map(thing)];
+  const road = linkKindsIn(items, W).find((k) => k.name === "adjacent to")!.key;
+  const stops = ["averheim", "kleindorf", "hof", "streissen"];
+  const links: string[] = [];
+  [10, 5, 25].forEach((length, i) => {
+    const made = join(items, W, key(stops[i]), road, key(stops[i + 1]));
+    items = setLinkValue(made.items, made.link!, "length", String(length));
+    links.push(made.link!);
+  });
+  items = addReadyMadeModels(items, W);
+  const model = (name: string) => modelsIn(items, W).find((m) => m.name === name)!;
+  const journey = (extra: Partial<Journey> = {}): Journey => ({ places: stops.map(key), links, ...extra });
+  const set = (next: Item[]) => (items = next);
+  return { get items() { return items; }, set, model, journey, road };
+}
+
+// A package holding a top box: the weary speed, slowing 2, slices of 1/16, a rest at stops.
+function boxed(w: ReturnType<typeof world>): Model {
+  const plain = w.model("Speed with weariness");
+  const setup = setSlotInput(setupOfPackage(w.items, plain)!, "m1", "slowing", { value: "2" });
+  const pkg: Model = { key: `${W}.model.weary-walker`, kind: "model", world: W, name: "Weary walker", measure: "package", rate: "", inputs: [],
+    box: { setup, setupFollows: false, models: [w.model("Speed, slowed by weariness").key, w.model("Weariness, carried").key], waitModel: w.model("Rest at stops").key, values: [{ input: "rest", value: "1" }], slice: "1/16", splitAll: true } };
+  w.set([...w.items, pkg]);
+  return pkg;
+}
+
+function template(w: ReturnType<typeof world>, pkg: string, extra: Partial<Journey> = {}): EventTemplate {
+  const t: EventTemplate = { key: `${W}.event-template.messenger`, kind: "event-template", world: W, name: "Lone messenger", journey: { places: [], links: [], setupFrom: pkg, what: key("bob"), networks: [{ networkType: w.road, transport: key("bob") }], ...extra } };
+  w.set([...w.items, t]);
+  return t;
+}
+
+const flat = (setup: ModelSlot | undefined, name: string) => setup?.inputs?.find((i) => i.name === name)?.value;
+const replace = (items: Item[], next: Item) => items.map((i) => (i.key === next.key ? next : i));
+
+describe("a package is the top box", () => {
+  it("an event taking it gets the whole top box: set-up, wait, values, slices, stops on the way", () => {
+    const w = world();
+    const pkg = boxed(w);
+    const eff = effectiveJourney(w.items, w.journey({ setupFrom: pkg.key }));
+    expect(flat(eff.setup, "slowing")).toBe("2");
+    expect([eff.waitModel, eff.slice, eff.splitAll]).toEqual([w.model("Rest at stops").key, "1/16", true]);
+    expect(eff.values).toEqual([{ input: "rest", value: "1" }]);
+    // Worked out the same as the box written out on the event itself.
+    const own = workOutJourney(w.items, w.journey({ ...pkg.box }));
+    expect(workOutJourney(w.items, w.journey({ setupFrom: pkg.key })).end).toBeCloseTo(own.end!, 6);
+  });
+
+  it("what the event sets itself is a difference; the same as the package isn't kept", () => {
+    const w = world();
+    const pkg = boxed(w);
+    const j = w.journey({ setupFrom: pkg.key });
+    expect(ownPatch(w.items, j, { slice: "1/16", splitAll: true })).toEqual({ slice: undefined, splitAll: undefined });
+    expect(ownPatch(w.items, j, { slice: "1/4", splitAll: false })).toEqual({ slice: "1/4", splitAll: false });
+    expect(ownPatch(w.items, j, { values: [{ input: "rest", value: "1" }, { input: "slowing", value: "5" }] })).toEqual({ values: [{ input: "slowing", value: "5" }] });
+    const mine = { ...j, slice: "1/4", splitAll: false };
+    expect(differsHere(w.items, mine, "slice")).toBe(true);
+    expect(differsHere(w.items, mine, "waitModel")).toBe(false);
+    expect(effectiveJourney(w.items, mine).splitAll).toBe(false);
+  });
+
+  it("a change to the package reaches the event; the event's differences stay", () => {
+    const w = world();
+    const pkg = boxed(w);
+    const j = w.journey({ setupFrom: pkg.key, slice: "1/4" });
+    w.set(replace(w.items, { ...pkg, box: { ...pkg.box, slice: "1/2", splitAll: false } }));
+    const eff = effectiveJourney(w.items, j);
+    expect([eff.slice, eff.splitAll]).toEqual(["1/4", false]);
+  });
+
+  it("no wait model, set on the event, wins over the package's", () => {
+    const w = world();
+    const pkg = boxed(w);
+    const none = workOutJourney(w.items, w.journey({ setupFrom: pkg.key, waitModel: "" }));
+    const rest = workOutJourney(w.items, w.journey({ setupFrom: pkg.key }));
+    expect(rest.nodes.map((n) => n.wait)).toEqual([0, 1, 1]); // a rest of 1 at Kleindorf and Hof
+    expect(none.nodes.map((n) => n.wait)).toEqual([0, 0, 0]);
+  });
+
+  it("the top box saved as a package, then linked: works out the same, following it", () => {
+    const w = world();
+    const pkg = boxed(w);
+    const j = w.journey({ setupFrom: pkg.key, slice: "1/4", values: [{ input: "rest", value: "2" }] });
+    const saved: Model = { key: `${W}.model.mine`, kind: "model", world: W, name: "Mine", measure: "package", rate: "", inputs: [], box: topBoxOf(w.items, j) };
+    w.set([...w.items, saved]);
+    const linked = { ...j, ...linkedToPackage(saved.key) };
+    expect(linked.slice).toBeUndefined();
+    expect(workOutJourney(w.items, linked).end).toBeCloseTo(workOutJourney(w.items, j).end!, 6);
+  });
+});
+
+describe("a template is the lower part, and points at a package", () => {
+  it("an event following it gets what moves, the network type's settings and the package's top box", () => {
+    const w = world();
+    const pkg = boxed(w);
+    const t = template(w, pkg.key);
+    const eff = effectiveJourney(w.items, w.journey({ template: t.key }));
+    expect(eff.what).toBe(key("bob"));
+    expect(eff.networks).toEqual([{ networkType: w.road, transport: key("bob") }]);
+    expect([eff.slice, flat(eff.setup, "slowing")]).toEqual(["1/16", "2"]);
+  });
+
+  it("each level's differences: the template's on the package, the event's on the template", () => {
+    const w = world();
+    const pkg = boxed(w);
+    const t = template(w, pkg.key, { setupDiffs: [{ slot: "m1", name: "lowest", input: { name: "lowest", value: "3" } }], slice: "1/8" });
+    const j = w.journey({ template: t.key, setupDiffs: [{ slot: "m1", name: "slowing", input: { name: "slowing", value: "4" } }] });
+    const live = journeyLiveSetup(w.items, j);
+    expect([flat(live, "slowing"), flat(live, "lowest")]).toEqual(["4", "3"]);
+    expect(effectiveJourney(w.items, j).slice).toBe("1/8");
+    // The package changes: what neither level set comes through.
+    const setup = setSlotInput(pkg.box!.setup!, "m1", "base_speed", { value: "20" });
+    w.set(replace(w.items, { ...pkg, box: { ...pkg.box, setup } }));
+    expect(flat(journeyLiveSetup(w.items, j), "base_speed")).toBe("20");
+  });
+
+  it("a network type's settings merge field by field; the event keeps only what differs", () => {
+    const w = world();
+    const pkg = boxed(w);
+    const t = template(w, pkg.key);
+    const j = w.journey({ template: t.key });
+    const patch = ownPatch(w.items, j, { networks: [{ networkType: w.road, transport: key("bob"), split: "no" }], what: key("bob") });
+    expect(patch).toEqual({ networks: [{ networkType: w.road, split: "no" }], what: undefined });
+    const eff = effectiveJourney(w.items, { ...j, ...patch });
+    expect(eff.networks).toEqual([{ networkType: w.road, transport: key("bob"), split: "no" }]);
+  });
+
+  it("an event can pick its own package over the template's: the top box follows that, the lower part the template", () => {
+    const w = world();
+    const pkg = boxed(w);
+    const t = template(w, pkg.key);
+    const eff = effectiveJourney(w.items, w.journey({ template: t.key, setupFrom: w.model("Speed (vanilla)").key }));
+    expect(eff.what).toBe(key("bob"));
+    expect(eff.slice).toBeUndefined();
+    expect(flat(eff.setup, "slowing")).toBeUndefined();
+  });
+
+  it("an event's lower part saved as a template, then linked: the same, following it", () => {
+    const w = world();
+    const pkg = boxed(w);
+    const j = w.journey({ setupFrom: pkg.key, what: key("bob"), kinds: [{ kind: thingKindsIn(w.items, W)[0].key, wait: "2" }] });
+    const t: EventTemplate = { key: `${W}.event-template.saved`, kind: "event-template", world: W, name: "Saved", journey: { places: [], links: [], ...lowerOf(w.items, j), setupFrom: pkg.key } };
+    w.set([...w.items, t]);
+    const linked = { ...j, ...linkedToTemplate(t.key) };
+    expect(linked.what).toBeUndefined();
+    expect(workOutJourney(w.items, linked).end).toBeCloseTo(workOutJourney(w.items, j).end!, 6);
+    expect(followersOf([...w.items, { key: "e", kind: "event", world: W, name: "E", journey: linked }], t.key).map((i) => i.key)).toEqual(["e"]);
+  });
+});

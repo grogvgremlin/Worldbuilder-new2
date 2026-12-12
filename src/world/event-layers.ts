@@ -1,0 +1,233 @@
+// An event's journey in layers (owner, 12 Dec): "I have building blocks - these are the current models. I
+// have the top box on an event card, this is basically the packages, so let's make them equivalent. Then I
+// have down to networks and items. This is the templates." Agreed in full (build log, "12 Dec: packages,
+// event templates, and what's next"):
+//   - a model is a building block (a formula);
+//   - a package is exactly the event card's top box: the top model and what feeds it, the wait at places,
+//     values, stopping at places on the way, slices (TOP_FIELDS);
+//   - an event template holds the lower part: what moves, transport, by network type, by item type
+//     (LOWER_FIELDS), and points at a package for its top box;
+//   - an event follows a template (and through it, its package), each level with its own differences.
+//
+// Every level stores the same shape (a journey: a package's `box`, a template's `journey`, an event's
+// `journey`). What a level sets itself is a difference from what it follows; what it leaves unset comes
+// from above. `effectiveJourney` gives the journey as worked out: every layer merged, the set-up as it is
+// now. The engine and the screens read that; changes are written back as differences (`ownPatch`).
+
+import type { EventTemplate, Item, Journey, JourneyValue, Model, TopBox } from "../items/items";
+import { journeyLiveSetup, setupOfPackage } from "./model-setup";
+
+// The event card's top box (a package's fields), and its lower part (a template's).
+export const TOP_FIELDS = ["setupFrom", "setup", "setupFollows", "setupDiffs", "models", "bindings", "waitModel", "values", "splitAll", "slice", "sliceBy"] as const;
+export const LOWER_FIELDS = ["what", "transport", "networks", "kinds"] as const;
+// The top box's single choices, taken from above where a level leaves them unset.
+const TOP_CHOICES = ["waitModel", "splitAll", "slice", "sliceBy"] as const;
+const DEPTH = 8; // a package following a package following …: stop there (a loop)
+
+export function templatesIn(items: Item[], world: string): EventTemplate[] {
+  return items.filter((i): i is EventTemplate => i.kind === "event-template" && i.world === world);
+}
+
+export function templateOf(items: Item[], key: string | undefined): EventTemplate | undefined {
+  return key ? items.find((i): i is EventTemplate => i.kind === "event-template" && i.key === key) : undefined;
+}
+
+function modelOf(items: Item[], key: string | undefined): Model | undefined {
+  return key ? items.find((i): i is Model => i.kind === "model" && i.key === key) : undefined;
+}
+
+export function isPackage(items: Item[], key: string | undefined): boolean {
+  return modelOf(items, key)?.measure === "package";
+}
+
+// A package's top box as a journey (no route). One from before (a list of models, `has`, and perhaps a
+// set-up) reads as its set-up worked out from them.
+export function packageJourney(items: Item[], pkg: Model): Journey {
+  if (pkg.box) return { places: [], links: [], ...structuredClone(pkg.box) };
+  const setup = setupOfPackage(items, pkg);
+  return { places: [], links: [], ...(setup ? { setup, setupFollows: false } : {}), ...(pkg.has?.length ? { models: [...pkg.has] } : {}), ...(pkg.splitAll ? { splitAll: true } : {}) };
+}
+
+// What a level's top box follows: a package it picks itself (`setupFrom`), else its template's top box.
+// A plain model picked (not a package) is followed by the set-up alone (model-setup.ts), not here.
+export type Parent = { journey: Journey; key: string; name: string; via: "package" | "template" };
+export function topParent(items: Item[], j: Journey): Parent | undefined {
+  const own = modelOf(items, j.setupFrom);
+  if (own?.measure === "package") return { journey: packageJourney(items, own), key: own.key, name: own.name, via: "package" };
+  if (j.setupFrom) return undefined;
+  const t = templateOf(items, j.template);
+  return t ? { journey: t.journey, key: t.key, name: t.name, via: "template" } : undefined;
+}
+
+// What a level's lower part follows: its template.
+export function lowerParent(items: Item[], j: Journey): Parent | undefined {
+  const t = templateOf(items, j.template);
+  return t ? { journey: t.journey, key: t.key, name: t.name, via: "template" } : undefined;
+}
+
+// --- Merging -------------------------------------------------------------------------------------------
+
+// Values by name, a level's own winning.
+function mergeValues(above: JourneyValue[] | undefined, own: JourneyValue[] | undefined): JourneyValue[] | undefined {
+  if (!above?.length) return own;
+  if (!own?.length) return above;
+  return [...above.filter((v) => !own.some((o) => o.input === v.input)), ...own];
+}
+
+// Entries by their key (a network type, an item type): field by field, a level's own winning.
+function mergeEntries<T extends Record<string, unknown>>(above: T[] | undefined, own: T[] | undefined, key: keyof T): T[] | undefined {
+  if (!above?.length) return own;
+  if (!own?.length) return above;
+  const out = above.map((a) => {
+    const mine = own.find((o) => o[key] === a[key]);
+    if (!mine) return a;
+    const merged: Record<string, unknown> = { ...a };
+    for (const [k, v] of Object.entries(mine)) if (v !== undefined) merged[k] = k === "values" ? mergeValues(a.values as JourneyValue[], v as JourneyValue[]) : v;
+    return merged as T;
+  });
+  return [...out, ...own.filter((o) => !above.some((a) => a[key] === o[key]))];
+}
+
+function union(a: string[] | undefined, b: string[] | undefined): string[] | undefined {
+  if (!a?.length) return b;
+  if (!b?.length) return a;
+  return [...new Set([...b, ...a])];
+}
+
+// The journey as worked out: every layer merged into one, its set-up as its models and packages are now.
+// What it follows is resolved, so the result follows nothing (it reads the same however often it's taken).
+export function effectiveJourney(items: Item[], j: Journey, depth = 0): Journey {
+  if (depth > DEPTH) return j;
+  const out: Journey = { ...j };
+  const top = topParent(items, j);
+  if (top) {
+    const above = effectiveJourney(items, top.journey, depth + 1);
+    for (const f of TOP_CHOICES) if (j[f] === undefined && above[f] !== undefined) (out as Record<string, unknown>)[f] = above[f];
+    out.values = mergeValues(above.values, j.values);
+    out.models = union(above.models, j.models);
+    out.bindings = [...(j.bindings ?? []), ...(above.bindings ?? [])];
+    if (!out.bindings.length) delete out.bindings;
+  }
+  const low = lowerParent(items, j);
+  if (low) {
+    const above = effectiveJourney(items, low.journey, depth + 1);
+    if (j.what === undefined) out.what = above.what;
+    if (j.transport === undefined) out.transport = above.transport;
+    out.networks = mergeEntries(above.networks, j.networks, "networkType");
+    out.kinds = mergeEntries(above.kinds, j.kinds, "kind");
+  }
+  const setup = journeyLiveSetup(items, j);
+  for (const f of ["setupFrom", "setupDiffs", "template"] as const) delete out[f];
+  if (setup) out.setup = setup;
+  else delete out.setup;
+  out.setupFollows = false;
+  for (const [k, v] of Object.entries(out)) if (v === undefined) delete (out as Record<string, unknown>)[k];
+  return out;
+}
+
+// --- Writing back as differences -----------------------------------------------------------------------
+
+function same(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+}
+
+// What a change made on the worked-out journey comes to as this level's own: what's the same as above
+// isn't kept (so it goes on following), what differs is (◆). Fields with nothing above are kept as given.
+export function ownPatch(items: Item[], j: Journey, patch: Partial<Journey>): Partial<Journey> {
+  const top = topParent(items, j);
+  const low = lowerParent(items, j);
+  const topAbove = top ? effectiveJourney(items, top.journey) : undefined;
+  const lowAbove = low ? effectiveJourney(items, low.journey) : undefined;
+  const out: Partial<Journey> = {};
+  for (const [k, v] of Object.entries(patch) as [keyof Journey, unknown][]) {
+    const above = (TOP_CHOICES as readonly string[]).includes(k) || k === "values" || k === "models" ? topAbove : (["what", "transport", "networks", "kinds"] as string[]).includes(k) ? lowAbove : undefined;
+    let mine: unknown = v;
+    if (above) {
+      if (k === "values") mine = ownValues(above.values, v as JourneyValue[] | undefined);
+      else if (k === "models") mine = ((v as string[] | undefined) ?? []).filter((m) => !(above.models ?? []).includes(m));
+      else if (k === "networks") mine = ownEntries(above.networks, v as Journey["networks"], "networkType");
+      else if (k === "kinds") mine = ownEntries(above.kinds, v as Journey["kinds"], "kind");
+      else if (same(v, above[k])) mine = undefined;
+      if (Array.isArray(mine) && mine.length === 0) mine = undefined;
+    }
+    (out as Record<string, unknown>)[k] = mine;
+  }
+  return out;
+}
+
+function ownValues(above: JourneyValue[] | undefined, given: JourneyValue[] | undefined): JourneyValue[] | undefined {
+  const out = (given ?? []).filter((v) => !(above ?? []).some((a) => a.input === v.input && a.value === v.value));
+  return out.length ? out : undefined;
+}
+
+// Each entry's fields that differ from above; an entry above that's gone from the list stays (a level
+// can't take away what the template sets, only change it).
+function ownEntries<T extends Record<string, unknown>>(above: T[] | undefined, given: T[] | undefined, key: keyof T): T[] | undefined {
+  const out: T[] = [];
+  for (const g of given ?? []) {
+    const a = (above ?? []).find((x) => x[key] === g[key]);
+    if (!a) {
+      out.push(g);
+      continue;
+    }
+    const diff: Record<string, unknown> = { [key]: g[key] };
+    for (const [f, v] of Object.entries(g)) {
+      if (f === key) continue;
+      if (f === "values") {
+        const vs = ownValues(a.values as JourneyValue[] | undefined, v as JourneyValue[] | undefined);
+        if (vs) diff.values = vs;
+      } else if (!same(v, a[f])) diff[f] = v;
+    }
+    if (Object.keys(diff).length > 1) out.push(diff as T);
+  }
+  return out.length ? out : undefined;
+}
+
+// Whether a level sets this itself where something above sets it too (◆, with Revert).
+export function differsHere(items: Item[], j: Journey, field: keyof Journey): boolean {
+  const parent = (["what", "transport", "networks", "kinds"] as string[]).includes(field) ? lowerParent(items, j) : topParent(items, j);
+  return !!parent && j[field] !== undefined;
+}
+
+// --- Packages and templates made from a level, and linked ----------------------------------------------
+
+// A level's top box as it works out, to save as a package (its own, following nothing).
+export function topBoxOf(items: Item[], j: Journey): TopBox {
+  const eff = effectiveJourney(items, j);
+  const box: TopBox = {};
+  for (const f of TOP_FIELDS) if (eff[f] !== undefined && f !== "setupFollows") (box as Record<string, unknown>)[f] = structuredClone(eff[f]);
+  if (box.setup) box.setupFollows = false;
+  return box;
+}
+
+// A level's lower part as it works out, to save as a template.
+export function lowerOf(items: Item[], j: Journey): Partial<Journey> {
+  const eff = effectiveJourney(items, j);
+  const out: Partial<Journey> = {};
+  for (const f of LOWER_FIELDS) if (eff[f] !== undefined) (out as Record<string, unknown>)[f] = structuredClone(eff[f]);
+  return out;
+}
+
+// The top box following a package from now, with nothing of its own (Link to it).
+export function linkedToPackage(pkg: string): Partial<Journey> {
+  const clear: Partial<Journey> = {};
+  for (const f of TOP_FIELDS) (clear as Record<string, unknown>)[f] = undefined;
+  return { ...clear, setupFrom: pkg };
+}
+
+// The lower part following a template from now, with nothing of its own; its top box too.
+export function linkedToTemplate(template: string): Partial<Journey> {
+  const clear: Partial<Journey> = {};
+  for (const f of [...TOP_FIELDS, ...LOWER_FIELDS]) (clear as Record<string, unknown>)[f] = undefined;
+  return { ...clear, template };
+}
+
+// The packages and templates using a level (by key): what follows it directly.
+export function followersOf(items: Item[], key: string): (Model | EventTemplate | (Item & { kind: "event" }))[] {
+  const out: (Model | EventTemplate | (Item & { kind: "event" }))[] = [];
+  for (const i of items) {
+    const j = i.kind === "event" ? i.journey : i.kind === "event-template" ? i.journey : i.kind === "model" && i.measure === "package" ? (i.box as Journey | undefined) : undefined;
+    if (j && (j.setupFrom === key || j.template === key)) out.push(i as Model | EventTemplate | (Item & { kind: "event" }));
+  }
+  return out;
+}

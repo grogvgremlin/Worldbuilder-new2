@@ -6,7 +6,7 @@
 // §9 (what the item must show: started here, is here now, the evolution, how it adds up).
 import { Fragment, useState } from "react";
 import type { Item, Journey, JourneyValue, Link, Model, ModelInput, ModelSlot, Thing, WorldEvent } from "../../../items/items";
-import { follows, journeyDiffs, journeyLiveSetup, setupFrom, setupModels, setupOfPackage } from "../../../world/model-setup";
+import { follows, journeyDiffs, journeyLiveSetup, setupModels } from "../../../world/model-setup";
 import { SetupBox } from "./setup-box";
 import { JourneyGraph } from "./journey-graph-view";
 import { useRemembered } from "./remembered";
@@ -35,6 +35,7 @@ import { namesToHand, readLine, writeLine, type NameToHand } from "../../../worl
 import { carriedFormulas, carriedNamesIn } from "../../../world/carried";
 import { addJourneyModel, fixClash, journeyModelKeys, journeyPool, outputClash, outputOf } from "../../../world/journey-models";
 import { derivedSetup, JourneyModels } from "./journey-models-fold";
+import { effectiveJourney, ownPatch, packageJourney, TOP_FIELDS } from "../../../world/event-layers";
 
 // --- The lists, under Kinds → Events --------------------------------------------------------------
 
@@ -90,7 +91,7 @@ export function ModelList({ data, nav, world, show = "models" }: { data: AppData
             <SwipeRow action="Remove" onAction={() => remove(m)}>
               <button onClick={() => nav.open({ name: "model", key: m.key })}>
                 <span className="title"><span className="kind-lead">ƒ</span>{m.name}</span>
-                <span className="sub">{[m.measure === "package" ? `package of ${(m.has ?? []).length}` : m.measure === "carried" ? `carries ${m.carries || "?"}` : `${m.rate} ${m.measure === "wait" ? "long" : m.measure === "places" ? "places per unit time" : "per unit time"}`, m.steps === "whole" ? "read each whole unit" : "", used(m) ? `${used(m)} event${used(m) === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")}</span>
+                <span className="sub">{[m.measure === "package" ? packageWords(data.items, m) : m.measure === "carried" ? `carries ${m.carries || "?"}` : `${m.rate} ${m.measure === "wait" ? "long" : m.measure === "places" ? "places per unit time" : "per unit time"}`, m.steps === "whole" ? "read each whole unit" : "", used(m) ? `${used(m)} event${used(m) === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")}</span>
               </button>
             </SwipeRow>
           </li>
@@ -102,6 +103,14 @@ export function ModelList({ data, nav, world, show = "models" }: { data: AppData
       </div>
     </>
   );
+}
+
+// A package in a line: its top model, and what's set in its top box.
+function packageWords(items: Item[], m: Model): string {
+  const j = packageJourney(items, m);
+  const top = items.find((i) => i.key === (j.setupFrom ?? j.setup?.model))?.name;
+  const wait = j.waitModel ? items.find((i) => i.key === j.waitModel)?.name : undefined;
+  return [top ? `top box: ${top}` : "top box: no model yet", wait ? `wait: ${wait}` : "", j.splitAll ? "stops on the way" : "", j.slice ? `slices ${j.slice}` : ""].filter(Boolean).join(" · ");
 }
 
 // On the journey's list (or in a package there), or chosen anywhere on it.
@@ -255,8 +264,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
           </Locked>
         )}
       </Locked>
-      {model.measure === "package" && <PackageParts data={data} nav={nav} model={model} change={change} editing={editing} />}
-      {model.measure === "package" && <PackageSetup data={data} nav={nav} model={model} change={change} editing={editing} />}
+      {model.measure === "package" && <PackageBox data={data} nav={nav} model={model} change={change} editing={editing} />}
       {problems.length > 0 && <ul className="plain warn">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
       {clash && editing && <div className="buttons"><button onClick={() => { const fixed = fixClash(model); change({ rate: fixed.rate, inputs: fixed.inputs }); }}>Fix it: read {`base_${outputOf(model)}`} in its place</button></div>}
 
@@ -297,80 +305,23 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
   );
 }
 
-// A package's models (owner, 11 Dec: "models should also be able to come as packages/dependencies so I
-// don't need to load a bunch individually"): models and other packages, in order; on a journey they're
-// opened into its list.
-function PackageParts({ data, nav, model, change, editing }: { data: AppData; nav: Nav; model: Model; change: (patch: Partial<Model>) => void; editing: boolean }) {
-  const has = model.has ?? [];
-  const all = modelsIn(data.items, model.world).sort((a, b) => a.name.localeCompare(b.name));
-  const nameOf = (key: string) => all.find((m) => m.key === key)?.name ?? "(gone)";
-  // Not itself, and not a package that has it (no loops).
-  const offered = all.filter((m) => m.key !== model.key && !has.includes(m.key) && !openKeys(data.items, m).includes(model.key));
-  return (
-    <>
-      <p className="sub">Added to a journey together; each reader still takes each value from one model.</p>
-      <ul className="plain">
-        {has.map((key) => (
-          <li key={key}>
-            <button className="link" onClick={() => nav.open({ name: "model", key })}>{nameOf(key)}</button>{" "}
-            {editing && <button className="link" aria-label={`Take ${nameOf(key)} out of the package`} onClick={() => change({ has: has.filter((k) => k !== key) })}>✕</button>}
-          </li>
-        ))}
-      </ul>
-      {has.length === 0 && <p className="sub">Empty: add models below.</p>}
-      <div className="field">
-        <span className="label">Add a model</span>
-        <select value="" disabled={!editing} onChange={(e) => e.target.value && change({ has: [...has, e.target.value] })}>
-          <option value="">(choose)</option>
-          {offered.map((m) => <option key={m.key} value={m.key}>{m.name}{m.measure === "package" ? " (package)" : ""}</option>)}
-        </select>
-      </div>
-    </>
-  );
-}
-
-// A package's set-up (owner, 12 Dec: "a package should be able to prepopulate all of this info, and then
-// allow the event to edit it"): its top model (the ultimate output), and what feeds each name it reads.
-// Worked out from its models until changed here; a model put in the set-up joins the package.
-function PackageSetup({ data, nav, model, change, editing }: { data: AppData; nav: Nav; model: Model; change: (patch: Partial<Model>) => void; editing: boolean }) {
-  const setup = setupOfPackage(data.items, model);
-  const all = modelsIn(data.items, model.world).filter((m) => m.measure !== "package").sort((a, b) => a.name.localeCompare(b.name));
-  const tops = all.filter((m) => m.measure === "length" || m.measure === "places");
-  const save = (top: ModelSlot | undefined) => {
-    const has = model.has ?? [];
-    const more = top ? setupModels(data.items, top).map((m) => m.key).filter((k) => !openKeys(data.items, model).includes(k)) : [];
-    change({ setup: top, has: [...has, ...more] });
+// A package is the event card's top box (owner, 12 Dec: "the top box on an event card, this is basically the
+// packages, so let's make them equivalent"): the same box, kept on the package (`box`).
+function PackageBox({ data, nav, model, change, editing }: { data: AppData; nav: Nav; model: Model; change: (patch: Partial<Model>) => void; editing: boolean }) {
+  const j = packageJourney(data.items, model);
+  const result = workOutJourney(data.items, j);
+  const set = (patch: Partial<Journey>) => {
+    const next: Record<string, unknown> = { ...packageJourney(data.items, model), ...patch };
+    const box: Record<string, unknown> = {};
+    for (const f of TOP_FIELDS) if (next[f] !== undefined) box[f] = next[f];
+    change({ box: box as Model["box"], has: undefined, setup: undefined, splitAll: undefined });
   };
   return (
-    <CardFold card="model" id="package-setup" title="Set-up" startOpen>
-      <p className="sub">What a journey gets when it takes this package: the top model, and each name it reads (a flat value, or a model feeding it). The journey can change it.</p>
-      <PickField nav={nav} label="Top model" editing={editing} value={setup?.model} none="(choose: how fast)" options={tops.map((m) => ({ key: m.key, name: m.name }))} screen="model"
-        set={(key) => {
-          const m = tops.find((x) => x.key === key);
-          const before = setup ? setupModels(data.items, setup) : [];
-          save(m ? setupFrom(m, (name) => before.find((x) => x.key !== m.key && outputOf(x) === name)) : undefined);
-        }} />
-      {setup && <SetupBox items={data.items} nav={nav} top={setup} set={save} editing={editing} models={all} />}
-      {/* Owner, 12 Dec: splitting "should be a top level setting (and in the model itself)". */}
-      <Locked editing={editing}>
-        <label className="choice">
-          <input type="checkbox" checked={!!model.splitAll} onChange={() => change({ splitAll: !model.splitAll || undefined })} />
-          <span>Stop at places on the way (interact with nodes) <span className="sub">· a town on a road becomes a stop: its wait, features and carried values count; a journey taking this package starts this way</span></span>
-        </label>
-      </Locked>
-      {model.setup && editing && <div className="buttons"><button onClick={() => change({ setup: undefined })}>Work it out from the models again</button></div>}
+    <CardFold card="model" id="package-box" title="Top box" startOpen>
+      <p className="sub">What an event or template gets when it takes this package: its top model and what feeds it, the wait at places, values, stopping on the way, slices. Each can change any of it (◆).</p>
+      <JourneyModels data={data} nav={nav} world={model.world} journey={j} set={set} result={result} editing={editing} hint={() => ""} self={model.key} />
     </CardFold>
   );
-}
-
-// The keys a package holds, all the way down (and the model's own).
-function openKeys(items: Item[], model: Model, seen: string[] = []): string[] {
-  if (seen.includes(model.key)) return [];
-  const inner = (model.has ?? []).flatMap((k) => {
-    const m = items.find((i): i is Model => i.kind === "model" && i.key === k);
-    return m ? openKeys(items, m, [...seen, model.key]) : [k];
-  });
-  return [model.key, ...inner];
 }
 
 // A carried value's parts (owner, 11 Dec): its name, its value setting off, how it changes per unit
@@ -478,10 +429,14 @@ export function EventScreen({ data, nav, eventKey, world, draft: given, startEdi
   );
 }
 
-function JourneyPart({ data, nav, event, journey: j, set, editing, holder }: { data: AppData; nav: Nav; event: WorldEvent; journey: Journey; set: (patch: Partial<Journey>) => void; editing: boolean; holder?: object }) {
+function JourneyPart({ data, nav, event, journey: own, set: setStored, editing, holder }: { data: AppData; nav: Nav; event: WorldEvent; journey: Journey; set: (patch: Partial<Journey>) => void; editing: boolean; holder?: object }) {
   const world = event.world;
-  const result = workOutJourney(data.items, j);
-  const topSetup = journeyLiveSetup(data.items, j) ?? derivedSetup(result.wires); // what each level starts from
+  // Read as worked out through its template and package (event-layers.ts); a change is kept as the
+  // event's own difference from them (the same as above isn't kept, so it goes on following).
+  const j = effectiveJourney(data.items, own);
+  const set = (patch: Partial<Journey>) => setStored(ownPatch(data.items, own, patch));
+  const result = workOutJourney(data.items, own);
+  const topSetup = journeyLiveSetup(data.items, own) ?? derivedSetup(result.wires); // what each level starts from
   // What's made from here is picked on the event: the saved one, or the draft held for when you're back.
   const newMover = () => nav.open({ name: "new-item", world, title: "Something that moves, for this journey", token: whenMade(onEvent(event, holder, (_, key) => ({ what: key }), true)) });
   const newTransport = () => nav.open({ name: "new-item", world, title: "A transport, for this journey", token: whenMade(onEvent(event, holder, (_, key) => ({ transport: key }))) });
@@ -512,7 +467,7 @@ function JourneyPart({ data, nav, event, journey: j, set, editing, holder }: { d
 
       {/* Models added freely, keyed to what each reads (owner, 11 Dec). */}
       <CardFold card="event" id="journey-models" title={`Models (${journeyModelKeys(j, data.items).length})`} startOpen>
-        <JourneyModels data={data} nav={nav} world={world} journey={j} set={set} result={result} editing={editing}
+        <JourneyModels data={data} nav={nav} world={world} journey={own} set={setStored} result={result} editing={editing}
           onNew={newModelHere} hint={(input) => usedFor(result, input, (k) => nameOf(k))} />
       </CardFold>
 

@@ -283,7 +283,7 @@ export function legBreakdown(leg: Leg): BreakdownRow[] {
   if (leg.start === undefined || track.length === 0) return [];
   const end = leg.end ?? track[track.length - 1].t;
   const times = [leg.start];
-  for (let u = Math.floor(leg.start + 1e-6) + 1; u < end - 1e-6; u++) times.push(u);
+  for (let u = Math.floor(leg.start + STEP) + 1; u < end - STEP; u++) times.push(u); // not within a slice of either end
   if (end > leg.start) times.push(end);
   const at = (t: number): TrackPoint => track.reduce((best, p) => (Math.abs(p.t - t) < Math.abs(best.t - t) ? p : best), track[0]);
   const rows: BreakdownRow[] = [];

@@ -11,6 +11,7 @@ import { kindLine } from "../../../world/kinds";
 import { inTreeOrder } from "./board-sources";
 import { MultiPick } from "./multi-pick";
 import { useRemembered } from "./remembered";
+import { genericTemplates, isGenericKey } from "../../../world/generic-items";
 
 // Items under each chosen template: those of it or of any flavour of it. With none chosen, each item under
 // its first template ("No template" last).
@@ -39,6 +40,10 @@ export function ItemPickPopup({ items, world, title, use, current, onPick, onNew
   const templates = inTreeOrder(thingKindsIn(items, world).map((k) => ({ key: k.key, name: k.name, parent: k.flavourOf })));
   const depth = (key: string) => kindLine(items, world, key).length - 1;
   const groups = itemsByTemplate(items, world, chosen, filter);
+  // Generic templates first (owner, 12 Dec: "a horse for every journey doesn't really work"): under the
+  // templates chosen, if any; matching the name typed.
+  const words = filter.trim().toLowerCase();
+  const generics = genericTemplates(items, world).filter((k) => (!words || k.name.toLowerCase().includes(words)) && (!chosen.length || chosen.some((c) => kindLine(items, world, k.key).some((x) => x.key === c))));
   return (
     <div className="popup-back" onClick={onClose}>
       <div className="popup item-pick-popup" onClick={(e) => e.stopPropagation()}>
@@ -46,7 +51,19 @@ export function ItemPickPopup({ items, world, title, use, current, onPick, onNew
         <h2>{title}</h2>
         <MultiPick label="Templates" options={templates.map((t) => ({ key: t.key, name: `${"\u00a0\u00a0".repeat(depth(t.key))}${t.name}` }))} chosen={chosen} set={setChosen} none="(all items)" />
         <input className="filter" value={filter} placeholder="Find by name" aria-label="Find by name" onChange={(e) => setFilter(e.target.value)} />
-        {groups.length === 0 && <p className="sub">Nothing here{chosen.length ? " under those templates" : ""}.</p>}
+        {generics.length > 0 && (
+          <section className="item-pick-group">
+            <h3>Generic <span className="sub">(any one: never placed or tracked)</span></h3>
+            <ul className="list">
+              {generics.map((k) => (
+                <li key={k.key} className={k.key === current ? "chosen" : ""}>
+                  <button onClick={() => onPick(k.key)}><span className="title">a {k.name}</span> <span className="sub">generic</span></button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {groups.length === 0 && generics.length === 0 && <p className="sub">Nothing here{chosen.length ? " under those templates" : ""}.</p>}
         {groups.map((g) => (
           <section key={g.kind || "none"} className="item-pick-group">
             <h3>{g.name} <span className="sub">({g.things.length})</span></h3>
@@ -78,11 +95,14 @@ export function ItemPickField({ items, nav, world, label, use, value, none, edit
 }) {
   const [open, setOpen] = useState(false);
   const thing = value ? thingsIn(items, world).find((t) => t.key === value) : undefined;
+  const generic = !thing && value && isGenericKey(items, value) ? items.find((i) => i.key === value) : undefined;
   return (
     <div className="field pick-field">
       <span className="label">{label}</span>
       <span className="item-pick-value">
-        {thing ? <button className="link" onClick={() => nav.open({ name: "place", key: thing.key })}>{thing.name}</button> : <span className="sub">{value ? "(gone)" : none}</span>}
+        {thing ? <button className="link" onClick={() => nav.open({ name: "place", key: thing.key })}>{thing.name}</button>
+          : generic ? <><button className="link" onClick={() => nav.open({ name: "thing-kind", key: generic.key })}>a {generic.name}</button> <span className="sub">(generic)</span></>
+          : <span className="sub">{value ? "(gone)" : none}</span>}
         {editing && <> <button className="link" onClick={() => setOpen(true)}>Choose…</button></>}
       </span>
       {open && (

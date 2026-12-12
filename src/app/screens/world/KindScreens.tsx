@@ -33,6 +33,7 @@ import { CardFold, useCardFolds } from "./card-fold";
 import { FeaturesSection } from "./features-viewer";
 import { Locked, NavLink, OpenParent, rememberBeforeMade, useCardEdit } from "./card-edit";
 import { GroupLookFields } from "./group-look";
+import { isGeneric } from "../../../world/generic-items";
 import { IconField, joinLook, splitLook } from "./icon-look";
 
 // A kind being made is its own card from the start, held here and saved only once it has a name
@@ -114,6 +115,8 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
         </select>
         <OpenParent name={kind.flavourOf ? data.items.find((i) => i.key === kind.flavourOf)?.name : undefined} open={() => nav.open({ name: "thing-kind", key: kind.flavourOf! })} />
       </label>
+      {/* Generic (owner, 12 Dec: "item templates need the option to become generic stubs"). */}
+      <label className="choice"><input type="checkbox" checked={isGeneric(data.items, kind)} onChange={() => change({ generic: isGeneric(data.items, kind) ? (kind.flavourOf && isGenericAbove(data.items, kind) ? false : undefined) : true })} /> <span>Generic: can stand in for an item (what moves, transport: a horse, not Bessie), read through this template's values; never placed or tracked, so any number of journeys can use it at once{kind.generic === undefined && isGeneric(data.items, kind) ? " (from the template it's a flavour of)" : ""}</span></label>
       <label className="choice"><input type="checkbox" checked={!!kind.tucked} onChange={() => change({ tucked: kind.tucked ? undefined : true })} /> <span>Tuck away in Kinds: a generic parent, left out of the lists unless asked (its flavours still show)</span></label>
       </Locked>
       {/* Its groups, several at once (owner, 12 Dec: "allow it to select multiple, add the same to items builds"). */}
@@ -866,4 +869,10 @@ function InheritedValue({ field, got, editing, put }: { field: { name: string; c
       {editing ? <ValueBox field={field.name} value={got.value} choices={field.choices} placeholder={got.hint || "value"} onSave={put} /> : got.value || <span className="sub">{got.hint || "—"}</span>}
     </span>
   );
+}
+
+// Whether a template above this one is generic (so unticking here has to say "not generic").
+function isGenericAbove(items: Item[], kind: ThingKind): boolean {
+  const parent = items.find((i): i is ThingKind => i.kind === "thing-kind" && i.key === kind.flavourOf);
+  return !!parent && isGeneric(items, parent);
 }

@@ -434,8 +434,8 @@ export function NetworkSettings({ data, nav, world, journey: j, set, models, edi
             <Sub title="Model" says={own?.setup ? data.items.find((i) => i.key === own.setup!.model)?.name : own?.model ? model?.name : "as the journey"} changed={!!(own?.setup || own?.model)}>
               <LevelModel items={data.items} nav={nav} world={world} own={own?.setup} above={own?.model ? { id: "m1", model: own.model } : topSetup} aboveWord="the journey" set={(setup) => put(t.key, { setup, model: undefined })} editing={editing} />
             </Sub>
-            <Sub title="Transport" says={own?.transport ? things.find((x) => x.key === own.transport)?.name : "as the journey"} changed={!!own?.transport}>
-              <ItemPickField items={data.items} nav={nav} world={world} label="Transport" use="transport" editing={editing} value={own?.transport} none={`(as the journey${j.transport ? `: ${things.find((x) => x.key === j.transport)?.name ?? "?"}` : ": none"})`} set={(transport) => put(t.key, { transport })} />
+            <Sub title="Transport" says={own?.transport ? data.items.find((x) => x.key === own.transport)?.name : "as the journey"} changed={!!own?.transport}>
+              <ItemPickField items={data.items} nav={nav} world={world} label="Transport" use="transport" editing={editing} value={own?.transport} none={`(as the journey${j.transport ? `: ${data.items.find((x) => x.key === j.transport)?.name ?? "?"}` : ": none"})`} set={(transport) => put(t.key, { transport })} />
             </Sub>
             <Sub title={ON_THE_WAY} says={own?.split ? stopWords(own.split === "yes") : `as the journey: ${stopWords(!!j.splitAll)}`} changed={!!own?.split}>
               <p className="sub">{ON_THE_WAY_WORDS}</p>

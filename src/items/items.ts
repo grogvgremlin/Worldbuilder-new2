@@ -1018,6 +1018,7 @@ export const Model = z.strictObject({
   // the package of specific models to prepopulate with"): `has` lists models and packages; no formula.
   measure: z.enum(["length", "places", "wait", "carried", "package"]),
   has: z.array(z.string()).optional(), // a package: its models and packages, in order
+  splitAll: z.boolean().optional(), // a package: connectors split at what sits on them, for a journey that takes it (owner, 12 Dec)
   setup: ModelSlot.optional(), // a package: its top model and what feeds it (owner, 12 Dec: "a package should be able to prepopulate all of this info")
   // What it gives, named at the start of its formula line (owner, 12 Dec: "the output variable should be
   // named at the start of the line and parsed via an ="): "pace = speed × mud". Absent: speed (travel),
@@ -1051,11 +1052,11 @@ export const Journey = z.strictObject({
   // A network type's own: a model, a transport (owner, 9 Dec: "per mode of transport"), values, and
   // features switched off on all its stretches (owner, 10 Dec: "allow a disable for features, including
   // for all"): `featuresOff` by feature key, `allOff` every feature.
-  networks: z.array(z.strictObject({ networkType: z.string(), model: z.string().optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional() })).optional(),
+  networks: z.array(z.strictObject({ networkType: z.string(), model: z.string().optional(), setup: ModelSlot.optional(), split: z.enum(["yes", "no"]).optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional() })).optional(),
   // A stretch's own: a model, a transport, values, and features switched off for this journey (owner,
   // 9 Dec: "switch off features for the purposes of the journey - eg the rest house on the road"), or
   // all of them (10 Dec); `split`: broken at what sits on it (owner, 10 Dec), each becoming a node.
-  stretches: z.array(z.strictObject({ link: z.string(), model: z.string().optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), split: z.boolean().optional() })).optional(),
+  stretches: z.array(z.strictObject({ link: z.string(), model: z.string().optional(), setup: ModelSlot.optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), split: z.union([z.boolean(), z.enum(["yes", "no"])]).optional(), noSplitAt: z.array(z.string()).optional() })).optional(),
   splitAll: z.boolean().optional(), // every connector broken at what sits on it
   // A node's own (owner, 10 Dec: "each node should have the same treatment as each connection"): a wait
   // (overriding), else a wait model reading the node's characteristics, with values; its features
@@ -1064,7 +1065,7 @@ export const Journey = z.strictObject({
   stops: z.array(z.strictObject({ place: z.string(), wait: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), carried: z.array(JourneyValue).optional() })).optional(),
   // An item type's own (owner, 10 Dec: "each item type a setting in a section like network settings"):
   // for every node of that template (or its flavours).
-  kinds: z.array(z.strictObject({ kind: z.string(), wait: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional() })).optional(),
+  kinds: z.array(z.strictObject({ kind: z.string(), split: z.enum(["yes", "no"]).optional(), wait: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional() })).optional(),
   waitModel: z.string().optional(), // earlier: the wait model for every node; read when `models` isn't set
   // The journey's models and model packages (owner, 11 Dec: "it should just be 'add another model' (so you
   // can add as many as you want)"): one model per variable (how fast, wait, each carried value), the

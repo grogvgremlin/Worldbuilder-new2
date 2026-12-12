@@ -20,7 +20,7 @@ import { featuresOf } from "./features";
 import { featureLineKeys } from "./feature-flavours";
 import { alongEntryOf, alongFeatureValues, alongKey, alongName, isAlongKey } from "./along";
 import { valueByName } from "./template-values";
-import { carriedFormulas, wiringFor, type CarriedPlan, type CarriedValues, type Wiring } from "./carried";
+import { carriedFormulas, levelWiring, wiringFor, type CarriedPlan, type CarriedValues, type Wiring } from "./carried";
 import { neededWires, variablesRead, variableWords, type Wire } from "./journey-models";
 import { slotsIn } from "./model-setup";
 
@@ -406,7 +406,7 @@ export function sectionsOf(items: Item[], journey: Journey, flags: JourneyFlag[]
     const to = journey.places[i + 1];
     const linkKey = journey.links[i] ?? "";
     const link = items.find((x): x is Link => x.kind === "link" && x.key === linkKey);
-    const split = link && (journey.splitAll || stretchOf(journey, link)?.split) ? splitPoints(items, link, from, flags) : [];
+    const split = link ? splitPoints(items, link, from, flags).filter((p) => splitsAt(items, journey, link, p.place)) : [];
     if (split.length === 0) {
       out.push({ route: i, from, to, linkKey, a: 0, b: 1, skip: [] });
       continue;
@@ -416,6 +416,24 @@ export function sectionsOf(items: Item[], journey: Journey, flags: JourneyFlag[]
     for (let k = 0; k < marks.length - 1; k++) out.push({ route: i, part: k, from: marks[k].place, to: marks[k + 1].place, linkKey, a: marks[k].at, b: marks[k + 1].at, skip });
   }
   return out;
+}
+
+// Whether a stretch is split at one thing sitting on it (owner, 12 Dec: "Split at what sits on it should be
+// per feature … with the top level of that being all for a connector, and a setting at the various levels"):
+// that point left out on the stretch; else the stretch's own yes or no; else the sitter's item type's; else
+// its network type's; else the journey's (every connector).
+export function splitsAt(items: Item[], journey: Journey, link: Link, place: string): boolean {
+  const own = stretchOf(journey, link);
+  if (own?.noSplitAt?.includes(place)) return false;
+  if (own?.split === true || own?.split === "yes") return true;
+  if (own?.split === "no") return false;
+  const sitter = items.find((i): i is Thing => i.kind === "thing" && i.key === place);
+  const lines = sitter ? sitter.kinds.map((k) => kindLine(items, sitter.world, k).map((x) => x.key)) : [];
+  const byKind = (journey.kinds ?? []).find((k) => k.split && lines.some((line) => line.includes(k.kind)))?.split;
+  if (byKind) return byKind === "yes";
+  const byNetwork = networkOf(items, journey, link)?.split;
+  if (byNetwork) return byNetwork === "yes";
+  return !!journey.splitAll;
 }
 
 // What sits on a connector with a known place on it, in the order met travelling from `from`.
@@ -452,7 +470,12 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
   if (leg.direction === "to from" && linkKindAsRead(items, link.linkKind)?.direction === "one-way") {
     flags.push({ level: "warn", leg: i, why: `${where}: goes against the way the ${linkKindAsRead(items, link.linkKind)?.name ?? "connector"} runs.` });
   }
-  const model = modelOf(items, stretchOf(journey, link)?.model ?? networkOf(items, journey, link)?.model) ?? wiring.howFast;
+  // A stretch's or network type's own set-up (owner, 12 Dec: "Each connector should be able to set the
+  // model like at the top level"): its top model, read through its own wiring; else a model chosen there,
+  // else the journey's.
+  const ownSetup = stretchOf(journey, link)?.setup ?? (stretchOf(journey, link)?.model ? undefined : networkOf(items, journey, link)?.setup);
+  if (ownSetup) wiring = levelWiring(items, wiring, ownSetup);
+  const model = ownSetup ? modelOf(items, ownSetup.model) : modelOf(items, stretchOf(journey, link)?.model ?? networkOf(items, journey, link)?.model) ?? wiring.howFast;
   if (!model) {
     flags.push({ level: "break", leg: i, why: `${where}: no model chosen.` });
     return leg;

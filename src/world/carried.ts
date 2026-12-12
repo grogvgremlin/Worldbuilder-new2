@@ -151,6 +151,41 @@ function wiringFromSetup(items: Item[], journey: Journey, setup: ModelSlot, wire
   return { plan, howFast: modelOf(setup.model), topKey: setup.id, wait: waitTop, wires, env, gives, flat, readerOf };
 }
 
+// A stretch's or network type's own set-up (owner, 12 Dec), read on that stretch: its slots give their
+// names (flat values, feeders worked out there and then); a carried model in it reads the journey's value
+// of that model (its first instance), else of that name, so values still carry from stretch to stretch.
+export function levelWiring(items: Item[], journey: Wiring, setup: ModelSlot): Wiring {
+  const slots = slotsIn(setup);
+  const modelOf = (key: string) => items.find((i): i is Model => i.kind === "model" && i.key === key);
+  const carriedKey = (slot: ModelSlot): string | undefined => {
+    const m = modelOf(slot.model);
+    if (m?.measure !== "carried") return undefined;
+    return (journey.plan.find((p) => p.model.key === m.key) ?? journey.plan.find((p) => p.name === m.carries?.trim()))?.key;
+  };
+  const mapped = (state: CarriedValues): CarriedValues => {
+    const out: CarriedValues = {}; // by this set-up's own slot ids only
+
+    for (const s of slots.values()) {
+      const k = carriedKey(s);
+      if (k && state[k] !== undefined) out[s.id] = state[k];
+    }
+    return out;
+  };
+  const env = (reader: string, state: CarriedValues, ctx?: SlotContext) => {
+    const slot = slots.get(reader);
+    if (!slot) return journey.env(reader, state, ctx);
+    return slotValues(items, slots, slot, mapped(state), ctx ?? { find: () => undefined, t: 0 });
+  };
+  const gives = (reader: string, variable: string) => (slots.has(reader) ? slotGives(slots, slots.get(reader), variable) : journey.gives(reader, variable));
+  const flat = (reader: string, name: string) => {
+    if (!slots.has(reader)) return journey.flat?.(reader, name);
+    const v = slots.get(reader)?.inputs?.find((i) => i.name === name)?.value;
+    const n = v === undefined ? NaN : Number(v);
+    return Number.isFinite(n) ? n : undefined;
+  };
+  return { ...journey, howFast: modelOf(setup.model), topKey: setup.id, env, gives, flat };
+}
+
 // Models chosen for one stretch, network type, node or item type: they read too.
 export function modelsChosenElsewhere(items: Item[], journey: Journey): Model[] {
   const keys = [...(journey.networks ?? []).map((n) => n.model), ...(journey.stretches ?? []).map((s) => s.model), ...(journey.stops ?? []).map((s) => s.model), ...(journey.kinds ?? []).map((k) => k.model)];

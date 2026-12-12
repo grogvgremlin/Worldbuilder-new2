@@ -245,6 +245,15 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
         </>}
         {(model.measure === "length" || model.measure === "places") && <label className="choice"><input type="checkbox" checked={model.steps === "whole"} onChange={() => change({ steps: model.steps === "whole" ? undefined : "whole" })} /> <span>Read at each whole unit of time: where he is at the end of each, arriving "during time unit 2"</span></label>}
         {(model.measure === "length" || model.measure === "places") && <SliceField slice={model.slice} by={model.sliceBy} above="1/256 of a unit of time (the default)" set={(p) => change(p)} hint="An event can set its own." />}
+        {/* The model's own (owner, 12 Dec: "top level and model setting - 'interact with nodes'"). */}
+        {(model.measure === "length" || model.measure === "places") && (
+          <Locked editing={editing}>
+            <label className="choice">
+              <input type="checkbox" checked={!!model.splitAll} onChange={() => change({ splitAll: !model.splitAll || undefined })} />
+              <span>Stop at places on the way (interact with nodes) <span className="sub">· a town on a road becomes a stop: its wait, features and carried values count; a journey choosing this model starts this way, and can change it</span></span>
+            </label>
+          </Locked>
+        )}
       </Locked>
       {model.measure === "package" && <PackageParts data={data} nav={nav} model={model} change={change} editing={editing} />}
       {model.measure === "package" && <PackageSetup data={data} nav={nav} model={model} change={change} editing={editing} />}
@@ -346,7 +355,7 @@ function PackageSetup({ data, nav, model, change, editing }: { data: AppData; na
       <Locked editing={editing}>
         <label className="choice">
           <input type="checkbox" checked={!!model.splitAll} onChange={() => change({ splitAll: !model.splitAll || undefined })} />
-          <span>Split every connector at what sits on it <span className="sub">· a journey taking this package starts this way</span></span>
+          <span>Stop at places on the way (interact with nodes) <span className="sub">· a town on a road becomes a stop: its wait, features and carried values count; a journey taking this package starts this way</span></span>
         </label>
       </Locked>
       {model.setup && editing && <div className="buttons"><button onClick={() => change({ setup: undefined })}>Work it out from the models again</button></div>}

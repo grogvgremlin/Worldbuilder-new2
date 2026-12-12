@@ -93,6 +93,16 @@ describe("where he is", () => {
     expect(arrivals(w.items, j)).toEqual([1, 1.75, 4.25]);
     expect(positionAt(w.items, workOutJourney(w.items, j), 1.1).text).toBe("At Kleindorf, waiting.");
   });
+
+  // Owner, 12 Dec: "same at each node (represents a traveller bypassing the town)".
+  it("goes straight past a place set to: no wait there, its own wait and carried values left aside", () => {
+    const w = world();
+    const j = w.journey("Speed", { stops: [{ place: key("kleindorf"), wait: "0.25", interact: "no" }] });
+    expect(arrivals(w.items, j)).toEqual([1, 1.5, 4]);
+    expect(workOutJourney(w.items, j).nodes[1].how).toBe("passed by");
+    const back = w.journey("Speed", { stops: [{ place: key("kleindorf"), wait: "0.25", interact: "yes" }] });
+    expect(arrivals(w.items, back)).toEqual([1, 1.75, 4.25]);
+  });
 });
 
 describe("where each value comes from (§7)", () => {

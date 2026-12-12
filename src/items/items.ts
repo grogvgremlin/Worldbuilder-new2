@@ -1034,7 +1034,7 @@ export const Model = z.strictObject({
   // the package of specific models to prepopulate with"): `has` lists models and packages; no formula.
   measure: z.enum(["length", "places", "wait", "carried", "package"]),
   has: z.array(z.string()).optional(), // a package: its models and packages, in order
-  splitAll: z.boolean().optional(), // a package: connectors split at what sits on them, for a journey that takes it (owner, 12 Dec)
+  splitAll: z.boolean().optional(), // a package or top model: stop at places on the way (connectors split at what sits on them, for a journey that takes it (owner, 12 Dec)
   setup: ModelSlot.optional(), // a package: its top model and what feeds it (owner, 12 Dec: "a package should be able to prepopulate all of this info")
   // What it gives, named at the start of its formula line (owner, 12 Dec: "the output variable should be
   // named at the start of the line and parsed via an ="): "pace = speed × mud". Absent: speed (travel),
@@ -1084,7 +1084,10 @@ export const Journey = z.strictObject({
   // (overriding), else a wait model reading the node's characteristics, with values; its features
   // switched off, or all. `place` is a thing key, or an entry along a connector (along:…).
   // `carried`: a carried value set on arriving there (weariness 0 after a night at an inn), by its name.
-  stops: z.array(z.strictObject({ place: z.string(), wait: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), carried: z.array(JourneyValue).optional() })).optional(),
+  // `interact` (owner, 12 Dec: "interact with nodes … at each node (represents a traveller bypassing the
+  // town)"): "no" goes straight past it (no wait, no carried values set, its features not read); "yes"
+  // stops there even where the levels above go past. A place on a connector is a stop only if it interacts.
+  stops: z.array(z.strictObject({ place: z.string(), interact: z.enum(["yes", "no"]).optional(), wait: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), carried: z.array(JourneyValue).optional() })).optional(),
   // An item type's own (owner, 10 Dec: "each item type a setting in a section like network settings"):
   // for every node of that template (or its flavours).
   kinds: z.array(z.strictObject({ kind: z.string(), split: z.enum(["yes", "no"]).optional(), wait: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional() })).optional(),

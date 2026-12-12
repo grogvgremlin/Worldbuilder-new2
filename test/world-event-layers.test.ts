@@ -9,7 +9,7 @@ import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
 import { addReadyMadeModels, modelsIn, workOutJourney } from "../src/world/journeys";
 import { journeyLiveSetup, setSlotInput, setupOfPackage } from "../src/world/model-setup";
-import { differsHere, effectiveJourney, followersOf, linkedToPackage, linkedToTemplate, lowerOf, ownPatch, samePackages, sameTemplates, templateJourneyFrom, topBoxOf } from "../src/world/event-layers";
+import { applyChoice, hasDifferences, differsHere, effectiveJourney, followersOf, linkedToPackage, linkedToTemplate, lowerOf, ownPatch, samePackages, sameTemplates, templateJourneyFrom, topBoxOf } from "../src/world/event-layers";
 
 const W = "mine";
 const key = (name: string) => `${W}.thing.${name}`;
@@ -205,5 +205,37 @@ describe("the same as a package or template already there (owner, 12 Dec: offer 
     expect(sameTemplates(w.items, byHand, W).map((x) => x.key)).toEqual([t.key]);
     expect(sameTemplates(w.items, { ...byHand, what: undefined }, W)).toEqual([]);
     expect(sameTemplates(w.items, w.journey({ template: t.key }), W)).toEqual([]);
+  });
+});
+
+describe("when a package or template changes, each follower as chosen (owner, 12 Dec: 'some configurability')", () => {
+  it("keeping its differences, dropping them, or kept as it was", () => {
+    const w = world();
+    const pkg = boxed(w);
+    const t = template(w, pkg.key, { slice: "1/8" });
+    const e = { key: "e", kind: "event" as const, world: W, name: "E", journey: w.journey({ template: t.key, what: key("hof"), splitAll: false }) };
+    w.set([...w.items, e]);
+    const before = w.items;
+    expect(hasDifferences(before, e, t.key)).toBe(true);
+    // The template changes: slices of 1/2, no rest.
+    const after = replace(before, { ...t, journey: { ...t.journey, slice: "1/2", what: undefined } });
+    const kept = applyChoice(before, e, t.key, "keep-differences");
+    expect(effectiveJourney(after, (kept as typeof e).journey).slice).toBe("1/2");
+    expect(effectiveJourney(after, (kept as typeof e).journey).what).toBe(key("hof"));
+    const exact = applyChoice(before, e, t.key, "exact") as typeof e;
+    expect([exact.journey.template, exact.journey.what, exact.journey.splitAll]).toEqual([t.key, undefined, undefined]);
+    const was = applyChoice(before, e, t.key, "as-it-was") as typeof e;
+    const eff = effectiveJourney(after, was.journey);
+    expect([was.journey.template, eff.slice, eff.what, eff.splitAll]).toEqual([undefined, "1/8", key("hof"), false]);
+    expect(workOutJourney(after, was.journey).end).toBeCloseTo(workOutJourney(before, e.journey).end!, 6);
+  });
+
+  it("a template following a package, kept as it was: the package's box written onto it", () => {
+    const w = world();
+    const pkg = boxed(w);
+    const t = template(w, pkg.key);
+    const was = applyChoice(w.items, t, pkg.key, "as-it-was") as EventTemplate;
+    expect(was.journey.setupFrom).toBeUndefined();
+    expect([was.journey.slice, was.journey.what]).toEqual(["1/16", key("bob")]);
   });
 });

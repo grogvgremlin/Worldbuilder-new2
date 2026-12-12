@@ -25,7 +25,7 @@ import { GROUP_FRAME, groupLayout, groupLookOf, moveFrames, moveGroupBoxes, type
 import { containersGoingWith, join, joinPairs, linkKindStyle, plainLinks as connectorsOf, removeLink } from "../../../world/links";
 import { ScopePanel } from "./scope-panel";
 import { RouteSidebar } from "./route-sidebar";
-import { EventDots, eventRuns, EventsSlider, placesOfRuns } from "./events-on-diagram";
+import { EventDots, eventRuns, EventsKey, EventsSlider, placesOfRuns, type Geometry } from "./events-on-diagram";
 import { groupOutlines, treeOutlines, type Outline } from "../../../world/outlines";
 import { colourOf } from "./area-colours";
 import { OverlayList, OverlayMenu, type OverlayRow, type OverlaySet } from "./overlays";
@@ -47,7 +47,7 @@ import { useUndo } from "./undo";
 import { QuickAddPopup } from "./QuickAddPopup";
 import { GroupPopup } from "./GroupPopup";
 import { JoinPopup } from "./JoinPopup";
-import { ContainerBands, containerBands, containerRowId, LINK_CONTAINERS_SET, linkContainerSet, linkContainersIn, LinkBar, LinkContainerPopup, LinkLines, takeResume, linkLines, linkRowId, LINKS_SET, linkSet, markPoints, SitterMarks, type Mark } from "./link-lines";
+import { ContainerBands, containerBands, containerRowId, LINK_CONTAINERS_SET, linkContainerSet, linkContainersIn, LinkBar, LinkContainerPopup, LinkLines, takeResume, linkLines, linkRowId, LINKS_SET, linkSet, markPoints, SitterMarks, type Mark, curvesByLink, type Curve } from "./link-lines";
 import { alongLinks, linkStyle, linkTitle, plainLinks } from "../../../world/links";
 import { isLoose, isNetwork } from "../../../world/views";
 import { sittersOffStretch, sittersOnStretch } from "../../../world/positions";
@@ -1315,6 +1315,18 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
     return x + b.w * view.k > 0 && y + b.h * view.k > 0 && x < size.w && y < size.h;
   }));
   const bulge = undefined; // lines run side to side, straight (spread apart when several share ends)
+  // Where the events' dots go: along each connector's curve as drawn (owner, 12 Dec).
+  const eventCurves = eventsView ? curvesByLink(lines, 1, 14, bulge) : new Map<string, Curve>();
+  const eventGeometry: Geometry = {
+    centreOf: (place) => {
+      const b = boxes.find((x) => itemOf(x.key) === place);
+      if (!b) return undefined;
+      const p = drawnAt(b);
+      return { x: p.x + NODE_W / 2, y: p.y + NODE_H / 2 };
+    },
+    curveOf: (link) => eventCurves.get(link),
+  };
+  const thingNamed = (key: string) => data.items.find((i) => i.key === key)?.name ?? key;
   const worldName = worldOf(data.items, world)?.name ?? "World";
   // An item's name in this tree, or its other name shown here (owner, 2 Dec).
   // With several trees, each tree's own box shows its name (and what a derived tree follows).
@@ -1515,6 +1527,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
         ) : <p className="hint">Choose what to show above.</p>
       ) : <>
       {eventsView && <EventsSlider runs={runs} t={eventsT} set={setEventsT} />}
+      {eventsView && <EventsKey runs={runs} t={eventsT} geometry={eventGeometry} nameOf={thingNamed} />}
       {emptyView && <p className="hint">Nothing chosen: tick {dview.type === "network" ? "network types" : "groups"} to show in the list above.</p>}
       {network && boxes.length === 0 && <p className="hint">Nothing in this network yet: bring items in from Out of scope (drag one onto another to connect them), or connect two with Connect.</p>}
       {/* What's selected, in a bar of its own that keeps its height (owner, 26 Nov: the Group button
@@ -1667,12 +1680,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
               })}
               <SitterMarks lines={lines} marks={marks} k={1} gap={14} bulge={bulge} />
               {eventsView && (
-                <EventDots runs={runs} t={eventsT} onOpen={(key) => nav.open({ name: "event", key })} centreOf={(place) => {
-                  const b = boxes.find((x) => itemOf(x.key) === place);
-                  if (!b) return undefined;
-                  const p = drawnAt(b);
-                  return { x: p.x + NODE_W / 2, y: p.y + NODE_H / 2 };
-                }} />
+                <EventDots runs={runs} t={eventsT} onOpen={(key) => nav.open({ name: "event", key })} geometry={eventGeometry} nameOf={thingNamed} />
               )}
             </g>
           </svg>

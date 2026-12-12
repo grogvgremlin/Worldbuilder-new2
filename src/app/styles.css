@@ -662,7 +662,7 @@ fieldset.locked:disabled button.on { opacity: 1; }
 .route-place .locked-wrap { flex: none; display: flex; }
 .route-place .locked { display: flex; align-items: center; gap: 6px; border: 0; padding: 0; margin: 0; }
 .route-wait input { width: 4.5em; }
-.route-stretch { margin: 0 0 0 .8em; padding: 4px 0 6px 14px; border-left: 3px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.route-stretch { margin: 0 0 0 .8em; padding: 4px 0 6px 14px; border-left: 4px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
 .route-stretch.gap { border-left: 3px dashed #c62828; }
 .route-stretch select { max-width: 100%; }
 .stretch-own summary { font-size: .85rem; color: var(--muted); }
@@ -862,3 +862,16 @@ fieldset.locked:disabled .field-rows .field-row-open { display: flex; }
 
 .breakdown-scroll { overflow-x: auto; max-height: 60vh; overflow-y: auto; }
 .slice-field .slice-size { width: 6em; margin-right: 6px; }
+
+/* Events on the Diagram (owner, 12 Dec): routes along their connectors, labels, a key, speeds */
+.event-route { fill: none; stroke-width: 7; stroke-linecap: butt; opacity: .75; pointer-events: none; }
+.event-dot-label { font-size: 12px; font-weight: 600; paint-order: stroke; stroke: var(--ground); stroke-width: 3px; pointer-events: none; }
+.events-slider-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.events-slider-row input[type=range] { flex: 1; min-width: 140px; }
+.events-tick input { width: 4.5em; }
+.events-key { margin: 6px 0; }
+.events-key li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 2px 0; }
+.events-key-route { display: inline-block; width: 22px; height: 6px; border-radius: 3px; }
+.route-colour-field { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.route-swatch { display: inline-block; width: 28px; height: 6px; border-radius: 3px; }
+.route-colour-field input[type="color"] { width: 36px; height: 26px; padding: 0; border: none; background: none; }

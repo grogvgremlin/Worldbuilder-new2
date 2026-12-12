@@ -251,6 +251,7 @@ export type Leg = {
   index: number; // its place in the legs
   route: number; // the route's stretch it's (part of): links[route]
   part?: number; // when that stretch is split at what sits on it: which part, from 0
+  share?: [number, number]; // the part of the connector it covers, as shares from where it set off (0 to 1)
   from: string; // place keys
   to: string;
   link?: Link;
@@ -493,7 +494,7 @@ export function splitPoints(items: Item[], link: Link, from: string, flags: Jour
 // One section: its connector, model and inputs, and how its progress goes; flags for what's missing.
 function workOutLeg(items: Item[], journey: Journey, section: Section, i: number, flags: JourneyFlag[], wiring: Wiring): Leg {
   const { from, to, linkKey } = section;
-  const leg: Leg = { index: i, route: section.route, ...(section.part !== undefined ? { part: section.part } : {}), from, to, wait: 0, inputs: [], rateText: "" };
+  const leg: Leg = { index: i, route: section.route, ...(section.part !== undefined ? { part: section.part } : {}), share: [section.a, section.b], from, to, wait: 0, inputs: [], rateText: "" };
   const where = `${nameOf(items, from)} to ${nameOf(items, to)}`;
   const link = items.find((x): x is Link => x.kind === "link" && x.key === linkKey);
   if (!link) {

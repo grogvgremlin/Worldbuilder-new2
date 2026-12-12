@@ -1116,6 +1116,8 @@ export const Journey = z.strictObject({
   // icon configurable"): the same icon look as items (owner, 12 Dec: "the same functionality as item …
   // template & card icon"). Absent shape: a circle.
   dot: IconLook.optional(),
+  // Its route's colour on the Diagram and the event card (owner, 12 Dec); absent: the dot's colour.
+  routeColour: z.string().optional(),
 });
 export type Journey = z.infer<typeof Journey>;
 

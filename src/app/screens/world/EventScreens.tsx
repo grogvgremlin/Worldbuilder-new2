@@ -8,6 +8,7 @@ import { Fragment, useState } from "react";
 import type { Item, Journey, JourneyValue, Link, Model, ModelInput, ModelSlot, Thing, WorldEvent } from "../../../items/items";
 import { follows, journeyDiffs, journeyLiveSetup, setupFrom, setupModels, setupOfPackage } from "../../../world/model-setup";
 import { SetupBox } from "./setup-box";
+import { routeColour } from "./events-on-diagram";
 import { SliceField } from "./slice-field";
 import { IconField, IconMark } from "./icon-look";
 import { ItemPickField } from "./item-pick-popup";
@@ -479,6 +480,14 @@ function JourneyPart({ data, nav, event, journey: j, set, editing, holder }: { d
         <ItemPickField items={data.items} nav={nav} world={world} label="What moves" use="what" editing={editing} value={j.what} none="(nothing chosen)" set={(what) => set({ what })} onNew={newMover} />
         <ItemPickField items={data.items} nav={nav} world={world} label="Transport" use="transport" editing={editing} value={j.transport} none="(none named)" set={(transport) => set({ transport })} onNew={newTransport} />
         <IconField label="Its dot" title="The journey's dot" look={j.dot} set={(dot) => set({ dot })} editing={editing} fallback="circle" />
+        {/* The route's colour on the Diagram and on each stretch below; the dot's colour unless set (owner, 12 Dec). */}
+        <div className="field route-colour-field">
+          <span className="label">Its route</span>
+          <span className="route-swatch" style={{ background: routeColour(j) }} />
+          {editing && <input type="color" value={routeColour(j)} aria-label="The route's colour" onChange={(e) => set({ routeColour: e.target.value })} />}
+          {editing && j.routeColour && <button className="link" onClick={() => set({ routeColour: undefined })}>as its dot</button>}
+          {!editing && <span className="sub">{j.routeColour ? "its own colour" : "as its dot"}</span>}
+        </div>
       </CardFold>
 
       {/* Models added freely, keyed to what each reads (owner, 11 Dec). */}
@@ -682,8 +691,9 @@ function JourneyResults({ data, nav, result, nameOf, dot }: { data: AppData; nav
       {result.legs.length > 0 && (
         <section className="journey-now">
           <div className="journey-time">
-            <span className="label">Time {plain(t)}</span>
-            <input type="range" min={0} max={top} step={result.whole ? 1 : 0.05} value={t} onChange={(e) => setTime(Number(e.target.value))} aria-label="Time since setting off" />
+            {/* Shown to 2 places (owner, 12 Dec); "any" step, so the browser never offers "nearest valid values". */}
+            <span className="label">Time {(Math.round(t * 100) / 100).toFixed(result.whole ? 0 : 2)}</span>
+            <input type="range" min={0} max={top} step={result.whole ? 1 : "any"} value={t} onChange={(e) => setTime(Number(e.target.value))} aria-label="Time since setting off" />
           </div>
           <p className="journey-where"><b>{at.text}</b></p>
           {nowCarried && <p className="sub journey-carried">{carriedCols.map((c) => `${c.label} ${num(nowCarried[c.key])}`).join(" · ")}</p>}

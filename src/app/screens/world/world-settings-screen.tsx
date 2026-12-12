@@ -39,7 +39,7 @@ export function WorldSettingsScreen({ data, world, save }: { data: AppData; worl
       </div>
 
       <h2>How journeys are worked out</h2>
-      <p className="sub">Where neither the event (or its template or package) nor its model says.</p>
+      <p className="sub">Where neither the event (or its template or package) nor its model says. Waits at places are worked out in the same slices of time.</p>
       <div className="field">
         <span className="label">Slices of</span>
         <span>

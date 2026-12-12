@@ -64,4 +64,27 @@ describe("a world's settings", () => {
     expect(r.end).toBeUndefined();
     expect(r.legs[0].track!.at(-1)!.t).toBeLessThanOrEqual(50.01);
   });
+
+  it("waits are worked out in the same slices: the event's where it slices time, else the world's", async () => {
+    const { items, journey } = world();
+    const { addReadyMadeModels } = await import("../src/world/journeys");
+    let all = addReadyMadeModels(items, W);
+    const weary = modelsIn(all, W).find((m) => m.name === "Weariness, carried")!;
+    const rest = modelsIn(all, W).find((m) => m.name === "Rest at stops")!;
+    const slowed = modelsIn(all, W).find((m) => m.name === "Speed, slowed by weariness")!;
+    // A two-stretch trip is needed for a wait: add Hof after Kleindorf.
+    const { join, setLinkValue } = await import("../src/world/links");
+    const { linkKindsIn } = await import("../src/world/world");
+    const place = all.find((i) => i.kind === "thing")! as Thing;
+    all = [...all, { ...place, key: key("hof"), name: "Hof" }];
+    const made = join(all, W, key("kleindorf"), linkKindsIn(all, W).find((k) => k.name === "adjacent to")!.key, key("hof"));
+    all = setLinkValue(made.items, made.link!, "length", "10");
+    const base = journey();
+    const j = (extra: Partial<Journey>): Journey => ({ ...base, places: [...base.places, key("hof")], links: [...base.links, made.link!], setupFrom: undefined, models: [slowed.key, weary.key, rest.key], values: [{ input: "rest", value: "1" }], ...extra });
+    const at = (items: Item[], extra: Partial<Journey>) => workOutJourney(items, j(extra)).carried.at[1].left!;
+    const fine = at(all, {});
+    const coarse = at(setWorldSettings(all, W, { slice: "1/2" }), {});
+    expect(Object.values(coarse)[0]).not.toBeCloseTo(Object.values(fine)[0], 6);
+    expect(Object.values(at(all, { slice: "1/2" }))[0]).toBeCloseTo(Object.values(coarse)[0], 9);
+  });
 });

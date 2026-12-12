@@ -413,7 +413,7 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
     const node = nodeWait(items, journey, section.from, n === 0, known ? now : undefined, flags, n, carried, wiring);
     result.nodes.push(node);
     leg.wait = node.wait;
-    if (known && node.wait > 0) carried = waitWith(carried, changeAtNode(items, journey, wiring, section.from, node.wait, flags, n), now, now + node.wait);
+    if (known && node.wait > 0) carried = waitWith(carried, changeAtNode(items, journey, wiring, section.from, node.wait, flags, n), now, now + node.wait, waitStep(items, journey));
     result.carried.at.push({ place: section.from, index: n, ...(arrived ? { arrived, left: carried } : {}) });
     if (known && leg.rate !== undefined) {
       leg.start = now + leg.wait;
@@ -673,11 +673,19 @@ function advance(carried: CarriedValues, change: Change, t: number, dt: number):
   return out;
 }
 
+// The slice of time a wait is worked out in (owner, 12 Dec: the 1/256 belongs in World → Settings): the
+// event's (or its template's or package's) slice where it slices by time, else the world's slice.
+function waitStep(items: Item[], journey: Journey): number {
+  const world = worldSettings(items, journeyWorld(items, journey));
+  if ((journey.slice || journey.sliceBy) && (journey.sliceBy ?? "time") === "time") return readSlice(journey.slice) ?? readSlice(world.slice) ?? STEP;
+  return readSlice(world.slice) ?? STEP;
+}
+
 // The carried values over a wait, slice by slice.
-function waitWith(carried: CarriedValues, change: Change, from: number, to: number): CarriedValues {
+function waitWith(carried: CarriedValues, change: Change, from: number, to: number, step = STEP): CarriedValues {
   let [t, now] = [from, carried];
   while (t < to - 1e-12) {
-    const next = Math.min(to, nextStep(t));
+    const next = Math.min(to, nextStep(t, step));
     now = advance(now, change, t, next - t);
     t = next;
   }

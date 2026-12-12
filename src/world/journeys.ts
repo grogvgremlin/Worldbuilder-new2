@@ -564,7 +564,10 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
   for (const v of leg.inputs) if (v.from === "default") flags.push({ level: "info", leg: i, why: `${where}: ${v.input} ${plain(v.value)} assumed (${model.name}'s default).` });
   const unknown = namesIn(read.formula).filter((name) => !BUILT_IN.some((b) => b.name === name) && !model.inputs.some((x) => x.name === name) && !wiring.gives(reader, name));
   if (unknown.length) {
-    flags.push({ level: "break", leg: i, why: `${where}: ${model.name} reads ${unknown.join(", ")}, which isn't an input, and no model on the journey gives it.` });
+    // Say where it's set up (owner, 12 Dec: "even when a model is selected"): a stretch or network type
+    // with a set-up of its own doesn't take the journey's.
+    const level = stretchOf(journey, link)?.setup ? " (this stretch has a set-up of its own: choose it there)" : ownSetup ? ` (its ${nameOf(items, link.linkKind)} has a set-up of its own: choose it there)` : "";
+    flags.push({ level: "break", leg: i, why: `${where}: ${model.name} reads ${unknown.join(", ")}, which isn't an input, and no model on the journey gives it${level}.` });
     return leg;
   }
   const values = Object.fromEntries(leg.inputs.map((v) => [v.input, v.value]));

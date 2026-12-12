@@ -135,7 +135,7 @@ function SlotRow({ items, top, slot, model, name, set, editing, models, hint, di
             {!isModel && <input className="setup-value" inputMode="decimal" value={input?.value ?? ""} placeholder={placeholder} aria-label={`${name} (flat)`} onChange={(e) => change({ value: e.target.value })} />}
             {isModel && (
               <>
-                <select value={fedBy?.key ?? ""} aria-label={`${name} (model)`} onChange={(e) => (e.target.value ? change({ model: e.target.value }) : change(null))}>
+                <select value={fedBy?.key ?? ""} aria-label={`${name} (model)`} onChange={(e) => (e.target.value === fedBy?.key ? undefined : e.target.value ? change({ model: e.target.value }) : change(null))}>
                   <option value="">(choose a model)</option>
                   {offered.map((m) => <option key={m.key} value={m.key}>{m.name}{outputOf(m) && outputOf(m) !== name ? ` (gives ${outputOf(m)})` : ""}</option>)}
                   {fedBy && !offered.includes(fedBy) && <option value={fedBy.key}>{fedBy.name}</option>}

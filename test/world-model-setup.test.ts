@@ -231,6 +231,37 @@ describe("a journey follows its model or package, with differences", () => {
   });
 });
 
+// Owner, 12 Dec: "the ability to add a sub model has dropped out … gives me Speed, slowed by weariness reads
+// weariness, which isn't an input, and no model on the journey gives it even when a model is selected".
+describe("a feeder chosen on the journey reaches stretches with a set-up of their own", () => {
+  it("a stretch's own set-up that leaves weariness unset is fed as the journey feeds it", () => {
+    const w = world();
+    const slowed = w.model("Speed, slowed by weariness");
+    const carried = w.model("Weariness, carried");
+    // The stretch was given its own set-up (a flat slowing) before weariness was chosen on the journey.
+    const own: ModelSlot = { id: "m1", model: slowed.key, inputs: [{ name: "slowing", value: "2" }] };
+    const before = w.journey({ setupFrom: slowed.key, models: [slowed.key] });
+    const withStretch = { ...before, stretches: [{ link: before.links[1], setup: own }] };
+    // Weariness chosen on the journey, as the box does it (a difference from the model it follows).
+    const chosen = { ...withStretch, setupDiffs: [{ slot: "m1", name: "weariness", input: { name: "weariness", model: { id: "m2", model: carried.key } } }] };
+    const breaks = (j: Journey) => workOutJourney(w.items, j).flags.filter((f) => f.level === "break").map((f) => f.why);
+    expect(breaks(chosen)).toEqual([]);
+    // The stretch keeps its own slowing: it's slower there than on the journey's set-up alone.
+    const plain = workOutJourney(w.items, { ...chosen, stretches: undefined });
+    const r = workOutJourney(w.items, chosen);
+    expect(r.legs[1].end! - r.legs[1].start!).toBeGreaterThan(plain.legs[1].end! - plain.legs[1].start!);
+  });
+
+  it("where a stretch's own set-up says it's found on the way, the flag says where to choose it", () => {
+    const w = world();
+    const slowed = w.model("Speed, slowed by weariness");
+    const j = w.journey({ setupFrom: slowed.key, models: [slowed.key], stretches: [] });
+    const own: ModelSlot = { id: "m1", model: slowed.key, inputs: [{ name: "weariness" }] };
+    const r = workOutJourney(w.items, { ...j, stretches: [{ link: j.links[0], setup: own }] });
+    expect(r.flags.some((f) => f.level === "break" && /this stretch has a set-up of its own/.test(f.why))).toBe(true);
+  });
+});
+
 // Owner, 12 Dec: "where do I see and change this 1/256 … a setting on each model's card … alongside which
 // variable is sliced"; and the breakdown "should have all the inputs by time slice as well as the result".
 describe("how finely a journey is worked out", () => {

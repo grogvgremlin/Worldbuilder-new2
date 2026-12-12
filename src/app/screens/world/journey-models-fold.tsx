@@ -66,6 +66,9 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
   const diffs = following ? journeyDiffs(data.items, j) : [];
   const stranded = base ? withDiffs(base, diffs).stranded : [];
   const setDiffs = (next: typeof diffs) => set({ setupDiffs: next, setup: undefined, carried: undefined });
+  // A change in the box: the models now in it go on the journey's list too (owner, 12 Dec: a weariness model
+  // chosen here has to reach every stretch, including those with a set-up of their own).
+  const onList = (top: ModelSlot) => [...new Set([...keys, ...setupModels(data.items, top).map((m) => m.key)])];
   const differs = following ? { has: (slot: string, name: string) => diffs.some((d) => d.slot === slot && d.name === name), revert: (slot: string, name: string) => setDiffs(diffs.filter((d) => !(d.slot === slot && d.name === name))) } : undefined;
   const waits = all.filter((m) => m.measure === "wait");
   const wait = result.wires.find((w) => w.reader === JOURNEY && w.variable === WAIT)?.model;
@@ -120,8 +123,9 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
       {setup && (
         <SetupBox items={data.items} nav={nav} top={setup} editing={editing} models={feeders} hint={(name) => hint(name) || undefined}
           differs={differs}
-          set={(top) => following && base ? setDiffs(diffsBetween(base, top)) : set({ setup: top, models: [...new Set([topKey ?? top.model, ...keys.filter((k) => all.find((x) => x.key === k)?.measure === "wait")])], model: undefined, waitModel: undefined, carried: undefined })} />
+          set={(top) => following && base ? set({ setupDiffs: diffsBetween(base, top), setup: undefined, carried: undefined, models: onList(top) }) : set({ setup: top, models: [...new Set([topKey ?? top.model, ...setupModels(data.items, top).map((m) => m.key), ...keys.filter((k) => all.find((x) => x.key === k)?.measure === "wait")])], model: undefined, waitModel: undefined, carried: undefined })} />
       )}
+      {setup && <OwnLevels data={data} journey={j} />}
       {!setup && <p className="sub">None yet: choose one above.</p>}
       {/* How finely it's worked out (owner, 12 Dec): the event's own, else its model's. */}
       <Locked editing={editing}>
@@ -153,3 +157,19 @@ export function derivedSetup(wires: Wire[]): ModelSlot | undefined {
   return top ? setupFrom(top, (name, reader) => wires.find((w) => w.reader === reader.key && w.variable === name)?.model) : undefined;
 }
 
+
+// Where a level has a set-up of its own (owner, 12 Dec: "even when a model is selected" a stretch still
+// said nothing gives weariness): changes to the journey's box don't reach what those set (a name they
+// leave unset is still fed as the journey feeds it).
+function OwnLevels({ data, journey: j }: { data: AppData; journey: Journey }) {
+  const name = (key: string) => data.items.find((i) => i.key === key)?.name ?? "?";
+  const levels = [
+    ...(j.networks ?? []).filter((n) => n.setup).map((n) => `every ${name(n.networkType)}`),
+    ...(j.stretches ?? []).filter((s) => s.setup).map((s) => {
+      const link = data.items.find((i) => i.key === s.link);
+      return link?.kind === "link" ? `${name(link.from)} – ${name(link.to)}` : name(s.link);
+    }),
+  ];
+  if (!levels.length) return null;
+  return <p className="sub warn">Set up separately, so what's set in this box doesn't reach them: {levels.join(", ")}. Change or clear their own set-up (under By network type, or the stretch's own settings).</p>;
+}

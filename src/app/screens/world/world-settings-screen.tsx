@@ -1,0 +1,60 @@
+// World → Settings (owner, 12 Dec: "where can I configure some basic variables without attaching to models
+// … feels like we're starting to need a settings tab"; "Anything that could go to world building to core
+// settings should move into there (eg the default 1/256)"): the world's variables, which any model's formula
+// reads without an input, and how journeys are worked out where nothing else says. Core: world-settings.ts.
+import type { Item } from "../../../items/items";
+import type { AppData } from "../../app-data";
+import { setWorldSettings, STARTING_SETTINGS, worldSettings, type WorldVariable } from "../../../world/world-settings";
+import { readSlice } from "../../../world/journeys";
+import { TextBox } from "./text-box";
+
+const WORD = /^[A-Za-z][A-Za-z0-9_]*$/;
+
+export function WorldSettingsScreen({ data, world, save }: { data: AppData; world: string; save: (items: Item[]) => Promise<void> }) {
+  const s = worldSettings(data.items, world);
+  const put = (patch: Parameters<typeof setWorldSettings>[2]) => save(setWorldSettings(data.items, world, patch));
+  const setVar = (n: number, patch: Partial<WorldVariable>) => put({ variables: s.variables.map((v, i) => (i === n ? { ...v, ...patch } : v)) });
+  const missing = STARTING_SETTINGS.variables.filter((v) => !s.variables.some((x) => x.name === v.name));
+  return (
+    <>
+      <h2>Variables</h2>
+      <p className="sub">Named values any model's formula can read without an input or a model feeding it, as it reads t and length: write max(floor, …) or min(cap, …). An event, template or package can still set its own value for one, as for any input.</p>
+      <ul className="plain world-variables">
+        {s.variables.map((v, n) => (
+          <li key={n}>
+            <div className="world-variable">
+              <TextBox className="field-box input-name" value={v.name} placeholder="name" onSave={(name) => name.trim() && setVar(n, { name: name.trim() })} />
+              <TextBox className="field-box" value={v.value} placeholder="value" onSave={(value) => setVar(n, { value: value.trim() })} />
+              <button className="link" aria-label={`Remove ${v.name}`} onClick={() => put({ variables: s.variables.filter((_, i) => i !== n) })}>✕</button>
+              <TextBox className="field-box input-about" value={v.about ?? ""} placeholder="what it is" onSave={(about) => setVar(n, { about: about || undefined })} />
+            </div>
+            {!WORD.test(v.name) && <p className="sub warn">"{v.name}" can't be read in a formula: one word, letters, digits and _.</p>}
+            {Number.isNaN(Number(v.value)) && <p className="sub warn">{v.name}: the value should be a number.</p>}
+          </li>
+        ))}
+      </ul>
+      <div className="buttons">
+        <button onClick={() => put({ variables: [...s.variables, { name: `value${s.variables.length + 1}`, value: "0" }] })}>+ Variable</button>
+        {missing.length > 0 && <button onClick={() => put({ variables: [...s.variables, ...missing.map((v) => ({ ...v }))] })}>+ The starting ones ({missing.map((v) => v.name).join(", ")})</button>}
+      </div>
+
+      <h2>How journeys are worked out</h2>
+      <p className="sub">Where neither the event (or its template or package) nor its model says.</p>
+      <div className="field">
+        <span className="label">Slices of</span>
+        <span>
+          <TextBox className="field-box slice-size" value={s.slice} placeholder="1/256" onSave={(v) => put({ slice: v.trim() || STARTING_SETTINGS.slice })} />
+          <select value={s.sliceBy} aria-label="What's sliced" onChange={(e) => put({ sliceBy: e.target.value as "time" | "distance" })}>
+            <option value="time">a unit of time</option>
+            <option value="distance">distance (the connector's measure)</option>
+          </select>
+          {readSlice(s.slice) === undefined && <span className="warn"> ⚠ write a number or a fraction, e.g. 1/64 or 0.5</span>}
+        </span>
+      </div>
+      <div className="field">
+        <span className="label">Give up on a stretch after</span>
+        <span><TextBox className="field-box" value={s.giveUp} placeholder="10000" onSave={(v) => put({ giveUp: v.trim() || STARTING_SETTINGS.giveUp })} /> <span className="sub">units of time (a speed that stays at 0 never arrives)</span></span>
+      </div>
+    </>
+  );
+}

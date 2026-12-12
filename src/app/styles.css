@@ -887,3 +887,7 @@ fieldset.locked:disabled .field-rows .field-row-open { display: flex; }
 .graph-line { fill: none; stroke-width: 2; stroke-linejoin: round; }
 .graph-line.result { stroke-width: 3; }
 .graph-now { stroke: var(--ink, #333); stroke-dasharray: 3 3; }
+.graph-options { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
+.graph-at { stroke: #fff; stroke-width: 1.5; }
+.graph-values { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; }
+.graph-value { display: inline-flex; align-items: center; gap: 4px; }

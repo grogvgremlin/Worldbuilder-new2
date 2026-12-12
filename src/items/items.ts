@@ -596,7 +596,7 @@ export type OwnFieldDef = z.infer<typeof OwnFieldDef>;
 // rest is the mark it sits on. Absent fields: no shape (the symbol alone), the app's colours.
 export const IconLook = z.strictObject({
   symbol: z.string().optional(),
-  shape: z.enum(["none", "circle", "square", "diamond", "shield", "pin"]).optional(),
+  shape: z.enum(["none", "circle", "square", "diamond", "shield", "pin", "triangle", "hexagon"]).optional(), // triangle, hexagon: owner, 12 Dec
   colour: z.string().optional(), // the fill
   border: z.string().optional(), // the border's colour
   line: z.enum(["none", "thin", "thick"]).optional(), // the border's weight; absent: thin

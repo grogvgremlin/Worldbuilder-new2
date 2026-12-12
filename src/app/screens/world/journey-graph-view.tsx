@@ -3,7 +3,7 @@
 // show or hide its line. Which are hidden is remembered on this device. Engine: src/world/journey-graph.ts.
 import { useState } from "react";
 import type { JourneyResult } from "../../../world/journeys";
-import { graphRange, journeyGraph, type GraphSeries } from "../../../world/journey-graph";
+import { graphRange, isFixed, journeyGraph, valueAt, type GraphSeries } from "../../../world/journey-graph";
 import { useRemembered } from "./remembered";
 
 const COLOURS = ["#2a6fdb", "#d1492e", "#2f9e5b", "#8a4fd8", "#d28a12", "#1a9aa8", "#c43c8c", "#6b7a1f", "#7a5230", "#5560a8"];
@@ -25,6 +25,7 @@ export function JourneyGraph({ result, t }: { result: JourneyResult; t?: number 
   const series = journeyGraph(result);
   const [hidden, setHidden] = useRemembered<string[]>("journey-graph-hidden", ["along"]);
   const [own, setOwn] = useState(false); // each line on its own scale
+  const [showValues, setShowValues] = useRemembered<boolean>("journey-graph-values", true);
   if (series.length === 0) return <p className="sub">Nothing to draw yet: the journey hasn't been worked out.</p>;
   const colourOf = (s: GraphSeries) => COLOURS[series.indexOf(s) % COLOURS.length];
   const shown = series.filter((s) => !hidden.includes(s.key));
@@ -33,6 +34,13 @@ export function JourneyGraph({ result, t }: { result: JourneyResult; t?: number 
   const x = (time: number) => L + ((time - all.t0) / (all.t1 - all.t0)) * (W - L - R);
   const yIn = (range: { v0: number; v1: number }) => (v: number) => T + (1 - (v - range.v0) / (range.v1 - range.v0)) * (H - T - B);
   const flip = (key: string) => setHidden(hidden.includes(key) ? hidden.filter((k) => k !== key) : [...hidden, key]);
+  // Every fixed value at once (owner, 12 Dec): off if any is shown, else all back on.
+  const fixed = series.filter(isFixed).map((s) => s.key);
+  const fixedShown = fixed.some((k) => !hidden.includes(k));
+  const flipFixed = () => setHidden(fixedShown ? [...new Set([...hidden, ...fixed])] : hidden.filter((k) => !fixed.includes(k)));
+  // The values where the marker is (owner, 12 Dec: "rounded numbers shown on the graph with the moving marker").
+  const marked = t !== undefined && t >= all.t0 && t <= all.t1;
+  const at = marked && showValues ? shown.map((s) => ({ s, v: valueAt(s, t!) })).filter((x): x is { s: GraphSeries; v: number } => x.v !== undefined) : [];
   return (
     <div className="journey-graph">
       <div className="graph-toggles">
@@ -42,7 +50,11 @@ export function JourneyGraph({ result, t }: { result: JourneyResult; t?: number 
           </button>
         ))}
       </div>
-      <label className="tick sub"><input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} /> each line on its own scale (its shape, not its size)</label>
+      <div className="graph-options">
+        {fixed.length > 0 && <button className="link" onClick={flipFixed}>{fixedShown ? "Hide" : "Show"} the fixed values ({fixed.length})</button>}
+        <label className="tick sub"><input type="checkbox" checked={showValues} onChange={(e) => setShowValues(e.target.checked)} /> values at the marker</label>
+        <label className="tick sub"><input type="checkbox" checked={own} onChange={(e) => setOwn(e.target.checked)} /> each line on its own scale (its shape, not its size)</label>
+      </div>
       <svg className="graph-svg" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="How it adds up, against time">
         {ticks(all.t0, all.t1).map((v) => (
           <g key={`x${v}`}>
@@ -65,7 +77,17 @@ export function JourneyGraph({ result, t }: { result: JourneyResult; t?: number 
               points={piece.map((p) => `${x(p.t).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ")} />
           ));
         })}
+        {at.map(({ s, v }) => {
+          const y = yIn(own ? graphRange([s]) : shared)(v);
+          return <circle key={s.key} className="graph-at" cx={x(t!)} cy={y} r={4} fill={colourOf(s)} />;
+        })}
       </svg>
+      {at.length > 0 && (
+        <p className="graph-values">
+          <span className="sub">At {r2(t!)}:</span>{" "}
+          {at.map(({ s, v }) => <span key={s.key} className="graph-value"><span className="graph-swatch" style={{ background: colourOf(s) }} /> {s.label} <b>{(Math.round(v * 100) / 100).toFixed(2)}</b></span>)}
+        </p>
+      )}
       <p className="sub">Time since setting off along the bottom; a gap is a wait at a place. {own ? "Each line fills the height, so their shapes can be compared." : "One scale for every line shown: hide a large one to see the small ones."}</p>
     </div>
   );

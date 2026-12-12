@@ -45,6 +45,26 @@ export function journeyGraph(result: JourneyResult): GraphSeries[] {
     .sort((a, b) => order[a.what] - order[b.what]);
 }
 
+// A line that never changes over the journey (a flat value: base_speed 12.5): owner, 12 Dec, "toggle for
+// all fixed vars to switch them all off at the same time".
+export function isFixed(s: GraphSeries): boolean {
+  const vs = s.pieces.flat().map((p) => p.v);
+  return vs.length > 0 && vs.every((v) => Math.abs(v - vs[0]) < 1e-9);
+}
+
+// A line's value at time t: between its points, straight; undefined where it isn't drawn (a wait).
+export function valueAt(s: GraphSeries, t: number): number | undefined {
+  for (const piece of s.pieces) {
+    if (piece.length === 0 || t < piece[0].t - 1e-9 || t > piece[piece.length - 1].t + 1e-9) continue;
+    for (let i = 0; i < piece.length; i++) {
+      const a = piece[i], b = piece[i + 1];
+      if (!b || t <= a.t) return a.v;
+      if (t <= b.t) return a.v + ((b.v - a.v) * (t - a.t)) / Math.max(1e-12, b.t - a.t);
+    }
+  }
+  return undefined;
+}
+
 // The range a set of lines covers, padded a little so a flat line isn't on the edge.
 export function graphRange(series: GraphSeries[]): { t0: number; t1: number; v0: number; v1: number } {
   const pts = series.flatMap((s) => s.pieces.flat());

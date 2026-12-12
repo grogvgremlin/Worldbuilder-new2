@@ -34,6 +34,7 @@ import { Locked, NavLink, OpenParent, rememberBeforeMade, useCardEdit } from "./
 import { GroupLookFields } from "./group-look";
 import { isGeneric } from "../../../world/generic-items";
 import { IconField, joinLook, splitLook } from "./icon-look";
+import { thingKindOf, itemName } from "../../../world/lookups";
 
 // A kind being made is its own card from the start, held here and saved only once it has a name
 // (owner, 28 Nov: "just have the button go straight to the card … don't create/save unless the name
@@ -305,7 +306,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token, startEditing 
       )}
       {kind.flavourOf && isConnection && (() => {
         const inherited = (linkKindAsRead(data.items, kind.flavourOf)?.fields ?? []).map((f) => f.name);
-        return <p className="sub">It has {data.items.find((i) => i.key === kind.flavourOf)?.name ?? "its parent"}'s fields{inherited.length ? ` (${inherited.join(", ")})` : ""} as well as its own, and draws and takes as it does unless set here.</p>;
+        return <p className="sub">It has {itemName(data.items, kind.flavourOf, "its parent")}'s fields{inherited.length ? ` (${inherited.join(", ")})` : ""} as well as its own, and draws and takes as it does unless set here.</p>;
       })()}
       {/* Only a connection runs one way or both; containers are always one way (owner, 27 Nov). A flavour
           follows its parent's: it's under Derived settings instead (owner, 6 Dec). */}
@@ -379,13 +380,13 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token, startEditing 
       {/* One list for both ends, or one per end: never both (owner, 26 Nov). */}
       {kind.flavourOf && (!setsTakes(kind) ? (
         takesFrom ? 
-        <p className="sub">As {takesFrom.name}{takesFrom.key === kind.flavourOf ? "" : ` (through ${data.items.find((i) => i.key === kind.flavourOf)?.name ?? "its parent"})`}: a change here gives {kind.name || "it"} its own.</p>
+        <p className="sub">As {takesFrom.name}{takesFrom.key === kind.flavourOf ? "" : ` (through ${itemName(data.items, kind.flavourOf, "its parent")})`}: a change here gives {kind.name || "it"} its own.</p>
         : <p className="sub">As its parents: nothing set, so anything. A change here gives {kind.name || "it"} its own.</p>
       ) : (
         <p className="sub">
           Its own.{" "}
           <button className="link" onClick={() => (isDraft ? replace({ ...kind, scope: undefined, endsDiffer: undefined, expectsFrom: undefined, expectsTo: undefined, exclude: undefined }) : save(withoutOwnTakes(data.items, kind.key)))}>
-            Take {parentTakes?.name ?? data.items.find((i) => i.key === kind.flavourOf)?.name ?? "its parent"}'s instead
+            Take {parentTakes?.name ?? itemName(data.items, kind.flavourOf, "its parent")}'s instead
           </button>
         </p>
       ))}
@@ -694,7 +695,7 @@ function kindExample(kind: LinkKind): string {
 // A derived tree (owner, 2 Dec): what it follows, and where it differs, each with Revert (back to
 // following the base for that item).
 function FollowsSection({ data, nav, kind, save, editing }: { data: AppData; nav: Nav; kind: LinkKind; save: (items: Item[]) => Promise<void>; editing: boolean }) {
-  const name = (key: string | null | undefined) => (key ? data.items.find((i) => i.key === key)?.name ?? key : "the top");
+  const name = (key: string | null | undefined) => (key ? itemName(data.items, key) : "the top");
   const base = data.items.find((i) => i.key === kind.basedOn) as LinkKind | undefined;
   const differs = differencesOf(data.items, kind.world, kind.key);
   const said = (d: (typeof differs)[number]) => (d.what === "moved" ? `moved: under ${name(d.to)}` : d.what === "top" ? "moved to the top" : "taken out of this tree");
@@ -872,6 +873,6 @@ function InheritedValue({ field, got, editing, put }: { field: { name: string; c
 
 // Whether a template above this one is generic (so unticking here has to say "not generic").
 function isGenericAbove(items: Item[], kind: ThingKind): boolean {
-  const parent = items.find((i): i is ThingKind => i.kind === "thing-kind" && i.key === kind.flavourOf);
+  const parent = thingKindOf(items, kind.flavourOf);
   return !!parent && isGeneric(items, parent);
 }

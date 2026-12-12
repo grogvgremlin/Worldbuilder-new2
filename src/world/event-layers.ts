@@ -16,6 +16,7 @@
 
 import type { EventTemplate, Item, Journey, JourneyValue, Model, ModelSlot, TopBox, WorldEvent } from "../items/items";
 import { diffsBetween, followedSetup, follows, journeyLiveSetup, setupOfPackage } from "./model-setup";
+import { modelOf, templateOf } from "./lookups";
 
 // The event card's top box (a package's fields), and its lower part (a template's).
 export const TOP_FIELDS = ["setupFrom", "setup", "setupFollows", "setupDiffs", "models", "bindings", "waitModel", "values", "splitAll", "slice", "sliceBy"] as const;
@@ -26,14 +27,6 @@ const DEPTH = 8; // a package following a package following …: stop there (a l
 
 export function templatesIn(items: Item[], world: string): EventTemplate[] {
   return items.filter((i): i is EventTemplate => i.kind === "event-template" && i.world === world);
-}
-
-export function templateOf(items: Item[], key: string | undefined): EventTemplate | undefined {
-  return key ? items.find((i): i is EventTemplate => i.kind === "event-template" && i.key === key) : undefined;
-}
-
-function modelOf(items: Item[], key: string | undefined): Model | undefined {
-  return key ? items.find((i): i is Model => i.kind === "model" && i.key === key) : undefined;
 }
 
 // A package's top box as a journey (no route). One from before (a list of models, `has`, and perhaps a

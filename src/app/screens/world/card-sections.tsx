@@ -29,6 +29,7 @@ import { whenMade } from "./pending";
 import { useRemembered } from "./remembered";
 import { AlongEntries, hasSitters, MeasuredAlong, PositionLines, SitOnForm } from "./position-parts";
 import { fieldsAlong } from "../../../world/positions";
+import { itemName } from "../../../world/lookups";
 
 type Save = (items: Item[]) => Promise<void>;
 type Part = { data: AppData; nav: Nav; thing: Thing; editing: boolean; save: Save };
@@ -414,7 +415,7 @@ function LinksHolds({ data, nav, thing, editing, save }: Part) {
   const world = thing.world;
   const along = alongLinks(data.items, world, thing.key);
   const parts = along.pieces.flatMap((p) => p.runs.flatMap((r) => r.links));
-  const name = (key: string) => data.items.find((i) => i.key === key)?.name ?? key;
+  const name = (key: string) => itemName(data.items, key);
   const ends = along.pieces.flatMap((p) => p.runs.flatMap((r) => [r.points[0], r.points[r.points.length - 1]]));
   const points = [...new Set(along.pieces.flatMap((p) => p.runs.flatMap((r) => r.points)))];
   // With fields measured along it, or items sitting on it: Along it with values (one piece only).
@@ -651,7 +652,7 @@ export function NetworksSection({ data, nav, thing, editing, save }: Part) {
   const types = linkKindsOf(data.items, world, "none");
   const rows = linksFrom(data.items, world, thing.key);
   if (!editing && rows.length === 0) return null;
-  const name = (key: string) => data.items.find((i) => i.key === key)?.name ?? key;
+  const name = (key: string) => itemName(data.items, key);
   // Types one of whose ends would take it.
   const usable = types.filter((k) => !refusal(data.items, world, k.key, "from", thing.key) || !refusal(data.items, world, k.key, "to", thing.key));
   const chosen = types.find((k) => k.key === type);

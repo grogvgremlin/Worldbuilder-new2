@@ -22,6 +22,7 @@ import type { Nav } from "../../App";
 import { CardFold } from "./card-fold";
 import { ValueBox } from "./text-box";
 import { FlagIcon } from "./misfit-list";
+import { linkOf, itemName } from "../../../world/lookups";
 
 type Save = (items: Item[]) => Promise<void>;
 
@@ -30,7 +31,7 @@ const num = (n: number) => String(Math.round(n * 1000) / 1000);
 function nameIn(items: Item[], key: string | undefined): string {
   if (!key) return "?";
   if (isAlongKey(key)) return alongName(items, key);
-  return items.find((i) => i.key === key)?.name ?? "(not there)";
+  return itemName(items, key, "(not there)");
 }
 
 // "distance 11 from Kleindorf towards Heideck", "distance 0.5 of the way …", or "from Kleindorf, no distance".
@@ -140,7 +141,7 @@ export function SitOnForm({ data, thing, save }: { data: AppData; thing: Thing; 
     for (const [f, v] of Object.entries(values)) if (v.trim()) items = setLinkValue(items, result.links[0], f, v);
     await save(items);
     close();
-    const made = items.find((i): i is Link => i.kind === "link" && i.key === result.links[0]);
+    const made = linkOf(items, result.links[0]);
     if (made) await offerStretch(items, world, made, save);
   };
   return (

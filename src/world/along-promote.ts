@@ -14,6 +14,7 @@ import { activateFeature, setFeatureName, setFeatureValue } from "./features";
 import { asThingKinds, changeLink, join, makeLinkAThing, setLinkValue } from "./links";
 import { readsFrom } from "./positions";
 import { newThing, thingKindsIn } from "./world";
+import { linkOf } from "./lookups";
 
 // The world's Place template, by name.
 export function placeKindOf(items: Item[], world: string): string | undefined {
@@ -24,7 +25,7 @@ export function placeKindOf(items: Item[], world: string): string | undefined {
 // (undefined when the connection isn't an item yet).
 export function promotedWhole(items: Item[], entryKey: string): { holder: string; whole?: string; link?: Link } {
   const holder = alongParts(entryKey)?.holder ?? "";
-  const link = items.find((i): i is Link => i.kind === "link" && i.key === holder);
+  const link = linkOf(items, holder);
   return link ? { holder, whole: link.asThing, link } : { holder, whole: holder };
 }
 
@@ -52,7 +53,7 @@ export function promoteAlong(items: Item[], world: string, entryKey: string, lin
     if (entry.text) out = setFeatureName(out, thing.key, entry.feature, entry.text); // Fergie's, as named along it
   }
   const sat = join(out, world, thing.key, linkKind, whole!);
-  const sitting = sat.items.find((i): i is Link => i.kind === "link" && i.key === sat.link);
+  const sitting = linkOf(sat.items, sat.link);
   if (!sat.link || !sitting || sitting.from !== thing.key) return { items, problem: sat.problem ?? "that link kind doesn't run from it to what it sits on" };
   const from = renamed(entry.measuredFrom, entryKey, thing.key) ?? readsFrom(sat.items, world, whole!);
   out = changeLink(sat.items, sat.link, { measuredFrom: from, towards: entry.towards, fraction: entry.fraction || undefined });

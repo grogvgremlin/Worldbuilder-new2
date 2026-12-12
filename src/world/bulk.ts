@@ -8,6 +8,7 @@ import { addToGroup, groupsIn, type Brings } from "./groups";
 import { childrenOf, setParent } from "./places";
 import { thingKindsIn, thingsIn } from "./world";
 import { endRule, linkKindsOf } from "./kinds";
+import { itemName } from "./lookups";
 
 export type BulkResult = { items: Item[]; done: number; problems: string[] };
 
@@ -20,7 +21,7 @@ export function groupSelected(items: Item[], world: string, selected: string[], 
   const problems: string[] = [];
   for (const key of selected.filter((k) => k !== group)) {
     const result = addToGroup(out, world, key, kind, group, scopes.get(key)); // a container may bring what it holds
-    if (result.problem) problems.push(`${nameOf(out, key)}: ${result.problem}`);
+    if (result.problem) problems.push(`${itemName(out, key)}: ${result.problem}`);
     else (out = result.items), done++;
   }
   return { items: out, done, problems };
@@ -44,7 +45,7 @@ export function moveSelectedInto(items: Item[], world: string, selected: string[
   const problems: string[] = [];
   for (const key of selected.filter((k) => k !== container)) {
     const result = setParent(out, world, key, container, tree);
-    if (result.problem) problems.push(`${nameOf(out, key)}: ${result.problem}`);
+    if (result.problem) problems.push(`${itemName(out, key)}: ${result.problem}`);
     else (out = result.items), done++;
   }
   return { items: out, done, problems };
@@ -61,6 +62,3 @@ export function suggestions(items: Item[], world: string, selected: string[], tr
   };
 }
 
-function nameOf(items: Item[], key: string): string {
-  return items.find((i) => i.key === key)?.name ?? key;
-}

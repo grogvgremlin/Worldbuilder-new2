@@ -21,6 +21,7 @@ import type { Item, Journey, Model, ModelSlot } from "../items/items";
 import { slotGives, slotsIn, slotValues, type SlotContext } from "./model-setup";
 import { namesIn, readFormula, type Formula } from "./formula";
 import { boundModel, HOW_FAST, JOURNEY, journeyPool, journeyWiring, variablesRead, WAIT, wiredModels, type Wire } from "./journey-models";
+import { modelOf } from "./lookups";
 
 type CarriedFormulas = { start?: Formula; rate?: Formula; waiting?: Formula; arriving?: Formula };
 export type CarriedPlan = { key: string; name: string; model: Model; formulas: CarriedFormulas }; // key: the model's; state is kept by it
@@ -90,7 +91,7 @@ export function wiringFor(items: Item[], world: string, journey: Journey): Wirin
   const pool = journeyPool(items, journey);
   const plan: CarriedPlan[] = wiredModels(wires).filter((m) => m.measure === "carried").map((model) => ({ key: model.key, name: model.carries!.trim(), model, formulas: carriedFormulas(model).formulas }));
   const pairs = new Map<string, [string, string][]>(); // reader key → [variable, model key]
-  const readerModel = (key: string) => items.find((i): i is Model => i.kind === "model" && i.key === key);
+  const readerModel = (key: string) => modelOf(items, key);
   const pairsOf = (reader: string) => {
     let got = pairs.get(reader);
     if (!got) {
@@ -121,9 +122,8 @@ export function wiringFor(items: Item[], world: string, journey: Journey): Wirin
 // before (its list).
 function wiringFromSetup(items: Item[], journey: Journey, setup: ModelSlot, wires: Wire[]): Wiring {
   const slots = slotsIn(setup);
-  const modelOf = (key: string) => items.find((i): i is Model => i.kind === "model" && i.key === key);
   const plan: CarriedPlan[] = [...slots.values()].flatMap((s) => {
-    const model = modelOf(s.model);
+    const model = modelOf(items, s.model);
     return model?.measure === "carried" && model.carries?.trim() ? [{ key: s.id, name: model.carries.trim(), model, formulas: carriedFormulas(model).formulas }] : [];
   });
   const env = (reader: string, state: CarriedValues, ctx?: SlotContext) => {
@@ -136,7 +136,7 @@ function wiringFromSetup(items: Item[], journey: Journey, setup: ModelSlot, wire
       return out;
     }
     const out = slotValues(items, slots, slot, state, ctx ?? { find: () => undefined, t: 0 });
-    const m = modelOf(slot.model);
+    const m = modelOf(items, slot.model);
     if (m?.measure === "carried" && m.carries && state[reader] !== undefined) out[m.carries.trim()] = state[reader];
     return out;
   };
@@ -148,7 +148,7 @@ function wiringFromSetup(items: Item[], journey: Journey, setup: ModelSlot, wire
     const n = v === undefined ? NaN : Number(v);
     return Number.isFinite(n) ? n : undefined;
   };
-  return { plan, howFast: modelOf(setup.model), topKey: setup.id, wait: waitTop, wires, env, gives, flat, readerOf };
+  return { plan, howFast: modelOf(items, setup.model), topKey: setup.id, wait: waitTop, wires, env, gives, flat, readerOf };
 }
 
 // A stretch's or network type's own set-up (owner, 12 Dec), read on that stretch: its slots give their
@@ -156,9 +156,8 @@ function wiringFromSetup(items: Item[], journey: Journey, setup: ModelSlot, wire
 // of that model (its first instance), else of that name, so values still carry from stretch to stretch.
 export function levelWiring(items: Item[], journey: Wiring, setup: ModelSlot): Wiring {
   const slots = slotsIn(setup);
-  const modelOf = (key: string) => items.find((i): i is Model => i.kind === "model" && i.key === key);
   const carriedKey = (slot: ModelSlot): string | undefined => {
-    const m = modelOf(slot.model);
+    const m = modelOf(items, slot.model);
     if (m?.measure !== "carried") return undefined;
     return (journey.plan.find((p) => p.model.key === m.key) ?? journey.plan.find((p) => p.name === m.carries?.trim()))?.key;
   };
@@ -183,7 +182,7 @@ export function levelWiring(items: Item[], journey: Wiring, setup: ModelSlot): W
     const n = v === undefined ? NaN : Number(v);
     return Number.isFinite(n) ? n : undefined;
   };
-  return { ...journey, howFast: modelOf(setup.model), topKey: setup.id, env, gives, flat };
+  return { ...journey, howFast: modelOf(items, setup.model), topKey: setup.id, env, gives, flat };
 }
 
 // Models chosen for one stretch, network type, node or item type: they read too.

@@ -24,11 +24,12 @@
 // distance). The fair-share rule for missing lengths (order.md §4.5) is a stand-in for calculations,
 // never a derived length (owner, 1 Dec).
 
-import type { Item, Link, Thing } from "../items/items";
+import type { Item, Link } from "../items/items";
 import { alongLinks, linkValue, makeLinkAThing, type Run } from "./links";
 import { linksIn } from "./world";
 import { alongHolder, alongKey, alongName, alongOf, isAlongKey } from "./along";
 import { linkKindAsRead } from "./kinds";
+import { thingOf, linkOf } from "./lookups";
 
 export type Level = "break" | "warn" | "info";
 export type Flag = { level: Level; why: string; link?: Link; item?: string; similar?: string[] }; // similar: identical items, all of them
@@ -84,13 +85,9 @@ export function numberIn(value: string): number | undefined {
   return m ? Number(m[1]) : NaN;
 }
 
-function thingOf(items: Item[], key: string): Thing | undefined {
-  return items.find((i): i is Thing => i.kind === "thing" && i.key === key);
-}
-
 function nameOf(items: Item[], key: string): string {
   if (isAlongKey(key)) return alongName(items, key);
-  const link = items.find((i): i is Link => i.kind === "link" && i.key === key);
+  const link = linkOf(items, key);
   if (link) return titleOf(items, link); // a single connection as a whole (owner's screenshot, 7 Dec)
   return thingOf(items, key)?.name ?? key;
 }

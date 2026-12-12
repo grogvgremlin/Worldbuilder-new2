@@ -10,6 +10,7 @@ import { copyOfThing, linkKindsIn, newKey, newThingKind, shownAs, thingKindsIn, 
 import { containerOf, containerTypeOf, CONTAINER_WORDS } from "./containers";
 import { positionFlags, type Flag, type Level } from "./positions";
 import { featureMisfits, featuresOf } from "./features";
+import { thingOf, itemName } from "./lookups";
 
 // A kind and the kinds it's a flavour of, from itself up: Free city, City, Place.
 export function kindLine(items: Item[], world: string, kind: string): ThingKind[] {
@@ -259,7 +260,7 @@ export function itemFits(items: Item[], world: string, kinds: string[], rule: { 
 // Why an item doesn't fit one end of a link kind, or null if it does (whatever the strictness).
 export function misfit(items: Item[], world: string, linkKind: string, end: "from" | "to", thing: string): string | null {
   const kind = linkKindOf(items, linkKind);
-  const item = items.find((i): i is Thing => i.kind === "thing" && i.key === thing);
+  const item = thingOf(items, thing);
   if (!kind || !item) return null;
   const rule = endRule(kind, end);
   const asKind = shownAs(item, linkKind)?.asKind; // the kind it counts as in this tree, if set
@@ -384,7 +385,7 @@ function containerMisfit(items: Item[], world: string, link: Link): string | nul
   if (type === "none") return null;
   const holds = containerOf(items, world, link.to);
   if (holds.type === type) return null; // the right sort: which kind brought it in doesn't matter (owner, 1 Dec)
-  const name = items.find((i) => i.key === link.to)?.name ?? link.to;
+  const name = itemName(items, link.to);
   return `${name} is a ${CONTAINER_WORDS[holds.type].toLowerCase()} container, not a ${CONTAINER_WORDS[type].toLowerCase()} one`;
 }
 
@@ -393,7 +394,7 @@ function treeMisfit(items: Item[], world: string, links: Link[], link: Link): st
   const kind = linkKindsIn(items, world).find((k) => k.key === link.linkKind);
   if (kind?.hierarchy !== "one parent") return null;
   const tree = links.filter((l) => l.linkKind === link.linkKind);
-  const name = (key: string) => items.find((i) => i.key === key)?.name ?? key;
+  const name = (key: string) => itemName(items, key);
   const first = tree.find((l) => l.from === link.from);
   if (first && first.key !== link.key) return `${name(link.from)} is in ${name(first.to)} already`;
   const seen = new Set([link.from]);
@@ -487,7 +488,7 @@ function duplicateBranch(items: Item[], world: string, kind: LinkKind, taken: Li
   let out: Item[] = [...items, kind];
   const made = new Map<string, string>();
   for (const old of [top, ...taken.map((l) => l.from)]) {
-    const source = items.find((i): i is Thing => i.kind === "thing" && i.key === old);
+    const source = thingOf(items, old);
     const content = copyOfThing(items, old);
     if (!source || !content) continue;
     const thing: Thing = { ...content, key: newKey(out, world, "thing", source.name), name: source.name };

@@ -5,8 +5,9 @@
 import { describe, expect, it } from "vitest";
 import type { Item, LinkKind, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
-import { addPartOf, alongLinks, containersGoingWith, join, linkOf, partOfMisfit, removePartOf, splitLink } from "../src/world/links";
+import { addPartOf, alongLinks, containersGoingWith, join, partOfMisfit, removePartOf, splitLink } from "../src/world/links";
 import { upgradeItems } from "../src/items/race-dimensions";
+import { linkOf } from "../src/world/lookups";
 
 const W = "mine";
 const key = (name: string) => `${W}.thing.${name}`;

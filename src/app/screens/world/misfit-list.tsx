@@ -12,6 +12,7 @@ import { viewOfFlag } from "../../../world/views";
 import { remember } from "./remembered";
 import { useState } from "react";
 import { pathOf } from "../../../world/places";
+import { itemName } from "../../../world/lookups";
 
 export type FlagView = NonNullable<ReturnType<typeof viewOfFlag>>;
 
@@ -57,7 +58,7 @@ export function FlagButtons({ flags, onOpen }: { flags: Misfit[]; onOpen: () => 
 
 // Each flag: its triangle, what it's about (both ends of a link, or the item), why; swipe a link away.
 export function MisfitList({ data, nav, misfits, save, onShow, onZoom }: { data: AppData; nav: Nav; misfits: Misfit[]; save: (items: Item[]) => Promise<void>; onShow?: (v: FlagView) => void; onZoom?: (key: string, v: FlagView | undefined) => void }) {
-  const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? key;
+  const nameOf = (key: string) => itemName(data.items, key);
   const world = data.openWorld ?? "";
   // A flag on a template (what it takes, F2) opens the template's card; one on an item, the item's.
   const cardOf = (key: string) => (data.items.find((i) => i.key === key)?.kind === "thing-kind" ? ({ name: "thing-kind", key } as const) : ({ name: "place", key } as const));
@@ -110,7 +111,7 @@ export function MisfitList({ data, nav, misfits, save, onShow, onZoom }: { data:
 function SimilarItems({ data, nav, keys }: { data: AppData; nav: Nav; keys: string[] }) {
   const [open, setOpen] = useState(false);
   const world = data.openWorld ?? "";
-  const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? key;
+  const nameOf = (key: string) => itemName(data.items, key);
   if (!open) return <button className="link similar-toggle" onClick={() => setOpen(true)}>Show all {keys.length} similar items</button>;
   return (
     <ul className="plain similar-items">

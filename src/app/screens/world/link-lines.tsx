@@ -17,6 +17,7 @@ import { useState } from "react";
 import type { OverlayRow, OverlaySet } from "./overlays";
 import type { AppData } from "../../app-data";
 import { directionOf, hasKind, linkKindTree } from "../../../world/kinds";
+import { linkOf } from "../../../world/lookups";
 
 type Point = { x: number; y: number };
 type LinkLine = { link: Link; a: Point; b: Point; style: LinkStyle; via?: boolean; bow?: Point; curve: number };
@@ -210,7 +211,7 @@ function Arrow({ at, towards, k }: { at: Point; towards: Point; k: number }) {
 // one) and Clear.
 // `extra`: another button for what's selected (a journey along them: owner, 9 Dec).
 export function LinkBar({ data, world, linkKeys, onOpen, onContainer, apply, onClose, extra }: { data: AppData; world: string; linkKeys: string[]; onOpen: (key: string) => void; onContainer: () => void; apply: (items: Item[]) => Promise<void>; onClose: () => void; extra?: ReactNode }) {
-  const links = linkKeys.map((k) => data.items.find((i): i is Link => i.kind === "link" && i.key === k)).filter((l): l is Link => !!l);
+  const links = linkKeys.map((k) => linkOf(data.items, k)).filter((l): l is Link => !!l);
   if (links.length === 0) return null;
   const one = links.length === 1 ? links[0] : null;
   const oneWay = one && directionOf(data.items, one.linkKind) === "one-way";
@@ -254,7 +255,7 @@ export function takeResume(world: string): { links: string[]; kind: string } | n
 
 export function LinkContainerPopup({ data, nav, world, linkKeys, apply, onClose, startKind }: { data: AppData; nav: Nav; world: string; linkKeys: string[]; apply: (items: Item[]) => Promise<void>; onClose: () => void; startKind?: string }) {
   const kinds = thingKindsIn(data.items, world);
-  const links = linkKeys.map((k) => data.items.find((i): i is Link => i.kind === "link" && i.key === k)).filter((l): l is Link => !!l);
+  const links = linkKeys.map((k) => linkOf(data.items, k)).filter((l): l is Link => !!l);
   const linkKinds = [...new Set(links.map((l) => l.linkKind))];
   const fitting = containersFitting(data.items, world, linkKeys);
   const holding = kinds.filter((k) => holdsAll(data.items, world, linkKeys, k.key));

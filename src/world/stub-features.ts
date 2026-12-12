@@ -12,10 +12,7 @@
 import type { Item, Thing } from "../items/items";
 import { activateFeature, appliesTo } from "./features";
 import { featuresIn, newFeature, newThing, thingsIn } from "./world";
-
-function thingOf(items: Item[], key: string): Thing | undefined {
-  return items.find((i): i is Thing => i.kind === "thing" && i.key === key);
-}
+import { thingOf } from "./lookups";
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 

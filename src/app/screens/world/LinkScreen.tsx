@@ -24,12 +24,13 @@ import { changeLinkField, linkFieldOwner } from "../../../world/kinds";
 import { FeaturesSection } from "./features-viewer";
 import { AlongEntries, PositionFold } from "./position-parts";
 import { alongOf } from "../../../world/along";
+import { linkOf, itemName } from "../../../world/lookups";
 
 export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; linkKey: string }) {
   const [, setChanged] = useState(0);
   const folds = useCardFolds("link"); // Fold all / Open all: every section, folded to start
   const { editing, bar } = useCardEdit(data, false);
-  const link = data.items.find((i): i is Link => i.kind === "link" && i.key === linkKey);
+  const link = linkOf(data.items, linkKey);
   if (!link) return <p className="hint">This link isn't in the world any more.</p>;
   const world = link.world;
   const kind = linkKindOf(data.items, link.linkKind);
@@ -349,7 +350,7 @@ function SplitAt({ data, nav, link, things, save }: { data: AppData; nav: Nav; l
     if (!kind) return; // every item has a kind (owner, 28 Nov)
     nav.open({ name: "new-item", world, kind, title: "A new item, this connector split at it", token: whenMade((items, key) => splitLink(items, world, link.key, key).items) });
   };
-  const second = done ? data.items.find((i): i is Link => i.kind === "link" && i.key === done) : undefined;
+  const second = done ? linkOf(data.items, done) : undefined;
   return (
     <CardFold card="link" id="split" title="Split">
       {second ? (
@@ -381,7 +382,7 @@ function JoinsAtRows({ data, link, name, save }: { data: AppData; link: Link; na
   const offer = linkKindLine(data.items, link.linkKind).find((k) => k.joinsAt)?.joinsAt;
   if (!offer || offer.features.length === 0) return null;
   const usual = usualJoin(offer);
-  const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? "?";
+  const nameOf = (key: string) => itemName(data.items, key, "?");
   const set = (end: "from" | "to", value: string) => {
     const field = end === "from" ? "fromAt" : "toAt";
     save(data.items.map((i) => {

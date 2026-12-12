@@ -11,6 +11,7 @@ import { refusal } from "./kinds";
 import { worldOf } from "./world";
 import { GROUPS, groupsOfView, isLoose, isNetwork, networkItems, networkLayers, TREES, treesOfView } from "./views";
 import { effectiveMembers } from "./groups";
+import { thingOf } from "./lookups";
 
 export type Direction = "across" | "down";
 export const ROOT = "(world)"; // the world itself, at the root; never stored as an item
@@ -313,7 +314,7 @@ export function groupLayout(items: Item[], world: string, groups: string[], dire
   const treeOf = new Map<string, string>(); // a box in a tree block: that tree
   let at = 0;
   for (const key of groups) {
-    const group = items.find((i): i is Thing => i.kind === "thing" && i.key === key);
+    const group = thingOf(items, key);
     if (!group) continue;
     const look = lookFor(group);
     const direct = membersOf(items, world, key);

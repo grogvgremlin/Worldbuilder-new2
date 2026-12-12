@@ -50,7 +50,7 @@ export function OpenName({ nav, screen, item }: { nav: Nav; screen: "model" | "p
 // works without Edit; left on "as the journey", it opens what the journey uses (`inherited`).
 export function PickField({ nav, label, editing, value, none, options, screen, set, inherited, onNew, newLabel, build }: {
   nav: Nav; label: string; editing: boolean; value: string | undefined; none: string; options: Choice[];
-  screen: "model" | "place"; set: (key: string | undefined) => void; inherited?: string;
+  screen: "model" | "place" | "event-template"; set: (key: string | undefined) => void; inherited?: string;
   onNew?: () => void; newLabel?: string; // "+ New…" at the foot of the list (owner, 10 Dec: "build objects if needed")
   build?: string; // and a button beside it to build one (owner, 11 Dec: "needs to have a build item next to it")
 }) {
@@ -374,24 +374,63 @@ function CarriedHere({ carried, place, index, own, editing, set }: { carried: Ca
 // Settings for every stretch of one network type (§6.3: "transport preference by network type; a
 // network-specific model"): a model, transport and values, between the trip's and a stretch's own; and
 // features switched off on all its stretches (owner, 10 Dec). Each type folds.
-export function NetworkSettings({ data, nav, world, journey: j, set, models, editing, topSetup }: { data: AppData; nav: Nav; world: string; journey: Journey; set: (patch: Partial<Journey>) => void; models: Model[]; editing: boolean; topSetup: ModelSlot | undefined }) {
+// Layers (owner, 12 Dec: templates): `mine` is the level's own settings (◆ and Revert where it differs
+// from its template); `template` the one it follows, to flag what the route uses and the template doesn't
+// cover; `standalone` a template's card, with no route: its own network types, added from any in the world
+// (owner: "the template needs to be able to select connectors of its own accord").
+export type Layering = { mine?: Journey; template?: { key: string; name: string; journey: Journey }; standalone?: boolean };
+
+// A level's own entry differs from its template's: ◆, and Revert takes it away.
+function EntryDiff({ layering, has, revert, editing }: { layering?: Layering; has: boolean; revert: () => void; editing: boolean }) {
+  if (!layering?.template) return null;
+  return has ? <p className="sub">◆ Set here, over {layering.template.name}. {editing && <button className="link" onClick={revert}>Revert</button>}</p> : <p className="sub">As {layering.template.name}.</p>;
+}
+
+// What the route uses that the template doesn't cover (owner, 12 Dec): flagged, worked out meanwhile from the top box.
+function NotOnTemplate({ nav, layering, names, editing }: { nav: Nav; layering?: Layering; names: string[]; editing: boolean }) {
+  if (!layering?.template || !names.length) return null;
+  const t = layering.template;
+  return <p className="sub warn">⚠ {names.join(", ")}: not set on {t.name}, so worked out from the top box. Set {names.length === 1 ? "it" : "them"} on <button className="link" onClick={() => nav.open({ name: "event-template", key: t.key, ...(editing ? { edit: true } : {}) })}>the template</button>, or here.</p>;
+}
+
+export function NetworkSettings({ data, nav, world, journey: j, set, models, editing, topSetup, layering }: { data: AppData; nav: Nav; world: string; journey: Journey; set: (patch: Partial<Journey>) => void; models: Model[]; editing: boolean; topSetup: ModelSlot | undefined; layering?: Layering }) {
   const types = linkKindsIn(data.items, world).filter((k) => k.hierarchy === "none");
   const routeLinks = j.links.map((k) => data.items.find((i): i is Link => i.kind === "link" && i.key === k)).filter((l): l is Link => !!l);
   const onRoute = new Set(routeLinks.map((l) => l.linkKind));
-  const shown = types.filter((t) => onRoute.has(t.key) || (j.networks ?? []).some((n) => n.networkType === t.key));
+  const covered = (key: string) => (layering?.template?.journey.networks ?? []).some((n) => n.networkType === key);
+  // On an event, what the route uses (and what it sets itself); on a template, what it covers.
+  const shown = types.filter((t) => (layering?.standalone ? false : onRoute.has(t.key)) || (layering?.standalone ? (j.networks ?? []) : (layering?.mine ?? j).networks ?? []).some((n) => n.networkType === t.key));
   const things = thingsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
   const put = (networkType: string, patch: Partial<NetworkEntry>) => set({ networks: putEntry<NetworkEntry>(j.networks, (n) => n.networkType === networkType, { networkType }, patch) });
-  if (shown.length === 0) return <p className="sub">No connectors on the route yet.</p>;
+  const mineOf = (key: string) => (layering?.mine?.networks ?? []).find((n) => n.networkType === key);
+  const revert = (key: string) => layering?.mine && set({ networks: (j.networks ?? []).filter((n) => n.networkType !== key || covered(key)).map((n) => (n.networkType === key ? (layering.template!.journey.networks ?? []).find((x) => x.networkType === key)! : n)) });
+  const addable = types.filter((t) => !shown.includes(t));
+  const add = layering?.standalone ? (
+    <Locked editing={editing}>
+      <div className="field">
+        <span className="label">+ Add a network type</span>
+        <select value="" onChange={(e) => e.target.value && set({ networks: [...(j.networks ?? []), { networkType: e.target.value }] })}>
+          <option value="">(choose)</option>
+          {addable.map((t) => <option key={t.key} value={t.key}>{t.name}</option>)}
+        </select>
+      </div>
+    </Locked>
+  ) : null;
+  const flagged = layering?.standalone ? [] : types.filter((t) => onRoute.has(t.key) && !covered(t.key)).map((t) => t.name);
+  if (shown.length === 0) return <>{add ?? <p className="sub">No connectors on the route yet.</p>}</>;
   return (
     <>
-      <p className="sub">For every stretch of a network type on the route: a model, a transport (boat on rivers), splitting at what sits on them, and features; a stretch's own settings still win.</p>
+      <p className="sub">{layering?.standalone ? "For every stretch of each network type an event using this template takes: a model, a transport (boat on rivers), stopping at what sits on them, and features. The event's own settings still win." : "For every stretch of a network type on the route: a model, a transport (boat on rivers), splitting at what sits on them, and features; a stretch's own settings still win."}</p>
+      <NotOnTemplate nav={nav} layering={layering} names={flagged} editing={editing} />
       {shown.map((t) => {
         const own = (j.networks ?? []).find((n) => n.networkType === t.key);
         const model = models.find((m) => m.key === (own?.model ?? topModel(data.items, j, HOW_FAST)));
         const features = routeLinks.filter((l) => linkKindIs(data.items, l.linkKind, t.key)).flatMap((l) => featuresOnStretch(data.items, l, offOnStretch(data.items, j, l)));
         return (
           <details key={t.key} className="fold network-settings">
-            <summary>{t.name}{own ? " ◆" : ""}</summary>
+            <summary>{t.name}{(layering?.template ? mineOf(t.key) : !layering?.standalone && own) ? " ◆" : ""}</summary>
+            {covered(t.key) && <EntryDiff layering={layering} has={!!mineOf(t.key)} revert={() => revert(t.key)} editing={editing} />}
+            {layering?.standalone && editing && <div className="buttons"><button className="link" onClick={() => set({ networks: (j.networks ?? []).filter((n) => n.networkType !== t.key) })}>✕ Take {t.name} off the template</button></div>}
             <Sub title="Model" says={own?.setup ? data.items.find((i) => i.key === own.setup!.model)?.name : own?.model ? model?.name : "as the journey"} changed={!!(own?.setup || own?.model)}>
               <LevelModel items={data.items} nav={nav} world={world} own={own?.setup} above={own?.model ? { id: "m1", model: own.model } : topSetup} aboveWord="the journey" set={(setup) => put(t.key, { setup, model: undefined })} editing={editing} />
             </Sub>
@@ -406,6 +445,7 @@ export function NetworkSettings({ data, nav, world, journey: j, set, models, edi
           </details>
         );
       })}
+      {add}
     </>
   );
 }
@@ -415,15 +455,37 @@ export function NetworkSettings({ data, nav, world, journey: j, set, models, edi
 // Settings for every node of one item type (owner, 10 Dec: "each item type a setting in a section like
 // network settings"): a wait (overriding), a wait model and values, and features switched off at all
 // of them. A node's own settings still win. Each type folds.
-export function KindSettings({ data, nav, world, journey: j, set, editing, waitModels, nodes }: { data: AppData; nav: Nav; world: string; journey: Journey; set: (patch: Partial<Journey>) => void; editing: boolean; waitModels: Model[]; nodes: string[] }) {
+export function KindSettings({ data, nav, world, journey: j, set, editing, waitModels, nodes, layering }: { data: AppData; nav: Nav; world: string; journey: Journey; set: (patch: Partial<Journey>) => void; editing: boolean; waitModels: Model[]; nodes: string[]; layering?: Layering }) {
   const things = nodes.map((k) => data.items.find((i) => i.kind === "thing" && i.key === k)).filter((t) => t?.kind === "thing");
+  // The item types of the places themselves (for the flag), and those with their flavours' parents (shown).
+  const direct = new Set(things.flatMap((t) => (t?.kind === "thing" ? t.kinds : [])));
   const onRoute = new Set(things.flatMap((t) => (t?.kind === "thing" ? t.kinds.flatMap((k) => kindLine(data.items, world, k).map((x) => x.key)) : [])));
-  const shown = thingKindsIn(data.items, world).filter((k) => onRoute.has(k.key) || (j.kinds ?? []).some((x) => x.kind === k.key));
+  const all = thingKindsIn(data.items, world);
+  const covered = (key: string) => (layering?.template?.journey.kinds ?? []).some((x) => x.kind === key);
+  const coveredLine = (key: string) => kindLine(data.items, world, key).some((x) => covered(x.key));
+  const shown = all.filter((k) => (layering?.standalone ? false : onRoute.has(k.key)) || (layering?.standalone ? (j.kinds ?? []) : (layering?.mine ?? j).kinds ?? []).some((x) => x.kind === k.key));
   const put = (kind: string, patch: Partial<KindEntry>) => set({ kinds: putEntry<KindEntry>(j.kinds, (x) => x.kind === kind, { kind }, patch) });
-  if (shown.length === 0) return <p className="sub">No items on the route yet.</p>;
+  const mineOf = (key: string) => (layering?.mine?.kinds ?? []).find((x) => x.kind === key);
+  const revert = (key: string) => layering?.mine && set({ kinds: (j.kinds ?? []).filter((x) => x.kind !== key || covered(key)).map((x) => (x.kind === key ? (layering.template!.journey.kinds ?? []).find((y) => y.kind === key)! : x)) });
+  const addable = all.filter((k) => !shown.includes(k));
+  const add = layering?.standalone ? (
+    <Locked editing={editing}>
+      <div className="field">
+        <span className="label">+ Add an item type</span>
+        <select value="" onChange={(e) => e.target.value && set({ kinds: [...(j.kinds ?? []), { kind: e.target.value }] })}>
+          <option value="">(choose)</option>
+          {addable.map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
+        </select>
+      </div>
+    </Locked>
+  ) : null;
+  // A place's item type is covered where the template sets it or a type it's a flavour of.
+  const flagged = layering?.standalone ? [] : all.filter((k) => direct.has(k.key) && !coveredLine(k.key)).map((k) => k.name);
+  if (shown.length === 0) return <>{add ?? <p className="sub">No items on the route yet.</p>}</>;
   return (
     <>
-      <p className="sub">For every place of an item type on the route (and its flavours): a wait, a wait model and its values, and features to leave out; a place's own settings still win.</p>
+      <p className="sub">{layering?.standalone ? "For every place of each item type (and its flavours) on an event's route: a wait, a wait model and its values, and features to leave out. The event's own settings still win." : "For every place of an item type on the route (and its flavours): a wait, a wait model and its values, and features to leave out; a place's own settings still win."}</p>
+      <NotOnTemplate nav={nav} layering={layering} names={flagged} editing={editing} />
       {shown.map((k) => {
         const own = (j.kinds ?? []).find((x) => x.kind === k.key);
         const model = waitModels.find((m) => m.key === (own?.model ?? topModel(data.items, j, WAIT)));
@@ -431,7 +493,9 @@ export function KindSettings({ data, nav, world, journey: j, set, editing, waitM
         const features = ofIt.flatMap((p) => featuresAtNode(data.items, p, offAtNode(data.items, j, p)));
         return (
           <details key={k.key} className="fold network-settings">
-            <summary>{k.name}{own ? " ◆" : ""} <span className="sub">· {ofIt.length} on the route</span></summary>
+            <summary>{k.name}{(layering?.template ? mineOf(k.key) : !layering?.standalone && own) ? " ◆" : ""} {!layering?.standalone && <span className="sub">· {ofIt.length} on the route</span>}</summary>
+            {covered(k.key) && <EntryDiff layering={layering} has={!!mineOf(k.key)} revert={() => revert(k.key)} editing={editing} />}
+            {layering?.standalone && editing && <div className="buttons"><button className="link" onClick={() => set({ kinds: (j.kinds ?? []).filter((x) => x.kind !== k.key) })}>✕ Take {k.name} off the template</button></div>}
             <Sub title="Wait" says={own?.wait ? own.wait : model ? `by ${model.name}` : "none"} changed={!!(own?.wait || own?.model || own?.values?.length)}>
               <Locked editing={editing}>
                 <div className="field">
@@ -452,6 +516,7 @@ export function KindSettings({ data, nav, world, journey: j, set, editing, waitM
           </details>
         );
       })}
+      {add}
     </>
   );
 }

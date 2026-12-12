@@ -5,7 +5,7 @@
 // item: what, the route, general, network and per-stretch settings), §7 (where each value comes from),
 // §9 (what the item must show: started here, is here now, the evolution, how it adds up).
 import { Fragment, useState } from "react";
-import type { Item, Journey, JourneyValue, Link, Model, ModelInput, ModelSlot, Thing, WorldEvent } from "../../../items/items";
+import type { EventTemplate, Item, Journey, JourneyValue, Link, Model, ModelInput, ModelSlot, Thing, WorldEvent } from "../../../items/items";
 import { follows, journeyDiffs, journeyLiveSetup, setupModels } from "../../../world/model-setup";
 import { SetupBox } from "./setup-box";
 import { JourneyGraph } from "./journey-graph-view";
@@ -35,7 +35,7 @@ import { namesToHand, readLine, writeLine, type NameToHand } from "../../../worl
 import { carriedFormulas, carriedNamesIn } from "../../../world/carried";
 import { addJourneyModel, fixClash, journeyModelKeys, journeyPool, outputClash, outputOf } from "../../../world/journey-models";
 import { derivedSetup, JourneyModels } from "./journey-models-fold";
-import { effectiveJourney, ownPatch, packageJourney, TOP_FIELDS } from "../../../world/event-layers";
+import { differsHere, effectiveJourney, linkedToTemplate, ownPatch, packageJourney, templateJourneyFrom, templateOf, templatesIn, TOP_FIELDS } from "../../../world/event-layers";
 
 // --- The lists, under Kinds → Events --------------------------------------------------------------
 
@@ -49,8 +49,8 @@ export function EventList({ data, nav, world }: { data: AppData; nav: Nav; world
       {events.length === 0 && <p className="sub">None yet.</p>}
       <ul className="list kind-rows">
         {events.map((e) => {
-          const j = e.journey;
-          const result = j ? workOutJourney(data.items, j) : undefined;
+          const j = e.journey ? effectiveJourney(data.items, e.journey) : undefined; // with its template's what moves
+          const result = e.journey ? workOutJourney(data.items, e.journey) : undefined;
           const route = j && j.places.length ? `${nameOf(j.places[0])} → ${nameOf(j.places[j.places.length - 1])}` : "";
           const arrives = result?.end !== undefined ? `arrives ${timeWords(result, result.end)}` : j && j.places.length > 1 ? "arrival not known" : "";
           return (
@@ -155,7 +155,7 @@ async function askAboutEvents(data: AppData, model: Model, before: Item[]): Prom
 
 // A card held until it has a name, then saved (as kinds and features are: owner, 28 Nov).
 // Unsaved, it's held against its screen (`holder`), so going to a model and back finds it as it was.
-function useDraftCard<T extends Model | WorldEvent>(data: AppData, nav: Nav, key: string | undefined, draft: T | undefined, screen: "model" | "event", token?: string, holder?: object) {
+export function useDraftCard<T extends Model | WorldEvent | EventTemplate>(data: AppData, nav: Nav, key: string | undefined, draft: T | undefined, screen: "model" | "event" | "event-template", token?: string, holder?: object) {
   const [, setChanged] = useState(0);
   const [local, setKept] = useState<T | undefined>(() => {
     if (key || !draft) return draft;
@@ -446,14 +446,20 @@ function JourneyPart({ data, nav, event, journey: own, set: setStored, editing, 
   const waitModels = all.filter((m) => m.measure === "wait"); // for stops (owner, 10 Dec)
   const nameOf = (key: string | undefined) => (key ? routeName(data.items, key) : "");
   const nodes = [...result.nodes.map((n) => n.place), ...j.places.slice(-1)];
+  const followed = templateOf(data.items, own.template);
+  const layering = { mine: own, ...(followed ? { template: { key: followed.key, name: followed.name, journey: followed.journey } } : {}) };
 
   return (
     <>
       <CardFold card="event" id="journey-what" title="The journey" startOpen>
+        {/* The template it follows (owner, 12 Dec: "this is the templates"): its lower part and top box. */}
+        <TemplatePick data={data} nav={nav} world={world} own={own} set={setStored} editing={editing} />
         {/* Those that can move, and the transports, first (owner, 10 Dec); "+ New…" makes one and picks it. */}
         {/* A button beside each to build one (owner, 11 Dec: "needs to have a build item next to it"). */}
-        <ItemPickField items={data.items} nav={nav} world={world} label="What moves" use="what" editing={editing} value={j.what} none="(nothing chosen)" set={(what) => set({ what })} onNew={newMover} />
-        <ItemPickField items={data.items} nav={nav} world={world} label="Transport" use="transport" editing={editing} value={j.transport} none="(none named)" set={(transport) => set({ transport })} onNew={newTransport} />
+        <ItemPickField items={data.items} nav={nav} world={world} label={`${differsHere(data.items, own, "what") ? "◆ " : ""}What moves`} use="what" editing={editing} value={j.what} none="(nothing chosen)" set={(what) => set({ what })} onNew={newMover} />
+        {differsHere(data.items, own, "what") && editing && <p className="sub">Its own, not the template's. <button className="link" onClick={() => setStored({ what: undefined })}>Revert</button></p>}
+        <ItemPickField items={data.items} nav={nav} world={world} label={`${differsHere(data.items, own, "transport") ? "◆ " : ""}Transport`} use="transport" editing={editing} value={j.transport} none="(none named)" set={(transport) => set({ transport })} onNew={newTransport} />
+        {differsHere(data.items, own, "transport") && editing && <p className="sub">Its own, not the template's. <button className="link" onClick={() => setStored({ transport: undefined })}>Revert</button></p>}
         <IconField label="Its dot" title="The journey's dot" look={j.dot} set={(dot) => set({ dot })} editing={editing} fallback="circle" />
         {/* The route's colour on the Diagram and on each stretch below; the dot's colour unless set (owner, 12 Dec). */}
         <div className="field route-colour-field">
@@ -473,10 +479,10 @@ function JourneyPart({ data, nav, event, journey: own, set: setStored, editing, 
 
       {/* Above the route (owner, 9 Dec: "By network type should be further up"). */}
       <CardFold card="event" id="journey-networks" title="By network type">
-        <NetworkSettings data={data} nav={nav} world={world} journey={j} set={set} models={models} editing={editing} topSetup={topSetup} />
+        <NetworkSettings data={data} nav={nav} world={world} journey={j} set={set} models={models} editing={editing} topSetup={topSetup} layering={layering} />
       </CardFold>
       <CardFold card="event" id="journey-kinds" title="By item type">
-        <KindSettings data={data} nav={nav} world={world} journey={j} set={set} editing={editing} waitModels={waitModels} nodes={nodes} />
+        <KindSettings data={data} nav={nav} world={world} journey={j} set={set} editing={editing} waitModels={waitModels} nodes={nodes} layering={layering} />
       </CardFold>
 
 
@@ -486,6 +492,32 @@ function JourneyPart({ data, nav, event, journey: own, set: setStored, editing, 
       </CardFold>
 
       <JourneyResults data={data} nav={nav} result={result} nameOf={nameOf} dot={j.dot} />
+    </>
+  );
+}
+
+// The template an event follows (owner, 12 Dec), with Open; Save as a template… makes one from the event as
+// it works out, and offers to link to it (owner: "an event should have the ability to do the same for a
+// template"). Choosing one keeps what the event sets itself, as its differences.
+function TemplatePick({ data, nav, world, own, set, editing }: { data: AppData; nav: Nav; world: string; own: Journey; set: (patch: Partial<Journey>) => void; editing: boolean }) {
+  const templates = templatesIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
+  const choose = (key: string | undefined) => {
+    const t = templateOf(data.items, key);
+    // Picking the template's own package again is no difference.
+    set({ template: key, ...(t && own.setupFrom && own.setupFrom === t.journey.setupFrom ? { setupFrom: undefined } : {}) });
+  };
+  const saveAsTemplate = async () => {
+    const name = prompt("Name the template (what moves, transport, by network type and item type, and the top box, as they work out here):")?.trim();
+    if (!name) return;
+    const t: EventTemplate = { key: newKey(data.items, world, "event-template", name), kind: "event-template", world, name, journey: templateJourneyFrom(data.items, own) };
+    await data.setItems([...data.items, t]);
+    if (confirm(`Saved as the template ${name}.\n\nLink to it? This event then follows ${name} as it changes, keeping only its route and its own stretches and places.`)) set(linkedToTemplate(t.key));
+  };
+  return (
+    <>
+      <PickField nav={nav} label="Template" editing={editing} value={own.template} none="(none: everything set here)" options={templates.map((t) => ({ key: t.key, name: t.name }))} screen="event-template" set={choose}
+        onNew={() => nav.open({ name: "new-event-template", world })} newLabel="+ New template…" />
+      {editing && <div className="buttons"><button className="link" onClick={saveAsTemplate}>Save as a template…</button></div>}
     </>
   );
 }

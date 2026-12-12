@@ -64,7 +64,7 @@ export type Screen =
   | { name: "link"; key: string }
   | { name: "new-kind"; world: string; what: NewKindWhat; token?: string; draft?: Partial<LinkKind> }
   | { name: "model"; key: string; edit?: boolean }
-  | { name: "new-model"; world: string; copyOf?: string; token?: string }
+  | { name: "new-model"; world: string; copyOf?: string; token?: string; asPackage?: boolean }
   | { name: "field-package"; key: string; edit?: boolean }
   | { name: "new-field-package"; world: string }
   | { name: "event"; key: string; edit?: boolean }
@@ -229,7 +229,7 @@ function render(screen: Screen, data: AppData, nav: Nav, draft: Draft | null, se
     case "model":
       return <ModelScreen key={screen.key} data={data} nav={nav} modelKey={screen.key} startEditing={screen.edit} />;
     case "new-model":
-      return <ModelScreen key={`new|${screen.copyOf ?? ""}|${screen.token ?? ""}`} data={data} nav={nav} world={screen.world} copyOf={screen.copyOf} token={screen.token} holder={screen} />;
+      return <ModelScreen key={`new|${screen.copyOf ?? ""}|${screen.token ?? ""}|${screen.asPackage ? "package" : ""}`} data={data} nav={nav} world={screen.world} copyOf={screen.copyOf} token={screen.token} holder={screen} asPackage={screen.asPackage} />;
     case "field-package":
       return <FieldPackageScreen key={screen.key} data={data} nav={nav} packageKey={screen.key} startEditing={screen.edit} />;
     case "new-field-package":

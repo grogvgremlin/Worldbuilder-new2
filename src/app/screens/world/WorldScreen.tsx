@@ -7,12 +7,16 @@
 import { TemplateBoard } from "./template-board";
 import { FieldPackageList } from "./field-package-screen";
 import { differencesOf } from "../../../world/places";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { Board, type BoardSource } from "./board";
+import { featureSource, storedSource } from "./board-sources";
+import { fieldPackagesIn } from "../../../world/field-lists";
+import { eventsIn, modelsIn } from "../../../world/journeys";
 import type { Item, LinkKind, ThingKind } from "../../../items/items";
 import { LinkKindScreen, ThingKindScreen } from "./KindScreens";
 import { FeatureList } from "./FeatureScreen";
 import { EventList, ModelList } from "./EventScreens";
-import { linkKindsIn, linksIn, newLinkKind, newThingKind, removeThingKind, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
+import { featuresIn, linkKindsIn, linksIn, newLinkKind, newThingKind, removeThingKind, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
 import { SwipeRow } from "../../swipe";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
@@ -67,13 +71,13 @@ function OrderArrows({ onMove }: { onMove: (by: number) => void }) {
 //   - Events: events, and the models their journeys are worked out by (owner, 9 Dec: "Put events in
 //     their own place in kinds for now").
 // Each kind opens its card; Add goes straight to a new card, saved once it has a name.
-type KindsTab = "field-packages" | "templates" | "containers" | "features" | "packages" | "networks" | "connector-templates" | "events" | "models";
+type KindsTab = "field-packages" | "templates" | "containers" | "features" | "packages" | "networks" | "connector-templates" | "events" | "models" | "model-packages";
 type Side = "items" | "connectors" | "features" | "events";
 const TABS: Record<Side, [KindsTab, string][]> = {
   items: [["templates", "Item templates"], ["containers", "Containers"], ["field-packages", "Field packages"]],
   connectors: [["networks", "Network types"], ["connector-templates", "Connector item templates"]],
   features: [["features", "Features"], ["packages", "Packages"]],
-  events: [["events", "Events"], ["models", "Models"]],
+  events: [["events", "Events"], ["models", "Models"], ["model-packages", "Model packages"]],
 };
 // The old connector feature tabs (remembered from before 7 Dec) open the one list.
 const OLD_TABS: Record<string, KindsTab> = { "connector-features": "features", "connector-packages": "packages" };
@@ -139,7 +143,10 @@ function Kinds({ data, nav, world, save }: Part) {
           )}
         </>
       )}
-      {tab === "field-packages" && <FieldPackageList data={data} nav={nav} world={world} />}
+      {tab === "field-packages" && (
+        <ListOrBoard id={`${world}|field-packages`} list={<FieldPackageList data={data} nav={nav} world={world} />} newButton={<button onClick={() => nav.open({ name: "new-field-package", world })}>+ New field package</button>}
+          board={() => storedSource(world, "field-packages", data.items, fieldPackagesIn(data.items, world).map((p) => ({ key: p.key, name: p.name, icon: "≡" })).sort(byName), "All field packages", (key) => nav.open({ name: "field-package", key }))} data={data} save={save} />
+      )}
       {tab === "containers" && (
         <>
           <p className="sub">Hold items, always one way: a tree (in one container at a time) or a group (in many at once).</p>
@@ -168,13 +175,49 @@ function Kinds({ data, nav, world, save }: Part) {
           {forConnectors.size ? templates("connectors") : <p className="sub">None yet: a network type's card sets its matching item template.</p>}
         </>
       )}
-      {tab === "features" && <FeatureList data={data} nav={nav} world={world} />}
-      {tab === "packages" && <FeatureList data={data} nav={nav} world={world} show="packages" />}
-      {tab === "events" && <EventList data={data} nav={nav} world={world} />}
-      {tab === "models" && <ModelList data={data} nav={nav} world={world} />}
+      {tab === "features" && (
+        <ListOrBoard id={`${world}|features`} list={<FeatureList data={data} nav={nav} world={world} />} boardName="Board (types)" newButton={<button onClick={() => nav.open({ name: "new-feature", world, form: "feature" })}>+ New feature</button>}
+          board={() => featureSource(data.items, nav, world)} data={data} save={save} />
+      )}
+      {tab === "packages" && (
+        <ListOrBoard id={`${world}|packages`} list={<FeatureList data={data} nav={nav} world={world} show="packages" />} newButton={<button onClick={() => nav.open({ name: "new-feature", world, form: "package" })}>+ New package</button>}
+          board={() => storedSource(world, "feature-packages", data.items, featuresIn(data.items, world).filter((f) => f.form === "package").map((f) => ({ key: f.key, name: f.name, icon: "▣" })).sort(byName), "All packages", (key) => nav.open({ name: "feature", key }))} data={data} save={save} />
+      )}
+      {tab === "events" && (
+        <ListOrBoard id={`${world}|events`} list={<EventList data={data} nav={nav} world={world} />} newButton={<button onClick={() => nav.open({ name: "new-event", world })}>+ New event (a journey)</button>}
+          board={() => storedSource(world, "events", data.items, eventsIn(data.items, world).map((e) => ({ key: e.key, name: e.name, icon: "🧭" })).sort(byName), "All events", (key) => nav.open({ name: "event", key }))} data={data} save={save} />
+      )}
+      {(tab === "models" || tab === "model-packages") && (
+        <ListOrBoard key={tab} id={`${world}|${tab}`} list={<ModelList data={data} nav={nav} world={world} show={tab === "models" ? "models" : "packages"} />} newButton={<button onClick={() => nav.open({ name: "new-model", world, ...(tab === "model-packages" ? { asPackage: true } : {}) })}>{tab === "models" ? "+ New model" : "+ New model package"}</button>}
+          board={() => storedSource(world, tab, data.items, modelsIn(data.items, world).filter((m) => (m.measure === "package") === (tab === "model-packages")).map((m) => ({ key: m.key, name: m.name, icon: m.measure === "package" ? "▣" : "ƒ" })).sort(byName), tab === "models" ? "All models" : "All model packages", (key) => nav.open({ name: "model", key }))} data={data} save={save} />
+      )}
     </>
   );
 }
+
+// A list or a board of groups (owner, 12 Dec: "Packages gets the board view as well. Same for events and
+// models … start with the same viewing templates that we currently have"): which is remembered per list.
+function ListOrBoard({ id, list, board, newButton, boardName = "Board (groups)", data, save }: { id: string; list: ReactNode; board: () => BoardSource; newButton: ReactNode; boardName?: string; data: AppData; save: (items: Item[]) => Promise<void> }) {
+  const [layout, setLayout] = useRemembered<"list" | "board">(`${id}|layout`, "list");
+  return (
+    <>
+      <div className="buttons kinds-view">
+        <nav className="segments small">
+          <button className={layout === "list" ? "on" : ""} onClick={() => setLayout("list")}>List</button>
+          <button className={layout === "board" ? "on" : ""} onClick={() => setLayout("board")}>{boardName}</button>
+        </nav>
+      </div>
+      {layout === "list" ? list : (
+        <>
+          <Board source={board()} items={data.items} save={save} />
+          <div className="buttons">{newButton}</div>
+        </>
+      )}
+    </>
+  );
+}
+
+const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
 // Kinds of item in their flavour tree: a kind with flavours has a twisty to fold them (owner, 28 Nov:
 // "the flavours … need to be collapsible").

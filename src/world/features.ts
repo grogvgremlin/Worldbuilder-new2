@@ -249,10 +249,37 @@ function offAbove(items: Item[], holder: Holder, feature: string): string | unde
   return kindsAbove(items, holder).find((k) => (k.featuresOff ?? []).some((o) => o === feature || o.endsWith(`>${feature}`)))?.key;
 }
 
-// The groups a feature sits in, from the top (a loop in the groups stops there).
+// The types a feature is in (owner, 12 Dec: several, as template groups): `in`, then `alsoIn`.
+export function featureTypes(feature: Feature): string[] {
+  return [...new Set([feature.in, ...(feature.alsoIn ?? [])].filter((k): k is string => !!k))];
+}
+
+// Puts a feature in exactly these types: the first is `in`, the rest `alsoIn`.
+export function setFeatureTypes(items: Item[], key: string, types: string[]): Item[] {
+  return items.map((i) => {
+    if (i.kind !== "feature" || i.key !== key) return i;
+    const out: Feature = { ...i };
+    delete out.in;
+    delete out.alsoIn;
+    if (types[0]) out.in = types[0];
+    if (types.length > 1) out.alsoIn = types.slice(1);
+    return out;
+  });
+}
+
+// The groups (types) a feature sits in, each type's own types too, the nearest first along `in` from the
+// top (a loop in the groups stops there).
 function groupsOf(items: Item[], feature: Feature): Feature[] {
   const out: Feature[] = [];
-  for (let g = feature.in ? featureOf(items, feature.in) : undefined; g && !out.includes(g); g = g.in ? featureOf(items, g.in) : undefined) out.unshift(g);
+  const visit = (f: Feature) => {
+    for (const k of featureTypes(f)) {
+      const g = featureOf(items, k);
+      if (!g || out.includes(g)) continue;
+      out.unshift(g);
+      visit(g);
+    }
+  };
+  visit(feature);
   return out;
 }
 
@@ -506,6 +533,8 @@ export function removeFeature(items: Item[], key: string): Item[] {
     .map((i) => {
       if (i.kind === "feature") {
         const moved = i.in === key ? { ...i, in: gone.in } : i;
+        if (moved.alsoIn?.includes(key)) moved.alsoIn = moved.alsoIn.filter((k) => k !== key);
+        if (moved.alsoIn && !moved.alsoIn.length) delete moved.alsoIn;
         return moved.has ? { ...moved, has: moved.has.filter(keep) } : moved;
       }
       if (!isHolder(i)) return i;

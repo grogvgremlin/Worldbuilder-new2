@@ -8,8 +8,9 @@ import { fieldPackagesIn, knownFields } from "../../../world/field-lists";
 import { ChildCards } from "./child-cards";
 import { useState } from "react";
 import type { Feature, Item } from "../../../items/items";
+import { MultiPick } from "./multi-pick";
 import { featuresIn, newKey } from "../../../world/world";
-import { appliesTo, differencesFrom, featuresOf, relinkTo, removeFeature, withAppliesTo } from "../../../world/features";
+import { appliesTo, differencesFrom, featureTypes, featuresOf, relinkTo, setFeatureTypes, removeFeature, withAppliesTo } from "../../../world/features";
 import { featureAsRead, featureFieldsOffered, featureFlavours, featureLine, makeFeatureItsOwn, setFeatureFlavourOf } from "../../../world/feature-flavours";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
@@ -32,7 +33,7 @@ export function FeatureList({ data, nav, world, show = "features" }: { data: App
   const remove = useRemoveFeature(data);
   // A flavour sits under its parent (owner, 10 Dec), not on its own.
   const isFlavour = (f: Feature) => !!f.flavourOf && all.some((p) => p.key === f.flavourOf);
-  const top = (form: Feature["form"]) => all.filter((f) => f.form === form && !isFlavour(f) && (!f.in || !groups.some((g) => g.key === f.in)));
+  const top = (form: Feature["form"]) => all.filter((f) => f.form === form && !isFlavour(f) && !featureTypes(f).some((t) => groups.some((g) => g.key === t)));
   if (show === "packages")
     return (
       <>
@@ -76,7 +77,7 @@ function whereItGoes(items: Item[], f: Feature): string {
 }
 
 function GroupRows({ data, nav, all, group, depth }: { data: AppData; nav: Nav; all: Feature[]; group: Feature; depth: number }) {
-  const inside = all.filter((f) => f.in === group.key && !(f.flavourOf && all.some((p) => p.key === f.flavourOf)));
+  const inside = all.filter((f) => featureTypes(f).includes(group.key) && !(f.flavourOf && all.some((p) => p.key === f.flavourOf)));
   return (
     <details className="fold feature-group" open style={{ marginLeft: depth * 16 }}>
       <summary>
@@ -204,13 +205,21 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
           </select>
         </div>
       )}
-      {(feature.form === "feature" || feature.form === "group") && (
+      {feature.form === "group" && (
         <div className="field">
-          <span className="label">{feature.form === "group" ? "A sort of" : "Type"}</span>
+          <span className="label">A sort of</span>
           <select value={feature.in ?? ""} onChange={(e) => change({ in: e.target.value || undefined })}>
-            <option value="">{parentRead?.in ? `(as ${parentRead.name}: ${nameOf(parentRead.in)})` : "(none)"}</option>
+            <option value="">(none)</option>
             {groupChoices.map((g) => <option key={g.key} value={g.key}>{g.name}</option>)}
           </select>
+        </div>
+      )}
+      {/* Several types at once (owner, 12 Dec: types "the same sort of thing" as template groups). */}
+      {feature.form === "feature" && (
+        <div className="field">
+          <MultiPick label="Types" options={groupChoices.map((g) => ({ key: g.key, name: g.name }))} chosen={featureTypes(feature)} disabled={!editing}
+            none={parentRead?.in ? `(as ${parentRead.name}: ${featureTypes(parentRead).map(nameOf).join(", ")})` : "(none)"}
+            set={(types) => change({ in: types[0], alsoIn: types.length > 1 ? types.slice(1) : undefined })} />
         </div>
       )}
 
@@ -301,14 +310,15 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
       {feature.form === "group" && !isDraft && (
         <CardFold card="feature" id="inside" title="Of this type" startOpen>
           <ul className="list">
-            {all.filter((f) => f.in === feature.key).map((f) => <li key={f.key}><button onClick={() => nav.open({ name: "feature", key: f.key })}><span className="title">{f.name}</span><span className="sub">{FORM_WORDS[f.form]}</span></button></li>)}
+            {all.filter((f) => featureTypes(f).includes(feature.key)).map((f) => <li key={f.key}><button onClick={() => nav.open({ name: "feature", key: f.key })}><span className="title">{f.name}</span><span className="sub">{FORM_WORDS[f.form]}</span></button></li>)}
           </ul>
           {/* An existing one given this type from here (owner, 6 Dec: "added … from within"). */}
           {editing && (
             <div className="inline-add">
-              <select value="" onChange={(e) => e.target.value && save(data.items.map((i) => (i.key === e.target.value && i.kind === "feature" ? { ...i, in: feature.key } : i)))}>
-                <option value="">Give a feature this type…</option>
-                {all.filter((f) => f.form === "feature" && f.in !== feature.key).map((f) => <option key={f.key} value={f.key}>{f.name}{f.in ? ` (now ${nameOf(f.in)})` : ""}</option>)}
+              {/* Added to its types (it keeps the others: a feature can be of several). */}
+              <select value="" onChange={(e) => { const f = all.find((x) => x.key === e.target.value); if (f) save(setFeatureTypes(data.items, f.key, [...featureTypes(f), feature.key])); }}>
+                <option value="">Give a feature this type too…</option>
+                {all.filter((f) => f.form === "feature" && !featureTypes(f).includes(feature.key)).map((f) => <option key={f.key} value={f.key}>{f.name}{featureTypes(f).length ? ` (also ${featureTypes(f).map(nameOf).join(", ")})` : ""}</option>)}
               </select>
             </div>
           )}

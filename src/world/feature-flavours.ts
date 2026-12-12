@@ -71,7 +71,7 @@ export function featureAsRead(items: Item[], feature: Feature): Feature {
     ...feature,
     ...goes,
     ...(fields.length ? { fields } : { fields: undefined }),
-    ...(feature.in === undefined && above.in ? { in: above.in } : {}),
+    ...(feature.in === undefined && above.in ? { in: above.in, ...(above.alsoIn ? { alsoIn: above.alsoIn } : {}) } : {}),
     ...(feature.sitsOn === undefined && above.sitsOn ? { sitsOn: true } : {}),
   };
 }

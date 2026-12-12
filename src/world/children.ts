@@ -49,7 +49,7 @@ function ofLinkKind(items: Item[], kind: LinkKind): Children[] {
 }
 
 function ofFeature(items: Item[], key: string, form: string, has: string[]): Children[] {
-  if (form === "group") return [{ label: "Of this type", keys: items.filter((i) => i.kind === "feature" && i.in === key).map((i) => i.key) }];
+  if (form === "group") return [{ label: "Of this type", keys: items.filter((i) => i.kind === "feature" && (i.in === key || !!i.alsoIn?.includes(key))).map((i) => i.key) }];
   if (form === "feature") return [{ label: "Presets", keys: items.filter((i) => i.kind === "feature" && i.form === "preset" && i.of === key).map((i) => i.key) }];
   if (form === "package") return [{ label: "In this package", keys: has }];
   return [];

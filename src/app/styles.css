@@ -750,3 +750,12 @@ fieldset.locked:disabled .field-rows .field-row-open { display: flex; }
 .list li button.new-of-kind { flex: 0 0 auto; width: auto; display: inline-block; background: none; border: 0; padding: 0 8px; font-size: 1.4em; color: var(--link); min-height: 0; }
 .new-from-template { align-items: center; }
 .list li > .ordered-row > .swipe-row { flex: 1; min-width: 0; }
+/* A drop-down that picks several (multi-pick.tsx). */
+.multi-pick { position: relative; display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
+.multi-pick .label { flex: 0 0 auto; }
+.multi-pick-button { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: center; gap: 6px; text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+.multi-pick-words { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.multi-pick-list { position: absolute; top: 100%; right: 0; left: 0; z-index: 50; margin-top: 4px; max-height: 60vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 18px rgba(0,0,0,.18); padding: 6px 10px; }
+.multi-pick-list .choice { display: flex; align-items: center; gap: 6px; padding: 6px 0; }
+.board-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.board-head .multi-pick { min-width: 220px; }

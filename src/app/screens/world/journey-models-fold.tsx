@@ -17,6 +17,7 @@ import { bindJourneyModel, groupOrder, HOW_FAST, JOURNEY, journeyModelKeys, mode
 import { diffsBetween, followedSetup, follows, journeyDiffs, journeyLiveSetup, setupFrom, setupModels, setupOrigin, withDiffs } from "../../../world/model-setup";
 import { differsHere, effectiveJourney, linkedToPackage, ownPatch, samePackages, topBoxOf, topParent } from "../../../world/event-layers";
 import { newKey } from "../../../world/world";
+import { worldSettings } from "../../../world/world-settings";
 import { SetupBox } from "./setup-box";
 import { PickField, Sub, ValueBoxes } from "./journey-settings";
 import { Locked } from "./card-edit";
@@ -164,8 +165,8 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
       {!setup && <p className="sub">None yet: choose one above.</p>}
       {/* How finely it's worked out (owner, 12 Dec): the event's own, else its model's. */}
       <Locked editing={editing}>
-        {(() => { const m = setup ? data.items.find((i): i is Model => i.kind === "model" && i.key === setup.model) : undefined; const s = slicingFor(aboveEff ?? {}, m); return (
-          <SliceField slice={j.slice} by={j.sliceBy} above={`as ${s.from === "event" ? followsName : s.from === "model" ? m!.name : "the default"}: ${sliceWords(s)}`} set={(p) => set({ ...p, carried: undefined })} />
+        {(() => { const m = setup ? data.items.find((i): i is Model => i.kind === "model" && i.key === setup.model) : undefined; const s = slicingFor(aboveEff ?? {}, m, worldSettings(data.items, world)); return (
+          <SliceField slice={j.slice} by={j.sliceBy} above={`as ${s.from === "event" ? followsName : s.from === "model" ? m!.name : "the world's settings"}: ${sliceWords(s)}`} set={(p) => set({ ...p, carried: undefined })} />
         ); })()}
       </Locked>
       {/* The top of the split settings (owner, 12 Dec): network types, item types and each connector can change it. */}

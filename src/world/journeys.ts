@@ -24,6 +24,7 @@ import { carriedFormulas, levelWiring, wiringFor, type CarriedPlan, type Carried
 import { neededWires, variablesRead, variableWords, type Wire } from "./journey-models";
 import { journeyLiveSetup, levelLiveSetup, slotsIn } from "./model-setup";
 import { effectiveJourney } from "./event-layers";
+import { withWorldVariables, worldSettings, type WorldSettings } from "./world-settings";
 
 // --- Making and finding ------------------------------------------------------------------------------
 
@@ -228,9 +229,10 @@ export function modelProblems(model: Model, carried: string[] = []): string[] {
 // --- Working a journey out ---------------------------------------------------------------------------
 
 // Where a value came from (§7's order: the first found wins; the card says which).
-export type Source = "stretch" | "network" | "setup" | "trip" | "transport" | "moved" | "connector" | "node" | "kind" | "place" | "default";
+export type Source = "stretch" | "network" | "setup" | "trip" | "transport" | "moved" | "connector" | "node" | "kind" | "place" | "default" | "world";
 export const SOURCE_WORDS: Record<Source, string> = {
   setup: "set flat on the journey's model",
+  world: "the world's settings",
   stretch: "this stretch, on the journey",
   network: "this network type, on the journey",
   trip: "the journey",
@@ -275,7 +277,8 @@ export type Leg = {
 };
 
 // How finely a stretch is worked out: slices of `size` of time or of distance, and where that was set.
-export type Slicing = { by: "time" | "distance"; size: number; from: "event" | "model" | "default" };
+// `limit`: how long a stretch may take before it's given up on (the world's settings).
+export type Slicing = { by: "time" | "distance"; size: number; from: "event" | "model" | "world" | "default"; limit?: number };
 export const DEFAULT_SLICE = 1 / 256;
 
 // "1/256", "0.5", "2": a slice's size; undefined if it isn't one.
@@ -287,10 +290,16 @@ export function readSlice(text: string | undefined): number | undefined {
   return Number.isFinite(n) && n > 0 ? n : undefined;
 }
 
-// The event's slicing if it sets one, else the model's, else 1/256 of a unit of time.
-export function slicingFor(journey: Pick<Journey, "slice" | "sliceBy">, model: Pick<Model, "slice" | "sliceBy"> | undefined): Slicing {
-  if (journey.slice || journey.sliceBy) return { by: journey.sliceBy ?? "time", size: readSlice(journey.slice) ?? DEFAULT_SLICE, from: "event" };
-  if (model?.slice || model?.sliceBy) return { by: model.sliceBy ?? "time", size: readSlice(model.slice) ?? DEFAULT_SLICE, from: "model" };
+// The event's slicing if it sets one, else the model's, else the world's (World → Settings: owner, 12 Dec,
+// "Anything that could go to world building to core settings should move into there (eg the default
+// 1/256)"), else 1/256 of a unit of time.
+export function slicingFor(journey: Pick<Journey, "slice" | "sliceBy">, model: Pick<Model, "slice" | "sliceBy"> | undefined, world?: Pick<WorldSettings, "slice" | "sliceBy" | "giveUp">): Slicing {
+  const fallback = readSlice(world?.slice) ?? DEFAULT_SLICE;
+  const limit = Number(world?.giveUp) > 0 ? Number(world!.giveUp) : undefined;
+  const out = (s: Slicing): Slicing => (limit ? { ...s, limit } : s);
+  if (journey.slice || journey.sliceBy) return out({ by: journey.sliceBy ?? "time", size: readSlice(journey.slice) ?? fallback, from: "event" });
+  if (model?.slice || model?.sliceBy) return out({ by: model.sliceBy ?? "time", size: readSlice(model.slice) ?? fallback, from: "model" });
+  if (world) return out({ by: world.sliceBy ?? "time", size: fallback, from: "world" });
   return { by: "time", size: DEFAULT_SLICE, from: "default" };
 }
 
@@ -368,6 +377,8 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
   // The set-up as its models and package are now (owner, 12 Dec: no resetting every event).
   // Every layer merged (event-layers.ts: its template and package, owner 12 Dec), the set-up as it is now.
   journey = effectiveJourney(items, journey);
+  // The world's variables read as inputs of the models that read them (world-settings.ts).
+  items = withWorldVariables(items, journeyWorld(items, journey));
   const flags: JourneyFlag[] = [];
   const wiring = wiringFor(items, journeyWorld(items, journey), journey);
   const tripModel = wiring.howFast;
@@ -581,7 +592,7 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
   const along = leg.length ?? 0;
   leg.envAt = (t: number, carried: CarriedValues) => ({ ...values, ...wiring.env(reader, carried, { find, t, length: along }), t, length: along });
   leg.rate = (t: number, carried: CarriedValues) => workOut(formula, leg.envAt!(t, carried)) / need; // a share of the stretch per unit
-  leg.slicing = slicingFor(journey, model);
+  leg.slicing = slicingFor(journey, model, worldSettings(items, journeyWorld(items, journey)));
   leg.progressAt = (t: number) => doneAt(leg.track ?? [], t);
   return leg;
 }
@@ -596,7 +607,8 @@ function travel(leg: Leg, start: number, carried: CarriedValues, change: Change)
   let [t, done, now] = [start, 0, carried];
   const slicing = leg.slicing ?? { by: "time", size: STEP, from: "default" };
   if (slicing.by === "distance") return travelByDistance(leg, start, carried, change, slicing.size);
-  while (t < start + LIMIT) {
+  const limit = slicing.limit ?? LIMIT;
+  while (t < start + limit) {
     const next = nextStep(t, slicing.size);
     const r = Math.max(0, rate((t + next) / 2, now));
     if (Number.isNaN(r)) return { carried: now, track };
@@ -621,7 +633,8 @@ function travelByDistance(leg: Leg, start: number, carried: CarriedValues, chang
   const rate = leg.rate!;
   const share = leg.model?.measure === "length" && leg.length ? size / leg.length : size; // of the stretch
   let [t, done, now] = [start, 0, carried];
-  for (let n = 0; done < 1 - 1e-12 && t < start + LIMIT && n < 1e6; n++) {
+  const limit = leg.slicing?.limit ?? LIMIT;
+  for (let n = 0; done < 1 - 1e-12 && t < start + limit && n < 1e6; n++) {
     const d = Math.min(share, 1 - done);
     const first = Math.max(0, rate(t, now));
     if (!(first > 0)) return { carried: now, track }; // stopped: never there
@@ -1001,7 +1014,7 @@ export function inputValue(items: Item[], journey: Journey, link: Link, directio
       parts = c?.parts;
       return c?.value;
     })],
-    ["default", () => (input.default === undefined ? undefined : numberOrUndefined(input.default))],
+    [input.fromWorld ? "world" : "default", () => (input.default === undefined ? undefined : numberOrUndefined(input.default))],
   ];
   for (const [from, read] of levels) {
     const value = read();
@@ -1158,7 +1171,7 @@ function nodeInput(items: Item[], journey: Journey, place: string, off: Features
     if (c?.number !== undefined) return { input: input.name, value: c.number, from: "place", field: f, ...(c.parts.length > 1 ? { parts: partsWords(c) } : {}) };
   }
   const d = input.default === undefined ? undefined : numberOrUndefined(input.default);
-  return d === undefined ? undefined : { input: input.name, value: d, from: "default" };
+  return d === undefined ? undefined : { input: input.name, value: d, from: input.fromWorld ? "world" : "default" };
 }
 
 function nameOf(items: Item[], key: string): string {

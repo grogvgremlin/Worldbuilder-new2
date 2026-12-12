@@ -495,6 +495,14 @@ export const Sandbox = z.strictObject({
   // The same groups on the other Kinds boards (owner, 12 Dec: packages, events, models, model packages
   // "get the board view as well"), by board. board-groups.ts.
   boardGroups: z.record(z.string(), z.array(z.strictObject({ key: z.string(), name: z.string(), kinds: z.array(z.string()) }))).optional(),
+  // The world's settings (owner, 12 Dec: "feels like we're starting to need a settings tab"): variables any
+  // model can read, and how journeys are worked out. Absent: the starting set. world-settings.ts.
+  settings: z.strictObject({
+    variables: z.array(z.strictObject({ name: z.string(), value: z.string(), about: z.string().optional() })).optional(),
+    slice: z.string().optional(),
+    sliceBy: z.enum(["time", "distance"]).optional(),
+    giveUp: z.string().optional(),
+  }).optional(),
   // Where boxes were dragged in the Diagram (owner, 25 Nov: arrange by hand), per tree and per
   // direction. A box with no position here is laid out automatically. Only how it's drawn.
   diagrams: z.array(z.strictObject({
@@ -988,6 +996,7 @@ export const ModelInput = z.strictObject({
   // The fields it reads, the first found (owner, 10 Dec: "Moving pace and walking pace"); absent: a
   // field of the input's own name. One name, as first written, still reads.
   reads: z.preprocess((v) => (typeof v === "string" ? (v.trim() ? [v.trim()] : undefined) : v), z.array(z.string()).optional()),
+  fromWorld: z.boolean().optional(), // a world variable read as an input while working out (world-settings.ts); never stored
 });
 export type ModelInput = z.infer<typeof ModelInput>;
 

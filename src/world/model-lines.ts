@@ -5,6 +5,7 @@
 // "possible inputs being inputs and output variables that are used in other models").
 // Build log "12 Dec 2026: World — a model's formula line, its names to hand".
 
+import { worldSettings } from "./world-settings";
 import type { Item, Model } from "../items/items";
 import { BUILT_IN, modelsIn } from "./journeys";
 import { carriedNamesIn } from "./carried";
@@ -36,7 +37,7 @@ export function writeLine(model: Model): string {
   return out ? `${out} = ${model.rate}` : model.rate;
 }
 
-export type NameToHand = { name: string; note: string; group: "Its inputs" | "Built in" | "Carried values" | "Other models' inputs" | "Other models give" };
+export type NameToHand = { name: string; note: string; group: "Its inputs" | "Built in" | "World settings" | "Carried values" | "Other models' inputs" | "Other models give" };
 
 // The names a model's formula can read, and others it might want, in groups: its inputs; t, length (and
 // for a carried model wait and itself); the carried values (any model reads them); the inputs other
@@ -47,6 +48,8 @@ export function namesToHand(items: Item[], world: string, model: Model): NameToH
   const add = (n: NameToHand) => n.name && !out.some((o) => o.name === n.name) && out.push(n);
   for (const i of model.inputs) add({ name: i.name, note: i.about ?? (i.default ? `default ${i.default}` : "an input"), group: "Its inputs" });
   for (const b of BUILT_IN) add({ name: b.name, note: b.about, group: "Built in" });
+  // The world's variables (World → Settings): read without an input.
+  for (const v of worldSettings(items, world).variables) add({ name: v.name, note: `${v.value}${v.about ? `: ${v.about}` : ""} (the world's settings)`, group: "World settings" });
   if (model.measure === "carried") {
     add({ name: "wait", note: "how long the stop is (waiting)", group: "Built in" });
     if (model.carries?.trim()) add({ name: model.carries.trim(), note: "itself, as it stood", group: "Built in" });

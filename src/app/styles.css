@@ -383,8 +383,8 @@ main:has(.diagram-wrap) { max-width: none; }
 .top-wrap { position: sticky; top: 0; z-index: 3; background: var(--ground); }
 .top-wrap .top { position: static; }
 .world-bar { display: flex; flex-direction: column; gap: 4px; padding: 6px 16px 6px; border-bottom: 1px solid var(--line); background: var(--ground); }
-.world-sections { display: flex; gap: 4px; align-items: center; }
-.world-find { position: relative; margin-left: auto; flex: 0 1 220px; min-width: 0; }
+.world-sections { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.world-find { position: relative; margin-left: auto; flex: 1 1 140px; max-width: 220px; min-width: 120px; }
 .world-find input { width: 100%; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); font: inherit; }
 .world-find-list { position: absolute; right: 0; top: calc(100% + 4px); width: min(320px, calc(100vw - 32px)); max-height: 60vh; overflow: auto; margin: 0; padding: 4px 0; list-style: none; background: var(--ground); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgba(0,0,0,.18); z-index: 60; }
 .world-find-list li > button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 8px 12px; font: inherit; color: var(--ink); cursor: pointer; }
@@ -891,3 +891,7 @@ fieldset.locked:disabled .field-rows .field-row-open { display: flex; }
 .graph-at { stroke: #fff; stroke-width: 1.5; }
 .graph-values { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; }
 .graph-value { display: inline-flex; align-items: center; gap: 4px; }
+/* World → Settings: a variable's name, value and ✕ in a row, what it is below. */
+.world-variables { list-style: none; padding: 0; }
+.world-variable { display: grid; grid-template-columns: 1fr 6rem auto; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.world-variable .input-about { grid-column: 1 / -1; }

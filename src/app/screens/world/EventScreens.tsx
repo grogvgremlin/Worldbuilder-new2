@@ -36,6 +36,7 @@ import { carriedFormulas, carriedNamesIn } from "../../../world/carried";
 import { addJourneyModel, fixClash, journeyModelKeys, journeyPool, outputClash, outputOf } from "../../../world/journey-models";
 import { derivedSetup, JourneyModels } from "./journey-models-fold";
 import { useFollowersAsk } from "./followers-popup";
+import { worldSettings, worldVariableNames } from "../../../world/world-settings";
 import { sameTemplates as sameTemplatesIn, differsHere, effectiveJourney, linkedToTemplate, ownPatch, packageJourney, templateJourneyFrom, templateOf, templatesIn, TOP_FIELDS } from "../../../world/event-layers";
 
 // --- The lists, under Kinds → Events --------------------------------------------------------------
@@ -215,7 +216,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
   const { editing, bar } = useCardEdit(data, isDraft, startEditing, modelKey, () => nav.back(), () => (model ? outputClash(model) : undefined), (before) => model && (model.measure === "package" ? followers.ask(model.name, model.key, before) : askAboutEvents(data, model, before)));
   if (!model) return <p className="hint">This model isn't in the world any more.</p>;
   const clash = outputClash(model);
-  const problems = [...modelProblems(model, carriedNamesIn(data.items, model.world).filter((n) => n !== model.carries)), ...(clash ? [clash] : [])];
+  const problems = [...modelProblems(model, [...carriedNamesIn(data.items, model.world).filter((n) => n !== model.carries), ...worldVariableNames(data.items, model.world)]), ...(clash ? [clash] : [])];
   const setInput = (n: number, patch: Partial<ModelInput>) => {
     const inputs = model.inputs.map((x, i) => (i === n ? cleanInput({ ...x, ...patch }) : x));
     change({ inputs });
@@ -257,7 +258,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
         <p className="sub">{measureWords(model)} Time is a plain count of units of time from setting off. Names to hand: {editing ? "beside this (or below on a phone); start typing one and it's offered" : "its inputs, t, length and the values carried"}. Use + − × ÷ ^, brackets, and {"min, max, floor, ceil, round, abs, sqrt, exp, ln"}.</p>
         </>}
         {(model.measure === "length" || model.measure === "places") && <label className="choice"><input type="checkbox" checked={model.steps === "whole"} onChange={() => change({ steps: model.steps === "whole" ? undefined : "whole" })} /> <span>Read at each whole unit of time: where he is at the end of each, arriving "during time unit 2"</span></label>}
-        {(model.measure === "length" || model.measure === "places") && <SliceField slice={model.slice} by={model.sliceBy} above="1/256 of a unit of time (the default)" set={(p) => change(p)} hint="An event can set its own." />}
+        {(model.measure === "length" || model.measure === "places") && <SliceField slice={model.slice} by={model.sliceBy} above={`as the world's settings: ${sliceWords(slicingFor({}, undefined, worldSettings(data.items, model.world)))}`} set={(p) => change(p)} hint="An event can set its own." />}
         {/* The model's own (owner, 12 Dec: "top level and model setting - 'interact with nodes'"). */}
         {(model.measure === "length" || model.measure === "places") && (
           <Locked editing={editing}>

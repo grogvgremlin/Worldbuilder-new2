@@ -38,7 +38,7 @@ import { featuresIn, linkKindsIn, newFeature, newThing, newThingKind, thingKinds
 import { activateFeature, appliesTo, featuresOf, setFeatureAlias, setFeatureName } from "./features";
 import { addStubFeature } from "./stub-features";
 import { setParent } from "./places";
-import { hasKind } from "./kinds";
+import { hasKind, refusal } from "./kinds";
 import { join } from "./links";
 
 export type QuickResult = { items: Item[]; readBack: string[]; problems: string[] };
@@ -90,9 +90,14 @@ function readLines(text: string, problems: string[]): Line[] {
 function readItem(text: string, n: number, problems: string[]): ItemSpec {
   const m = text.match(/^([^:{#+]+?)\s*((?::\s*[^:<{#+]+?\s*(?:<[^>]*>)?\s*)*)((?:\+\s*[^+{#]+?\s*)*)(\{[^}]*\})?\s*((?:#[^#]*)*)$/);
   if (!m) {
-    problems.push(`line ${n}: can't read "@${text}" (write @name :template +feature {field: value} #tag)`);
+    // "@test place <Province: {…" (owner, 12 Dec): a template starts with a colon.
+    const lt = text.match(/^[^:<]*<\s*([^:>]*)/);
+    if (lt) problems.push(`line ${n}: a template starts with a colon: write :${lt[1].trim() || "Template"} (or :New name<${lt[1].trim() || "Parent"}: fields> for a new one)`);
+    else problems.push(`line ${n}: can't read "@${text}" (write @name :template +feature {field: value} #tag)`);
     return { name: text.trim(), kinds: [], features: [], fields: [], tags: [] };
   }
+  const lt = m[1].match(/<\s*([^:>]*)/);
+  if (lt) problems.push(`line ${n}: a template starts with a colon: write :${lt[1].trim() || "Template"} (or :New name<${lt[1].trim() || "Parent"}: fields> for a new one)`);
   const kinds = [...m[2].matchAll(/:\s*([^:<]+?)\s*(?:<([^>]*)>)?\s*(?=:|$)/g)].map((k) => readKind(k[1], k[2]));
   const features = m[3].split("+").map((f) => f.trim()).filter(Boolean).map((f) => readFeature(f, n, problems));
   return { name: m[1].trim(), kinds, features, fields: m[4] ? readFields(m[4], n, problems) : [], tags: (m[5] ?? "").split("#").map((t) => t.trim()).filter(Boolean) };
@@ -399,7 +404,13 @@ export function quickSuggestions(items: Item[], world: string, text: string, cur
   if (word.symbol === "@") {
     const name = worldOf(items, world)?.name ?? "";
     const top = name && starts(name) ? [offer(`${name} (the world)`, name + " ")] : [];
-    return [...top, ...thingsIn(items, world).filter((x) => starts(x.name)).map((x) => offer(x.name, x.name + " "))];
+    // After ~link: only the items its strict templates take at that end (owner, 12 Dec: filtering).
+    const here = text.slice(text.lastIndexOf("\n", cursor - 1) + 1, word.from);
+    const linkName = here.match(/^\s*~([^@{[]+?)\s*(?:\[\w+\])?\s*(?:\{[^}]*\})?\s*@$/)?.[1]?.trim().replace(/\s*:$/, "");
+    const lk = linkName ? linkKindsIn(items, world).find((k) => same(k.name, linkName) || (!!k.reverseName && same(k.reverseName, linkName))) : undefined;
+    const end = lk && lk.reverseName && same(lk.reverseName, linkName!) && !same(lk.name, linkName!) ? "from" : "to";
+    const fits = (key: string) => !lk || refusal(items, world, lk.key, end, key) === null;
+    return [...top, ...thingsIn(items, world).filter((x) => starts(x.name) && fits(x.key)).map((x) => offer(x.name, x.name + " "))];
   }
   // Other names offered too, with the name they stand for (owner, 6 Dec).
   const aliases = (list: { name: string; otherNames?: string[] }[], end: string) => list.flatMap((x) => (x.otherNames ?? []).filter(starts).map((o) => offer(`${o} (${x.name})`, o + end)));
@@ -418,14 +429,51 @@ export function quickSuggestions(items: Item[], world: string, text: string, cur
     return exact ? found : [...found, offer(`${word.typed.trim()} (a stub: a name only)`, word.typed.trim() + " ")];
   }
   if (word.symbol === "{") {
-    // Templates' fields, then features' (owner, 8 Dec), each with its feature: "height (walls)".
-    const own = [...new Set(thingKindsIn(items, world).flatMap((k) => k.fields.map((f) => f.name)))].filter(starts).map((f) => offer(f, f + ": "));
-    const ofFeatures = featuresIn(items, world, "feature").filter((f) => appliesTo(items, f, "items")).flatMap((f) => (f.fields ?? []).filter((x) => starts(x.name)).map((x) => offer(`${x.name} (${f.name})`, `${f.name}.${x.name}: `)));
+    // Templates' fields, then features' (owner, 8 Dec), each with its feature: "height (walls)". Only
+    // those of the templates and features on the line, or the item's own (owner, 12 Dec: "is this showing
+    // every feature or just the ones available for the template?"); nothing known yet: all of them.
+    const known = lineHolders(items, world, line);
+    const kinds = known ? known.kinds : thingKindsIn(items, world);
+    const features = known ? known.features : featuresIn(items, world, "feature").filter((f) => appliesTo(items, f, "items"));
+    const own = [...new Set(kinds.flatMap((k) => k.fields.map((f) => f.name)))].filter(starts).map((f) => offer(f, f + ": "));
+    const ofFeatures = features.flatMap((f) => (f.fields ?? []).filter((x) => starts(x.name)).map((x) => offer(`${x.name} (${f.name})`, `${f.name}.${x.name}: `)));
     return [...own, ...ofFeatures];
   }
   const kinds = linkKindsIn(items, world);
   const clash = (name: string) => kinds.filter((k) => same(k.name, name) || (k.reverseName && same(k.reverseName, name))).length > 1;
   return kinds.flatMap((k) => [k.name, ...(k.reverseName ? [k.reverseName] : [])].filter(starts).map((name) => offer(`${name} (${SORT_NAME[k.hierarchy] ?? k.hierarchy})`, clash(name) ? `${name}[${SORT_NAME[k.hierarchy]}] ` : name + " ")));
+}
+
+// The templates and features a line is about, so far as it's typed (owner, 12 Dec: filter "where ever
+// appropriate"): its :templates (with the ones they're flavours of), a new template's <parent>, the
+// +features (a preset: its feature; a package: what it has), and an existing @item's own. Undefined:
+// nothing known yet, so everything is offered.
+function lineHolders(items: Item[], world: string, line: string): { kinds: ThingKind[]; features: Feature[] } | undefined {
+  const allKinds = thingKindsIn(items, world);
+  const allFeatures = featuresIn(items, world);
+  const kinds: ThingKind[] = [];
+  const features: Feature[] = [];
+  const addKind = (name: string) => {
+    const k = allKinds.find((x) => named(x, name));
+    if (k) for (const at of lineOf(allKinds, k.key)) if (!kinds.includes(at)) kinds.push(at);
+  };
+  const addFeature = (f: Feature | undefined, depth = 0) => {
+    if (!f || depth > 4) return;
+    if (f.form === "preset") return addFeature(allFeatures.find((x) => x.key === f.of), depth + 1);
+    if (f.form === "package") return (f.has ?? []).forEach((k) => addFeature(allFeatures.find((x) => x.key === k), depth + 1));
+    if (!features.includes(f)) features.push(f);
+  };
+  for (const m of line.matchAll(/:\s*([^:<>{}#+@~]+?)\s*(?=<|:|\{|#|\+|$)/g)) addKind(m[1]);
+  for (const m of line.matchAll(/<\s*([^:<>{}#+]+?)\s*(?=:|>|$)/g)) addKind(m[1]);
+  for (const m of line.matchAll(/\+\s*([^+{}#<"“”]+?)\s*(?=<|"|“|\{|\+|#|$)/g)) addFeature(allFeatures.find((f) => named(f, m[1])));
+  const item = line.match(/@\s*([^:{}#+<~@]+?)\s*(?=:|\{|#|\+|<|$)/)?.[1];
+  const thing = item ? thingsIn(items, world).find((t) => same(t.name, item)) : undefined;
+  if (thing) {
+    for (const k of thing.kinds) for (const at of lineOf(allKinds, k)) if (!kinds.includes(at)) kinds.push(at);
+    for (const f of featuresOf(items, thing.key)) if (!f.off) addFeature(f.feature);
+  }
+  for (const k of [...kinds]) for (const f of featuresOf(items, k.key)) if (!f.off) addFeature(f.feature);
+  return kinds.length || features.length ? { kinds, features } : undefined;
 }
 
 // A feature as Quick add names it: a package with 📦, a preset with ◇.

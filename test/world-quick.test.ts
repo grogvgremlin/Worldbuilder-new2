@@ -325,7 +325,29 @@ describe("Quick add: feature values, names and new features", () => {
 
   it("the strip offers features' fields after {, and types inside a new feature's < >", () => {
     const items = setUp();
-    expect(quickSuggestions(items, W, "@Averheim +walls {hei", 21).map((s) => s.label)).toEqual(["height (walls)", "height (gatehouse)"]);
+    // Only the fields of what's on the line (owner, 12 Dec): walls, not the gatehouse that isn't there.
+    expect(quickSuggestions(items, W, "@Averheim +walls {hei", 21).map((s) => s.label)).toEqual(["height (walls)"]);
+    expect(quickSuggestions(items, W, "@Averheim +walls +gatehouse {hei", 31).map((s) => s.label)).toEqual(["height (walls)", "height (gatehouse)"]);
+    // Nothing known on the line yet: everything.
+    expect(quickSuggestions(items, W, "@Somewhere new {hei", 19).map((s) => s.label)).toEqual(["height (walls)", "height (gatehouse)"]);
     expect(quickSuggestions(items, W, "@Averheim +toll house<def", 25).map((s) => s.label)).toEqual(["defences (a type of feature)"]);
   });
 });
+
+// Filtering (owner, 12 Dec: "is this showing every feature or just the ones available for the template?").
+describe("Quick add: suggestions follow the line", () => {
+  it("after {, a template's fields (and those of the templates it's a flavour of), not every template's", () => {
+    let items = sample();
+    items = quickAdd(items, W, ":Region<: ruler, terrain>\n:Province<Region: garrison>\n:Ship<: crew>").items;
+    const after = (text: string) => quickSuggestions(items, W, text, text.length).map((s) => s.label);
+    expect(after("@X :Province {")).toEqual(expect.arrayContaining(["ruler", "terrain", "garrison"]));
+    expect(after("@X :Province {")).not.toContain("crew");
+    expect(after("@X :Ship {")).toEqual(["crew"]);
+  });
+
+  it("a template written with < in place of : says so", () => {
+    const r = quickAdd(sample(), W, "@test place <Province: {ruler: Bob}");
+    expect(r.problems[0]).toMatch(/a template starts with a colon: write :Province/);
+  });
+});
+

@@ -991,6 +991,19 @@ export type FieldPackage = z.infer<typeof FieldPackage>;
 // A model (§5): how fast, as a formula over its inputs and t (time since setting off), and how far:
 // along a connector's length, or by places (hops). The owner's own, editable and visible (owner,
 // 9 Dec: "I need the ability to put my own in so I can play with it"); the ready-made ones are copies.
+// A model as set up on a journey or in a package (owner, 12 Dec): the model, and each name it reads given
+// a flat value or fed by another model (a slot of its own, set up the same way), or the same instance as
+// another slot (`same`: its id). model-setup.ts.
+export type ModelSlot = { id: string; model: string; inputs?: SlotInput[] };
+export type SlotInput = { name: string; value?: string; model?: ModelSlot; same?: string };
+export const ModelSlot: z.ZodType<ModelSlot> = z.lazy(() =>
+  z.strictObject({
+    id: z.string(),
+    model: z.string(),
+    inputs: z.array(z.strictObject({ name: z.string(), value: z.string().optional(), model: ModelSlot.optional(), same: z.string().optional() })).optional(),
+  }),
+);
+
 export const Model = z.strictObject({
   ...common,
   kind: z.literal("model"),
@@ -1005,6 +1018,7 @@ export const Model = z.strictObject({
   // the package of specific models to prepopulate with"): `has` lists models and packages; no formula.
   measure: z.enum(["length", "places", "wait", "carried", "package"]),
   has: z.array(z.string()).optional(), // a package: its models and packages, in order
+  setup: ModelSlot.optional(), // a package: its top model and what feeds it (owner, 12 Dec: "a package should be able to prepopulate all of this info")
   // What it gives, named at the start of its formula line (owner, 12 Dec: "the output variable should be
   // named at the start of the line and parsed via an ="): "pace = speed × mud". Absent: speed (travel),
   // wait (a wait); a carried model's is `carries`. model-lines.ts.
@@ -1063,6 +1077,11 @@ export const Journey = z.strictObject({
   bindings: z.array(z.strictObject({ reader: z.string(), variable: z.string(), model: z.string() })).optional(),
   // Which model carries a value, where more than one carries that name (owner, 11 Dec); else the one there is.
   carried: z.array(z.strictObject({ name: z.string(), model: z.string() })).optional(),
+  // How fast, as one model or package set up (owner, 12 Dec: "either the model or package gets selected"):
+  // the top model, each name it reads flat or fed by a model, and so on down. Absent: worked out from
+  // `models` and `bindings` as before. `package`: the package it was set up from, if any.
+  setup: ModelSlot.optional(),
+  setupFrom: z.string().optional(),
 });
 export type Journey = z.infer<typeof Journey>;
 

@@ -8,15 +8,11 @@
 import type { Item, Model } from "../items/items";
 import { BUILT_IN, modelsIn } from "./journeys";
 import { carriedNamesIn } from "./carried";
+import { outputOf } from "./journey-models";
 
 const WORD = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-// What a model gives, by name: its own (`output`), a carried model's value, else speed (travel) or wait.
-export function outputOf(model: Model): string {
-  if (model.measure === "carried") return model.carries?.trim() || "";
-  if (model.output?.trim()) return model.output.trim();
-  return model.measure === "wait" ? "wait" : model.measure === "package" ? "" : "speed";
-}
+export { outputOf } from "./journey-models";
 
 // "pace = speed * 2" → pace, "speed * 2". The first "=" that isn't part of <=, >=, == or != splits it;
 // none: all formula, the output as it was. A name that isn't one plain word is a problem.

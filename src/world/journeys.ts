@@ -226,8 +226,9 @@ export function modelProblems(model: Model, carried: string[] = []): string[] {
 // --- Working a journey out ---------------------------------------------------------------------------
 
 // Where a value came from (§7's order: the first found wins; the card says which).
-export type Source = "stretch" | "network" | "trip" | "transport" | "moved" | "connector" | "node" | "kind" | "place" | "default";
+export type Source = "stretch" | "network" | "setup" | "trip" | "transport" | "moved" | "connector" | "node" | "kind" | "place" | "default";
 export const SOURCE_WORDS: Record<Source, string> = {
+  setup: "set flat on the journey's model",
   stretch: "this stretch, on the journey",
   network: "this network type, on the journey",
   trip: "the journey",
@@ -420,6 +421,8 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
     return leg;
   }
   leg.model = model;
+  // Read as its instance in the set-up (the top's, or a model chosen for this stretch read as its first).
+  const reader = model === wiring.howFast && wiring.topKey ? wiring.topKey : wiring.readerOf(model);
   const read = readFormula(model.rate);
   if (!read.formula) {
     flags.push({ level: "break", leg: i, why: `${where}: ${model.name}'s formula can't be read (${read.problem}).` });
@@ -438,15 +441,19 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
     return leg;
   }
   for (const input of model.inputs) {
+    // A flat value in the set-up is the trip's: a stretch's or network type's own still wins.
+    const flat = wiring.flat?.(reader, input.name);
     const found = inputValue(items, journey, link, leg.direction, input, section.skip);
-    if (found) leg.inputs.push(found);
+    if (flat !== undefined && !(found && (found.from === "stretch" || found.from === "network"))) leg.inputs.push({ input: input.name, value: flat, from: "setup" });
+    else if (found) leg.inputs.push(found);
+    else if (wiring.gives(reader, input.name)) continue; // given by its set-up (a flat value or a model)
     else if (namesIn(read.formula).includes(input.name)) {
       flags.push({ level: "break", leg: i, why: `${where}: no value for ${input.name} (give one on the journey, the transport, what's moved or the connector; or a default on ${model.name}).` });
       return leg;
     } else flags.push({ level: "info", leg: i, why: `${where}: no value for ${input.name} (not read by the formula).` });
   }
   for (const v of leg.inputs) if (v.from === "default") flags.push({ level: "info", leg: i, why: `${where}: ${v.input} ${plain(v.value)} assumed (${model.name}'s default).` });
-  const unknown = namesIn(read.formula).filter((name) => !BUILT_IN.some((b) => b.name === name) && !model.inputs.some((x) => x.name === name) && !wiring.gives(model, name));
+  const unknown = namesIn(read.formula).filter((name) => !BUILT_IN.some((b) => b.name === name) && !model.inputs.some((x) => x.name === name) && !wiring.gives(reader, name));
   if (unknown.length) {
     flags.push({ level: "break", leg: i, why: `${where}: ${model.name} reads ${unknown.join(", ")}, which isn't an input, and no model on the journey gives it.` });
     return leg;
@@ -455,7 +462,10 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
   leg.rateText = readBack(model.rate, values);
   const need = model.measure === "length" ? leg.length! : 1;
   const formula = read.formula;
-  leg.rate = (t: number, carried: CarriedValues) => workOut(formula, { ...values, ...wiring.env(model, carried), t }) / need; // a share of the stretch per unit
+  const dir = leg.direction;
+  const find = (input: ModelInput) => inputValue(items, journey, link, dir, input, section.skip);
+  const along = leg.length ?? 0;
+  leg.rate = (t: number, carried: CarriedValues) => workOut(formula, { ...values, ...wiring.env(reader, carried, { find, t, length: along }), t }) / need; // a share of the stretch per unit
   leg.progressAt = (t: number) => doneAt(leg.track ?? [], t);
   return leg;
 }
@@ -523,14 +533,14 @@ function waitWith(carried: CarriedValues, change: Change, from: number, to: numb
 
 // One carried model's inputs in one place, found as any model's are; a formula reading one not found
 // is flagged and that part left out there.
-function carriedInputs(p: CarriedPlan, find: (input: ModelInput) => InputValue | undefined, where: string, flags: JourneyFlag[], leg: number): Record<string, number> | undefined {
+function carriedInputs(p: CarriedPlan, find: (input: ModelInput) => InputValue | undefined, where: string, flags: JourneyFlag[], leg: number, wiring?: Wiring): Record<string, number> | undefined {
   const values: Record<string, number> = {};
   for (const input of p.model.inputs) {
     const found = find(input);
     if (found) values[input.name] = found.value;
   }
   const read = Object.values(p.formulas).flatMap((f) => (f ? namesIn(f) : []));
-  const missing = p.model.inputs.filter((x) => values[x.name] === undefined && read.includes(x.name)).map((x) => x.name);
+  const missing = p.model.inputs.filter((x) => values[x.name] === undefined && read.includes(x.name) && !wiring?.gives(p.key, x.name)).map((x) => x.name);
   if (missing.length === 0) return values;
   flags.push({ level: "warn", leg, why: `${where}: no value for ${missing.join(", ")} (${p.model.name}): ${p.name} left as it is there.` });
   return undefined;
@@ -550,9 +560,10 @@ function startValues(items: Item[], journey: Journey, wiring: Wiring, place: str
   for (const p of wiring.plan) {
     out[p.key] = 0;
     if (!p.formulas.start) continue;
-    const inputs = carriedInputs(p, (input) => nodeInput(items, journey, place, off, input), `Setting off (${p.name})`, flags, 0);
+    const find = (input: ModelInput) => nodeInput(items, journey, place, off, input);
+    const inputs = carriedInputs(p, find, `Setting off (${p.name})`, flags, 0, wiring);
     if (!inputs) continue;
-    const v = carriedFormula(p, "start", workOut(p.formulas.start, { ...inputs, t: 0 }), `Setting off (${p.name})`, flags, 0);
+    const v = carriedFormula(p, "start", workOut(p.formulas.start, { ...inputs, ...wiring.env(p.key, {}, { find, t: 0, length: 0 }), t: 0 }), `Setting off (${p.name})`, flags, 0);
     if (v !== undefined) out[p.key] = v;
   }
   return out;
@@ -567,9 +578,10 @@ function arriving(items: Item[], journey: Journey, wiring: Wiring, place: string
   const where = `${nameOf(items, place)}`;
   for (const p of plan) {
     if (!p.formulas.arriving) continue;
-    const inputs = carriedInputs(p, (input) => nodeInput(items, journey, place, off, input), where, flags, leg);
+    const find = (input: ModelInput) => nodeInput(items, journey, place, off, input);
+    const inputs = carriedInputs(p, find, where, flags, leg, wiring);
     if (!inputs) continue;
-    const v = carriedFormula(p, "arriving value", workOut(p.formulas.arriving, { ...inputs, ...wiring.env(p.model, carried), t, length: 0 }), where, flags, leg);
+    const v = carriedFormula(p, "arriving value", workOut(p.formulas.arriving, { ...inputs, ...wiring.env(p.key, carried, { find, t, length: 0 }), t, length: 0 }), where, flags, leg);
     if (v !== undefined) out[p.key] = v;
   }
   for (const set of (journey.stops ?? []).find((s) => s.place === place)?.carried ?? []) {
@@ -584,12 +596,13 @@ function arriving(items: Item[], journey: Journey, wiring: Wiring, place: string
 // While waiting at a place: each value's waiting rate, reading the place (`wait`: how long the stop is).
 function changeAtNode(items: Item[], journey: Journey, wiring: Wiring, place: string, wait: number, flags: JourneyFlag[], leg: number): Change {
   const off = offAtNode(items, journey, place);
+  const find = (input: ModelInput) => nodeInput(items, journey, place, off, input);
   const parts = wiring.plan.flatMap((p) => {
     if (!p.formulas.waiting) return [];
-    const inputs = carriedInputs(p, (input) => nodeInput(items, journey, place, off, input), nameOf(items, place), flags, leg);
+    const inputs = carriedInputs(p, find, nameOf(items, place), flags, leg, wiring);
     return inputs ? [{ p, inputs, formula: p.formulas.waiting }] : [];
   });
-  return (t, carried) => Object.fromEntries(parts.map(({ p, inputs, formula }) => [p.key, workOut(formula, { ...inputs, ...wiring.env(p.model, carried), t, wait, length: 0 })]));
+  return (t, carried) => Object.fromEntries(parts.map(({ p, inputs, formula }) => [p.key, workOut(formula, { ...inputs, ...wiring.env(p.key, carried, { find, t, wait, length: 0 }), t, wait, length: 0 })]));
 }
 
 // While moving along a section: each value's moving rate, reading the stretch as a travel model does.
@@ -597,13 +610,14 @@ function changeOnLeg(items: Item[], journey: Journey, wiring: Wiring, section: S
   if (!leg.link || !leg.direction) return () => ({});
   const [link, direction] = [leg.link, leg.direction];
   const where = `${nameOf(items, leg.from)} to ${nameOf(items, leg.to)}`;
+  const find = (input: ModelInput) => inputValue(items, journey, link, direction, input, section.skip);
   const parts = wiring.plan.flatMap((p) => {
     if (!p.formulas.rate) return [];
-    const inputs = carriedInputs(p, (input) => inputValue(items, journey, link, direction, input, section.skip), where, flags, n);
+    const inputs = carriedInputs(p, find, where, flags, n, wiring);
     return inputs ? [{ p, inputs, formula: p.formulas.rate }] : [];
   });
   const length = leg.length ?? 0;
-  return (t, carried) => Object.fromEntries(parts.map(({ p, inputs, formula }) => [p.key, workOut(formula, { ...inputs, ...wiring.env(p.model, carried), t, length })]));
+  return (t, carried) => Object.fromEntries(parts.map(({ p, inputs, formula }) => [p.key, workOut(formula, { ...inputs, ...wiring.env(p.key, carried, { find, t, length }), t, length })]));
 }
 
 // The carried values at a time, read from what was worked out: between places as the stretch's track
@@ -968,7 +982,7 @@ function nodeWait(items: Item[], journey: Journey, place: string, first: boolean
   const values = Object.fromEntries(out.inputs.map((v) => [v.input, v.value]));
   out.rateText = readBack(model.rate, values);
   if (arrived === undefined) return out;
-  const wait = workOut(read.formula, { ...values, ...wiring.env(model, carried), t: arrived, length: 0 });
+  const wait = workOut(read.formula, { ...values, ...wiring.env(wiring.readerOf(model), carried, { find: (input) => nodeInput(items, journey, place, off, input), t: arrived, length: 0 }), t: arrived, length: 0 });
   if (!Number.isFinite(wait) || wait < 0) {
     flags.push({ level: "warn", leg: index, why: `${nameOf(items, place)}: ${model.name} gives a wait of ${plain(wait)}: taken as none.` });
     return out;

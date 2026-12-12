@@ -43,21 +43,6 @@ export function ValueBox({ value, choices, placeholder, onSave, field }: { value
   );
 }
 
-// A field's allowed values, typed with commas between: "paved, mud, track". Blank: any value.
-export function ChoicesBox({ choices, onSave }: { choices?: string[]; onSave: (choices: string[] | undefined) => void }) {
-  return (
-    <TextBox
-      className="field-box choices-box"
-      value={(choices ?? []).join(", ")}
-      placeholder="allowed values (a, b, c)"
-      onSave={(v) => {
-        const list = [...new Set(v.split(",").map((c) => c.trim()).filter(Boolean))];
-        onSave(list.length ? list : undefined);
-      }}
-    />
-  );
-}
-
 // "Country, Barony" → ["Country", "Barony"]; blank → nothing (other names: owner, 6 Dec).
 export function asList(text: string): string[] | undefined {
   const list = text.split(",").map((x) => x.trim()).filter(Boolean);

@@ -13,7 +13,7 @@ import type { CarriedPlan } from "../../../world/carried";
 import { boundModel, HOW_FAST, JOURNEY, WAIT } from "../../../world/journey-models";
 import { featuresAtNode, featuresOnStretch, characteristicsOf, connectorsBetween, kindSettingsFor, nodeCharacteristics, offAtNode, offOnStretch, partsWords, routeName, splitPoints, splitsAt, SOURCE_WORDS, type CarriedResult, type Characteristic, type InputValue, type Leg, type NodeWait, type StretchFeature } from "../../../world/journeys";
 import { linkKindsIn, thingKindsIn, thingsIn } from "../../../world/world";
-import { transportChoices, type Choice } from "../../../world/movers";
+import { type Choice } from "../../../world/movers";
 import { linkKindOf } from "../../../world/links";
 import { kindLine, linkKindIs } from "../../../world/kinds";
 import { alongParts } from "../../../world/along";

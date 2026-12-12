@@ -190,7 +190,7 @@ export function EventsSlider({ runs, t, set, settings }: { runs: EventRun[]; t: 
         <nav className="segments small" aria-label="Speed">
           {speeds.map((x) => <button key={x} className={speed === x ? "on" : ""} onClick={() => setSpeed(x)}>{x}×</button>)}
         </nav>
-        <span className="sub events-tick">1× = {tick} unit{tick === 1 ? "" : "s"} of time a second (World → Settings)</span>
+        <span className="sub">1× = {tick} unit{tick === 1 ? "" : "s"} of time a second (World → Settings)</span>
       </div>
     </div>
   );

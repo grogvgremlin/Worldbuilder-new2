@@ -502,6 +502,11 @@ export const Sandbox = z.strictObject({
     slice: z.string().optional(),
     sliceBy: z.enum(["time", "distance"]).optional(),
     giveUp: z.string().optional(),
+    // Playing events on the Diagram (owner, 12 Dec: "the values of speed multipliers is settings (ie. 0.5,
+    // 2, 3, etc [1 is a given]), likewise the time steps"): the speeds offered, the steps, and what 1× is.
+    speeds: z.array(z.string()).optional(),
+    steps: z.array(z.string()).optional(),
+    tick: z.string().optional(),
   }).optional(),
   // Where boxes were dragged in the Diagram (owner, 25 Nov: arrange by hand), per tree and per
   // direction. A box with no position here is laid out automatically. Only how it's drawn.

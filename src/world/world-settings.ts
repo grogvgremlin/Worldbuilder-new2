@@ -8,20 +8,23 @@
 //     input: each is read as an input of every model that reads it, defaulting to the world's value.
 //   - How journeys are worked out: the slice used where neither the event nor its model sets one, and how
 //     long a stretch may take before it's given up on (a rate that stays at 0).
+//   - Playing events on the Diagram (owner, 12 Dec: "the values of speed multipliers is settings (ie. 0.5, 2,
+//     3, etc [1 is a given]), likewise the time steps"): the speeds offered (1× always), the steps back and
+//     forward, and how many units of time a second 1× is.
 // Shown on World → Settings. Build log "12 Dec: packages, event templates, and what's next", step 7.
 
 import type { Item, Model, Sandbox } from "../items/items";
 import { namesIn, readFormula } from "./formula";
 
 export type WorldVariable = { name: string; value: string; about?: string };
-export type WorldSettings = { variables: WorldVariable[]; slice: string; sliceBy: "time" | "distance"; giveUp: string };
+export type WorldSettings = { variables: WorldVariable[]; slice: string; sliceBy: "time" | "distance"; giveUp: string; speeds: string[]; steps: string[]; tick: string };
 
 // The starting set (cap and floor, the owner's examples; more to be agreed).
 export const STARTING_VARIABLES: WorldVariable[] = [
   { name: "floor", value: "0", about: "a lowest value: max(floor, …) keeps a formula from going under it" },
   { name: "cap", value: "100", about: "a highest value: min(cap, …) keeps a formula from going over it" },
 ];
-export const STARTING_SETTINGS: WorldSettings = { variables: STARTING_VARIABLES, slice: "1/256", sliceBy: "time", giveUp: "10000" };
+export const STARTING_SETTINGS: WorldSettings = { variables: STARTING_VARIABLES, slice: "1/256", sliceBy: "time", giveUp: "10000", speeds: ["0.5", "1.5", "2", "4", "8"], steps: ["1", "2", "5", "10"], tick: "1" };
 
 function sandboxOf(items: Item[], world: string): Sandbox | undefined {
   return items.find((i): i is Sandbox => i.kind === "sandbox" && i.key === world);
@@ -35,7 +38,39 @@ export function worldSettings(items: Item[], world: string): WorldSettings {
     slice: own?.slice ?? STARTING_SETTINGS.slice,
     sliceBy: own?.sliceBy ?? STARTING_SETTINGS.sliceBy,
     giveUp: own?.giveUp ?? STARTING_SETTINGS.giveUp,
+    speeds: own?.speeds ?? [...STARTING_SETTINGS.speeds],
+    steps: own?.steps ?? [...STARTING_SETTINGS.steps],
+    tick: own?.tick ?? STARTING_SETTINGS.tick,
   };
+}
+
+// The playing speeds as numbers, smallest first, 1× always among them.
+export function playSpeeds(settings: WorldSettings): number[] {
+  return positiveNumbers([...settings.speeds, "1"]);
+}
+
+// The steps back and forward, as numbers, smallest first.
+export function playSteps(settings: WorldSettings): number[] {
+  return positiveNumbers(settings.steps);
+}
+
+// Units of time a second at 1× (a number above 0; else 1).
+export function playTick(settings: WorldSettings): number {
+  const n = readNumber(settings.tick);
+  return n !== undefined && n > 0 ? n : 1;
+}
+
+// "1/2" or "0.5" as a number.
+function readNumber(text: string): number | undefined {
+  const t = text.trim();
+  const m = /^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/.exec(t);
+  const n = m ? Number(m[1]) / Number(m[2]) : t === "" ? NaN : Number(t);
+  return Number.isFinite(n) ? n : undefined;
+}
+
+function positiveNumbers(texts: string[]): number[] {
+  const ns = texts.map(readNumber).filter((n): n is number => n !== undefined && n > 0);
+  return [...new Set(ns)].sort((a, b) => a - b);
 }
 
 // The world's settings changed (each saved whole, so the starting set becomes the world's own).

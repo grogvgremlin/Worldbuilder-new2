@@ -6,7 +6,7 @@ import type { Item, Journey, Model, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
 import { modelsIn, workOutJourney } from "../src/world/journeys";
-import { setWorldSettings, STARTING_VARIABLES, worldSettings, withWorldVariables } from "../src/world/world-settings";
+import { playSpeeds, playSteps, playTick, setWorldSettings, STARTING_VARIABLES, worldSettings, withWorldVariables } from "../src/world/world-settings";
 
 const W = "mine";
 const key = (name: string) => `${W}.thing.${name}`;
@@ -86,5 +86,15 @@ describe("a world's settings", () => {
     const coarse = at(setWorldSettings(all, W, { slice: "1/2" }), {});
     expect(Object.values(coarse)[0]).not.toBeCloseTo(Object.values(fine)[0], 6);
     expect(Object.values(at(all, { slice: "1/2" }))[0]).toBeCloseTo(Object.values(coarse)[0], 9);
+  });
+});
+
+describe("playing events on the Diagram (owner, 12 Dec: 'speed multipliers is settings … [1 is a given], likewise the time steps')", () => {
+  it("the starting speeds and steps; 1× always offered; set by the world", () => {
+    const { items } = world();
+    const start = worldSettings(items, W);
+    expect([playSpeeds(start), playSteps(start), playTick(start)]).toEqual([[0.5, 1, 1.5, 2, 4, 8], [1, 2, 5, 10], 1]);
+    const mine = worldSettings(setWorldSettings(items, W, { speeds: ["3", "0.5", "2", "x", "1/4"], steps: ["1/2", "7"], tick: "24" }), W);
+    expect([playSpeeds(mine), playSteps(mine), playTick(mine)]).toEqual([[0.25, 0.5, 1, 2, 3], [0.5, 7], 24]);
   });
 });

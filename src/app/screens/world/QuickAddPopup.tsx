@@ -4,7 +4,7 @@
 // Core: src/world/quick.ts. Build log "3 Dec 2026: World — Quick add".
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Item } from "../../../items/items";
-import { quickAdd, quickSuggestions, wordAt } from "../../../world/quick";
+import { quickAdd, quickSuggestions, wordAt, wordEndAt } from "../../../world/quick";
 import { thingsIn } from "../../../world/world";
 import { useCursorMenu } from "./cursor-menu";
 import type { AppData } from "../../app-data";
@@ -28,7 +28,7 @@ export function QuickAddPopup({ data, world, start, apply, onClose }: { data: Ap
   const pick = (insert: string) => {
     if (!word) return;
     const at = word.from + insert.length;
-    setText(text.slice(0, word.from) + insert + text.slice(cursor));
+    setText(text.slice(0, word.from) + insert + text.slice(wordEndAt(text, cursor)));
     setCursor(at);
     placeCursor.current = at;
   };

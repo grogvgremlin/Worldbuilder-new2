@@ -28,7 +28,7 @@ import { heldDraft, holdDraft, settle, whenMade } from "./pending";
 import { FormulaBox, NamesToHand } from "./formula-box";
 import { namesToHand, readLine, writeLine, type NameToHand } from "../../../world/model-lines";
 import { carriedFormulas, carriedNamesIn } from "../../../world/carried";
-import { addJourneyModel, journeyModelKeys, journeyPool, outputOf } from "../../../world/journey-models";
+import { addJourneyModel, journeyModelKeys, journeyPool, outputClash, outputOf } from "../../../world/journey-models";
 import { JourneyModels } from "./journey-models-fold";
 
 // --- The lists, under Kinds → Events --------------------------------------------------------------
@@ -154,8 +154,14 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
   const { item: model, isDraft, change } = useDraftCard<Model>(data, nav, modelKey, draft, "model", token, holder);
   const { editing, bar } = useCardEdit(data, isDraft, startEditing, modelKey, () => nav.back());
   if (!model) return <p className="hint">This model isn't in the world any more.</p>;
-  const problems = modelProblems(model, carriedNamesIn(data.items, model.world).filter((n) => n !== model.carries));
-  const setInput = (n: number, patch: Partial<ModelInput>) => change({ inputs: model.inputs.map((x, i) => (i === n ? cleanInput({ ...x, ...patch }) : x)) });
+  const clash = outputClash(model);
+  const problems = [...modelProblems(model, carriedNamesIn(data.items, model.world).filter((n) => n !== model.carries)), ...(clash ? [clash] : [])];
+  const setInput = (n: number, patch: Partial<ModelInput>) => {
+    const inputs = model.inputs.map((x, i) => (i === n ? cleanInput({ ...x, ...patch }) : x));
+    const clash = patch.name !== undefined ? outputClash({ ...model, inputs }) : undefined;
+    if (clash) return alert(clash);
+    change({ inputs });
+  };
   const users = eventsIn(data.items, model.world).filter((e) => usesModel(e.journey, model.key, data.items));
   const names = namesToHand(data.items, model.world, model);
 
@@ -186,6 +192,8 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
           <FormulaBox value={writeLine(model)} names={names} placeholder="pace = speed * mud" onSave={(v) => {
             const line = readLine(v);
             if (line.problem) return alert(line.problem);
+            const clash = outputClash({ ...model, rate: line.formula, output: line.output ?? model.output });
+            if (clash) return alert(clash);
             change({ rate: line.formula, ...(line.output !== undefined ? { output: line.output === (model.measure === "wait" ? "wait" : "speed") ? undefined : line.output } : {}) });
           }} />
         </div>

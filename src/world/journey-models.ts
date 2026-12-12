@@ -39,9 +39,18 @@ export function outputOf(model: Model): string {
   return model.measure === "wait" ? "wait" : model.measure === "package" ? "" : "speed";
 }
 
+// A model that reads the name it gives (owner, 12 Dec: "speed is both input and output. Shouldn't be
+// allowed"): what to say, or undefined.
+export function outputClash(model: Model): string | undefined {
+  const out = outputOf(model);
+  if (!out || model.measure === "carried" || model.measure === "package") return undefined;
+  const read = [...model.inputs.map((i) => i.name), ...variablesRead(model)];
+  return read.includes(out) ? `${model.name} gives ${out} and also reads ${out}: a model can't read what it gives. Rename the input (base_${out}, say: its fields can still be read by naming them under "Reads"), or name what it gives differently.` : undefined;
+}
+
 // How a variable reads on the card.
 export function variableWords(variable: string): string {
-  return variable === HOW_FAST ? "How fast" : variable === WAIT ? "Wait at places" : variable;
+  return variable === HOW_FAST ? "Travel" : variable === WAIT ? "Wait at places" : variable;
 }
 
 // The groups a model is offered under when adding one to a journey (owner, 11 Dec: "your model groups
@@ -59,7 +68,7 @@ export function modelGroups(items: Item[], model: Model): string[] {
 // Groups in the order they're offered: How fast, Wait at places, carried values A–Z, Not named yet,
 // Packages.
 export function groupOrder(a: string, b: string): number {
-  const rank = (g: string) => (g === "How fast" ? 0 : g === "Wait at places" ? 1 : g === NOT_NAMED ? 3 : g === PACKAGES ? 4 : 2);
+  const rank = (g: string) => (g === "Travel" ? 0 : g === "Wait at places" ? 1 : g === NOT_NAMED ? 3 : g === PACKAGES ? 4 : 2);
   return rank(a) - rank(b) || a.localeCompare(b);
 }
 

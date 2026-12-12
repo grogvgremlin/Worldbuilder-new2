@@ -4,7 +4,7 @@
 // the cursor. The side bar (NamesToHand) puts a name in the box last typed in, at its cursor.
 // Names: src/world/model-lines.ts.
 import { useEffect, useRef, useState } from "react";
-import { nameAt, type NameToHand } from "../../../world/model-lines";
+import { nameAt, nameEnd, type NameToHand } from "../../../world/model-lines";
 import { useCursorMenu } from "./cursor-menu";
 
 // The box last typed in, so a tap in the side bar can put a name there.
@@ -31,12 +31,15 @@ export function FormulaBox({ value, onSave, names, placeholder, className }: { v
     setCursor(from + name.length);
     placeAt.current = from + name.length;
   };
-  const { menu, onKeyDown } = useCursorMenu(box, offered.map((n) => ({ label: n.name, insert: n.name, note: n.note })), word && offered.length ? word.from : undefined, (o) => word && put(o.insert, word.from, cursor));
+  const { menu, onKeyDown } = useCursorMenu(box, offered.map((n) => ({ label: n.name, insert: n.name, note: n.note })), word && offered.length ? word.from : undefined, (o) => word && put(o.insert, word.from, word.to));
   const done = () => text.trim() !== value.trim() && onSave(text.trim());
   const remember = () => {
     lastBox = (name) => {
-      const at = box.current?.selectionStart ?? box.current?.value.length ?? 0;
-      put(name, at, at);
+      // Over the name the cursor is in, if it's in one; else at the cursor.
+      const now = box.current?.value ?? "";
+      const at = box.current?.selectionStart ?? now.length;
+      const word = nameAt(now, at);
+      put(name, word ? word.from : at, nameEnd(now, at));
     };
   };
   return (

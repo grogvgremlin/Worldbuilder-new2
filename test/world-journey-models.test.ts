@@ -161,10 +161,10 @@ describe("A journey's models: groups to add from", () => {
   it("puts a model under what it gives, and a package under each thing its models give and Packages", () => {
     const items = addReadyMadeModels(world().items, W);
     const named = (n: string) => modelsIn(items, W).find((m) => m.name === n)!;
-    expect(modelGroups(items, named("Speed with weariness"))).toEqual(["How fast", "weariness", "Packages"]);
-    expect(modelGroups(items, named("Speed (vanilla)"))).toEqual(["How fast", "Packages"]);
+    expect(modelGroups(items, named("Speed with weariness"))).toEqual(["Travel", "weariness", "Packages"]);
+    expect(modelGroups(items, named("Speed (vanilla)"))).toEqual(["Travel", "Packages"]);
     const groups = [...new Set(modelsIn(items, W).flatMap((m) => modelGroups(items, m)))].sort(groupOrder);
-    expect(groups[0]).toBe("How fast");
+    expect(groups[0]).toBe("Travel");
     expect(groups[groups.length - 1]).toBe("Packages");
   });
 });

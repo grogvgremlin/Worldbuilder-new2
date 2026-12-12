@@ -10,6 +10,7 @@ import type { Item, Journey, Model, ModelSlot, Thing } from "../src/items/items"
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
 import { addReadyMadeModels, modelsIn, newModel, workOutJourney } from "../src/world/journeys";
+import { outputClash } from "../src/world/journey-models";
 import { namesTaken, setSlotInput, setupFrom, setupModels, setupOfPackage, slotsIn } from "../src/world/model-setup";
 
 const W = "mine";
@@ -36,9 +37,15 @@ function world() {
 }
 
 describe("a model set up on a journey", () => {
+  it("a model can't read what it gives (owner, 12 Dec)", () => {
+    const w = world();
+    expect(outputClash(w.model("Speed"))).toBeUndefined();
+    expect(outputClash({ ...w.model("Speed"), rate: "speed * 2", inputs: [{ name: "speed" }] })).toMatch(/can't read what it gives/);
+  });
+
   it("takes its inputs and the names its formula reads (weariness gets a box)", () => {
     const w = world();
-    expect(namesTaken(w.model("Speed, slowed by weariness"))).toEqual(["speed", "slowing", "lowest", "weariness"]);
+    expect(namesTaken(w.model("Speed, slowed by weariness"))).toEqual(["base_speed", "slowing", "lowest", "weariness"]);
   });
 
   it("works out as the same models on the list did, weariness fed by the carried model", () => {
@@ -55,17 +62,17 @@ describe("a model set up on a journey", () => {
   it("a flat value for an input is used for the whole trip", () => {
     const w = world();
     const speed = w.model("Speed");
-    const setup = setSlotInput({ id: "m1", model: speed.key }, "m1", "speed", { value: "5" });
+    const setup = setSlotInput({ id: "m1", model: speed.key }, "m1", "base_speed", { value: "5" });
     expect(workOutJourney(w.items, w.journey({ setup })).end).toBeCloseTo(8, 6); // 40 at 5
     // Blank: found as before (its default, 10).
-    expect(workOutJourney(w.items, w.journey({ setup: setSlotInput(setup, "m1", "speed", { value: "" }) })).end).toBeCloseTo(4, 6);
+    expect(workOutJourney(w.items, w.journey({ setup: setSlotInput(setup, "m1", "base_speed", { value: "" }) })).end).toBeCloseTo(4, 6);
   });
 
   it("an input fed by a model that isn't carried: its formula worked out there and then (its output name masked)", () => {
     const w = world();
     const doubled = w.add({ ...newModel(w.items, W, "Doubled"), output: "fast", rate: "2 * base", inputs: [{ name: "base", default: "4" }] });
     const speed = w.model("Speed");
-    const setup = setSlotInput({ id: "m1", model: speed.key }, "m1", "speed", { model: doubled.key });
+    const setup = setSlotInput({ id: "m1", model: speed.key }, "m1", "base_speed", { model: doubled.key });
     expect(workOutJourney(w.items, w.journey({ setup })).end).toBeCloseTo(5, 6); // 40 at 8
     // Its own input set flat in its own box.
     const fed = slotsIn(setup).get("m2")!;

@@ -78,7 +78,7 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
 
   return (
     <>
-      <p className="sub">How fast is one model, or a package (its top model, fed by the rest). Each name the model reads has a box: a flat value for the whole trip (blank: found on the way, its default in grey), or a model feeding it, set up the same way.</p>
+      <p className="sub">One model, or a package (its top model, fed by the rest). Each name the model reads has a box: a flat value for the whole trip (blank: found on the way, shown in grey), or a model feeding it, set up the same way in its own box below.</p>
       {editing && groups.length > 1 && (
         <div className="field">
           <span className="label">Show</span>
@@ -88,7 +88,7 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
           </select>
         </div>
       )}
-      <PickField nav={nav} label="How fast" editing={editing} value={topKey} none={group === ALL ? "(choose a model or package)" : `(choose: ${group})`}
+      <PickField nav={nav} label="Model" editing={editing} value={topKey} none={group === ALL ? "(choose a model or package)" : `(choose: ${group})`}
         options={topKey && !topChoices.some((c) => c.key === topKey) ? [...topChoices, { key: topKey, name: all.find((m) => m.key === topKey)?.name ?? "?" }] : topChoices}
         screen="model" set={chooseTop} onNew={onNew} newLabel="+ New model…" />
       {j.setupFrom && <p className="sub">Set up from the package; changes here are this journey's only.</p>}

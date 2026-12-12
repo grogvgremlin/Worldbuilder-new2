@@ -21,7 +21,8 @@ import { featureLineKeys } from "./feature-flavours";
 import { alongEntryOf, alongFeatureValues, alongKey, alongName, isAlongKey } from "./along";
 import { valueByName } from "./template-values";
 import { carriedFormulas, wiringFor, type CarriedPlan, type CarriedValues, type Wiring } from "./carried";
-import { neededWires, variableWords, type Wire } from "./journey-models";
+import { neededWires, variablesRead, variableWords, type Wire } from "./journey-models";
+import { slotsIn } from "./model-setup";
 
 // --- Making and finding ------------------------------------------------------------------------------
 
@@ -66,8 +67,8 @@ export const READY_MADE: Omit<Model, "key" | "kind" | "world">[] = [
     name: "Speed",
     about: "A set speed, read from the transport, the traveller or the connector (a field called speed), else 10.",
     measure: "length",
-    rate: "speed",
-    inputs: [{ name: "speed", about: "distance per unit time", default: "10" }],
+    rate: "base_speed",
+    inputs: [{ name: "base_speed", about: "distance per unit time (a field called speed)", default: "10", reads: ["speed"] }],
   },
   {
     name: "Weariness, stepped",
@@ -134,9 +135,9 @@ READY_MADE.push(
     name: "Speed, slowed by weariness",
     about: "A speed that falls as weariness builds up (read from the carried weariness), never below the lowest.",
     measure: "length",
-    rate: "max(lowest, speed - slowing * weariness)",
+    rate: "max(lowest, base_speed - slowing * weariness)",
     inputs: [
-      { name: "speed", about: "distance per unit time when fresh", default: "10" },
+      { name: "base_speed", about: "distance per unit time when fresh (a field called speed)", default: "10", reads: ["speed"] },
       { name: "slowing", about: "speed lost per point of weariness", default: "1" },
       { name: "lowest", about: "never slower than this", default: "2" },
     ],
@@ -297,7 +298,14 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
   const unit = UNIT_TIME;
   const plan = wiring.plan;
   for (const p of plan) for (const why of carriedFormulas(p.model).problems) flags.push({ level: "warn", why: `${p.model.name}: ${why}` });
-  for (const w of neededWires(wiring.wires)) if (w.variable !== "how fast") flags.push({ level: "warn", why: `${w.readerName} reads ${variableWords(w.variable)}, which no model on the journey gives${w.potential.length ? ` (${w.potential.map((m) => m.name).join(", ")} could: add one)` : ""}.` });
+  // With a set-up, what each slot reads that nothing in it gives (owner, 12 Dec: weariness was modelled
+  // but flagged as not); else the list's wiring, as before.
+  if (journey.setup) {
+    for (const slot of slotsIn(journey.setup).values()) {
+      const model = items.find((i): i is Model => i.kind === "model" && i.key === slot.model);
+      for (const v of model ? variablesRead(model) : []) if (!wiring.gives(slot.id, v)) flags.push({ level: "warn", why: `${model!.name} reads ${v}, which nothing in its set-up gives: choose a model for it.` });
+    }
+  } else for (const w of neededWires(wiring.wires)) if (w.variable !== "how fast") flags.push({ level: "warn", why: `${w.readerName} reads ${variableWords(w.variable)}, which no model on the journey gives${w.potential.length ? ` (${w.potential.map((m) => m.name).join(", ")} could: add one)` : ""}.` });
   const result: JourneyResult = { legs: [], arrivals: [], nodes: [], flags, unit, whole: tripModel?.steps === "whole", carried: { plan, at: [] }, wires: wiring.wires };
   if (journey.places.length < 2) {
     flags.push({ level: "info", why: journey.places.length ? "The route has one place: add where he goes next." : "No route yet." });

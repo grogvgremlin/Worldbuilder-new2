@@ -109,9 +109,11 @@ export function setSlotInput(top: ModelSlot, id: string, name: string, to: { val
     const rest = (s.inputs ?? []).filter((i) => i.name !== name);
     const keep = (s.inputs ?? []).filter((i) => i.name === name);
     let input: SlotInput | undefined;
-    if (to && "value" in to) input = to.value?.trim() ? { name, value: to.value.trim() } : undefined;
+    // Nothing: kept as { name }, "found on the way" by choice, so a later model change doesn't wire it.
+    if (to && "value" in to) input = to.value?.trim() ? { name, value: to.value.trim() } : { name };
     else if (to && "model" in to) input = { name, model: { id: newSlotId(top), model: to.model } };
     else if (to && "same" in to) input = { name, same: to.same };
+    else input = { name };
     const inputs = input ? [...rest, input] : rest;
     // In the order the names are read, as they were.
     const order = [...keep, ...(s.inputs ?? [])].map((i) => i.name);
@@ -209,4 +211,137 @@ export function slotGives(slots: Map<string, ModelSlot>, slot: ModelSlot | undef
 // The journey's set-up: its own, if it has one.
 export function journeySetup(journey: Journey): ModelSlot | undefined {
   return journey.setup;
+}
+
+// A set-up brought up to date with its models (owner, 12 Dec: "if I make a change to a model it also seems
+// like I have to reset every event"): a name a model reads now that its slot doesn't set (a new input, or a
+// formula that reads another value) is fed by a model in `pool` giving that name, as choosing the model
+// would have done. A name set to be found on the way ({ name } alone) is left so; what's set stays.
+export function mendSetup(items: Item[], top: ModelSlot, pool: Model[]): ModelSlot {
+  const byModel = new Map<string, string>(); // model key → its first slot's id
+  for (const s of slotsIn(top).values()) if (!byModel.has(s.model)) byModel.set(s.model, s.id);
+  let ids = slotsIn(top).size + 1;
+  const freshId = () => {
+    let id = `m${ids++}`;
+    while (slotsIn(top).has(id)) id = `m${ids++}`;
+    return id;
+  };
+  const mend = (slot: ModelSlot, path: string[]): ModelSlot => {
+    const model = modelOf(items, slot.model);
+    if (!model || path.length > 12) return slot;
+    const inputs = (slot.inputs ?? []).map((i) => (i.model ? { ...i, model: mend(i.model, [...path, i.model.model]) } : i));
+    for (const name of namesTaken(model)) {
+      if (inputs.some((i) => i.name === name)) continue;
+      const giver = pool.find((m) => m.key !== model.key && !path.includes(m.key) && m.measure !== "wait" && m.measure !== "package" && outputOf(m) === name);
+      if (!giver) continue;
+      const already = byModel.get(giver.key);
+      if (already) inputs.push({ name, same: already });
+      else {
+        const fresh: ModelSlot = { id: freshId(), model: giver.key };
+        byModel.set(giver.key, fresh.id);
+        inputs.push({ name, model: mend(fresh, [...path, giver.key]) });
+      }
+    }
+    return inputs.length ? { ...slot, inputs } : slot;
+  };
+  return mend(top, [top.model]);
+}
+
+// --- Following a model or package, with differences (owner, 12 Dec: the 5 Dec rule, "follow with
+// differences, or detach", for set-ups too) ------------------------------------------------------------
+
+export type SetupDiff = NonNullable<Journey["setupDiffs"]>[number];
+
+// What a journey's set-up follows: the package or model it was set up from (an older journey: its top model).
+export function setupOrigin(items: Item[], journey: Journey): Model | undefined {
+  return modelOf(items, journey.setupFrom ?? journey.setup?.model);
+}
+
+function poolFor(items: Item[], journey: Journey, extra: string[] = []): Model[] {
+  return openModels(items, [...(journey.models ?? []), ...extra]);
+}
+
+// The set-up as the package or model gives it now, brought up to date with its models.
+export function followedSetup(items: Item[], journey: Journey): ModelSlot | undefined {
+  const origin = setupOrigin(items, journey);
+  if (!origin) return undefined;
+  const base = origin.measure === "package" ? setupOfPackage(items, origin) : { id: "m1", model: origin.key };
+  return base ? mendSetup(items, base, poolFor(items, journey, [origin.key, ...setupModels(items, base).map((m) => m.key)])) : undefined;
+}
+
+// One name's setting, for comparing: {name} alone and nothing are the same.
+function sameInput(a: SlotInput | undefined, b: SlotInput | undefined): boolean {
+  const plain = (i: SlotInput | undefined) => (i && (i.value !== undefined || i.same || i.model) ? i : undefined);
+  const x = plain(a), y = plain(b);
+  if (!x || !y) return !x && !y;
+  return x.value === y.value && x.same === y.same && x.model?.id === y.model?.id && x.model?.model === y.model?.model;
+}
+
+// Where `own` differs from `base`, name by name, slot by slot (by slot id). `onlySet`: a name `own` leaves
+// unset isn't a difference (a journey from before, whose blanks meant "as it came", not "found on the way").
+export function diffsBetween(base: ModelSlot, own: ModelSlot, onlySet = false): SetupDiff[] {
+  const baseSlots = slotsIn(base);
+  const out: SetupDiff[] = [];
+  const walk = (slot: ModelSlot) => {
+    const b = baseSlots.get(slot.id);
+    const names = [...new Set([...(slot.inputs ?? []).map((i) => i.name), ...(b?.inputs ?? []).map((i) => i.name)])];
+    for (const name of names) {
+      const mine = slot.inputs?.find((i) => i.name === name);
+      const theirs = b?.inputs?.find((i) => i.name === name);
+      if (b && b.model === slot.model && sameInput(mine, theirs)) {
+        if (mine?.model) walk(mine.model);
+      } else if (onlySet && !(mine && (mine.value !== undefined || mine.same || mine.model))) {
+        continue;
+      } else if (!b || b.model === slot.model) out.push({ slot: slot.id, name, input: mine ?? { name } });
+    }
+  };
+  walk(own);
+  return out;
+}
+
+// The followed set-up with the journey's differences on it; a difference whose slot is gone is `stranded`.
+export function withDiffs(base: ModelSlot, diffs: SetupDiff[]): { setup: ModelSlot; stranded: SetupDiff[] } {
+  let setup = base;
+  const stranded: SetupDiff[] = [];
+  for (const d of diffs) {
+    if (!slotsIn(setup).has(d.slot)) {
+      stranded.push(d);
+      continue;
+    }
+    setup = changeSlot(setup, d.slot, (s) => {
+      const inputs = (s.inputs ?? []).filter((i) => i.name !== d.name);
+      const at = (s.inputs ?? []).findIndex((i) => i.name === d.name);
+      inputs.splice(at < 0 ? inputs.length : at, 0, d.input);
+      return { ...s, inputs };
+    });
+  }
+  return { setup, stranded };
+}
+
+// Whether the journey follows its model or package (the default); false once detached.
+export function follows(journey: Journey): boolean {
+  return journey.setupFollows !== false;
+}
+
+// The journey's differences from what it follows: its own list, or (a journey from before) its whole
+// set-up read as differences, so it follows from now on keeping what was set.
+export function journeyDiffs(items: Item[], journey: Journey): SetupDiff[] {
+  if (journey.setupDiffs) return journey.setupDiffs;
+  const base = followedSetup(items, journey);
+  return base && journey.setup ? diffsBetween(base, journey.setup, true) : [];
+}
+
+// The set-up a journey works with: followed with its differences, or (detached) its own; either brought
+// up to date with its models.
+export function journeyLiveSetup(items: Item[], journey: Journey): ModelSlot | undefined {
+  if (!follows(journey)) return journey.setup ? mendSetup(items, journey.setup, poolFor(items, journey, setupModels(items, journey.setup).map((m) => m.key))) : undefined;
+  const base = followedSetup(items, journey);
+  if (!base) return journey.setup;
+  const { setup } = withDiffs(base, journeyDiffs(items, journey));
+  return mendSetup(items, setup, poolFor(items, journey, setupModels(items, setup).map((m) => m.key)));
+}
+
+// A stretch's or network type's own set-up, brought up to date with its models.
+export function levelLiveSetup(items: Item[], journey: Journey, own: ModelSlot): ModelSlot {
+  return mendSetup(items, own, poolFor(items, journey, setupModels(items, own).map((m) => m.key)));
 }

@@ -25,7 +25,8 @@ export function rememberBeforeMade(key: string, items: Item[]) {
 
 // `check`: what stops a Save, if anything (owner, 12 Dec: "only at save that the model is reverted"); the
 // changes in between are kept as made, so two that only work together can be made one after the other.
-export function useCardEdit(data: AppData, alwaysEditing: boolean, startEditing = false, key?: string, onUnmade?: () => void, check?: () => string | undefined) {
+// `onSave`: run at Save with the items as they were before editing (a model asks about the events using it).
+export function useCardEdit(data: AppData, alwaysEditing: boolean, startEditing = false, key?: string, onUnmade?: () => void, check?: () => string | undefined, onSave?: (before: Item[]) => Promise<unknown> | unknown) {
   const [made] = useState(() => (key && startEditing ? madeBefore.get(key) : undefined));
   const [before, setBefore] = useState<Item[] | null>(() => (startEditing ? made ?? data.items : null));
   const editing = alwaysEditing || before !== null;
@@ -37,12 +38,13 @@ export function useCardEdit(data: AppData, alwaysEditing: boolean, startEditing 
       onUnmade?.();
     }
   };
-  const done = () => {
+  const done = async () => {
     const problem = check?.();
     if (problem) {
       if (confirm(`${problem}\n\nOK: go back to how it was before you started editing.\nCancel: keep editing.`)) void cancel();
       return;
     }
+    if (onSave && before) await onSave(before);
     if (key) madeBefore.delete(key);
     setBefore(null);
   };

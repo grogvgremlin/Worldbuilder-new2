@@ -6,7 +6,7 @@
 // §9 (what the item must show: started here, is here now, the evolution, how it adds up).
 import { Fragment, useState } from "react";
 import type { Item, Journey, JourneyValue, Link, Model, ModelInput, ModelSlot, Thing, WorldEvent } from "../../../items/items";
-import { setupFrom, setupModels, setupOfPackage } from "../../../world/model-setup";
+import { follows, journeyDiffs, journeyLiveSetup, setupFrom, setupModels, setupOfPackage } from "../../../world/model-setup";
 import { SetupBox } from "./setup-box";
 import { IconField, IconMark } from "./icon-look";
 import { ItemPickField } from "./item-pick-popup";
@@ -105,7 +105,39 @@ function usesModel(j: Journey | undefined, model: string, items?: Item[]): boole
   if (!j) return false;
   if (journeyModelKeys(j, items).includes(model)) return true;
   if ([...(j.networks ?? []), ...(j.stretches ?? []), ...(j.stops ?? []), ...(j.kinds ?? [])].some((x) => x.model === model)) return true;
-  return !!items && journeyPool(items, j).some((m) => m.key === model);
+  if (!items) return false;
+  if (journeyPool(items, j).some((m) => m.key === model) || j.setupFrom === model) return true;
+  return setupModels(items, journeyLiveSetup(items, j)).some((m) => m.key === model);
+}
+
+// At Save of a model or package the events use (owner, 12 Dec, "Ask"): change them too (and offer to drop
+// the differences of those that differ), or keep them as they were, each detached onto a copy of how it was.
+async function askAboutEvents(data: AppData, model: Model, before: Item[]): Promise<void> {
+  const was = before.find((i): i is Model => i.kind === "model" && i.key === model.key);
+  if (!was || JSON.stringify(was) === JSON.stringify(model)) return;
+  const users = eventsIn(before, model.world).filter((e) => usesModel(e.journey, model.key, before));
+  if (!users.length) return;
+  const names = users.map((e) => e.name).join(", ");
+  const s = users.length === 1 ? "" : "s";
+  if (confirm(`${users.length} event${s} use${s ? "" : "s"} ${model.name}: ${names}.\n\nOK: change ${s ? "them" : "it"} too.\nCancel: keep ${s ? "them" : "it"} as ${s ? "they were" : "it was"} (on a copy of how ${model.name} was).`)) {
+    const differing = users.filter((e) => e.journey && follows(e.journey) && journeyDiffs(data.items, e.journey).length > 0);
+    if (differing.length && confirm(`${differing.map((e) => e.name).join(", ")} ${differing.length === 1 ? "differs" : "differ"} from it here and there (◆).\n\nOK: drop the differences, so ${differing.length === 1 ? "it matches" : "they match"} it exactly.\nCancel: keep them.`)) {
+      const ids = new Set(differing.map((e) => e.key));
+      await data.setItems(data.items.map((i) => (i.kind === "event" && ids.has(i.key) && i.journey ? { ...i, journey: { ...i.journey, setupDiffs: [], setup: undefined } } : i)));
+    }
+    return;
+  }
+  // Kept as they were: a copy of the model as it was, and each event detached onto it.
+  const copy: Model = { ...structuredClone(was), key: newModel(data.items, model.world, `${was.name} as it was`).key, name: `${was.name} (as it was)` };
+  const swap = (j: Journey): Journey => JSON.parse(JSON.stringify(j).split(JSON.stringify(model.key)).join(JSON.stringify(copy.key)));
+  const ids = new Set(users.map((e) => e.key));
+  const items = data.items.map((i) => {
+    if (i.kind !== "event" || !ids.has(i.key) || !i.journey) return i;
+    const old = users.find((e) => e.key === i.key)!.journey!;
+    const setup = journeyLiveSetup(before, old);
+    return { ...i, journey: swap({ ...i.journey, setupFollows: false, setup, setupDiffs: undefined }) };
+  });
+  await data.setItems([...items, copy]);
 }
 
 // A card held until it has a name, then saved (as kinds and features are: owner, 28 Nov).
@@ -155,7 +187,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
   const { item: model, isDraft, change } = useDraftCard<Model>(data, nav, modelKey, draft, "model", token, holder);
   // A model that reads what it gives can't be saved, but each change on the way is kept (owner, 12 Dec:
   // "I can't change both at once").
-  const { editing, bar } = useCardEdit(data, isDraft, startEditing, modelKey, () => nav.back(), () => (model ? outputClash(model) : undefined));
+  const { editing, bar } = useCardEdit(data, isDraft, startEditing, modelKey, () => nav.back(), () => (model ? outputClash(model) : undefined), (before) => model && askAboutEvents(data, model, before));
   if (!model) return <p className="hint">This model isn't in the world any more.</p>;
   const clash = outputClash(model);
   const problems = [...modelProblems(model, carriedNamesIn(data.items, model.world).filter((n) => n !== model.carries)), ...(clash ? [clash] : [])];
@@ -426,7 +458,7 @@ export function EventScreen({ data, nav, eventKey, world, draft: given, startEdi
 function JourneyPart({ data, nav, event, journey: j, set, editing, holder }: { data: AppData; nav: Nav; event: WorldEvent; journey: Journey; set: (patch: Partial<Journey>) => void; editing: boolean; holder?: object }) {
   const world = event.world;
   const result = workOutJourney(data.items, j);
-  const topSetup = j.setup ?? derivedSetup(result.wires); // what each level starts from
+  const topSetup = journeyLiveSetup(data.items, j) ?? derivedSetup(result.wires); // what each level starts from
   // What's made from here is picked on the event: the saved one, or the draft held for when you're back.
   const newMover = () => nav.open({ name: "new-item", world, title: "Something that moves, for this journey", token: whenMade(onEvent(event, holder, (_, key) => ({ what: key }), true)) });
   const newTransport = () => nav.open({ name: "new-item", world, title: "A transport, for this journey", token: whenMade(onEvent(event, holder, (_, key) => ({ transport: key }))) });
@@ -578,7 +610,7 @@ function RouteEditor({ data, nav, event, journey: j, set, result, editing, model
                 </Locked>
               </div>
               <NodeFold data={data} nav={nav} journey={j} place={place} node={node} set={set} editing={editing} waitModels={waitModels} end={n === j.places.length - 1} carried={result.carried} />
-              {n < j.places.length - 1 && <StretchRow data={data} nav={nav} world={world} journey={j} n={n} legs={legsOf(n)} nodes={result.nodes} set={set} setLink={setLink} editing={editing} waitModels={waitModels} carried={result.carried} models={models} topSetup={j.setup ?? derivedSetup(result.wires)} />}
+              {n < j.places.length - 1 && <StretchRow data={data} nav={nav} world={world} journey={j} n={n} legs={legsOf(n)} nodes={result.nodes} set={set} setLink={setLink} editing={editing} waitModels={waitModels} carried={result.carried} models={models} topSetup={journeyLiveSetup(data.items, j) ?? derivedSetup(result.wires)} />}
             </li>
           );
         })}

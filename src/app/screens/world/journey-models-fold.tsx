@@ -14,7 +14,7 @@ import type { Nav } from "../../App";
 import type { Choice } from "../../../world/movers";
 import { addReadyMadeModels, missingReadyMade, modelsIn, type JourneyResult } from "../../../world/journeys";
 import { bindJourneyModel, groupOrder, HOW_FAST, JOURNEY, journeyModelKeys, modelGroups, outputOf, PACKAGES, WAIT, type Wire } from "../../../world/journey-models";
-import { setupFrom, setupModels, setupOfPackage } from "../../../world/model-setup";
+import { diffsBetween, followedSetup, follows, journeyDiffs, journeyLiveSetup, setupFrom, setupModels, setupOrigin, withDiffs } from "../../../world/model-setup";
 import { SetupBox } from "./setup-box";
 import { PickField, Sub, ValueBoxes } from "./journey-settings";
 import { Locked } from "./card-edit";
@@ -54,8 +54,17 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
   const groups = groupsOf(data.items, tops, []);
   const [chosen, setGroup] = useState<string | undefined>();
   const group = chosen && (chosen === ALL || groups.some((g) => g.group === chosen)) ? chosen : ALL;
-  const setup = j.setup ?? derivedSetup(result.wires);
-  const topKey = j.setupFrom ?? setup?.model;
+  // As its models and package are now (owner, 12 Dec: no resetting every event after a model change).
+  const setup = journeyLiveSetup(data.items, j) ?? derivedSetup(result.wires);
+  const origin = setupOrigin(data.items, j);
+  const topKey = origin?.key ?? setup?.model;
+  // Following it, with differences (owner, 12 Dec, the 5 Dec rule): what it follows, and where this differs.
+  const following = !!origin && follows(j);
+  const base = following ? followedSetup(data.items, j) : undefined;
+  const diffs = following ? journeyDiffs(data.items, j) : [];
+  const stranded = base ? withDiffs(base, diffs).stranded : [];
+  const setDiffs = (next: typeof diffs) => set({ setupDiffs: next, setup: undefined, carried: undefined });
+  const differs = following ? { has: (slot: string, name: string) => diffs.some((d) => d.slot === slot && d.name === name), revert: (slot: string, name: string) => setDiffs(diffs.filter((d) => !(d.slot === slot && d.name === name))) } : undefined;
   const waits = all.filter((m) => m.measure === "wait");
   const wait = result.wires.find((w) => w.reader === JOURNEY && w.variable === WAIT)?.model;
   const feeders = all.filter((m) => m.measure !== "package");
@@ -65,10 +74,11 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
   const chooseTop = (key: string | undefined) => {
     const m = all.find((x) => x.key === key);
     const keepWait = keys.filter((k) => all.find((x) => x.key === k)?.measure === "wait");
-    if (!m) return set({ setup: undefined, setupFrom: undefined, models: keepWait, model: undefined, waitModel: undefined, carried: undefined });
-    const before = setup ? setupModels(data.items, setup) : [];
-    const next = m.measure === "package" ? setupOfPackage(data.items, m) : setupFrom(m, (name) => before.find((x) => x.key !== m.key && outputOf(x) === name));
-    set({ setup: next, setupFrom: m.measure === "package" ? m.key : undefined, ...(m.measure === "package" ? { splitAll: m.splitAll } : {}), models: [m.key, ...keepWait.filter((k) => k !== m.key)], model: undefined, waitModel: undefined, carried: undefined });
+    const clear = { setup: undefined, setupDiffs: undefined, setupFollows: undefined, model: undefined, waitModel: undefined, carried: undefined };
+    if (!m) return set({ ...clear, setupFrom: undefined, models: keepWait });
+    // Followed from now (owner, 12 Dec); a model keeps what fed its names before (they stay on the list).
+    const before = m.measure === "package" ? [] : setup ? setupModels(data.items, setup).filter((x) => x.key !== m.key).map((x) => x.key) : [];
+    set({ ...clear, setupFrom: m.key, ...(m.measure === "package" ? { splitAll: m.splitAll } : {}), models: [...new Set([m.key, ...before, ...keepWait])] });
   };
   const chooseWait = (key: string | undefined) => {
     const rest = keys.filter((k) => all.find((x) => x.key === k)?.measure !== "wait");
@@ -91,10 +101,24 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
       <PickField nav={nav} label="Model" editing={editing} value={topKey} none={group === ALL ? "(choose a model or package)" : `(choose: ${group})`}
         options={topKey && !topChoices.some((c) => c.key === topKey) ? [...topChoices, { key: topKey, name: all.find((m) => m.key === topKey)?.name ?? "?" }] : topChoices}
         screen="model" set={chooseTop} onNew={onNew} newLabel="+ New model…" />
-      {j.setupFrom && <p className="sub">Set up from the package; changes here are this journey's only.</p>}
+      {origin && following && (
+        <p className="sub">
+          Follows {origin.name} as it changes{diffs.length ? `, with ${diffs.length} difference${diffs.length === 1 ? "" : "s"} here (◆)` : ""}.
+          {editing && diffs.length > 0 && <> <button className="link" onClick={() => setDiffs([])}>Revert all</button></>}
+          {editing && <> <button className="link" onClick={() => set({ setupFollows: false, setup: setup, setupDiffs: undefined })}>Detach</button></>}
+        </p>
+      )}
+      {stranded.length > 0 && <p className="sub warn">{stranded.length} difference{stranded.length === 1 ? "" : "s"} no longer {stranded.length === 1 ? "has" : "have"} a place in {origin?.name}: {stranded.map((d) => d.name).join(", ")}. {editing && <button className="link" onClick={() => setDiffs(diffs.filter((d) => !stranded.includes(d)))}>Drop {stranded.length === 1 ? "it" : "them"}</button>}</p>}
+      {origin && !following && (
+        <p className="sub">
+          Detached from {origin.name}: this journey's own.
+          {editing && <> <button className="link" onClick={() => { const b = followedSetup(data.items, { ...j, setupFollows: undefined }); set({ setupFollows: undefined, setupDiffs: b && j.setup ? diffsBetween(b, j.setup) : undefined, setup: undefined }); }}>Follow it again (keeping what's set here)</button></>}
+        </p>
+      )}
       {setup && (
         <SetupBox items={data.items} nav={nav} top={setup} editing={editing} models={feeders} hint={(name) => hint(name) || undefined}
-          set={(top) => set({ setup: top, models: [...new Set([topKey ?? top.model, ...keys.filter((k) => all.find((x) => x.key === k)?.measure === "wait")])], model: undefined, waitModel: undefined, carried: undefined })} />
+          differs={differs}
+          set={(top) => following && base ? setDiffs(diffsBetween(base, top)) : set({ setup: top, models: [...new Set([topKey ?? top.model, ...keys.filter((k) => all.find((x) => x.key === k)?.measure === "wait")])], model: undefined, waitModel: undefined, carried: undefined })} />
       )}
       {!setup && <p className="sub">None yet: choose one above.</p>}
       {/* The top of the split settings (owner, 12 Dec): network types, item types and each connector can change it. */}

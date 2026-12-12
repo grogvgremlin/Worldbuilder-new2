@@ -60,8 +60,11 @@ function GivesWords({ model, readAs }: { model: Model; readAs?: string }) {
 }
 
 // The whole tree: the top model's names, then each feeder's box.
-export function SetupBox({ items, nav, top, set, editing, models, hint }: {
-  items: Item[]; nav: Nav; top: ModelSlot; set: (top: ModelSlot) => void; editing: boolean;
+// Where a journey differs from the model or package it follows (owner, 12 Dec): ◆ with Revert, by name.
+export type Differs = { has: (slot: string, name: string) => boolean; revert: (slot: string, name: string) => void };
+
+export function SetupBox({ items, nav, top, set, editing, models, hint, differs }: {
+  items: Item[]; nav: Nav; top: ModelSlot; set: (top: ModelSlot) => void; editing: boolean; differs?: Differs;
   models: Model[]; // the models that can feed a name (not packages)
   hint?: (name: string) => string | undefined; // the top's placeholder, where it's found elsewhere
 }) {
@@ -70,7 +73,7 @@ export function SetupBox({ items, nav, top, set, editing, models, hint }: {
   return (
     <div className="setup-box">
       <div className="setup-head"><ModelLinks nav={nav} model={model} /><GivesWords model={model} /></div>
-      <SlotRows items={items} top={top} slot={top} model={model} set={set} editing={editing} models={models} hint={hint} />
+      <SlotRows items={items} top={top} slot={top} model={model} set={set} editing={editing} models={models} hint={hint} differs={differs} />
       {feedersIn(items, top).map((f) => {
         const fm = modelOf(items, f.slot.model);
         if (!fm) return null;
@@ -80,7 +83,7 @@ export function SetupBox({ items, nav, top, set, editing, models, hint }: {
               {fm.name}<span className="sub"> · feeds {f.name}{f.reader ? ` for ${f.reader.name}` : ""}</span>
             </summary>
             <div className="setup-head"><ModelLinks nav={nav} model={fm} /><GivesWords model={fm} readAs={f.name} /></div>
-            <SlotRows items={items} top={top} slot={f.slot} model={fm} set={set} editing={editing} models={models} />
+            <SlotRows items={items} top={top} slot={f.slot} model={fm} set={set} editing={editing} models={models} differs={differs} />
           </details>
         );
       })}
@@ -88,19 +91,20 @@ export function SetupBox({ items, nav, top, set, editing, models, hint }: {
   );
 }
 
-function SlotRows({ items, top, slot, model, set, editing, models, hint }: {
-  items: Item[]; top: ModelSlot; slot: ModelSlot; model: Model; set: (top: ModelSlot) => void; editing: boolean; models: Model[]; hint?: (name: string) => string | undefined;
+function SlotRows({ items, top, slot, model, set, editing, models, hint, differs }: {
+  items: Item[]; top: ModelSlot; slot: ModelSlot; model: Model; set: (top: ModelSlot) => void; editing: boolean; models: Model[]; hint?: (name: string) => string | undefined; differs?: Differs;
 }) {
   const names = namesTaken(model);
   if (names.length === 0) return <p className="sub">It reads nothing.</p>;
-  return <>{names.map((name) => <SlotRow key={name} items={items} top={top} slot={slot} model={model} name={name} set={set} editing={editing} models={models} hint={hint} />)}</>;
+  return <>{names.map((name) => <SlotRow key={name} items={items} top={top} slot={slot} model={model} name={name} set={set} editing={editing} models={models} hint={hint} differs={differs} />)}</>;
 }
 
 // One name a slot reads: flat (a value; its default in grey) or a model (chosen; set up in its own box).
-function SlotRow({ items, top, slot, model, name, set, editing, models, hint }: {
+function SlotRow({ items, top, slot, model, name, set, editing, models, hint, differs }: {
   items: Item[]; top: ModelSlot; slot: ModelSlot; model: Model; name: string; set: (top: ModelSlot) => void;
-  editing: boolean; models: Model[]; hint?: (name: string) => string | undefined;
+  editing: boolean; models: Model[]; hint?: (name: string) => string | undefined; differs?: Differs;
 }) {
+  const own = !!differs?.has(slot.id, name);
   const slots = slotsIn(top);
   const input = slot.inputs?.find((i) => i.name === name);
   const feeder = feederOf(slots, input);
@@ -122,7 +126,7 @@ function SlotRow({ items, top, slot, model, name, set, editing, models, hint }: 
   return (
     <div className="setup-row">
       <div className="field">
-        <span className="label">{name}</span>
+        <span className="label">{own ? "◆ " : ""}{name}{own && editing && <> <button className="link" onClick={() => differs!.revert(slot.id, name)}>Revert</button></>}</span>
         {editing ? (
           <span className="setup-choice">
             <label className="tick"><input type="checkbox" checked={isModel} onChange={(e) => (e.target.checked ? setAsModel(true) : (setAsModel(false), feeder && change(null)))} /> model</label>

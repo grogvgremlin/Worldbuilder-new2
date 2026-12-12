@@ -766,3 +766,14 @@ fieldset.locked:disabled .field-rows .field-row-open { display: flex; }
 .cursor-menu li.on { background: var(--link); color: #fff; }
 .cursor-menu li.on .sub { color: #fff; }
 .open-parent { white-space: nowrap; margin-left: 8px; }
+/* A model's set-up with its names to hand beside it (formula-box.tsx). */
+.model-setup { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: start; }
+.model-main { min-width: 0; }
+.names-to-hand { position: sticky; top: 8px; border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; background: var(--panel); max-height: 80vh; overflow: auto; }
+.names-to-hand h4 { margin: 0 0 4px; }
+.names-to-hand ul { margin: 0 0 6px; }
+.names-to-hand li { padding: 2px 0; }
+.name-chip { font-family: ui-monospace, Menlo, monospace; }
+.formula-host { flex: 1; min-width: 0; }
+.formula-line .formula-box { width: 100%; }
+@media (max-width: 700px) { .model-setup { grid-template-columns: 1fr; } .names-to-hand { position: static; max-height: none; } }

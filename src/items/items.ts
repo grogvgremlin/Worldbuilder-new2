@@ -1005,6 +1005,10 @@ export const Model = z.strictObject({
   // the package of specific models to prepopulate with"): `has` lists models and packages; no formula.
   measure: z.enum(["length", "places", "wait", "carried", "package"]),
   has: z.array(z.string()).optional(), // a package: its models and packages, in order
+  // What it gives, named at the start of its formula line (owner, 12 Dec: "the output variable should be
+  // named at the start of the line and parsed via an ="): "pace = speed × mud". Absent: speed (travel),
+  // wait (a wait); a carried model's is `carries`. model-lines.ts.
+  output: z.string().optional(),
   rate: z.string(), // how fast, per unit of time: "speed", "max(lowest, start - drop * floor(t))"; carried: its change per unit time while moving
   carries: z.string().optional(), // carried: the value's name, read by other models' formulas (weariness)
   start: z.string().optional(), // carried: its value setting off (a formula; blank: 0)

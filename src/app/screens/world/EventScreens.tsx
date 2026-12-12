@@ -22,6 +22,8 @@ import { CardFold } from "./card-fold";
 import { FlagIcon } from "./misfit-list";
 import { openDiagramOnNetworks, showRoute, startRoutePick } from "./route-pick";
 import { heldDraft, holdDraft, settle, whenMade } from "./pending";
+import { FormulaBox, NamesToHand } from "./formula-box";
+import { namesToHand, readLine, writeLine, type NameToHand } from "../../../world/model-lines";
 import { moverChoices, transportChoices } from "../../../world/movers";
 import { carriedFormulas, carriedNamesIn } from "../../../world/carried";
 import { addJourneyModel, journeyModelKeys, journeyPool } from "../../../world/journey-models";
@@ -132,6 +134,14 @@ function useDraftCard<T extends Model | WorldEvent>(data: AppData, nav: Nav, key
 
 // --- A model's card ----------------------------------------------------------------------------------
 
+// What its formula comes to, in words (owner, 12 Dec: "how are you identifying 'places' here … likewise
+// 'rest' - how does that model work?").
+function measureWords(model: Model): string {
+  if (model.measure === "wait") return "How long a stop takes, in units of time: its inputs are read from the place (its fields, then its features' fields added up: a rest house's rest), so Rest at stops waits as long as the place's rest comes to.";
+  if (model.measure === "places") return "Places reached per unit time: every stretch counts as one, however long (no connector's length is read).";
+  return "Length per unit time: each stretch is as long as its connector's length field.";
+}
+
 export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, token, holder, asPackage }: { data: AppData; nav: Nav; modelKey?: string; world?: string; copyOf?: string; startEditing?: boolean; token?: string; holder?: object; asPackage?: boolean }) {
   const [draft] = useState<Model | undefined>(() => {
     if (modelKey) return undefined;
@@ -145,11 +155,15 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
   const problems = modelProblems(model, carriedNamesIn(data.items, model.world).filter((n) => n !== model.carries));
   const setInput = (n: number, patch: Partial<ModelInput>) => change({ inputs: model.inputs.map((x, i) => (i === n ? cleanInput({ ...x, ...patch }) : x)) });
   const users = eventsIn(data.items, model.world).filter((e) => usesModel(e.journey, model.key, data.items));
+  const names = namesToHand(data.items, model.world, model);
 
   return (
     <article className="card">
       <p className="sub">{isDraft ? `A new model${copyOf ? ", copied" : ""}: nothing is saved until it has a name.` : "A model: how a journey is worked out."}</p>
       {bar}
+      {/* The names to hand beside the set-up while editing (owner, 12 Dec: "shown in a side bar"). */}
+      <div className={editing && model.measure !== "package" ? "model-setup" : undefined}>
+      <div className="model-main">
       <Locked editing={editing}>
         <TextBox className="name-box" autoFocus={isDraft} value={model.name} placeholder="Its name (e.g. Horse in mud)" onSave={(v) => v && change({ name: v })} />
         <TextBox className="filter" value={model.about ?? ""} placeholder="What it does (one line)" onSave={(v) => change({ about: v || undefined })} />
@@ -163,12 +177,17 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
             <option value="package">A package: several models added to a journey together</option>
           </select>
         </div>
-        {model.measure === "package" ? null : model.measure === "carried" ? <CarriedParts model={model} change={change} carried={carriedNamesIn(data.items, model.world)} /> : <>
-        <div className="field">
-          <span className="label">{model.measure === "wait" ? "How long" : "How fast"}</span>
-          <TextBox className="field-box formula-box" value={model.rate} placeholder="a formula, e.g. speed × mud" onSave={(v) => change({ rate: v })} />
+        {model.measure === "package" ? null : model.measure === "carried" ? <CarriedParts model={model} change={change} carried={carriedNamesIn(data.items, model.world)} names={names} /> : <>
+        {/* One line, what it gives named first (owner, 12 Dec: "parsed via an ="). */}
+        <div className="field formula-line">
+          <span className="label">Formula</span>
+          <FormulaBox value={writeLine(model)} names={names} placeholder="pace = speed * mud" onSave={(v) => {
+            const line = readLine(v);
+            if (line.problem) return alert(line.problem);
+            change({ rate: line.formula, ...(line.output !== undefined ? { output: line.output === (model.measure === "wait" ? "wait" : "speed") ? undefined : line.output } : {}) });
+          }} />
         </div>
-        <p className="sub">{model.measure === "wait" ? "In units of time." : model.measure === "places" ? "Places per unit time." : "Length per unit time."} Time is a plain count of units of time from setting off. Reads its inputs below, {BUILT_IN.map((b) => `${b.name} (${b.about})`).join(", ")}{carriedNamesIn(data.items, model.world).length ? `, and the values carried: ${carriedNamesIn(data.items, model.world).join(", ")} (as they stood at the end of the previous slice of time)` : ""}. Use + − × ÷ ^, brackets, and {"min, max, floor, ceil, round, abs, sqrt, exp, ln"}.</p>
+        <p className="sub">{measureWords(model)} Time is a plain count of units of time from setting off. Names to hand: {editing ? "beside this (or below on a phone); start typing one and it's offered" : "its inputs, t, length and the values carried"}. Use + − × ÷ ^, brackets, and {"min, max, floor, ceil, round, abs, sqrt, exp, ln"}.</p>
         </>}
         {(model.measure === "length" || model.measure === "places") && <label className="choice"><input type="checkbox" checked={model.steps === "whole"} onChange={() => change({ steps: model.steps === "whole" ? undefined : "whole" })} /> <span>Read at each whole unit of time: where he is at the end of each, arriving "during time unit 2"</span></label>}
       </Locked>
@@ -191,6 +210,11 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
           <div className="buttons"><button onClick={() => change({ inputs: [...model.inputs, { name: `input${model.inputs.length + 1}` }] })}>+ Input</button></div>
         </Locked>
       </CardFold>
+      </>}
+      </div>
+      {editing && model.measure !== "package" && <NamesToHand names={names} />}
+      </div>
+      {model.measure !== "package" && <>
 
       <CardFold card="model" id="model-try" title="How it goes, with its defaults" startOpen>
         {model.measure === "carried" ? <CarriedTry model={model} /> : <ModelTry model={model} />}
@@ -251,12 +275,12 @@ function openKeys(items: Item[], model: Model, seen: string[] = []): string[] {
 
 // A carried value's parts (owner, 11 Dec): its name, its value setting off, how it changes per unit
 // time while moving and while waiting, and its value on reaching a place. Each a formula.
-function CarriedParts({ model, change, carried }: { model: Model; change: (patch: Partial<Model>) => void; carried: string[] }) {
+function CarriedParts({ model, change, carried, names }: { model: Model; change: (patch: Partial<Model>) => void; carried: string[]; names: NameToHand[] }) {
   const others = carried.filter((n) => n !== model.carries);
   const part = (label: string, value: string | undefined, placeholder: string, set: (v: string) => void) => (
     <div className="field">
       <span className="label">{label}</span>
-      <TextBox className="field-box formula-box" value={value ?? ""} placeholder={placeholder} onSave={set} />
+      <FormulaBox value={value ?? ""} names={names} placeholder={placeholder} onSave={set} />
     </div>
   );
   const name = model.carries?.trim() || "it";

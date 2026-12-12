@@ -20,6 +20,7 @@ import { CardFold } from "./card-fold";
 import { settle } from "./pending";
 import { SwipeRow } from "../../swipe";
 import { Locked, NavLink, OpenParent, rememberBeforeMade, useCardEdit } from "./card-edit";
+import { itemName } from "../../../world/lookups";
 
 const FORM_WORDS: Record<Feature["form"], string> = { group: "type of feature", feature: "feature", preset: "preset", package: "package" };
 
@@ -160,7 +161,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
   };
   // One sort of feature (owner, 7 Dec): types, rules and presets from all of them, whatever they're on.
   const all = featuresIn(data.items, feature.world);
-  const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? "?";
+  const nameOf = (key: string) => itemName(data.items, key, "?");
   const below = (g: string): string[] => all.filter((f) => f.form === "group" && f.in === g).flatMap((f) => [f.key, ...below(f.key)]);
   const groupChoices = all.filter((f) => f.form === "group" && f.key !== feature.key && !below(feature.key).includes(f.key));
   const ofStored = feature.form === "preset" ? all.find((f) => f.key === feature.of) : undefined;
@@ -347,7 +348,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
 function WhereItsOn({ data, nav, feature, save }: { data: AppData; nav: Nav; feature: Feature; save: (items: Item[]) => Promise<void> }) {
   const holders = data.items.filter((i) => (i.kind === "thing" || i.kind === "thing-kind") && i.world === feature.world && featuresOf(data.items, i.key).some((f) => f.route.includes(feature.key)));
   const differ = differencesFrom(data.items, feature.key);
-  const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? "?";
+  const nameOf = (key: string) => itemName(data.items, key, "?");
   return (
     <CardFold card="feature" id="on" title={`Where it's on (${holders.length})`}>
       {holders.length === 0 && <p className="sub">Not on any template or item yet.</p>}

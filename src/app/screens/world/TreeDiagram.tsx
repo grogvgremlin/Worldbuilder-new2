@@ -82,6 +82,7 @@ import { BringsPopup, needsBringsChoice } from "./brings-popup";
 import { SplitPopup } from "./split-popup";
 import { endRoutePick, keepPicked, routePickFor, startRoutePick, takeRouteToShow } from "./route-pick";
 import { routeFromLinks, routeFromPlaces } from "../../../world/journeys";
+import { thingOf, linkOf, itemName } from "../../../world/lookups";
 
 
 type DragMode = "arrange" | "inside" | "join";
@@ -116,7 +117,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
   const groupView = dview.type === "group";
   // A box's item: in a group view a box key is "group::member".
   const itemOf = (boxKey: string) => memberOfBox(boxKey);
-  const thingOfKey = (key: string) => data.items.find((i): i is Thing => i.kind === "thing" && i.key === itemOf(key));
+  const thingOfKey = (key: string) => thingOf(data.items, itemOf(key));
   // A network (a connection link kind) instead of a tree (owner, 27 Nov): no world box, no branches,
   // nothing to move inside; its own links drawn between the boxes.
   const network = isNetwork(data.items, world, tree);
@@ -126,7 +127,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
   // Boxes where a derived tree differs from its base (owner, 2 Dec): marked ◆, the tooltip says how.
   const differs = new Map<string, string>();
   for (const t of multi ? multiTrees : tree && !network && !groupView ? [tree] : []) {
-    for (const d of differencesOf(data.items, world, t)) if (d.what !== "out") differs.set(multi ? `${t}::${d.thing}` : d.thing, `moved here (${data.items.find((i) => i.key === (data.items.find((k) => k.key === t) as LinkKind | undefined)?.basedOn)?.name ?? "base"}: ${d.base ? data.items.find((i) => i.key === d.base)?.name ?? d.base : "the top"})`);
+    for (const d of differencesOf(data.items, world, t)) if (d.what !== "out") differs.set(multi ? `${t}::${d.thing}` : d.thing, `moved here (${data.items.find((i) => i.key === (data.items.find((k) => k.key === t) as LinkKind | undefined)?.basedOn)?.name ?? "base"}: ${d.base ? itemName(data.items, d.base) : "the top"})`);
   }
   // The world's box, or with several trees each tree's own box ("tree::(world)": owner, 2 Dec).
   const isRoot = (boxKey: string | null | undefined) => boxKey === ROOT || (multi && !!boxKey && memberOfBox(boxKey) === ROOT);
@@ -353,7 +354,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
   if (anySitters) outlineSets.push({ id: THUMBS_SET, title: "Along roads as thumbnails", on: !!thumbsByView[tree ?? ""], rows: [] });
   // Trees whose layers are switched off: their boxes stay; no links, containers or outlines are drawn in them.
   const layersOffIn = multi ? multiTrees.filter((t) => hiddenOutlines.includes(treeLayerRowId(t))) : [];
-  if (multi) outlineSets.push({ id: TREE_LAYERS_SET, title: "Layers in each tree", on: layersOffIn.length < multiTrees.length, rows: multiTrees.map((t) => ({ id: treeLayerRowId(t), name: data.items.find((i) => i.key === t)?.name ?? t, key: t, opens: "link-kind", depth: 0, on: !layersOffIn.includes(t), colour: "#777", line: "solid" })) });
+  if (multi) outlineSets.push({ id: TREE_LAYERS_SET, title: "Layers in each tree", on: layersOffIn.length < multiTrees.length, rows: multiTrees.map((t) => ({ id: treeLayerRowId(t), name: itemName(data.items, t), key: t, opens: "link-kind", depth: 0, on: !layersOffIn.includes(t), colour: "#777", line: "solid" })) });
   const toggleTreeLayers = (ids: string[], off: boolean) => setHiddenOutlines(off ? [...hiddenOutlines, ...ids.filter((r) => !hiddenOutlines.includes(r))] : hiddenOutlines.filter((h) => !ids.includes(h)));
   const containersOn = outlinesAll && containersShown;
   const toggleContainer = (id: string) => {
@@ -1261,7 +1262,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
   const hiddenHere: string[] = [];
   const marks = new Map<string, Mark[]>();
   const markLabel = (key: string, thumb: boolean) => {
-    const t = data.items.find((i): i is Thing => i.kind === "thing" && i.key === key);
+    const t = thingOf(data.items, key);
     if (isAlongKey(key)) return clip(alongName(data.items, key), 14);
     return thumb && t ? clip(`${iconOf(data.items, t)} ${t.name}`, 15) : clip(nameOfKey(key), 14);
   };
@@ -1307,7 +1308,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
   const bandKeys = new Set(bands.map((b) => b.container.key));
   const onlyBands = selected.length > 0 && selected.every((k) => bandKeys.has(k) && !byKey.has(k));
   const onlySitters = selected.length > 0 && selected.every((k) => sitterKeys.has(k) && !byKey.has(k));
-  const hiddenThings = hiddenHere.map((k) => data.items.find((i): i is Thing => i.kind === "thing" && i.key === k)).filter((t): t is Thing => !!t && !outside.some((o) => o.key === t.key));
+  const hiddenThings = hiddenHere.map((k) => thingOf(data.items, k)).filter((t): t is Thing => !!t && !outside.some((o) => o.key === t.key));
   const outsideShown = [...outside, ...hiddenThings];
   // Boxes there, but none on screen (panned or zoomed away): a note with Fit.
   const nothingInView = !!(size && view && (boxes.length || frames.length) && ![...boxes.map((b) => ({ x: b.x, y: b.y, w: NODE_W, h: NODE_H })), ...frames].some((b) => {
@@ -1327,7 +1328,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
     },
     curveOf: (link) => eventCurves.get(link),
   };
-  const thingNamed = (key: string) => data.items.find((i) => i.key === key)?.name ?? key;
+  const thingNamed = (key: string) => itemName(data.items, key);
   const worldName = worldOf(data.items, world)?.name ?? "World";
   // An item's name in this tree, or its other name shown here (owner, 2 Dec).
   // With several trees, each tree's own box shows its name (and what a derived tree follows).
@@ -1707,7 +1708,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
       </div>
       </>}
       {looseEnd && (() => {
-        const l = data.items.find((i): i is Link => i.kind === "link" && i.key === looseEnd.link);
+        const l = linkOf(data.items, looseEnd.link);
         if (!l) return null;
         const there = l.from === itemOf(looseEnd.box) ? l.to : l.from;
         return (

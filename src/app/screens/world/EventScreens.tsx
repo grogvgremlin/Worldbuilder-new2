@@ -34,13 +34,14 @@ import { addJourneyModel, fixClash, journeyModelKeys, journeyPool, outputClash, 
 import { derivedSetup, JourneyModels } from "./journey-models-fold";
 import { useFollowersAsk } from "./followers-popup";
 import { worldSettings, worldVariableNames } from "../../../world/world-settings";
-import { sameTemplates as sameTemplatesIn, copyToTemplate, ownOverTemplate, differsHere, effectiveJourney, linkedToTemplate, ownPatch, packageJourney, templateJourneyFrom, templateOf, templatesIn, TOP_FIELDS } from "../../../world/event-layers";
+import { sameTemplates as sameTemplatesIn, copyToTemplate, ownOverTemplate, differsHere, effectiveJourney, linkedToTemplate, ownPatch, packageJourney, templateJourneyFrom, templatesIn, TOP_FIELDS } from "../../../world/event-layers";
+import { modelOf, templateOf, eventOf, itemName } from "../../../world/lookups";
 
 // --- The lists, under Kinds → Events --------------------------------------------------------------
 
 export function EventList({ data, nav, world }: { data: AppData; nav: Nav; world: string }) {
   const events = eventsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
-  const nameOf = (key: string | undefined) => (key ? data.items.find((i) => i.key === key)?.name ?? "?" : "");
+  const nameOf = (key: string | undefined) => (key ? itemName(data.items, key, "?") : "");
   const remove = async (e: WorldEvent) => confirm(`Remove the event ${e.name}?`) && (await data.setItems(data.items.filter((i) => i.key !== e.key)));
   return (
     <>
@@ -125,7 +126,7 @@ function usesModel(j: Journey | undefined, model: string, items?: Item[]): boole
 // At Save of a model or package the events use (owner, 12 Dec, "Ask"): change them too (and offer to drop
 // the differences of those that differ), or keep them as they were, each detached onto a copy of how it was.
 async function askAboutEvents(data: AppData, model: Model, before: Item[]): Promise<void> {
-  const was = before.find((i): i is Model => i.kind === "model" && i.key === model.key);
+  const was = modelOf(before, model.key);
   if (!was || JSON.stringify(was) === JSON.stringify(model)) return;
   const users = eventsIn(before, model.world).filter((e) => usesModel(e.journey, model.key, before));
   if (!users.length) return;
@@ -201,7 +202,7 @@ function measureWords(model: Model): string {
 export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, token, holder, asPackage }: { data: AppData; nav: Nav; modelKey?: string; world?: string; copyOf?: string; startEditing?: boolean; token?: string; holder?: object; asPackage?: boolean }) {
   const [draft] = useState<Model | undefined>(() => {
     if (modelKey) return undefined;
-    const source = data.items.find((i): i is Model => i.kind === "model" && i.key === copyOf);
+    const source = modelOf(data.items, copyOf);
     if (source) return { ...structuredClone(source), key: "", name: "" };
     return newModel(data.items, world ?? "", "", asPackage ? { measure: "package", rate: "", inputs: [], has: [] } : {});
   });
@@ -408,7 +409,7 @@ export function EventScreen({ data, nav, eventKey, world, draft: given, startEdi
   // clicked then flag existing links, and ask to update or detach"): the template takes the event's ◆, the
   // event follows it with nothing of its own there, and every other follower is asked (followers-popup.tsx).
   const copyUp = async () => {
-    const now = data.items.find((i): i is WorldEvent => i.kind === "event" && i.key === eventKey);
+    const now = eventOf(data.items, eventKey);
     const done = now?.journey && copyToTemplate(data.items, now.journey);
     if (!now || !done) return;
     const before = data.items;
@@ -418,8 +419,8 @@ export function EventScreen({ data, nav, eventKey, world, draft: given, startEdi
   };
   // At Save: changed what it sets over its template in this edit? Offer to copy it up.
   const offerCopyUp = async (before: Item[]) => {
-    const was = before.find((i): i is WorldEvent => i.kind === "event" && i.key === eventKey);
-    const now = data.items.find((i): i is WorldEvent => i.kind === "event" && i.key === eventKey);
+    const was = eventOf(before, eventKey);
+    const now = eventOf(data.items, eventKey);
     const t = templateOf(data.items, now?.journey?.template);
     if (!now?.journey || !t) return;
     const fields = ownOverTemplate(data.items, now.journey);
@@ -594,7 +595,7 @@ function usedFor(result: JourneyResult, input: string, nameOf: (key: string) => 
 // with that stretch's own settings and a wait at each place on the way.
 function RouteEditor({ data, nav, event, journey: j, set, result, editing, models, waitModels }: { data: AppData; nav: Nav; event: WorldEvent; journey: Journey; set: (patch: Partial<Journey>) => void; result: JourneyResult; editing: boolean; models: Model[]; waitModels: Model[] }) {
   const world = event.world;
-  const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? "?";
+  const nameOf = (key: string) => itemName(data.items, key, "?");
   const last = j.places[j.places.length - 1];
   // Places to go to next: those a connector joins to the last place first, then any item.
   const near = last ? [...new Set(plainLinks(data.items, world).filter((l) => l.from === last || l.to === last).map((l) => (l.from === last ? l.to : l.from)))] : [];

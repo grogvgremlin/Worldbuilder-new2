@@ -24,6 +24,7 @@ import { TextBox } from "./text-box";
 import { Locked } from "./card-edit";
 import { LevelModel, ON_THE_WAY, ON_THE_WAY_WORDS, SplitChoice, stopWords } from "./level-settings";
 import { ItemPickField } from "./item-pick-popup";
+import { linkOf } from "../../../world/lookups";
 
 // --- Small pieces ----------------------------------------------------------------------------------
 
@@ -187,17 +188,17 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
   });
   const kindName = (key: string) => linkKindOf(data.items, key)?.name ?? "connector";
   const nameOf = (key: string) => routeName(data.items, key);
-  const linkOf = data.items.find((i): i is Link => i.kind === "link" && i.key === linkKey);
-  const networkTransport = linkOf ? (j.networks ?? []).find((x) => linkKindIs(data.items, linkOf.linkKind, x.networkType))?.transport : undefined;
-  const points = linkOf ? splitPoints(data.items, linkOf, j.places[n]) : [];
-  const splitHere = linkOf ? points.map((p) => p.place).filter((p) => splitsAt(data.items, j, linkOf, p)) : [];
+  const stretchLink = linkOf(data.items, linkKey);
+  const networkTransport = stretchLink ? (j.networks ?? []).find((x) => linkKindIs(data.items, stretchLink.linkKind, x.networkType))?.transport : undefined;
+  const points = stretchLink ? splitPoints(data.items, stretchLink, j.places[n]) : [];
+  const splitHere = stretchLink ? points.map((p) => p.place).filter((p) => splitsAt(data.items, j, stretchLink, p)) : [];
   const split = splitHere.length > 0;
   // What the levels above say, for "as above": the stretch's own yes / no and points left aside.
-  const splitAbove = linkOf && points[0] ? splitsAt(data.items, { ...j, stretches: (j.stretches ?? []).filter((x) => x.link !== linkKey) }, linkOf, points[0].place) : false;
-  const networkOwn = linkOf ? (j.networks ?? []).find((x) => linkKindIs(data.items, linkOf.linkKind, x.networkType)) : undefined;
-  const off = linkOf ? offOnStretch(data.items, j, linkOf, splitHere) : {};
-  const features = linkOf ? featuresOnStretch(data.items, linkOf, off) : [];
-  const chars = linkOf ? characteristicsOf(data.items, linkOf, leg?.direction ?? "from to", off) : [];
+  const splitAbove = stretchLink && points[0] ? splitsAt(data.items, { ...j, stretches: (j.stretches ?? []).filter((x) => x.link !== linkKey) }, stretchLink, points[0].place) : false;
+  const networkOwn = stretchLink ? (j.networks ?? []).find((x) => linkKindIs(data.items, stretchLink.linkKind, x.networkType)) : undefined;
+  const off = stretchLink ? offOnStretch(data.items, j, stretchLink, splitHere) : {};
+  const features = stretchLink ? featuresOnStretch(data.items, stretchLink, off) : [];
+  const chars = stretchLink ? characteristicsOf(data.items, stretchLink, leg?.direction ?? "from to", off) : [];
   const transportUsed = own?.transport || networkTransport || j.transport;
   const done = legs.every((l) => l.start !== undefined && l.end !== undefined);
   const time = done && legs.length ? legs[legs.length - 1].end! - legs[0].start! : undefined;
@@ -215,7 +216,7 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
         <details className="fold stretch-own">
           <summary>This stretch's own settings{own ? " ◆" : ""}</summary>
           <Sub title="Model" says={leg?.model?.name} changed={!!(own?.setup || own?.model)}>
-            <LevelModel items={data.items} nav={nav} world={world} own={own?.setup} above={networkOwn?.setup ?? (own?.model ? { id: "m1", model: own.model } : topSetup)} aboveWord={networkOwn?.setup ? `its ${kindName(linkOf?.linkKind ?? "")}` : "the journey"}
+            <LevelModel items={data.items} nav={nav} world={world} own={own?.setup} above={networkOwn?.setup ?? (own?.model ? { id: "m1", model: own.model } : topSetup)} aboveWord={networkOwn?.setup ? `its ${kindName(stretchLink?.linkKind ?? "")}` : "the journey"}
               set={(setup) => setOwn({ setup, model: undefined })} editing={editing} hint={(input) => {
                 const v = leg?.inputs.find((x) => x.input === input);
                 return v ? `${plain(v.value)} from ${sourceWords(v, nameOf)}` : undefined;
@@ -229,7 +230,7 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
             </Locked>
           </Sub>
           <Sub title="Transport" says={transportUsed ? nameOf(transportUsed) : "none"} changed={!!own?.transport}>
-            <ItemPickField items={data.items} nav={nav} world={world} label="Transport" use="transport" editing={editing} value={own?.transport} none={`(as ${networkTransport ? `its ${kindName(linkOf?.linkKind ?? "")}` : "the journey"}${networkTransport || j.transport ? `: ${nameOf(networkTransport ?? j.transport!)}` : ": none"})`} set={(x) => setOwn({ transport: x })} />
+            <ItemPickField items={data.items} nav={nav} world={world} label="Transport" use="transport" editing={editing} value={own?.transport} none={`(as ${networkTransport ? `its ${kindName(stretchLink?.linkKind ?? "")}` : "the journey"}${networkTransport || j.transport ? `: ${nameOf(networkTransport ?? j.transport!)}` : ": none"})`} set={(x) => setOwn({ transport: x })} />
           </Sub>
           {points.length > 0 && (
             <Sub title={ON_THE_WAY} says={splitHere.length ? `stops at ${splitHere.map(nameOf).join(", ")}` : "goes straight past"} changed={!!(own?.split || own?.noSplitAt?.length || points.some((p) => stopOf(j, p.place)?.interact))}>
@@ -393,7 +394,7 @@ function NotOnTemplate({ nav, layering, names, editing }: { nav: Nav; layering?:
 
 export function NetworkSettings({ data, nav, world, journey: j, set, models, editing, topSetup, layering }: { data: AppData; nav: Nav; world: string; journey: Journey; set: (patch: Partial<Journey>) => void; models: Model[]; editing: boolean; topSetup: ModelSlot | undefined; layering?: Layering }) {
   const types = linkKindsIn(data.items, world).filter((k) => k.hierarchy === "none");
-  const routeLinks = j.links.map((k) => data.items.find((i): i is Link => i.kind === "link" && i.key === k)).filter((l): l is Link => !!l);
+  const routeLinks = j.links.map((k) => linkOf(data.items, k)).filter((l): l is Link => !!l);
   const onRoute = new Set(routeLinks.map((l) => l.linkKind));
   const covered = (key: string) => (layering?.template?.journey.networks ?? []).some((n) => n.networkType === key);
   // On an event, what the route uses (and what it sets itself); on a template, what it covers.

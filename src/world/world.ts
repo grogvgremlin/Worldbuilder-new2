@@ -8,6 +8,7 @@ import { slug } from "../items/keys";
 import type { Feature, Item, Link, LinkKind, Sandbox, Thing, ThingKind, ThingName } from "../items/items";
 import starter from "./starter-world.json";
 import sample from "./sample-world.json";
+import { thingOf, thingKindOf } from "./lookups";
 
 export type WorldStart = "starter" | "blank" | "sample";
 
@@ -175,7 +176,7 @@ export function newLinkKind(items: Item[], world: string, name: string, hierarch
 // with no name, so its card opens to name it. Its links (where it sits, its connectors, a group's
 // members) aren't copied: copy a tree or branch for those.
 export function copyOfThing(items: Item[], key: string): Thing | undefined {
-  const source = items.find((i): i is Thing => i.kind === "thing" && i.key === key);
+  const source = thingOf(items, key);
   if (!source) return undefined;
   const { key: _key, name: _name, excludedMembers: _ex, startsAt: _at, ...content } = source;
   return { ...structuredClone(content), key: "", name: "" };
@@ -231,7 +232,7 @@ function withoutThing(link: Link, key: string): Link {
 // A thing kind goes from every thing that has it; their fields filled under it become one-offs; its
 // flavours become flavours of its own parent (or of nothing).
 export function removeThingKind(items: Item[], key: string): Item[] {
-  const parent = items.find((i): i is ThingKind => i.kind === "thing-kind" && i.key === key)?.flavourOf;
+  const parent = thingKindOf(items, key)?.flavourOf;
   return items
     .filter((i) => i.key !== key)
     .map((i) => (i.kind === "thing-kind" && i.flavourOf === key ? { ...i, flavourOf: parent } : i))

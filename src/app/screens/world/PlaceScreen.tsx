@@ -29,6 +29,7 @@ import { CardFold, useCardFolds } from "./card-fold";
 import { FeaturesSection } from "./features-viewer";
 import { rememberBeforeMade, useCardEdit } from "./card-edit";
 import { IconField, joinLook, splitLook } from "./icon-look";
+import { thingOf, itemName } from "../../../world/lookups";
 
 // A new item (owner, 30 Nov: "one step, not two"): this same card, open for editing, held here and saved
 // only once it has a name. What was waiting on it (put inside a box, connected, added to a group) runs
@@ -44,7 +45,7 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
   const [quick, setQuick] = useState(false);
   const allowed = made ? thingKindsIn(data.items, made.world).filter((k) => !made.only || made.only.includes(k.key)).map((k) => k.key) : [];
   const [draft, setDraft] = useState<Thing | undefined>(() => (made?.copyOf ? copyOfThing(data.items, made.copyOf) : made ? newThing(data.items, made.world, "", [made.kind && allowed.includes(made.kind) ? made.kind : allowed[0]].filter(Boolean), made.container ? { container: { type: made.container, kinds: firstGroupKind(data.items, made.world) } } : {}) : undefined));
-  const saved = thingKey ? data.items.find((i): i is Thing => i.kind === "thing" && i.key === thingKey) : undefined;
+  const saved = thingKey ? thingOf(data.items, thingKey) : undefined;
   const thing = saved ?? draft;
   const [viewed] = useChosenTree(data, thing?.world ?? "");
   const [dview] = useDiagramView(data, thing?.world ?? "");
@@ -298,7 +299,7 @@ function Fields({ data, nav, thing, editing, change }: { data: AppData; nav: Nav
       {/* Each template's fields in a box as a preset's are (owner, 12 Dec: "be consistent"). */}
       {rows.map((g) => (
         <details className="fold feature-box" open key={g.of}>
-          <summary><span className="title">{data.items.find((i) => i.key === g.of)?.name ?? "Its template"}</span><span className="sub"> · template</span></summary>
+          <summary><span className="title">{itemName(data.items, g.of, "Its template")}</span><span className="sub"> · template</span></summary>
           {g.fields.map((f) => {
             const r = read(g.of, f.name);
             return (
@@ -417,7 +418,7 @@ function Steps({ data, nav, thing, view }: { data: AppData; nav: Nav; thing: Thi
   const order = viewOrder(data.items, thing.world, view);
   const { before, after, at } = stepsAround(order, thing.key);
   if (!before || !after) return null;
-  const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? "";
+  const nameOf = (key: string) => itemName(data.items, key, "");
   return (
     <nav className="card-steps">
       <button className="link" onClick={() => nav.replace({ name: "place", key: before })}>‹ {nameOf(before)}</button>

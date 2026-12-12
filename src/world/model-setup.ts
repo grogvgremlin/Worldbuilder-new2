@@ -22,10 +22,7 @@ import type { Item, Journey, Model, ModelSlot, SlotInput } from "../items/items"
 import { namesIn, readFormula, workOut } from "./formula";
 import { openModels, outputOf, variablesRead } from "./journey-models";
 import { topParent } from "./event-layers";
-
-function modelOf(items: Item[], key: string | undefined): Model | undefined {
-  return key ? items.find((i): i is Model => i.kind === "model" && i.key === key) : undefined;
-}
+import { modelOf } from "./lookups";
 
 // The names a slot's model takes: its inputs, then the names its formulas read that aren't (weariness).
 export function namesTaken(model: Model): string[] {

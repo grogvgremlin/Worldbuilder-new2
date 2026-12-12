@@ -15,10 +15,7 @@ import type { Item, Model, ModelSlot } from "../../../items/items";
 import type { Nav } from "../../App";
 import { outputClash, outputOf } from "../../../world/journey-models";
 import { feederOf, namesTaken, setSlotInput, slotsIn } from "../../../world/model-setup";
-
-function modelOf(items: Item[], key: string | undefined): Model | undefined {
-  return key ? items.find((i): i is Model => i.kind === "model" && i.key === key) : undefined;
-}
+import { modelOf } from "../../../world/lookups";
 
 // Open · edit, inline after a model's name.
 function ModelLinks({ nav, model }: { nav: Nav; model: Model }) {

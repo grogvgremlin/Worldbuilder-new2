@@ -10,7 +10,7 @@ import type { EventTemplate, Journey, Model } from "../../../items/items";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { eventsIn, modelsIn, workOutJourney } from "../../../world/journeys";
-import { followersOf, templatesIn, templateOf } from "../../../world/event-layers";
+import { followersOf, templatesIn } from "../../../world/event-layers";
 import { journeyLiveSetup } from "../../../world/model-setup";
 import { JourneyModels } from "./journey-models-fold";
 import { KindSettings, NetworkSettings } from "./journey-settings";
@@ -21,6 +21,7 @@ import { CardFold } from "./card-fold";
 import { TextBox } from "./text-box";
 import { SwipeRow } from "../../swipe";
 import { useFollowersAsk } from "./followers-popup";
+import { templateOf, itemName } from "../../../world/lookups";
 
 function newTemplate(world: string, extra: Partial<EventTemplate> = {}): EventTemplate {
   return { key: "", kind: "event-template", world, name: "", journey: { places: [], links: [] }, ...extra };
@@ -28,7 +29,7 @@ function newTemplate(world: string, extra: Partial<EventTemplate> = {}): EventTe
 
 // What a template sets, in a line.
 function templateWords(data: AppData, t: EventTemplate): string {
-  const nameOf = (key: string | undefined) => (key ? data.items.find((i) => i.key === key)?.name ?? "?" : "");
+  const nameOf = (key: string | undefined) => (key ? itemName(data.items, key, "?") : "");
   const j = t.journey;
   const users = eventsIn(data.items, t.world).filter((e) => e.journey?.template === t.key).length;
   return [

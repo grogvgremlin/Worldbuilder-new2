@@ -13,6 +13,7 @@
 import type { Item, Thing, ThingKind } from "../items/items";
 import { kindLine } from "./kinds";
 import { thingKindsIn } from "./world";
+import { thingOf, thingKindOf } from "./lookups";
 
 // Whether a template is generic: its own tick, else the nearest template above it that says.
 export function isGeneric(items: Item[], kind: ThingKind): boolean {
@@ -24,10 +25,6 @@ export function genericTemplates(items: Item[], world: string): ThingKind[] {
   return thingKindsIn(items, world).filter((k) => isGeneric(items, k)).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-function kindOf(items: Item[], key: string | undefined): ThingKind | undefined {
-  return key ? items.find((i): i is ThingKind => i.kind === "thing-kind" && i.key === key) : undefined;
-}
-
 // A generic template read as an item: one of that template with nothing of its own. Not stored.
 function standIn(kind: ThingKind): Thing {
   return { key: kind.key, kind: "thing", world: kind.world, name: kind.name, kinds: [kind.key], fields: [] };
@@ -36,14 +33,14 @@ function standIn(kind: ThingKind): Thing {
 // What a journey's what moves or transport names: the item, or a generic template read as one.
 export function holderOf(items: Item[], key: string | undefined): Thing | undefined {
   if (!key) return undefined;
-  const thing = items.find((i): i is Thing => i.kind === "thing" && i.key === key);
+  const thing = thingOf(items, key);
   if (thing) return thing;
-  const kind = kindOf(items, key);
+  const kind = thingKindOf(items, key);
   return kind && isGeneric(items, kind) ? standIn(kind) : undefined;
 }
 
 // Whether a key names a generic template (not a placed item).
 export function isGenericKey(items: Item[], key: string | undefined): boolean {
-  const kind = kindOf(items, key);
+  const kind = thingKindOf(items, key);
   return !!kind && isGeneric(items, kind);
 }

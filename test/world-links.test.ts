@@ -7,9 +7,10 @@ import type { Item, LinkKind, Thing, ThingKind } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { fieldSummary, fieldsOfLink, linkValue, removeLinkField, setLinkValue } from "../src/world/links";
 import { upgradeItems } from "../src/items/race-dimensions";
-import { changeLink, changeLinkKind, join, linkOf, linksFrom, linkStyle, linkTitle, offersFor, removeLink, swapEnds } from "../src/world/links";
+import { changeLink, changeLinkKind, join, linksFrom, linkStyle, linkTitle, offersFor, removeLink, swapEnds } from "../src/world/links";
 import { isInScope, parentOf, setParent } from "../src/world/places";
 import { flagsIn } from "../src/world/kinds";
+import { linkOf } from "../src/world/lookups";
 
 const W = "mine";
 const key = (name: string) => `${W}.thing.${name}`;

@@ -16,8 +16,9 @@
 // Nothing else is asked for: no wait model unless one is added.
 // Build log "11 Dec 2026: World — a journey's models by variable, model packages".
 
-import type { Item, Journey, Model, Thing } from "../items/items";
+import type { Item, Journey, Model } from "../items/items";
 import { namesIn, readFormula } from "./formula";
+import { thingOf, modelOf } from "./lookups";
 
 export const HOW_FAST = "how fast";
 export const WAIT = "wait";
@@ -96,10 +97,6 @@ export function groupOrder(a: string, b: string): number {
   return rank(a) - rank(b) || a.localeCompare(b);
 }
 
-function modelOf(items: Item[], key: string): Model | undefined {
-  return items.find((i): i is Model => i.kind === "model" && i.key === key);
-}
-
 // Models and packages opened into models, in order, each once (a package in itself stops there).
 export function openModels(items: Item[], keys: string[], seen: string[] = []): Model[] {
   const out: Model[] = [];
@@ -141,7 +138,7 @@ export function journeyModelKeys(journey: Journey, items?: Item[]): string[] {
 // on it read was carried by the first model in the world carrying it. Kept for those, until a model is
 // added to it (its list then holds them).
 function carriedFoundBefore(items: Item[], journey: Journey, keys: string[]): string[] {
-  const world = items.find((i): i is Thing => i.kind === "thing" && i.key === journey.places[0])?.world;
+  const world = thingOf(items, journey.places[0])?.world;
   const carriers = items.filter((i): i is Model => i.kind === "model" && i.world === world && i.measure === "carried");
   const found: string[] = [];
   let models = openModels(items, keys);

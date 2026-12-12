@@ -2,14 +2,14 @@
 // open it locally (preferable on laptop) or have the back option back into the card (whether edit or front
 // of)"): the networks the route uses, the route picked in a side bar; Back to the card, or to editing it.
 import { useEffect, useState } from "react";
-import type { WorldEvent } from "../../../items/items";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { TreeDiagram } from "./TreeDiagram";
 import { endRoutePick, keepPicked, openDiagramOnNetworks, startRoutePick } from "./route-pick";
+import { eventOf } from "../../../world/lookups";
 
 export function EventDiagramScreen({ data, nav, eventKey }: { data: AppData; nav: Nav; eventKey: string }) {
-  const event = data.items.find((i): i is WorldEvent => i.kind === "event" && i.key === eventKey);
+  const event = eventOf(data.items, eventKey);
   // The route picked for this event, starting from the one it has (before the diagram first draws).
   const [ready] = useState(() => {
     if (!event) return false;

@@ -10,7 +10,7 @@
 // Time is a count of units (days) from setting off: no dates, turns or commits yet (§8 comes later).
 // Nothing worked out here is stored.
 
-import type { Item, Journey, JourneyValue, Link, Model, ModelInput, Thing, WorldEvent } from "../items/items";
+import type { Item, Journey, JourneyValue, Link, Model, ModelInput, WorldEvent } from "../items/items";
 import { newKey } from "./world";
 import { kindLine, linkKindIs, linkKindAsRead } from "./kinds";
 import { measuresAlong, numberIn, sittersOnStretch, type Level } from "./positions";
@@ -26,6 +26,7 @@ import { levelLiveSetup, slotsIn } from "./model-setup";
 import { effectiveJourney } from "./event-layers";
 import { holderOf } from "./generic-items";
 import { withWorldVariables, worldSettings, type WorldSettings } from "./world-settings";
+import { thingOf, linkOf, modelOf, itemName } from "./lookups";
 
 // --- Making and finding ------------------------------------------------------------------------------
 
@@ -390,7 +391,7 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
   // but flagged as not); else the list's wiring, as before.
   if (journey.setup) {
     for (const slot of slotsIn(journey.setup).values()) {
-      const model = items.find((i): i is Model => i.kind === "model" && i.key === slot.model);
+      const model = modelOf(items, slot.model);
       for (const v of model ? variablesRead(model) : []) if (!wiring.gives(slot.id, v)) flags.push({ level: "warn", why: `${model!.name} reads ${v}, which nothing in its set-up gives: choose a model for it.` });
     }
   } else for (const w of neededWires(wiring.wires)) if (w.variable !== "how fast") flags.push({ level: "warn", why: `${w.readerName} reads ${variableWords(w.variable)}, which no model on the journey gives${w.potential.length ? ` (${w.potential.map((m) => m.name).join(", ")} could: add one)` : ""}.` });
@@ -421,7 +422,7 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
       const went = travel(leg, leg.start, carried, changeOnLeg(items, journey, wiring, section, leg, flags, n));
       leg.track = went.track;
       if (went.end === undefined) {
-        flags.push({ level: "break", leg: n, why: `${nameOf(items, leg.from)} to ${nameOf(items, leg.to)}: never reached (the rate stays at 0 or below).` });
+        flags.push({ level: "break", leg: n, why: `${routeName(items, leg.from)} to ${routeName(items, leg.to)}: never reached (the rate stays at 0 or below).` });
         known = false;
       } else {
         leg.end = went.end;
@@ -444,7 +445,7 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
 
 // The world a journey is in: its places'.
 function journeyWorld(items: Item[], journey: Journey): string {
-  const first = items.find((i): i is Thing => i.kind === "thing" && i.key === journey.places[0]);
+  const first = thingOf(items, journey.places[0]);
   return first?.world ?? "";
 }
 
@@ -485,7 +486,7 @@ export function splitsAt(items: Item[], journey: Journey, link: Link, place: str
   if (own?.noSplitAt?.includes(place)) return false;
   if (own?.split === true || own?.split === "yes") return true;
   if (own?.split === "no") return false;
-  const sitter = items.find((i): i is Thing => i.kind === "thing" && i.key === place);
+  const sitter = thingOf(items, place);
   const lines = sitter ? sitter.kinds.map((k) => kindLine(items, sitter.world, k).map((x) => x.key)) : [];
   const byKind = (journey.kinds ?? []).find((k) => k.split && lines.some((line) => line.includes(k.kind)))?.split;
   if (byKind) return byKind === "yes";
@@ -499,7 +500,7 @@ export function splitPoints(items: Item[], link: Link, from: string, flags: Jour
   const out: { place: string; at: number }[] = [];
   for (const s of sittersOnStretch(items, link.world, link)) {
     if (s.share === undefined) {
-      flags.push({ level: "info", why: `${nameOf(items, s.place)} sits on ${nameOf(items, link.from)} – ${nameOf(items, link.to)}, but where on it isn't known: not split there.` });
+      flags.push({ level: "info", why: `${routeName(items, s.place)} sits on ${routeName(items, link.from)} – ${routeName(items, link.to)}, but where on it isn't known: not split there.` });
       continue;
     }
     const at = link.from === from ? s.share : 1 - s.share;
@@ -512,10 +513,10 @@ export function splitPoints(items: Item[], link: Link, from: string, flags: Jour
 function workOutLeg(items: Item[], journey: Journey, section: Section, i: number, flags: JourneyFlag[], wiring: Wiring): Leg {
   const { from, to, linkKey } = section;
   const leg: Leg = { index: i, route: section.route, ...(section.part !== undefined ? { part: section.part } : {}), share: [section.a, section.b], from, to, wait: 0, inputs: [], rateText: "" };
-  const where = `${nameOf(items, from)} to ${nameOf(items, to)}`;
+  const where = `${routeName(items, from)} to ${routeName(items, to)}`;
   const link = items.find((x): x is Link => x.kind === "link" && x.key === linkKey);
   if (!link) {
-    flags.push({ level: "break", leg: i, why: `${where}: no connector chosen (a gap). He stops at ${nameOf(items, from)}.` });
+    flags.push({ level: "break", leg: i, why: `${where}: no connector chosen (a gap). He stops at ${routeName(items, from)}.` });
     return leg;
   }
   leg.link = link;
@@ -580,7 +581,7 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
   if (unknown.length) {
     // Say where it's set up (owner, 12 Dec: "even when a model is selected"): a stretch or network type
     // with a set-up of its own doesn't take the journey's.
-    const level = stretchOf(journey, link)?.setup ? " (this stretch has a set-up of its own: choose it there)" : ownSetup ? ` (its ${nameOf(items, link.linkKind)} has a set-up of its own: choose it there)` : "";
+    const level = stretchOf(journey, link)?.setup ? " (this stretch has a set-up of its own: choose it there)" : ownSetup ? ` (its ${routeName(items, link.linkKind)} has a set-up of its own: choose it there)` : "";
     flags.push({ level: "break", leg: i, why: `${where}: ${model.name} reads ${unknown.join(", ")}, which isn't an input, and no model on the journey gives it${level}.` });
     return leg;
   }
@@ -742,7 +743,7 @@ function arriving(items: Item[], journey: Journey, wiring: Wiring, place: string
   if (plan.length === 0 || passesBy(journey, place)) return carried;
   const out = { ...carried };
   const off = offAtNode(items, journey, place);
-  const where = `${nameOf(items, place)}`;
+  const where = `${routeName(items, place)}`;
   for (const p of plan) {
     if (!p.formulas.arriving) continue;
     const find = (input: ModelInput) => nodeInput(items, journey, place, off, input);
@@ -766,7 +767,7 @@ function changeAtNode(items: Item[], journey: Journey, wiring: Wiring, place: st
   const find = (input: ModelInput) => nodeInput(items, journey, place, off, input);
   const parts = wiring.plan.flatMap((p) => {
     if (!p.formulas.waiting) return [];
-    const inputs = carriedInputs(p, find, nameOf(items, place), flags, leg, wiring);
+    const inputs = carriedInputs(p, find, routeName(items, place), flags, leg, wiring);
     return inputs ? [{ p, inputs, formula: p.formulas.waiting }] : [];
   });
   return (t, carried) => Object.fromEntries(parts.map(({ p, inputs, formula }) => [p.key, workOut(formula, { ...inputs, ...wiring.env(p.key, carried, { find, t, wait, length: 0 }), t, wait, length: 0 })]));
@@ -776,7 +777,7 @@ function changeAtNode(items: Item[], journey: Journey, wiring: Wiring, place: st
 function changeOnLeg(items: Item[], journey: Journey, wiring: Wiring, section: Section, leg: Leg, flags: JourneyFlag[], n: number): Change {
   if (!leg.link || !leg.direction) return () => ({});
   const [link, direction] = [leg.link, leg.direction];
-  const where = `${nameOf(items, leg.from)} to ${nameOf(items, leg.to)}`;
+  const where = `${routeName(items, leg.from)} to ${routeName(items, leg.to)}`;
   const find = (input: ModelInput) => inputValue(items, journey, link, direction, input, section.skip);
   const parts = wiring.plan.flatMap((p) => {
     if (!p.formulas.rate) return [];
@@ -810,10 +811,6 @@ function nextStep(t: number, step = STEP): number {
 }
 
 // --- Where each value comes from (§7) -------------------------------------------------------------------
-
-function modelOf(items: Item[], key: string | undefined): Model | undefined {
-  return key ? items.find((i): i is Model => i.kind === "model" && i.key === key) : undefined;
-}
 
 function stretchOf(journey: Journey, link: Link) {
   return (journey.stretches ?? []).find((s) => s.link === link.key);
@@ -902,7 +899,7 @@ export function featuresOnStretch(items: Item[], link: Link, offHere: FeaturesOf
     if (isAlongKey(key)) {
       const entry = alongEntryOf(items, key);
       if (entry?.feature) add(key, entry.feature, alongName(items, key), "along it", alongFeatureValues(items, entry));
-    } else fromHolder(key, `along it, at ${nameOf(items, key)}`);
+    } else fromHolder(key, `along it, at ${routeName(items, key)}`);
   }
   return out;
 }
@@ -932,7 +929,7 @@ export function characteristicsOf(items: Item[], link: Link, direction: "from to
   const fields = link.fields ?? [];
   for (const f of fields.filter((x) => x.direction === direction)) base(f.field, f.value, "the connector");
   for (const f of fields.filter((x) => !x.direction)) base(f.field, f.value, "the connector");
-  const item = link.asThing ? items.find((i): i is Thing => i.kind === "thing" && i.key === link.asThing) : undefined;
+  const item = link.asThing ? thingOf(items, link.asThing) : undefined;
   for (const f of item?.fields ?? []) if (!f.of && !f.copy) base(f.field, f.value, "the connector's item");
   addFeatures(out, featuresOnStretch(items, link, offHere));
   return out;
@@ -943,7 +940,7 @@ export function characteristicsOf(items: Item[], link: Link, direction: "from to
 export function nodeCharacteristics(items: Item[], place: string, offHere: FeaturesOff | string[] = []): Characteristic[] {
   const out: Characteristic[] = [];
   const base = baseAdder(out);
-  const thing = items.find((i): i is Thing => i.kind === "thing" && i.key === place);
+  const thing = thingOf(items, place);
   if (thing) {
     const features = new Set(items.filter((i) => i.kind === "feature").map((i) => i.key));
     for (const f of thing.fields) if (!f.copy && !(f.of && features.has(f.of))) base(f.field, f.value, "the place");
@@ -1069,7 +1066,7 @@ function lengthOf(items: Item[], journey: Journey, link: Link): InputValue | und
   for (const road of link.partOf ?? []) {
     for (const m of measuresAlong(items, link.world, road)) {
       const v = m.lengths.get(link.key)?.value;
-      if (v !== undefined) return { input: "length", value: v, from: "connector", field: m.field, parts: `${plain(v)} (worked out along ${nameOf(items, road)})` };
+      if (v !== undefined) return { input: "length", value: v, from: "connector", field: m.field, parts: `${plain(v)} (worked out along ${routeName(items, road)})` };
     }
   }
   return undefined;
@@ -1099,7 +1096,7 @@ export type NodeWait = {
 // The journey's settings for a node's item type: the first of its templates (or the templates they're
 // flavours of, nearest first) that has some.
 export function kindSettingsFor(items: Item[], journey: Journey, place: string) {
-  const thing = items.find((i): i is Thing => i.kind === "thing" && i.key === place);
+  const thing = thingOf(items, place);
   if (!thing) return undefined;
   for (const k of thing.kinds.flatMap((k) => kindLine(items, thing.world, k))) {
     const own = (journey.kinds ?? []).find((x) => x.kind === k.key);
@@ -1124,7 +1121,7 @@ function nodeWait(items: Item[], journey: Journey, place: string, first: boolean
     if (!text?.trim()) continue;
     const n = numberIn(text);
     if (n === undefined || Number.isNaN(n) || n < 0) {
-      flags.push({ level: "warn", leg: index, why: `${nameOf(items, place)}: a wait of "${text}" isn't a number: taken as none.` });
+      flags.push({ level: "warn", leg: index, why: `${routeName(items, place)}: a wait of "${text}" isn't a number: taken as none.` });
       return out;
     }
     return { ...out, wait: n, how };
@@ -1135,7 +1132,7 @@ function nodeWait(items: Item[], journey: Journey, place: string, first: boolean
   out.model = model;
   const read = readFormula(model.rate);
   if (!read.formula) {
-    flags.push({ level: "warn", leg: index, why: `${nameOf(items, place)}: ${model.name}'s formula can't be read (${read.problem}): no wait taken.` });
+    flags.push({ level: "warn", leg: index, why: `${routeName(items, place)}: ${model.name}'s formula can't be read (${read.problem}): no wait taken.` });
     return out;
   }
   const off = offAtNode(items, journey, place);
@@ -1143,7 +1140,7 @@ function nodeWait(items: Item[], journey: Journey, place: string, first: boolean
     const found = nodeInput(items, journey, place, off, input);
     if (found) out.inputs.push(found);
     else if (namesIn(read.formula).includes(input.name)) {
-      flags.push({ level: "warn", leg: index, why: `${nameOf(items, place)}: no value for ${input.name} (give one on the journey, the place or its features; or a default on ${model.name}): no wait taken.` });
+      flags.push({ level: "warn", leg: index, why: `${routeName(items, place)}: no value for ${input.name} (give one on the journey, the place or its features; or a default on ${model.name}): no wait taken.` });
       return out;
     }
   }
@@ -1152,7 +1149,7 @@ function nodeWait(items: Item[], journey: Journey, place: string, first: boolean
   if (arrived === undefined) return out;
   const wait = workOut(read.formula, { ...values, ...wiring.env(wiring.readerOf(model), carried, { find: (input) => nodeInput(items, journey, place, off, input), t: arrived, length: 0 }), t: arrived, length: 0 });
   if (!Number.isFinite(wait) || wait < 0) {
-    flags.push({ level: "warn", leg: index, why: `${nameOf(items, place)}: ${model.name} gives a wait of ${plain(wait)}: taken as none.` });
+    flags.push({ level: "warn", leg: index, why: `${routeName(items, place)}: ${model.name} gives a wait of ${plain(wait)}: taken as none.` });
     return out;
   }
   return { ...out, wait, how: "worked out" };
@@ -1183,14 +1180,10 @@ function nodeInput(items: Item[], journey: Journey, place: string, off: Features
   return d === undefined ? undefined : { input: input.name, value: d, from: input.fromWorld ? "world" : "default" };
 }
 
-function nameOf(items: Item[], key: string): string {
-  return routeName(items, key);
-}
-
 // A node's name: an item's, or an entry along a connector's (The Bell).
 export function routeName(items: Item[], key: string): string {
   if (isAlongKey(key)) return alongName(items, key);
-  return items.find((i) => i.key === key)?.name ?? key;
+  return itemName(items, key);
 }
 
 // --- Reading it at a time ------------------------------------------------------------------------------
@@ -1208,17 +1201,17 @@ export function positionAt(items: Item[], result: JourneyResult, time: number): 
   const t = result.whole ? Math.floor(time + 1e-9) : time;
   const first = result.arrivals[0]?.place;
   if (!first) return { text: "No route yet.", state: "unknown" };
-  if (result.legs.length === 0) return { text: `At ${nameOf(items, first)}.`, at: first, state: "before" };
+  if (result.legs.length === 0) return { text: `At ${routeName(items, first)}.`, at: first, state: "before" };
   for (const leg of result.legs) {
-    if (leg.start === undefined || leg.end === undefined) return { text: `Not known after ${nameOf(items, leg.from)}.`, leg: leg.index, state: "unknown" };
-    if (t <= leg.start) return { text: `At ${nameOf(items, leg.from)}${leg.index === 0 && t <= 0 ? ", setting off" : ", waiting"}.`, at: leg.from, state: leg.index === 0 && t <= 0 ? "before" : "waiting" };
+    if (leg.start === undefined || leg.end === undefined) return { text: `Not known after ${routeName(items, leg.from)}.`, leg: leg.index, state: "unknown" };
+    if (t <= leg.start) return { text: `At ${routeName(items, leg.from)}${leg.index === 0 && t <= 0 ? ", setting off" : ", waiting"}.`, at: leg.from, state: leg.index === 0 && t <= 0 ? "before" : "waiting" };
     if (t < leg.end) {
       const share = leg.progressAt!(t);
-      return { text: `${along(leg, share)} from ${nameOf(items, leg.from)} towards ${nameOf(items, leg.to)}.`, leg: leg.index, share, state: "on the way" };
+      return { text: `${along(leg, share)} from ${routeName(items, leg.from)} towards ${routeName(items, leg.to)}.`, leg: leg.index, share, state: "on the way" };
     }
   }
   const last = result.legs[result.legs.length - 1];
-  return { text: `At ${nameOf(items, last.to)}: arrived ${timeWords(result, result.end!)}.`, at: last.to, state: "arrived" };
+  return { text: `At ${routeName(items, last.to)}: arrived ${timeWords(result, result.end!)}.`, at: last.to, state: "arrived" };
 }
 
 // How far along a stretch, in its length where known, else as a share.
@@ -1258,7 +1251,7 @@ export function routeFromPlaces(items: Item[], world: string, places: string[], 
 // A route along connectors in order (tapped on the Diagram, or a road's stretches): the places are
 // read off their ends. Where two in a row don't meet, a gap is left between them.
 export function routeFromLinks(items: Item[], linkKeys: string[], start?: string): { places: string[]; links: string[] } {
-  const links = linkKeys.map((k) => items.find((i): i is Link => i.kind === "link" && i.key === k)).filter((l): l is Link => !!l);
+  const links = linkKeys.map((k) => linkOf(items, k)).filter((l): l is Link => !!l);
   if (links.length === 0) return { places: start ? [start] : [], links: [] };
   const meets = (l: Link, k: string) => l.from === k || l.to === k;
   // Where it starts: the given place, else the first connector's end that the second doesn't touch.

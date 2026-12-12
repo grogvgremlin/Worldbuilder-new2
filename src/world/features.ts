@@ -17,6 +17,7 @@
 import type { Feature, FeatureValue, Item, KindField, Link, Thing, ThingField, ThingKind } from "../items/items";
 import { kindLine, linkKindLine } from "./kinds";
 import { featureAsRead, featureLineKeys } from "./feature-flavours";
+import { thingOf, linkOf, itemName } from "./lookups";
 
 // Where a feature can go (owner, 7 Dec: tick boxes, either or both): its `on`, else the earlier `for`
 // (absent: items). A preset follows its feature.
@@ -119,7 +120,7 @@ function links(items: Item[], world: string): Link[] {
 // The viewer's Connectors view (F5; mock-up 5 Dec: "the features the item's links join it at, each
 // listing its links; one wharf takes the river both ways"): each feature with its connectors, in order.
 export function joinsHere(items: Item[], thingKey: string): { feature: string; links: string[] }[] {
-  const thing = items.find((i): i is Thing => i.kind === "thing" && i.key === thingKey);
+  const thing = thingOf(items, thingKey);
   if (!thing) return [];
   const out: { feature: string; links: string[] }[] = [];
   for (const l of links(items, thing.world)) {
@@ -136,7 +137,7 @@ export function joinsHere(items: Item[], thingKey: string): { feature: string; l
 // Where a connector joins one end (F4): its own choice ("" for none), else its network type's default
 // (a flavour reads its parent's).
 export function joinsAt(items: Item[], linkKey: string, end: "from" | "to"): string | undefined {
-  const link = items.find((i): i is Link => i.kind === "link" && i.key === linkKey);
+  const link = linkOf(items, linkKey);
   if (!link) return undefined;
   const chosen = end === "from" ? link.fromAt : link.toAt;
   if (chosen !== undefined) return chosen || undefined;
@@ -381,7 +382,7 @@ function allowedFor(items: Item[], holder: Holder): { kinds: { name: string }[];
 export function featureMisfits(items: Item[], holderKey: string, adding?: string): Misfit[] {
   const holder = holderOf(items, holderKey);
   if (!holder) return [];
-  const nameOf = (key: string) => items.find((i) => i.key === key)?.name ?? key;
+  const nameOf = (key: string) => itemName(items, key);
   const now = featuresOf(items, holderKey).filter((f) => !f.off).map((f) => ({ feature: f.feature, route: f.route }));
   const added = adding ? opened(items, adding).filter((o) => !now.some((n) => n.feature.key === o.feature.key)).map((o) => ({ ...o, fresh: true })) : [];
   const all: { feature: Feature; route: string[]; fresh?: boolean }[] = [...now, ...added];

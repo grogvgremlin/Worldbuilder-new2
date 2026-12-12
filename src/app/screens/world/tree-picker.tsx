@@ -2,12 +2,13 @@
 // terrain …): the one chosen last, remembered while the app is open, else the main tree.
 // Design: design/world-structure.md §3 ("different views are different link kinds").
 import type { AppData } from "../../app-data";
-import type { Item, Link, WorldEvent } from "../../../items/items";
+import type { Item, WorldEvent } from "../../../items/items";
 import { firstNetwork, groupsViewKey, LOOSE, networksViewKey, treesViewKey } from "../../../world/views";
 import { groupsIn } from "../../../world/groups";
 import { useState } from "react";
 import { useRemembered } from "./remembered";
 import { linkKindsOf, linkKindTree, tickWithFlavours } from "../../../world/kinds";
+import { linkOf } from "../../../world/lookups";
 
 // The tree a world's screens follow: the one chosen last (remembered), else the main tree. The
 // Diagram can also show a network (a connection link kind: owner, 27 Nov); elsewhere a network
@@ -85,7 +86,7 @@ function journeysIn(items: Item[], world: string): WorldEvent[] {
 // The network types the events' routes go along (each connector's type); none: every network type.
 function networksOfEvents(items: Item[], world: string, events: string[]): string[] {
   const all = linkKindsOf(items, world, "none").map((k) => k.key);
-  const used = new Set(items.filter((i): i is WorldEvent => i.kind === "event" && events.includes(i.key)).flatMap((e) => e.journey?.links ?? []).map((k) => items.find((i): i is Link => i.kind === "link" && i.key === k)?.linkKind).filter((k): k is string => !!k && all.includes(k)));
+  const used = new Set(items.filter((i): i is WorldEvent => i.kind === "event" && events.includes(i.key)).flatMap((e) => e.journey?.links ?? []).map((k) => linkOf(items, k)?.linkKind).filter((k): k is string => !!k && all.includes(k)));
   return used.size ? all.filter((k) => used.has(k)) : all;
 }
 

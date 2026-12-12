@@ -17,6 +17,7 @@ import { linkKindsIn, linksIn, thingsIn } from "./world";
 import { effectiveMembers, isOnlyAGroup } from "./groups";
 import { childrenOf, isInScope, looseItems, topPlaces } from "./places";
 import type { Flag } from "./positions";
+import { itemName } from "./lookups";
 
 // The Loose view (owner, 1 Dec: "a blank sandbox to build items in before I have any connectors or
 // groups"): every loose item (in no tree, group or network, holding no links), and new ones made there.
@@ -239,7 +240,7 @@ export function elsewhereOf(items: Item[], world: string, shown: Set<string>): {
   };
   for (const l of linksIn(items, world)) {
     const kind = kinds.get(l.linkKind);
-    const name = !kind ? undefined : kind.hierarchy === "several parents" ? `group ${items.find((i) => i.key === l.to)?.name ?? "?"}` : `${kind.hierarchy === "one parent" ? "tree" : "network"} ${kind.name}`;
+    const name = !kind ? undefined : kind.hierarchy === "several parents" ? `group ${itemName(items, l.to, "?")}` : `${kind.hierarchy === "one parent" ? "tree" : "network"} ${kind.name}`;
     note(l.from, name);
     if (kind?.hierarchy !== "several parents") note(l.to, name);
   }

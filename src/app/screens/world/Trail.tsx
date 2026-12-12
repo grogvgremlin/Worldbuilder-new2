@@ -10,6 +10,7 @@ import type { AppData } from "../../app-data";
 import { findItems, worldOf } from "../../../world/world";
 import { iconOf } from "../../../world/kinds";
 import { recall, remember } from "./remembered";
+import { itemName } from "../../../world/lookups";
 
 const WORLD_TABS = [
   { id: "diagram", label: "Diagram" },
@@ -72,7 +73,7 @@ export function WorldBar({ data, stack, popTo, open }: { data: AppData; stack: S
 }
 
 function labelOf(screen: Screen, data: AppData): string {
-  const nameOf = (key: string) => data.items.find((i) => i.key === key)?.name ?? "…";
+  const nameOf = (key: string) => itemName(data.items, key, "…");
   switch (screen.name) {
     case "world-root":
       return worldOf(data.items, data.openWorld ?? "")?.name ?? "Worlds";

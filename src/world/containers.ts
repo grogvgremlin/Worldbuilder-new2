@@ -9,8 +9,9 @@
 //   - heldUnder: what it holds by each of its kinds, to say what a change would take out.
 // Design: design/world-structure.md §3–4 (containment, groups); the owner's rules, build log 30 Nov.
 import { linkKindIs } from "./kinds";
-import type { Item, Link, LinkKind, Thing } from "../items/items";
+import type { Item, Link, LinkKind } from "../items/items";
 import { linkKindsIn, linksIn } from "./world";
+import { thingOf, itemName } from "./lookups";
 
 export type ContainerType = "none" | "tree" | "group" | "links";
 export type Container = { type: ContainerType; kinds: string[] };
@@ -24,7 +25,7 @@ export function containerTypeOf(kind: LinkKind | undefined): ContainerType {
 export const CONTAINER_WORDS: Record<ContainerType, string> = { none: "None", tree: "Tree", group: "Group", links: "Link container" };
 
 export function containerOf(items: Item[], world: string, thing: string): Container {
-  const item = items.find((i): i is Thing => i.kind === "thing" && i.key === thing);
+  const item = thingOf(items, thing);
   if (item?.container) return item.container;
   const held = heldUnder(items, world, thing);
   for (const type of ["tree", "group", "links"] as const) {
@@ -61,7 +62,7 @@ export function holdsAs(items: Item[], world: string, thing: string, linkKind: s
   const type = containerTypeOf(kind);
   if (type === "none") return { items };
   const now = containerOf(items, world, thing);
-  const name = items.find((i) => i.key === thing)?.name ?? thing;
+  const name = itemName(items, thing);
   if (now.type !== "none" && now.type !== type) return { items, problem: `${name} is a ${CONTAINER_WORDS[now.type].toLowerCase()} container, not a ${CONTAINER_WORDS[type].toLowerCase()} one (change it on its card)` };
   if (now.kinds.includes(linkKind) || (now.type !== "none" && type !== "tree" && now.kinds.length > 0)) return { items: store(items, thing, now) };
   return { items: store(items, thing, { type, kinds: [...now.kinds, linkKind] }) };

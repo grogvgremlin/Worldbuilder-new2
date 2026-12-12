@@ -29,7 +29,7 @@ import { heldDraft, holdDraft, settle, whenMade } from "./pending";
 import { FormulaBox, NamesToHand } from "./formula-box";
 import { namesToHand, readLine, writeLine, type NameToHand } from "../../../world/model-lines";
 import { carriedFormulas, carriedNamesIn } from "../../../world/carried";
-import { addJourneyModel, fixClash, journeyModelKeys, journeyPool, newClash, outputClash, outputOf } from "../../../world/journey-models";
+import { addJourneyModel, fixClash, journeyModelKeys, journeyPool, outputClash, outputOf } from "../../../world/journey-models";
 import { derivedSetup, JourneyModels } from "./journey-models-fold";
 
 // --- The lists, under Kinds → Events --------------------------------------------------------------
@@ -153,14 +153,14 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
     return newModel(data.items, world ?? "", "", asPackage ? { measure: "package", rate: "", inputs: [], has: [] } : {});
   });
   const { item: model, isDraft, change } = useDraftCard<Model>(data, nav, modelKey, draft, "model", token, holder);
-  const { editing, bar } = useCardEdit(data, isDraft, startEditing, modelKey, () => nav.back());
+  // A model that reads what it gives can't be saved, but each change on the way is kept (owner, 12 Dec:
+  // "I can't change both at once").
+  const { editing, bar } = useCardEdit(data, isDraft, startEditing, modelKey, () => nav.back(), () => (model ? outputClash(model) : undefined));
   if (!model) return <p className="hint">This model isn't in the world any more.</p>;
   const clash = outputClash(model);
   const problems = [...modelProblems(model, carriedNamesIn(data.items, model.world).filter((n) => n !== model.carries)), ...(clash ? [clash] : [])];
   const setInput = (n: number, patch: Partial<ModelInput>) => {
     const inputs = model.inputs.map((x, i) => (i === n ? cleanInput({ ...x, ...patch }) : x));
-    const clash = patch.name !== undefined ? newClash(model, { ...model, inputs }) : undefined;
-    if (clash) return (alert(clash), false);
     change({ inputs });
   };
   const users = eventsIn(data.items, model.world).filter((e) => usesModel(e.journey, model.key, data.items));
@@ -193,8 +193,6 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
           <FormulaBox value={writeLine(model)} names={names} placeholder="pace = speed * mud" onSave={(v) => {
             const line = readLine(v);
             if (line.problem) return (alert(line.problem), false);
-            const clash = newClash(model, { ...model, rate: line.formula, output: line.output ?? model.output });
-            if (clash) return (alert(clash), false);
             change({ rate: line.formula, ...(line.output !== undefined ? { output: line.output === (model.measure === "wait" ? "wait" : "speed") ? undefined : line.output } : {}) });
           }} />
         </div>

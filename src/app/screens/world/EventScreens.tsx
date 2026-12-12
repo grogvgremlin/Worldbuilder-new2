@@ -5,7 +5,9 @@
 // item: what, the route, general, network and per-stretch settings), §7 (where each value comes from),
 // §9 (what the item must show: started here, is here now, the evolution, how it adds up).
 import { useState } from "react";
-import type { Item, Journey, JourneyValue, Link, Model, ModelInput, Thing, WorldEvent } from "../../../items/items";
+import type { Item, Journey, JourneyValue, Link, Model, ModelInput, ModelSlot, Thing, WorldEvent } from "../../../items/items";
+import { setupFrom, setupModels, setupOfPackage } from "../../../world/model-setup";
+import { SetupBox } from "./setup-box";
 import type { InputValue } from "../../../world/journeys";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
@@ -26,7 +28,7 @@ import { FormulaBox, NamesToHand } from "./formula-box";
 import { namesToHand, readLine, writeLine, type NameToHand } from "../../../world/model-lines";
 import { moverChoices, transportChoices } from "../../../world/movers";
 import { carriedFormulas, carriedNamesIn } from "../../../world/carried";
-import { addJourneyModel, journeyModelKeys, journeyPool } from "../../../world/journey-models";
+import { addJourneyModel, journeyModelKeys, journeyPool, outputOf } from "../../../world/journey-models";
 import { JourneyModels } from "./journey-models-fold";
 
 // --- The lists, under Kinds → Events --------------------------------------------------------------
@@ -192,6 +194,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
         {(model.measure === "length" || model.measure === "places") && <label className="choice"><input type="checkbox" checked={model.steps === "whole"} onChange={() => change({ steps: model.steps === "whole" ? undefined : "whole" })} /> <span>Read at each whole unit of time: where he is at the end of each, arriving "during time unit 2"</span></label>}
       </Locked>
       {model.measure === "package" && <PackageParts data={data} nav={nav} model={model} change={change} editing={editing} />}
+      {model.measure === "package" && <PackageSetup data={data} nav={nav} model={model} change={change} editing={editing} />}
       {problems.length > 0 && <ul className="plain warn">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
 
       {model.measure !== "package" && <>
@@ -260,6 +263,33 @@ function PackageParts({ data, nav, model, change, editing }: { data: AppData; na
         </select>
       </div>
     </>
+  );
+}
+
+// A package's set-up (owner, 12 Dec: "a package should be able to prepopulate all of this info, and then
+// allow the event to edit it"): its top model (the ultimate output), and what feeds each name it reads.
+// Worked out from its models until changed here; a model put in the set-up joins the package.
+function PackageSetup({ data, nav, model, change, editing }: { data: AppData; nav: Nav; model: Model; change: (patch: Partial<Model>) => void; editing: boolean }) {
+  const setup = setupOfPackage(data.items, model);
+  const all = modelsIn(data.items, model.world).filter((m) => m.measure !== "package").sort((a, b) => a.name.localeCompare(b.name));
+  const tops = all.filter((m) => m.measure === "length" || m.measure === "places");
+  const save = (top: ModelSlot | undefined) => {
+    const has = model.has ?? [];
+    const more = top ? setupModels(data.items, top).map((m) => m.key).filter((k) => !openKeys(data.items, model).includes(k)) : [];
+    change({ setup: top, has: [...has, ...more] });
+  };
+  return (
+    <CardFold card="model" id="package-setup" title="Set-up" startOpen>
+      <p className="sub">What a journey gets when it takes this package: the top model, and each name it reads (a flat value, or a model feeding it). The journey can change it.</p>
+      <PickField nav={nav} label="Top model" editing={editing} value={setup?.model} none="(choose: how fast)" options={tops.map((m) => ({ key: m.key, name: m.name }))} screen="model"
+        set={(key) => {
+          const m = tops.find((x) => x.key === key);
+          const before = setup ? setupModels(data.items, setup) : [];
+          save(m ? setupFrom(m, (name) => before.find((x) => x.key !== m.key && outputOf(x) === name)) : undefined);
+        }} />
+      {setup && <SetupBox items={data.items} nav={nav} top={setup} set={save} editing={editing} models={all} />}
+      {model.setup && editing && <div className="buttons"><button onClick={() => change({ setup: undefined })}>Work it out from the models again</button></div>}
+    </CardFold>
   );
 }
 

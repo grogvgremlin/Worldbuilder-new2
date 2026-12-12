@@ -17,7 +17,8 @@
 // previous slice, so nothing goes round in a circle. journeys.ts runs it.
 // Build log "11 Dec 2026: World — carried values".
 
-import type { Item, Journey, Model } from "../items/items";
+import type { Item, Journey, Model, ModelSlot } from "../items/items";
+import { slotGives, slotsIn, slotValues, type SlotContext } from "./model-setup";
 import { namesIn, readFormula, type Formula } from "./formula";
 import { boundModel, HOW_FAST, JOURNEY, journeyPool, journeyWiring, variablesRead, WAIT, wiredModels, type Wire } from "./journey-models";
 
@@ -67,41 +68,87 @@ export function carriedFormulas(model: Model): { formulas: CarriedFormulas; prob
 // What a journey carries: every carried model its wiring reaches, each once (by model: two models giving
 // weariness are two values; the same model read by two readers is one). `env` gives a reader's formula its
 // variables: each from the model wired to it for that reader (a carried model also reads its own value).
+// A reader is named by key: a model's key, or with a set-up (model-setup.ts) its slot's id, so two
+// instances of one model are two readers. `ctx` (where it's read: what's found there, t, length or wait)
+// lets a set-up's feeders be worked out there and then.
 export type Wiring = {
   plan: CarriedPlan[];
   howFast?: Model;
+  topKey?: string; // the reader key of how fast: its slot's id with a set-up, else the model's key
   wait?: Model;
   wires: Wire[];
-  env: (reader: Model, state: CarriedValues) => Record<string, number>;
-  gives: (reader: Model, variable: string) => boolean;
+  env: (reader: string, state: CarriedValues, ctx?: SlotContext) => Record<string, number>;
+  gives: (reader: string, variable: string) => boolean;
+  flat?: (reader: string, name: string) => number | undefined; // a set-up's flat value for a reader's name
+  readerOf: (model: Model) => string; // a model chosen elsewhere (a stretch's) read as its first instance, or itself
 };
 
 export function wiringFor(items: Item[], world: string, journey: Journey): Wiring {
   const more = modelsChosenElsewhere(items, journey);
   const wires = journeyWiring(items, world, journey, more);
+  if (journey.setup) return wiringFromSetup(items, journey, journey.setup, wires);
   const pool = journeyPool(items, journey);
   const plan: CarriedPlan[] = wiredModels(wires).filter((m) => m.measure === "carried").map((model) => ({ key: model.key, name: model.carries!.trim(), model, formulas: carriedFormulas(model).formulas }));
   const pairs = new Map<string, [string, string][]>(); // reader key → [variable, model key]
-  const pairsOf = (reader: Model) => {
-    let got = pairs.get(reader.key);
+  const readerModel = (key: string) => items.find((i): i is Model => i.kind === "model" && i.key === key);
+  const pairsOf = (reader: string) => {
+    let got = pairs.get(reader);
     if (!got) {
-      got = variablesRead(reader).flatMap((v): [string, string][] => {
-        const m = boundModel(items, journey, reader.key, v, pool);
-        return m ? [[v, m.key]] : [];
-      });
-      pairs.set(reader.key, got);
+      const m = readerModel(reader);
+      got = m ? variablesRead(m).flatMap((v): [string, string][] => {
+        const b = boundModel(items, journey, reader, v, pool);
+        return b ? [[v, b.key]] : [];
+      }) : [];
+      pairs.set(reader, got);
     }
     return got;
   };
-  const env = (reader: Model, state: CarriedValues) => {
+  const env = (reader: string, state: CarriedValues) => {
     const out: Record<string, number> = {};
     for (const [v, key] of pairsOf(reader)) if (state[key] !== undefined) out[v] = state[key];
-    if (reader.measure === "carried" && reader.carries && state[reader.key] !== undefined) out[reader.carries.trim()] = state[reader.key];
+    const m = readerModel(reader);
+    if (m?.measure === "carried" && m.carries && state[reader] !== undefined) out[m.carries.trim()] = state[reader];
     return out;
   };
-  const gives = (reader: Model, variable: string) => pairsOf(reader).some(([v, key]) => v === variable && plan.some((p) => p.key === key));
+  const gives = (reader: string, variable: string) => pairsOf(reader).some(([v, key]) => v === variable && plan.some((p) => p.key === key));
   const top = (v: string) => wires.find((w) => w.reader === JOURNEY && w.variable === v)?.model;
-  return { plan, howFast: top(HOW_FAST), wait: top(WAIT), wires, env, gives };
+  const howFast = top(HOW_FAST);
+  return { plan, howFast, topKey: howFast?.key, wait: top(WAIT), wires, env, gives, readerOf: (m) => m.key };
+}
+
+// With a set-up: how fast is its top model; every carried model in it is carried, once per instance (by
+// slot id); each reader's names come from its slot (flat values, feeders). The wait is the journey's as
+// before (its list).
+function wiringFromSetup(items: Item[], journey: Journey, setup: ModelSlot, wires: Wire[]): Wiring {
+  const slots = slotsIn(setup);
+  const modelOf = (key: string) => items.find((i): i is Model => i.kind === "model" && i.key === key);
+  const plan: CarriedPlan[] = [...slots.values()].flatMap((s) => {
+    const model = modelOf(s.model);
+    return model?.measure === "carried" && model.carries?.trim() ? [{ key: s.id, name: model.carries.trim(), model, formulas: carriedFormulas(model).formulas }] : [];
+  });
+  const env = (reader: string, state: CarriedValues, ctx?: SlotContext) => {
+    const slot = slots.get(reader);
+    // A reader outside the set-up (the wait model, a stretch's model): the carried values by name, the
+    // first instance of each.
+    if (!slot) {
+      const out: Record<string, number> = {};
+      for (const p of plan) if (out[p.name] === undefined && state[p.key] !== undefined) out[p.name] = state[p.key];
+      return out;
+    }
+    const out = slotValues(items, slots, slot, state, ctx ?? { find: () => undefined, t: 0 });
+    const m = modelOf(slot.model);
+    if (m?.measure === "carried" && m.carries && state[reader] !== undefined) out[m.carries.trim()] = state[reader];
+    return out;
+  };
+  const gives = (reader: string, variable: string) => (slots.has(reader) ? slotGives(slots, slots.get(reader), variable) : plan.some((p) => p.name === variable));
+  const waitTop = wires.find((w) => w.reader === JOURNEY && w.variable === WAIT)?.model;
+  const readerOf = (m: Model) => [...slots.values()].find((s) => s.model === m.key)?.id ?? m.key;
+  const flat = (reader: string, name: string) => {
+    const v = slots.get(reader)?.inputs?.find((i) => i.name === name)?.value;
+    const n = v === undefined ? NaN : Number(v);
+    return Number.isFinite(n) ? n : undefined;
+  };
+  return { plan, howFast: modelOf(setup.model), topKey: setup.id, wait: waitTop, wires, env, gives, flat, readerOf };
 }
 
 // Models chosen for one stretch, network type, node or item type: they read too.

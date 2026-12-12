@@ -777,3 +777,14 @@ fieldset.locked:disabled .field-rows .field-row-open { display: flex; }
 .formula-host { flex: 1; min-width: 0; }
 .formula-line .formula-box { width: 100%; }
 @media (max-width: 700px) { .model-setup { grid-template-columns: 1fr; } .names-to-hand { position: static; max-height: none; } }
+
+/* A model's set-up box (setup-box.tsx): each name read, flat or a model; feeders nested below. */
+.setup-box { margin: 0.3em 0; }
+.setup-head { margin: 0.2em 0; }
+.setup-links .link + .link { margin-left: 0.5em; font-size: 0.85em; }
+.setup-choice { display: flex; flex-wrap: wrap; gap: 0.4em; align-items: center; }
+.setup-choice .tick { display: inline-flex; gap: 0.2em; align-items: center; white-space: nowrap; }
+.setup-value { width: 12em; max-width: 100%; }
+.setup-value::placeholder { color: #999; }
+.setup-nest { margin-left: 1.2em; padding-left: 0.6em; border-left: 2px solid #ddd; }
+.setup-feeder { margin-left: 0; }

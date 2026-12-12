@@ -31,6 +31,14 @@ export function variableOf(model: Model): string | undefined {
   return undefined;
 }
 
+// What a model gives, by name (owner, 12 Dec: named before the = of its formula line): its own `output`,
+// a carried model's value, else speed (travel) or wait. model-lines.ts.
+export function outputOf(model: Model): string {
+  if (model.measure === "carried") return model.carries?.trim() || "";
+  if (model.output?.trim()) return model.output.trim();
+  return model.measure === "wait" ? "wait" : model.measure === "package" ? "" : "speed";
+}
+
 // How a variable reads on the card.
 export function variableWords(variable: string): string {
   return variable === HOW_FAST ? "How fast" : variable === WAIT ? "Wait at places" : variable;

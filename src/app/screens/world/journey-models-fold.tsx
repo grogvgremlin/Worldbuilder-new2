@@ -1,32 +1,25 @@
-// A journey's models on its card (owner, 11 Dec): "it should just be 'add another model' (so you can add
-// as many as you want)"; "the number of required models/asked for models should be keyed to the input
-// variables"; "a model which is an input to a top model may also require model inputs"; "the top model
-// takes one weariness model and some other factor takes a different one … obviously they may also be the
-// same".
-// Shows: the list (models and packages, each removable), "Add another model" (from one group at a time,
-// or All: owner, 11 Dec, "your model groups as a dropdown to cut down the size of the list"), then the wiring: what the
-// journey reads (how fast; the wait, if a wait model is on the list) and, under each model, what it reads,
-// with the model giving it (a choice where the list has more than one) or, where nothing gives it, the
-// models that could. Then each model's values for the whole trip.
-// Engine: src/world/journey-models.ts. Build log "11 Dec 2026: World — a journey's models by variable".
+// A journey's models on its card (owner, 12 Dec): "I would prefer either the model or package gets
+// selected (package layout - the top model should be the ultimate output, everything else is a feeder).
+// That brings up the inputs box for the model … The model or the values (inc defaults) should be shown on
+// the front of the card … can we have all of this behaviour in the package build as well - effectively a
+// package should be able to prepopulate all of this info, and then allow the event to edit it."
+// Shows: How fast (one model or package, from one group at a time or All), its set-up box (setup-box.tsx),
+// then the wait at places (a wait model, with its values). A journey from before (a list of models) shows
+// its tree as the list wired it; the first change saves the tree.
+// Engine: src/world/model-setup.ts. Build log "12 Dec 2026: World — a journey's models set up as a tree".
 import { useState } from "react";
-import type { Item, Journey, Model } from "../../../items/items";
+import type { Item, Journey, Model, ModelSlot } from "../../../items/items";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import type { Choice } from "../../../world/movers";
 import { addReadyMadeModels, missingReadyMade, modelsIn, type JourneyResult } from "../../../world/journeys";
-import { addJourneyModel, bindJourneyModel, groupOrder, journeyModelKeys, modelGroups, openModels, PACKAGES, removeJourneyModel, variableOf, variableWords, wiredModels, type Wire } from "../../../world/journey-models";
+import { bindJourneyModel, groupOrder, HOW_FAST, JOURNEY, journeyModelKeys, modelGroups, outputOf, PACKAGES, WAIT, type Wire } from "../../../world/journey-models";
+import { setupFrom, setupModels, setupOfPackage } from "../../../world/model-setup";
+import { SetupBox } from "./setup-box";
 import { PickField, Sub, ValueBoxes } from "./journey-settings";
 import { Locked } from "./card-edit";
 
 const ALL = "All";
-
-// What a model on the list gives, in words: "gives How fast", "a package: Speed, Weariness, carried".
-function givesWords(data: AppData, m: Model): string {
-  if (m.measure === "package") return `package: ${openModels(data.items, [m.key]).map((x) => x.name).join(", ") || "empty"}`;
-  const v = variableOf(m);
-  return v ? `gives ${variableWords(v)}` : "gives nothing yet (name what it carries)";
-}
 
 // The models not on the list in one group (a package says so), or with All every one once, under the
 // first group it has (packages under Packages).
@@ -55,76 +48,69 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
 }) {
   const all = modelsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
   const keys = journeyModelKeys(j, data.items);
-  const listed = keys.map((k) => all.find((m) => m.key === k)).filter((m): m is Model => !!m);
   const missing = missingReadyMade(data.items, world);
-  const used = wiredModels(result.wires).filter((m) => m.inputs.length > 0);
-  // The add list by group, to keep it short (owner, 11 Dec): starts on the first thing still needed.
-  const groups = groupsOf(data.items, all, keys);
-  const needed = result.wires.find((w) => !w.model);
+  // How fast: one model or one package (owner, 12 Dec: "either the model or package gets selected").
+  const tops = all.filter((m) => m.measure === "length" || m.measure === "places" || m.measure === "package");
+  const groups = groupsOf(data.items, tops, []);
   const [chosen, setGroup] = useState<string | undefined>();
-  const start = needed && groups.some((g) => g.group === variableWords(needed.variable)) ? variableWords(needed.variable) : ALL;
-  const group = chosen && (chosen === ALL || groups.some((g) => g.group === chosen)) ? chosen : start;
+  const group = chosen && (chosen === ALL || groups.some((g) => g.group === chosen)) ? chosen : ALL;
+  const setup = j.setup ?? derivedSetup(result.wires);
+  const topKey = j.setupFrom ?? setup?.model;
+  const waits = all.filter((m) => m.measure === "wait");
+  const wait = result.wires.find((w) => w.reader === JOURNEY && w.variable === WAIT)?.model;
+  const feeders = all.filter((m) => m.measure !== "package");
+
+  // A model or package chosen for how fast: its set-up (a package's, or the model with what fed the same
+  // names before), and the list keeps the wait.
+  const chooseTop = (key: string | undefined) => {
+    const m = all.find((x) => x.key === key);
+    const keepWait = keys.filter((k) => all.find((x) => x.key === k)?.measure === "wait");
+    if (!m) return set({ setup: undefined, setupFrom: undefined, models: keepWait, model: undefined, waitModel: undefined, carried: undefined });
+    const before = setup ? setupModels(data.items, setup) : [];
+    const next = m.measure === "package" ? setupOfPackage(data.items, m) : setupFrom(m, (name) => before.find((x) => x.key !== m.key && outputOf(x) === name));
+    set({ setup: next, setupFrom: m.measure === "package" ? m.key : undefined, models: [m.key, ...keepWait.filter((k) => k !== m.key)], model: undefined, waitModel: undefined, carried: undefined });
+  };
+  const chooseWait = (key: string | undefined) => {
+    const rest = keys.filter((k) => all.find((x) => x.key === k)?.measure !== "wait");
+    set({ models: key ? [...rest, key] : rest, ...bindJourneyModel(j, JOURNEY, WAIT, key), model: undefined, waitModel: undefined, carried: undefined });
+  };
+  const topChoices: Choice[] = addChoices(data.items, tops, [], group);
+
   return (
     <>
-      <p className="sub">The models this journey is worked out by. Each gives one thing: how fast, the wait at places, or a value carried along (weariness). A package brings several. The journey reads how fast, and the wait if a wait model is here; a model may read others in turn.</p>
-      {listed.length === 0 && <p className="sub">None yet: add one below.</p>}
-      <ul className="plain journey-models">
-        {listed.map((m) => (
-          <li key={m.key}>
-            <button className="link" onClick={() => nav.open({ name: "model", key: m.key })}>{m.name}</button>
-            <span className="sub"> · {givesWords(data, m)}</span>
-            {editing && <> <button className="link" aria-label={`Take ${m.name} off the journey`} onClick={() => set(removeJourneyModel(data.items, j, m.key))}>✕</button></>}
-          </li>
-        ))}
-      </ul>
-      {editing && groups.length > 0 && (
+      <p className="sub">How fast is one model, or a package (its top model, fed by the rest). Each name the model reads has a box: a flat value for the whole trip (blank: found on the way, its default in grey), or a model feeding it, set up the same way.</p>
+      {editing && groups.length > 1 && (
         <div className="field">
           <span className="label">Show</span>
           <select className="model-group" value={group} onChange={(e) => setGroup(e.target.value)}>
-            <option value={ALL}>All ({all.filter((m) => !keys.includes(m.key)).length})</option>
+            <option value={ALL}>All ({tops.length})</option>
             {groups.map((g) => <option key={g.group} value={g.group}>{g.group} ({g.count})</option>)}
           </select>
         </div>
       )}
-      <PickField nav={nav} label="Add another model" editing={editing} value={undefined} none={group === ALL ? "(choose a model or package)" : `(choose: ${group})`} options={addChoices(data.items, all, keys, group)} screen="model"
-        set={(key) => key && set(addJourneyModel(data.items, j, key))} onNew={onNew} newLabel="+ New model…" />
-      {missing.length > 0 && <Locked editing={editing}><div className="buttons"><button onClick={() => data.setItems(addReadyMadeModels(data.items, world))}>+ Add the ready-made models and packages</button></div></Locked>}
-
-      <p className="wire-head">Which model gives what</p>
-      {result.wires.map((w, n) => <WireRow key={n} data={data} nav={nav} journey={j} wire={w} set={set} editing={editing} />)}
-
-      {used.map((m) => (
-        <Sub key={m.key} title={`Values: ${m.name}`} changed={m.inputs.some((i) => (j.values ?? []).some((v) => v.input === i.name))}>
-          {m.about && <p className="sub">{m.about}</p>}
-          <Locked editing={editing}><ValueBoxes model={m} values={j.values} set={(values) => set({ values })} hint={hint} /></Locked>
+      <PickField nav={nav} label="How fast" editing={editing} value={topKey} none={group === ALL ? "(choose a model or package)" : `(choose: ${group})`}
+        options={topKey && !topChoices.some((c) => c.key === topKey) ? [...topChoices, { key: topKey, name: all.find((m) => m.key === topKey)?.name ?? "?" }] : topChoices}
+        screen="model" set={chooseTop} onNew={onNew} newLabel="+ New model…" />
+      {j.setupFrom && <p className="sub">Set up from the package; changes here are this journey's only.</p>}
+      {setup && (
+        <SetupBox items={data.items} nav={nav} top={setup} editing={editing} models={feeders} hint={(name) => hint(name) || undefined}
+          set={(top) => set({ setup: top, models: [...new Set([topKey ?? top.model, ...keys.filter((k) => all.find((x) => x.key === k)?.measure === "wait")])], model: undefined, waitModel: undefined, carried: undefined })} />
+      )}
+      {!setup && <p className="sub">None yet: choose one above.</p>}
+      <PickField nav={nav} label="Wait at places" editing={editing} value={wait?.key} none="(no wait model: only the waits set on places)" options={waits.map((m) => ({ key: m.key, name: m.name }))} screen="model" set={chooseWait} />
+      {wait && wait.inputs.length > 0 && (
+        <Sub title={`Values: ${wait.name}`} changed={wait.inputs.some((i) => (j.values ?? []).some((v) => v.input === i.name))}>
+          <Locked editing={editing}><ValueBoxes model={wait} values={j.values} set={(values) => set({ values })} hint={hint} /></Locked>
         </Sub>
-      ))}
+      )}
+      {missing.length > 0 && <Locked editing={editing}><div className="buttons"><button onClick={() => data.setItems(addReadyMadeModels(data.items, world))}>+ Add the ready-made models and packages</button></div></Locked>}
     </>
   );
 }
 
-// One reader reading one variable: the model giving it (chosen among those on the list that could), or
-// what could give it, to add.
-function WireRow({ data, nav, journey: j, wire: w, set, editing }: { data: AppData; nav: Nav; journey: Journey; wire: Wire; set: (patch: Partial<Journey>) => void; editing: boolean }) {
-  // Under a model: "↳ weariness", for the model reading it.
-  const choose = (key: string) => set(bindJourneyModel(j, w.reader, w.variable, key === w.choices[0]?.key ? undefined : key));
-  return (
-    <div className="field wire-row" style={{ paddingLeft: `${w.depth * 1.2}em` }}>
-      <span className="label">{w.depth === 0 ? variableWords(w.variable) : <>↳ {w.variable}<span className="sub wire-for">for {w.readerName}</span></>}</span>
-      {w.model && w.choices.length > 1 && (
-        <select value={w.model.key} disabled={!editing} onChange={(e) => choose(e.target.value)}>
-          {w.choices.map((m) => <option key={m.key} value={m.key}>{m.name}</option>)}
-        </select>
-      )}
-      {w.model && <button className="link pick-open" onClick={() => nav.open({ name: "model", key: w.model!.key })}>{w.choices.length > 1 ? "Open" : w.model.name}</button>}
-      {!w.model && (
-        <span className="sub wire-needed">
-          nothing here gives it{w.potential.length ? ": add " : "."}
-          {w.potential.map((m, n) => (
-            <span key={m.key}>{n > 0 && " or "}<button className="link" disabled={!editing} onClick={() => set(addJourneyModel(data.items, j, m.key))}>{m.name}</button></span>
-          ))}
-        </span>
-      )}
-    </div>
-  );
+// A journey from before set-ups: its tree as its list wired it (how fast, then what fed each name).
+function derivedSetup(wires: Wire[]): ModelSlot | undefined {
+  const top = wires.find((w) => w.reader === JOURNEY && w.variable === HOW_FAST)?.model;
+  return top ? setupFrom(top, (name, reader) => wires.find((w) => w.reader === reader.key && w.variable === name)?.model) : undefined;
 }
+

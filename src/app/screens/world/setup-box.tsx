@@ -114,7 +114,9 @@ function SlotRow({ items, top, slot, model, name, set, editing, models, hint, di
   const isModel = asModel || !!feeder;
   const declared = model.inputs.find((i) => i.name === name);
   const found = hint?.(name);
-  const placeholder = found || (declared?.default ? `${declared.default} (its default)` : declared ? "found on the way" : "found on the way (carried)");
+  // The same words for the top model and every feeder (owner, 12 Dec: "the default should be for the top
+  // model and for any sub model … consistency please").
+  const placeholder = found || (declared?.default ? `${declared.default} from the model's default` : declared ? "found on the way" : "found on the way (carried)");
   const change = (to: Parameters<typeof setSlotInput>[3]) => set(setSlotInput(top, slot.id, name, to));
 
   // Models giving this name first (the tick); every model if it's off, or if none gives it.

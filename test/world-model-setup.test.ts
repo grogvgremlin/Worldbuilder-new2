@@ -10,7 +10,7 @@ import type { Item, Journey, Model, ModelSlot, Thing } from "../src/items/items"
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
 import { addReadyMadeModels, modelsIn, newModel, workOutJourney } from "../src/world/journeys";
-import { outputClash } from "../src/world/journey-models";
+import { fixClash, newClash, outputClash } from "../src/world/journey-models";
 import { namesTaken, setSlotInput, setupFrom, setupModels, setupOfPackage, slotsIn } from "../src/world/model-setup";
 
 const W = "mine";
@@ -41,6 +41,24 @@ describe("a model set up on a journey", () => {
     const w = world();
     expect(outputClash(w.model("Speed"))).toBeUndefined();
     expect(outputClash({ ...w.model("Speed"), rate: "speed * 2", inputs: [{ name: "speed" }] })).toMatch(/can't read what it gives/);
+  });
+
+  it("a clashing model can be fixed one half at a time, or in one step (owner, 12 Dec: the errors 'lag')", () => {
+    const w = world();
+    const old = { ...w.model("Speed, slowed by weariness"), rate: "max(lowest, speed - slowing * weariness)", inputs: [{ name: "speed", default: "10" }, { name: "slowing" }, { name: "lowest" }] };
+    expect(outputClash(old)).toBeDefined();
+    // The formula first, the input still speed: still a clash, but not a new one, so it saves.
+    const formulaFixed = { ...old, rate: "max(lowest, base_speed - slowing * weariness)" };
+    expect(newClash(old, formulaFixed)).toBeUndefined();
+    // Then the input: no clash left.
+    expect(outputClash({ ...formulaFixed, inputs: formulaFixed.inputs.map((i) => (i.name === "speed" ? { ...i, name: "base_speed" } : i)) })).toBeUndefined();
+    // A clean model made to clash is refused.
+    expect(newClash(w.model("Speed"), { ...w.model("Speed"), rate: "speed * 2" })).toMatch(/can't read what it gives/);
+    // In one step: base_speed in the formula and the input, which still reads the field speed.
+    const fixed = fixClash(old);
+    expect(fixed.rate).toBe("max(lowest, base_speed - slowing * weariness)");
+    expect(fixed.inputs[0]).toEqual({ name: "base_speed", default: "10", reads: ["speed"] });
+    expect(outputClash(fixed)).toBeUndefined();
   });
 
   it("takes its inputs and the names its formula reads (weariness gets a box)", () => {

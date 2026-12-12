@@ -48,6 +48,30 @@ export function outputClash(model: Model): string | undefined {
   return read.includes(out) ? `${model.name} gives ${out} and also reads ${out}: a model can't read what it gives. Rename the input (base_${out}, say: its fields can still be read by naming them under "Reads"), or name what it gives differently.` : undefined;
 }
 
+// Whether a change may be saved (owner, 12 Dec: "the error messages in models lag"): refused only if it
+// makes a clash where there was none. A model already clashing takes each half of the fix (the formula,
+// then the input), its warning staying until both are done.
+export function newClash(before: Model, after: Model): string | undefined {
+  return outputClash(before) ? undefined : outputClash(after);
+}
+
+// The clash fixed in one step: the name it reads becomes base_<name> in the formula and its input, and
+// that input still reads the field named <name> (Moving Pace's speed, say), unless it names its own.
+export function fixClash(model: Model): Model {
+  const out = outputOf(model);
+  if (!outputClash(model)) return model;
+  const taken = new Set([...model.inputs.map((i) => i.name), ...variablesRead(model)]);
+  let base = `base_${out}`;
+  for (let n = 2; taken.has(base); n++) base = `base_${out}${n}`;
+  const word = new RegExp(`(?<![\\w.])${out.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w])`, "g");
+  const rate = model.rate.replace(word, base);
+  const had = model.inputs.some((i) => i.name === out);
+  const inputs = had
+    ? model.inputs.map((i) => (i.name === out ? { ...i, name: base, reads: i.reads?.length ? i.reads : [out] } : i))
+    : [...model.inputs, { name: base, reads: [out] }];
+  return { ...model, rate, inputs };
+}
+
 // How a variable reads on the card.
 export function variableWords(variable: string): string {
   return variable === HOW_FAST ? "Travel" : variable === WAIT ? "Wait at places" : variable;

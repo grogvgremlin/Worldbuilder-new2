@@ -2,10 +2,14 @@
 // long entry isn't written to the device letter by letter.
 import { useEffect, useState } from "react";
 
-export function TextBox({ value, onSave, placeholder, className, multiline, autoFocus, list }: { value: string; onSave: (v: string) => void; placeholder?: string; className?: string; multiline?: boolean; autoFocus?: boolean; list?: string }) {
+// onSave can say no (false): the box goes back to what's saved, so it never shows text that wasn't kept
+// (owner, 12 Dec: "the error messages in models lag").
+export function TextBox({ value, onSave, placeholder, className, multiline, autoFocus, list }: { value: string; onSave: (v: string) => unknown; placeholder?: string; className?: string; multiline?: boolean; autoFocus?: boolean; list?: string }) {
   const [text, setText] = useState(value);
   useEffect(() => setText(value), [value]);
-  const done = () => text.trim() !== value.trim() && onSave(text.trim());
+  const done = () => {
+    if (text.trim() !== value.trim() && onSave(text.trim()) === false) setText(value);
+  };
   if (multiline) return <textarea className={className} value={text} placeholder={placeholder} onChange={(e) => setText(e.target.value)} onBlur={done} />;
   return (
     <input

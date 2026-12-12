@@ -10,7 +10,7 @@ import { useCursorMenu } from "./cursor-menu";
 // The box last typed in, so a tap in the side bar can put a name there.
 let lastBox: ((name: string) => void) | null = null;
 
-export function FormulaBox({ value, onSave, names, placeholder, className }: { value: string; onSave: (v: string) => void; names: NameToHand[]; placeholder?: string; className?: string }) {
+export function FormulaBox({ value, onSave, names, placeholder, className }: { value: string; onSave: (v: string) => unknown; names: NameToHand[]; placeholder?: string; className?: string }) {
   const [text, setText] = useState(value);
   const [cursor, setCursor] = useState(0);
   const box = useRef<HTMLInputElement>(null);
@@ -32,7 +32,9 @@ export function FormulaBox({ value, onSave, names, placeholder, className }: { v
     placeAt.current = from + name.length;
   };
   const { menu, onKeyDown } = useCursorMenu(box, offered.map((n) => ({ label: n.name, insert: n.name, note: n.note })), word && offered.length ? word.from : undefined, (o) => word && put(o.insert, word.from, word.to));
-  const done = () => text.trim() !== value.trim() && onSave(text.trim());
+  const done = () => {
+    if (text.trim() !== value.trim() && onSave(text.trim()) === false) setText(value); // refused: back to what's saved
+  };
   const remember = () => {
     lastBox = (name) => {
       // Over the name the cursor is in, if it's in one; else at the cursor.

@@ -29,7 +29,7 @@ import { heldDraft, holdDraft, settle, whenMade } from "./pending";
 import { FormulaBox, NamesToHand } from "./formula-box";
 import { namesToHand, readLine, writeLine, type NameToHand } from "../../../world/model-lines";
 import { carriedFormulas, carriedNamesIn } from "../../../world/carried";
-import { addJourneyModel, journeyModelKeys, journeyPool, outputClash, outputOf } from "../../../world/journey-models";
+import { addJourneyModel, fixClash, journeyModelKeys, journeyPool, newClash, outputClash, outputOf } from "../../../world/journey-models";
 import { derivedSetup, JourneyModels } from "./journey-models-fold";
 
 // --- The lists, under Kinds → Events --------------------------------------------------------------
@@ -159,8 +159,8 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
   const problems = [...modelProblems(model, carriedNamesIn(data.items, model.world).filter((n) => n !== model.carries)), ...(clash ? [clash] : [])];
   const setInput = (n: number, patch: Partial<ModelInput>) => {
     const inputs = model.inputs.map((x, i) => (i === n ? cleanInput({ ...x, ...patch }) : x));
-    const clash = patch.name !== undefined ? outputClash({ ...model, inputs }) : undefined;
-    if (clash) return alert(clash);
+    const clash = patch.name !== undefined ? newClash(model, { ...model, inputs }) : undefined;
+    if (clash) return (alert(clash), false);
     change({ inputs });
   };
   const users = eventsIn(data.items, model.world).filter((e) => usesModel(e.journey, model.key, data.items));
@@ -192,9 +192,9 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
           <span className="label">Formula</span>
           <FormulaBox value={writeLine(model)} names={names} placeholder="pace = speed * mud" onSave={(v) => {
             const line = readLine(v);
-            if (line.problem) return alert(line.problem);
-            const clash = outputClash({ ...model, rate: line.formula, output: line.output ?? model.output });
-            if (clash) return alert(clash);
+            if (line.problem) return (alert(line.problem), false);
+            const clash = newClash(model, { ...model, rate: line.formula, output: line.output ?? model.output });
+            if (clash) return (alert(clash), false);
             change({ rate: line.formula, ...(line.output !== undefined ? { output: line.output === (model.measure === "wait" ? "wait" : "speed") ? undefined : line.output } : {}) });
           }} />
         </div>
@@ -205,6 +205,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
       {model.measure === "package" && <PackageParts data={data} nav={nav} model={model} change={change} editing={editing} />}
       {model.measure === "package" && <PackageSetup data={data} nav={nav} model={model} change={change} editing={editing} />}
       {problems.length > 0 && <ul className="plain warn">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
+      {clash && editing && <div className="buttons"><button onClick={() => { const fixed = fixClash(model); change({ rate: fixed.rate, inputs: fixed.inputs }); }}>Fix it: read {`base_${outputOf(model)}`} in its place</button></div>}
 
       {model.measure !== "package" && <>
       <CardFold card="model" id="model-inputs" title={`Inputs (${model.inputs.length})`} startOpen>

@@ -375,3 +375,41 @@ export function hasDifferences(items: Item[], f: Follower, key: string): boolean
   const fields = j.template === key ? [...TOP_FIELDS, ...LOWER_FIELDS] : TOP_FIELDS.filter((x) => x !== "setupFrom");
   return fields.some((x) => j[x] !== undefined && !(x === "setupFollows" && j[x] !== false));
 }
+
+// --- An event's own differences copied up to its template (owner, 12 Dec: "if an event uses a template
+// and updates its variables then give the option to port to the template - if update is clicked then flag
+// existing links, and ask to update or detach the current"): the template takes what the event sets over
+// it, the event then follows the template with nothing of its own there, and every other follower of the
+// template is asked, as for any change to it (applyChoice). -------------------------------------------------
+
+// What a level sets over its template (◆) that the template could take: its lower part; its top box too
+// where the top box comes from the template (not a package the event picks itself).
+export function ownOverTemplate(items: Item[], j: Journey): (keyof Journey)[] {
+  if (!templateOf(items, j.template)) return [];
+  const lower = LOWER_FIELDS.filter((f) => j[f] !== undefined);
+  const top = topParent(items, j)?.via === "template" ? TOP_FIELDS.filter((f) => j[f] !== undefined && !(f === "setupFollows" && j[f] !== false)) : [];
+  return [...lower, ...top];
+}
+
+// The template with the level's differences taken in, and the level following it with them dropped. The
+// level works out the same before and after; the template's own following (its package) is kept.
+export function copyToTemplate(items: Item[], j: Journey): { template: EventTemplate; journey: Journey } | undefined {
+  const t = templateOf(items, j.template);
+  const fields = ownOverTemplate(items, j);
+  if (!t || !fields.length) return undefined;
+  const taken: Partial<Journey> = {};
+  const lower = lowerOf(items, j);
+  for (const f of LOWER_FIELDS) if (fields.includes(f)) (taken as Record<string, unknown>)[f] = lower[f];
+  if (fields.some((f) => (TOP_FIELDS as readonly string[]).includes(f))) {
+    for (const f of TOP_FIELDS) (taken as Record<string, unknown>)[f] = undefined;
+    Object.assign(taken, topToKeep(items, j));
+  }
+  const journey = withoutUnset({ ...t.journey, ...ownPatch(items, t.journey, taken) });
+  return { template: { ...t, journey }, journey: withoutUnset(cleared(j, fields)) };
+}
+
+function withoutUnset(j: Journey): Journey {
+  const out = { ...j };
+  for (const [k, v] of Object.entries(out)) if (v === undefined) delete (out as Record<string, unknown>)[k];
+  return out;
+}

@@ -22,12 +22,13 @@ function kindWords(f: Follower): string {
 // The pop-up, and `ask` to call at Save with the items from before the change; it resolves once answered.
 export function useFollowersAsk(data: AppData) {
   const [asking, setAsking] = useState<Asking | null>(null);
-  const ask = (name: string, key: string, before: Item[]) =>
+  // `except`: a follower already dealt with (the event whose differences were copied up to the template).
+  const ask = (name: string, key: string, before: Item[], now: Item[] = data.items, except?: string) =>
     new Promise<void>((done) => {
       const was = before.find((i) => i.key === key);
-      const now = data.items.find((i) => i.key === key);
-      const followers = followersOf(before, key);
-      if (!followers.length || JSON.stringify(was) === JSON.stringify(now)) return done();
+      const changed = now.find((i) => i.key === key);
+      const followers = followersOf(before, key).filter((f) => f.key !== except);
+      if (!followers.length || JSON.stringify(was) === JSON.stringify(changed)) return done();
       setAsking({ name, key, before, followers, done });
     });
   const popup = asking ? <FollowersPopup data={data} asking={asking} close={() => (asking.done(), setAsking(null))} /> : null;

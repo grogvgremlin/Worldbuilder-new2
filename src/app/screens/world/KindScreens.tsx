@@ -9,7 +9,7 @@ import { ChildCards } from "./child-cards";
 import { useEffect, useRef, useState } from "react";
 import type { Feature, Item, LinkKind, ThingKind } from "../../../items/items";
 import { featuresIn, linkKindsIn, linksIn, newKey, newThingKind, removeThingKind, thingKindsIn, thingsIn } from "../../../world/world";
-import { cloneLinkKind, directionOf, fieldsOffered, flavoursOf, hasKind, kindLine, kindTree, flagsIn, linkKindLine, linkKindAsRead, linkKindIs, linkKindTree, makeMatchingKind, removeLinkKind, setEndsDiffer, setFlavourOf, setLinkFlavourOf, setsTakes, takesSetBy, withoutOwnTakes } from "../../../world/kinds";
+import { changeLinkField, linkFieldOwner, cloneLinkKind, directionOf, fieldsOffered, flavoursOf, hasKind, kindLine, kindTree, flagsIn, linkKindLine, linkKindAsRead, linkKindIs, linkKindTree, makeMatchingKind, removeLinkKind, setEndsDiffer, setFlavourOf, setLinkFlavourOf, setsTakes, takesSetBy, withoutOwnTakes } from "../../../world/kinds";
 import { MisfitList } from "./misfit-list";
 import type { AppData } from "../../app-data";
 import { differencesOf, firstTree, revertDifference } from "../../../world/places";
@@ -19,7 +19,7 @@ import { containerKindsFor, fieldSummary, linkKindStyle, linkTitle, withColoursK
 import { linkContainersIn } from "./link-lines";
 import { SwipeRow } from "../../swipe";
 import type { Nav } from "../../App";
-import { FieldRows } from "./field-popup";
+import { FieldPopup, FieldRows } from "./field-popup";
 import { TemplateValuesFold } from "./template-values-fold";
 import { inheritedOnTemplate, renameKindField, setTemplateValue } from "../../../world/template-values";
 import { fieldPackagesIn, knownFields, newFieldPackage } from "../../../world/field-lists";
@@ -32,7 +32,7 @@ import { useFoldAll } from "./fold-all";
 import { CardFold, useCardFolds } from "./card-fold";
 import { JourneysFold } from "./movers-fold";
 import { FeaturesSection } from "./features-viewer";
-import { Locked, NavLink, rememberBeforeMade, useCardEdit } from "./card-edit";
+import { Locked, NavLink, OpenParent, rememberBeforeMade, useCardEdit } from "./card-edit";
 import { GroupLookFields } from "./group-look";
 
 // A kind being made is its own card from the start, held here and saved only once it has a name
@@ -112,6 +112,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
           <option value="">(nothing: a template of its own)</option>
           {parentChoices.map(({ kind: k, depth }) => <option key={k.key} value={k.key}>{"  ".repeat(depth)}{k.name}</option>)}
         </select>
+        <OpenParent name={kind.flavourOf ? data.items.find((i) => i.key === kind.flavourOf)?.name : undefined} open={() => nav.open({ name: "thing-kind", key: kind.flavourOf! })} />
       </label>
       <label className="choice"><input type="checkbox" checked={!!kind.tucked} onChange={() => change({ tucked: kind.tucked ? undefined : true })} /> <span>Tuck away in Kinds: a generic parent, left out of the lists unless asked (its flavours still show)</span></label>
       </Locked>
@@ -298,6 +299,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token, startEditing 
               <option key={t.kind.key} value={t.kind.key}>{"\u00a0\u00a0".repeat(t.depth)}{t.kind.name}</option>
             ))}
           </select>
+          <OpenParent name={kind.flavourOf ? data.items.find((i) => i.key === kind.flavourOf)?.name : undefined} open={() => nav.open({ name: "link-kind", key: kind.flavourOf! })} />
         </div>
       )}
       {kind.flavourOf && isConnection && (() => {
@@ -320,7 +322,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token, startEditing 
       {cardFolds.controls}
       {/* What its links carry, and how they're drawn (owner, 27 Nov): connections only. */}
       {isConnection && kind.flavourOf && !isDraft && <DerivedSettings data={data} kind={kind} change={change} save={save} />}
-      {isConnection && <LinkFields data={data} kind={kind} change={change} isDraft={isDraft || matchOnLeaving.has(kind.key)} />}
+      {isConnection && <LinkFields data={data} nav={nav} kind={kind} change={change} save={save} isDraft={isDraft || matchOnLeaving.has(kind.key)} />}
       {isConnection && !isDraft && <MatchingItemKind data={data} nav={nav} kind={kind} change={change} save={save} />}
       {isConnection && !isDraft && <ConnectorFeaturesFold data={data} kind={kind} change={change} />}
       {isConnection ? (
@@ -491,16 +493,39 @@ function SelectedLook({ kind, change, own }: { kind: LinkKind; change: (patch: P
 // The fields its links carry (owner, 27 Nov: "links may carry multiple values … asymmetrical"): each
 // the same both ways (distance) or kept each way (speed: uphill and down). Swipe one left to remove
 // it from the kind; values already on links stay, as fields of their own.
-function LinkFields({ data, kind, change, isDraft }: { data: AppData; kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void>; isDraft?: boolean }) {
+function LinkFields({ data, nav, kind, change, save, isDraft }: { data: AppData; nav: Nav; kind: LinkKind; change: (patch: Partial<LinkKind>) => Promise<void>; save: (items: Item[]) => Promise<void>; isDraft?: boolean }) {
   const fields = kind.fields ?? [];
+  // A flavour's fields from above: rows, each changed where it's defined (owner, 12 Dec: they came up
+  // "as hard coded").
+  const [aboveOpen, setAboveOpen] = useState<string | null>(null);
+  const above = kind.flavourOf ? (linkKindAsRead(data.items, kind.flavourOf)?.fields ?? []) : [];
+  const ownerOf = (name: string) => (kind.flavourOf ? linkFieldOwner(data.items, kind.flavourOf, name) : undefined);
   const set = (next: LinkKind["fields"]) => change({ fields: next && next.length ? next : undefined });
   // Laid out as a kind of item's fields (owner, 1 Dec: "up front … so those values can also transfer"),
   // each opening the one field pop-up (owner, 8 Dec), with each way and measures position.
   return (
     <CardFold card="link-kind" id="carries" title="What its connectors carry" startOpen={isDraft}>
       {fields.length === 0 && <p className="sub">Nothing yet. Add a field (distance, loyalty, toll); tick "each way" for one that differs by direction (speed uphill and down), and "measures position" for those a place along it is measured by (length, elevation: any number; none ticked: any field kept the same both ways). A matching item template gets these, with their hints and allowed values.</p>}
+      {above.map((f) => (
+        <div className="field kind-field inherited" key={f.name}>
+          <span className="label">{f.name}</span>
+          <span className="sub">from {ownerOf(f.name)?.name ?? "above"}{f.byDirection ? " · each way" : ""}{f.measures ? " · measures position" : ""}</span>
+          <button className="link" onClick={() => setAboveOpen(f.name)}>Change…</button>
+          {ownerOf(f.name) && <NavLink onClick={() => nav.open({ name: "link-kind", key: ownerOf(f.name)!.key })}>Open {ownerOf(f.name)!.name}</NavLink>}
+        </div>
+      ))}
       <FieldRows fields={fields} set={(next) => set(next)} asks={{ names: false, eachWay: true, measures: true }} what={kind.name || "this network type"}
         known={knownFields(data.items, kind.world)} packages={fieldPackagesIn(data.items, kind.world)} />
+      {aboveOpen && (() => {
+        const owner = ownerOf(aboveOpen);
+        const def = owner?.fields?.find((x) => x.name === aboveOpen);
+        if (!owner || !def) return null;
+        return (
+          <FieldPopup title={`${aboveOpen}, on ${owner.name}: it and its flavours`} start={def} asks={{ names: false, eachWay: true, measures: true }} onClose={() => setAboveOpen(null)}
+            taken={(owner.fields ?? []).map((x) => x.name).filter((n) => n !== aboveOpen)}
+            onSave={async (next) => { await save(changeLinkField(data.items, owner.key, aboveOpen, { ...def, ...next })); setAboveOpen(null); }} />
+        );
+      })()}
     </CardFold>
   );
 }

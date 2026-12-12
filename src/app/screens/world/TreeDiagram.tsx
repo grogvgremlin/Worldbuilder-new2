@@ -1477,7 +1477,8 @@ export function TreeDiagram({ data, nav, world, save }: Part) {
             onBringIn={(keys) => bringIn(keys, null, null)}
             onTakeOut={takeOutOfScope}
             into={groupView ? intoChoice : undefined}
-            onNew={(kind, inView) => nav.open({ name: "new-item", world, kind, title: inView ? "A new item, in this view" : "A new item, loose", ...(inView ? { token: madeAt(null) } : {}) })}
+            onNew={(kind, inView) => nav.open({ name: "new-item", world, kind, title: inView ? "A new item, in this view" : "A new item, not in this view", ...(inView ? { token: madeAt(null) } : {}) })}
+            takes={kindsHere(null)}
             elsewhere={showAll ? elsewhereOf(data.items, world, new Set([...boxes.filter((b) => b.thing).map((b) => b.thing!.key), ...outside.map((t) => t.key), ...looseItems(data.items, world).map((t) => t.key)])) : undefined}
           />
         ) : <p className="hint">Choose what to show above.</p>

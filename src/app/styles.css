@@ -759,3 +759,10 @@ fieldset.locked:disabled .field-rows .field-row-open { display: flex; }
 .multi-pick-list .choice { display: flex; align-items: center; gap: 6px; padding: 6px 0; }
 .board-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .board-head .multi-pick { min-width: 220px; }
+/* Suggestions at the cursor (cursor-menu.tsx). */
+.cursor-host { position: relative; }
+.cursor-menu { position: absolute; z-index: 60; list-style: none; margin: 0; padding: 4px 0; min-width: 180px; max-width: 320px; max-height: 220px; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 18px rgba(0,0,0,.2); }
+.cursor-menu li { padding: 6px 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cursor-menu li.on { background: var(--link); color: #fff; }
+.cursor-menu li.on .sub { color: #fff; }
+.open-parent { white-space: nowrap; margin-left: 8px; }

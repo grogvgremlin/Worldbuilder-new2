@@ -569,3 +569,15 @@ export function makeMatchingKind(items: Item[], world: string, linkKind: string)
     }),
   };
 }
+
+// The network type in a line that defines a field (itself or the parent it's a flavour of): where a field
+// is changed from a connector or a flavour (owner, 12 Dec: "fields in connectors … need to be able to be
+// editable in edit").
+export function linkFieldOwner(items: Item[], key: string, field: string): LinkKind | undefined {
+  return linkKindLine(items, key).find((k) => (k.fields ?? []).some((f) => f.name === field));
+}
+
+// Changes (or renames) a field where it's defined, keeping its place in the list.
+export function changeLinkField(items: Item[], owner: string, was: string, next: NonNullable<LinkKind["fields"]>[number]): Item[] {
+  return items.map((i) => (i.kind === "link-kind" && i.key === owner ? { ...i, fields: (i.fields ?? []).map((f) => (f.name === was ? next : f)) } : i));
+}

@@ -23,7 +23,7 @@ import { BringInButton, PickBar, type IntoChoice } from "./scope-panel";
 
 type Row = { key: string; thing: Thing; note?: string }; // key: what the view calls it (a group view: "group::member")
 
-export function DiagramList({ data, nav, world, inScope, outOfScope, loose, connectors, onBringIn, onTakeOut, network, into, onNew, elsewhere }: {
+export function DiagramList({ data, nav, world, inScope, outOfScope, loose, connectors, onBringIn, onTakeOut, network, into, onNew, elsewhere, takes }: {
   data: AppData;
   nav: Nav;
   world: string;
@@ -37,9 +37,11 @@ export function DiagramList({ data, nav, world, inScope, outOfScope, loose, conn
   into?: IntoChoice; // a group view: which group Bring in puts them in
   // A new item of a template (owner, 10 Dec: "a make item instance button"): in this view, or loose.
   onNew?: (kind: string | undefined, inView: boolean) => void;
+  takes?: string[]; // the templates this view takes (undefined: any)
   elsewhere?: { thing: Thing; where: string }[]; // Show all: everything not in the sections above
 }) {
   const [picked, setPicked] = useState<string[]>([]);
+  const [making, setMaking] = useState(false);
   const pickedIn = picked.filter((k) => inScope.some((r) => r.key === k));
   const pickedOut = picked.filter((k) => outOfScope.some((t) => t.key === k));
   const pickedLoose = pickedOut.filter((k) => loose.some((t) => t.key === k)); // loose and this view takes them
@@ -48,9 +50,12 @@ export function DiagramList({ data, nav, world, inScope, outOfScope, loose, conn
   const containers = linkContainersIn(data.items, world).filter((c) => connectors.some((l) => l.partOf?.includes(c.key)));
   return (
     <div className="diagram-list">
+      {/* One button, then where and what (owner, 12 Dec: "change the new item dropdowns to a button with pop
+          up - first option in, out, loose which sets the filter on the kinds allowed"). */}
+      {onNew && <div className="buttons"><button onClick={() => setMaking(true)}>+ New item…</button></div>}
+      {making && onNew && <NewItemPopup data={data} world={world} takes={takes} onClose={() => setMaking(false)} onPick={(k, inView) => (setMaking(false), onNew(k, inView))} />}
       <section>
         <h3>In scope ({inScope.length})</h3>
-        {onNew && <NewItemPicker data={data} world={world} label="+ New item in this view…" onPick={(k) => onNew(k, true)} />}
         <PickBar shown={pickedIn.length > 0} picked={pickedIn} onOpen={open} onClear={() => setPicked([])}>
           <button className="primary" onClick={() => (onTakeOut(pickedIn), setPicked([]))}>Take {pickedIn.length} out of scope</button>
         </PickBar>
@@ -100,7 +105,6 @@ export function DiagramList({ data, nav, world, inScope, outOfScope, loose, conn
       <section>
         <h3>Loose ({loose.length})</h3>
         <p className="sub">In no tree, no group and no network.</p>
-        {onNew && <NewItemPicker data={data} world={world} label="+ New loose item…" onPick={(k) => onNew(k, false)} />}
         <PickBar shown={pickedLoose.length > 0} picked={pickedLoose} onOpen={open} onClear={() => setPicked([])}>
           <BringInButton count={pickedLoose.length} network={network} into={into} onClick={() => (onBringIn(pickedLoose), setPicked([]))} />
         </PickBar>
@@ -158,13 +162,40 @@ function Grouped({ data, world, rows, picked, onPick, onOpen, onEdit, onNew }: {
   );
 }
 
-// "+ New item…" with the template chosen from the list (any template, flavours under their parents).
-function NewItemPicker({ data, world, label, onPick }: { data: AppData; world: string; label: string; onPick: (kind: string | undefined) => void }) {
+// "+ New item…" (owner, 12 Dec): first where it goes (In this view, Out of scope, Loose), which sets the
+// templates offered (in or out: those this view takes; loose: any), then the template, flavours under
+// their parents.
+type Where = "in" | "out" | "loose";
+function NewItemPopup({ data, world, takes, onPick, onClose }: { data: AppData; world: string; takes?: string[]; onPick: (kind: string | undefined, inView: boolean) => void; onClose: () => void }) {
+  const [where, setWhere] = useState<Where>("in");
+  const offered = kindTree(data.items, world).filter(({ kind }) => where === "loose" || !takes || takes.includes(kind.key));
+  const words: Record<Where, string> = { in: "In this view", out: "Out of scope", loose: "Loose" };
+  const about: Record<Where, string> = {
+    in: "Placed in this view, at its top: the templates it takes.",
+    out: "Made but not put in this view (it can be brought in later): the templates it takes.",
+    loose: "In no tree, group or network: any template.",
+  };
   return (
-    <select className="new-item-pick" value="" onChange={(e) => e.target.value && onPick(e.target.value === "none" ? undefined : e.target.value)}>
-      <option value="">{label}</option>
-      {kindTree(data.items, world).map(({ kind, depth }) => <option key={kind.key} value={kind.key}>{"\u00a0\u00a0".repeat(depth)}{kind.icon ?? ""} {kind.name}</option>)}
-      <option value="none">No item template</option>
-    </select>
+    <div className="popup-back" onClick={onClose}>
+      <div className="popup" onClick={(e) => e.stopPropagation()}>
+        <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
+        <h3>A new item</h3>
+        <nav className="segments small">
+          {(Object.keys(words) as Where[]).map((w) => <button key={w} className={where === w ? "on" : ""} onClick={() => setWhere(w)}>{words[w]}</button>)}
+        </nav>
+        <p className="sub">{about[where]}</p>
+        <ul className="list new-item-kinds">
+          {offered.map(({ kind, depth }) => (
+            <li key={kind.key}>
+              <button onClick={() => onPick(kind.key, where === "in")} style={depth ? { paddingLeft: `${12 + depth * 16}px` } : undefined}>
+                <span className="title"><span className="kind-lead">{kind.icon ?? "•"}</span>{depth ? "↳ " : ""}{kind.name}</span>
+              </button>
+            </li>
+          ))}
+          {where === "loose" && <li><button onClick={() => onPick(undefined, false)}><span className="title">No item template</span></button></li>}
+        </ul>
+        {offered.length === 0 && <p className="sub">This view takes no template yet.</p>}
+      </div>
+    </div>
   );
 }

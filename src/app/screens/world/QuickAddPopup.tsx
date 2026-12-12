@@ -1,10 +1,12 @@
-// Quick add (owner, 3 Dec): type lines, see them read back, then Build as one step. A strip of
-// suggestions sits above the box for the word being typed: @ items, ~ link kinds, : kinds, { fields.
+// Quick add (owner, 3 Dec): type lines, see them read back, then Build as one step. Suggestions for the
+// word being typed (@ items, ~ link kinds, : kinds, { fields) open at the cursor (owner, 12 Dec: "options
+// and selection at cursor rather than in bar"): ↑ ↓, then Enter or Tab; Esc closes.
 // Core: src/world/quick.ts. Build log "3 Dec 2026: World — Quick add".
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Item } from "../../../items/items";
 import { quickAdd, quickSuggestions, wordAt } from "../../../world/quick";
 import { thingsIn } from "../../../world/world";
+import { useCursorMenu } from "./cursor-menu";
 import type { AppData } from "../../app-data";
 
 export function QuickAddPopup({ data, world, start, apply, onClose }: { data: AppData; world: string; start?: string; apply: (items: Item[]) => Promise<void>; onClose: () => void }) {
@@ -30,6 +32,7 @@ export function QuickAddPopup({ data, world, start, apply, onClose }: { data: Ap
     setCursor(at);
     placeCursor.current = at;
   };
+  const { menu, onKeyDown: menuKeys } = useCursorMenu(box, offered, word && offered.length ? word.from : undefined, (o) => pick(o.insert));
   const build = async () => {
     if (!result || result.problems.length) return;
     await apply(result.items);
@@ -44,10 +47,7 @@ export function QuickAddPopup({ data, world, start, apply, onClose }: { data: Ap
         <p className="sub">
           <code>@item</code> <code>:template</code> <code>+feature</code> <code>~link</code> <code>{"{field: value}"}</code> <code>#tag</code>. A new item template: <code>:market&lt;place: goods&gt;</code>; a new feature: <code>+toll house&lt;defences: keeper&gt;</code>; its name here: <code>+port "Jelly Wharf"</code>; a field two features share: <code>{"{walls.height: 10}"}</code>. Indent a <code>~link</code> line under the item it comes from; a line of only <code>:template</code> <code>{"{fields}"}</code> <code>#tags</code> changes the item above.{startName ? <> Here, lines at the left edge are about {startName}: <code>~link @item</code> from it, or <code>{"{field: value}"}</code> to change it.</> : null}
         </p>
-        <div className="quick-strip" aria-label="Suggestions">
-          {offered.map((s) => <button key={s.label} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(s.insert)}>{s.label}</button>)}
-          {word && offered.length === 0 && <span className="sub">{word.symbol === "@" ? "New item: give it a :template" : "No match"}</span>}
-        </div>
+        <div className="cursor-host">
         <textarea
           ref={box}
           className="quick-text"
@@ -60,6 +60,7 @@ export function QuickAddPopup({ data, world, start, apply, onClose }: { data: Ap
           onChange={(e) => (setText(e.target.value), setCursor(e.target.selectionStart))}
           onSelect={(e) => setCursor(e.currentTarget.selectionStart)}
           onKeyDown={(e) => {
+            if (menuKeys(e)) return;
             if (e.key !== "Tab") return;
             e.preventDefault();
             const at = e.currentTarget.selectionStart;
@@ -68,6 +69,9 @@ export function QuickAddPopup({ data, world, start, apply, onClose }: { data: Ap
             placeCursor.current = at + 2;
           }}
         />
+        {menu}
+        </div>
+        {word && offered.length === 0 && <p className="sub">{word.symbol === "@" ? "New item: give it a :template" : "No match"}</p>}
         {result && result.problems.length > 0 && (
           <ul className="quick-problems">{result.problems.map((p) => <li key={p}>⚠ {p}</li>)}</ul>
         )}

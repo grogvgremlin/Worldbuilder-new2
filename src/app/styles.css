@@ -816,3 +816,9 @@ fieldset.locked:disabled .field-rows .field-row-open { display: flex; }
 .route-sidebar-list li.dragging { opacity: 0.4; }
 .route-sidebar-list li.drop-here { border-top: 3px solid #f2c200; }
 .drag-grip { color: #999; }
+
+/* Events on the Diagram (events-on-diagram.tsx): routes, dots, one slider. */
+.event-route { fill: none; stroke-width: 6; stroke-opacity: 0.35; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.event-dot { cursor: pointer; }
+.events-slider { display: flex; gap: 0.6em; align-items: center; margin: 0.3em 0; flex-wrap: wrap; }
+.events-slider input[type="range"] { flex: 1; min-width: 10em; }

@@ -25,6 +25,7 @@ import { GROUP_FRAME, groupLayout, groupLookOf, moveFrames, moveGroupBoxes, type
 import { containersGoingWith, join, joinPairs, linkKindStyle, plainLinks as connectorsOf, removeLink } from "../../../world/links";
 import { ScopePanel } from "./scope-panel";
 import { RouteSidebar } from "./route-sidebar";
+import { EventDots, eventRuns, EventsSlider, placesOfRuns } from "./events-on-diagram";
 import { groupOutlines, treeOutlines, type Outline } from "../../../world/outlines";
 import { colourOf } from "./area-colours";
 import { OverlayList, OverlayMenu, type OverlayRow, type OverlaySet } from "./overlays";
@@ -36,7 +37,7 @@ import { FlagButtons, MisfitList, type FlagView } from "./misfit-list";
 import { iconOf } from "../../../world/kinds";
 import { linkKindsIn, removeThing, thingsIn, worldOf } from "../../../world/world";
 import { arrangedLayout, compactLayout, boxesThatMove, hasHandPlacing, LOOSE_BLOCK, moveBoxes, NODE_H, NODE_W, ROOT, setThumbOffset, thumbOffsets, tidyLayout, type Box, type Direction } from "../../../world/diagram";
-import { allOfView, useDiagramView, viewKeyOf, ViewPicker, type DiagramView } from "./tree-picker";
+import { allOfView, drawnView, useDiagramView, viewKeyOf, ViewPicker, type DiagramView } from "./tree-picker";
 import { recall, remember, useKept, useRemembered } from "./remembered";
 import { whenMade } from "./pending";
 import type { Part } from "./WorldScreen";
@@ -103,7 +104,11 @@ export type LocalDiagram = { event: string; onDone: () => void };
 
 export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & { local?: LocalDiagram }) {
   // What's shown (owner, 28 Nov): a tree, or networks or groups, several at once.
-  const [dview, setDview] = useDiagramView(data, world);
+  const [rawView, setDview] = useDiagramView(data, world);
+  // The Events view is drawn as the networks its routes use (owner, 12 Dec), with the routes' dots on it.
+  const eventsView = rawView.type === "events";
+  const dview = drawnView(rawView);
+  const [eventsT, setEventsT] = useState(0);
   const tree = viewKeyOf(dview);
   const groupView = dview.type === "group";
   // A box's item: in a group view a box key is "group::member".
@@ -290,7 +295,11 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
   const compactNow = compact && !network && !groupView && !looseView;
   const shaped = compactNow ? compactLayout(laidOut, direction, perRow) : laidOut;
   const factor = explode && !groupView ? explodeFactor(data.items, world, shaped, sittersShown) : 1;
-  const boxes = factor === 1 ? shaped : shaped.map((b) => ({ ...b, x: b.x * factor, y: b.y * factor }));
+  const spread = factor === 1 ? shaped : shaped.map((b) => ({ ...b, x: b.x * factor, y: b.y * factor }));
+  // The Events view: the events worked out; only their routes' places unless the whole network is asked for.
+  const runs = eventsView ? eventRuns(data.items, rawView.events) : [];
+  const onRoutes = placesOfRuns(runs);
+  const boxes = eventsView && !rawView.whole ? spread.filter((b) => onRoutes.has(itemOf(b.key))) : spread;
   const unspread = (p: Point): Point => ({ x: p.x / factor, y: p.y / factor });
   const frames = groupDrawing?.frames ?? [];
   // A group's own handle on its frame (owner, 30 Nov: "a tap to be able to select a group"): its key
@@ -1396,7 +1405,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
           <button className={tab === "diagram" ? "on" : ""} onClick={() => setTab("diagram")}>Diagram</button>
           <button className={tab === "list" ? "on" : ""} onClick={() => setTab("list")}>List</button>
         </nav>
-        <ViewPicker data={data} world={world} view={dview} onChange={changeView} onOpen={(key) => nav.open({ name: groupView ? "place" : "link-kind", key })} />
+        <ViewPicker data={data} world={world} view={rawView} onChange={changeView} onOpen={(key) => nav.open({ name: groupView ? "place" : "link-kind", key })} />
         {misfits.length > 0 && <span className="tool-row"><FlagButtons flags={misfits} onOpen={() => setMisfitsShown(true)} /></span>}
         <span className="tool-row">
           <button className="tool" onClick={() => newView("one parent")}>+ New tree</button>
@@ -1492,6 +1501,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
           />
         ) : <p className="hint">Choose what to show above.</p>
       ) : <>
+      {eventsView && <EventsSlider runs={runs} t={eventsT} set={setEventsT} />}
       {emptyView && <p className="hint">Nothing chosen: tick {dview.type === "network" ? "network types" : "groups"} to show in the list above.</p>}
       {network && boxes.length === 0 && <p className="hint">Nothing in this network yet: bring items in from Out of scope (drag one onto another to connect them), or connect two with Connect.</p>}
       {/* What's selected, in a bar of its own that keeps its height (owner, 26 Nov: the Group button
@@ -1643,6 +1653,14 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
                 );
               })}
               <SitterMarks lines={lines} marks={marks} k={1} gap={14} bulge={bulge} />
+              {eventsView && (
+                <EventDots runs={runs} t={eventsT} onOpen={(key) => nav.open({ name: "event", key })} centreOf={(place) => {
+                  const b = boxes.find((x) => itemOf(x.key) === place);
+                  if (!b) return undefined;
+                  const p = drawnAt(b);
+                  return { x: p.x + NODE_W / 2, y: p.y + NODE_H / 2 };
+                }} />
+              )}
             </g>
           </svg>
         )}

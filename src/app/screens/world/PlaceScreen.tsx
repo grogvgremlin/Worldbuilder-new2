@@ -21,7 +21,7 @@ import { removeOwnField, setOwnField } from "../../../world/own-fields";
 import { detachPreset, fieldValue, pickPreset, presetFields, presetPicked, revertToPreset, type TemplateValue } from "../../../world/template-values";
 import { remember } from "./remembered";
 import type { ThingKind } from "../../../items/items";
-import { useChosenTree, useDiagramView } from "./tree-picker";
+import { drawnView, useChosenTree, useDiagramView } from "./tree-picker";
 import { stepsAround, viewOrder, type ViewSpec } from "../../../world/views";
 import { Breadcrumb, ContainerSection, DraftContainer, firstGroupKind, FormattingSection, NetworksSection, WhereItSits } from "./card-sections";
 import { CardFold, useCardFolds } from "./card-fold";
@@ -93,7 +93,7 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
         )}
       </div>
       {isDraft && <p className="sub">{made?.title ?? "A new item"} · nothing is saved until it has a name.</p>}
-      {!editing && <Steps data={data} nav={nav} thing={thing} view={dview} />}
+      {!editing && <Steps data={data} nav={nav} thing={thing} view={drawnView(dview)} />}
       {/* Editing: where it is, a labelled row per tree, full width (owner, 26 Nov). */}
       {folds.controls}
 

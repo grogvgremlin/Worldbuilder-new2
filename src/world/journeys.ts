@@ -22,7 +22,7 @@ import { alongEntryOf, alongFeatureValues, alongKey, alongName, isAlongKey } fro
 import { valueByName } from "./template-values";
 import { carriedFormulas, levelWiring, wiringFor, type CarriedPlan, type CarriedValues, type Wiring } from "./carried";
 import { neededWires, variablesRead, variableWords, type Wire } from "./journey-models";
-import { slotsIn } from "./model-setup";
+import { journeyLiveSetup, levelLiveSetup, slotsIn } from "./model-setup";
 
 // --- Making and finding ------------------------------------------------------------------------------
 
@@ -325,6 +325,8 @@ const STEP = 1 / 256; // the slice of time a rate is worked out over (a power of
 const LIMIT = 10000; // units: a section not done by then never ends (a rate of 0)
 
 export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
+  // The set-up as its models and package are now (owner, 12 Dec: no resetting every event).
+  if (journey.setup || journey.setupFrom) journey = { ...journey, setup: journeyLiveSetup(items, journey) };
   const flags: JourneyFlag[] = [];
   const wiring = wiringFor(items, journeyWorld(items, journey), journey);
   const tripModel = wiring.howFast;
@@ -473,7 +475,8 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
   // A stretch's or network type's own set-up (owner, 12 Dec: "Each connector should be able to set the
   // model like at the top level"): its top model, read through its own wiring; else a model chosen there,
   // else the journey's.
-  const ownSetup = stretchOf(journey, link)?.setup ?? (stretchOf(journey, link)?.model ? undefined : networkOf(items, journey, link)?.setup);
+  const ownStored = stretchOf(journey, link)?.setup ?? (stretchOf(journey, link)?.model ? undefined : networkOf(items, journey, link)?.setup);
+  const ownSetup = ownStored ? levelLiveSetup(items, journey, ownStored) : undefined;
   if (ownSetup) wiring = levelWiring(items, wiring, ownSetup);
   const model = ownSetup ? modelOf(items, ownSetup.model) : modelOf(items, stretchOf(journey, link)?.model ?? networkOf(items, journey, link)?.model) ?? wiring.howFast;
   if (!model) {

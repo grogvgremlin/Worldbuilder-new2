@@ -1015,9 +1015,10 @@ export const ModelSlot: z.ZodType<ModelSlot> = z.lazy(() =>
   z.strictObject({
     id: z.string(),
     model: z.string(),
-    inputs: z.array(z.strictObject({ name: z.string(), value: z.string().optional(), model: ModelSlot.optional(), same: z.string().optional() })).optional(),
+    inputs: z.array(SlotInputSchema).optional(),
   }),
 );
+export const SlotInputSchema: z.ZodType<SlotInput> = z.lazy(() => z.strictObject({ name: z.string(), value: z.string().optional(), model: ModelSlot.optional(), same: z.string().optional() }));
 
 export const Model = z.strictObject({
   ...common,
@@ -1098,6 +1099,11 @@ export const Journey = z.strictObject({
   // `models` and `bindings` as before. `package`: the package it was set up from, if any.
   setup: ModelSlot.optional(),
   setupFrom: z.string().optional(),
+  // Following the package's set-up as it changes (owner, 12 Dec: "if I make a change to a model it also
+  // seems like I have to reset every event"); a change made on the journey stops it.
+  setupFollows: z.boolean().optional(), // false: detached (its own `setup`); absent: follows
+  // Where it differs from what it follows: one name of one slot (by slot id), set as here.
+  setupDiffs: z.array(z.strictObject({ slot: z.string(), name: z.string(), input: z.lazy(() => SlotInputSchema) })).optional(),
   // The dot that shows where it is on the slider's line and the diagram (owner, 12 Dec: "make the slider dot
   // icon configurable"): the same icon look as items (owner, 12 Dec: "the same functionality as item …
   // template & card icon"). Absent shape: a circle.

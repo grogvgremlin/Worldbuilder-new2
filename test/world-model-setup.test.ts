@@ -11,7 +11,7 @@ import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
 import { addReadyMadeModels, modelsIn, newModel, workOutJourney } from "../src/world/journeys";
 import { fixClash, newClash, outputClash } from "../src/world/journey-models";
-import { namesTaken, setSlotInput, setupFrom, setupModels, setupOfPackage, slotsIn } from "../src/world/model-setup";
+import { diffsBetween, followedSetup, journeyLiveSetup, namesTaken, setSlotInput, setupFrom, setupModels, setupOfPackage, slotsIn } from "../src/world/model-setup";
 
 const W = "mine";
 const key = (name: string) => `${W}.thing.${name}`;
@@ -114,7 +114,8 @@ describe("a model set up on a journey", () => {
     expect(workOutJourney(w.items, w.journey({ setup: shared })).end).toBeCloseTo(workOutJourney(w.items, w.journey({ setup: apart })).end!, 6);
     // Taking out the one the other shares: that one becomes the instance, set-up kept.
     const mended = setSlotInput(shared, "m1", "a", null);
-    expect(mended.inputs).toEqual([{ name: "b", model: { id: first.id, model: weary.key } }]);
+    // "a" stays as found on the way (by choice), so a later model change doesn't wire it.
+    expect(mended.inputs).toEqual([{ name: "a" }, { name: "b", model: { id: first.id, model: weary.key } }]);
   });
 });
 
@@ -177,3 +178,53 @@ describe("split at what sits on a connector, by level (owner, 12 Dec)", () => {
     expect(splitsAt(items, { ...base, stretches: [{ link: "l", split: "yes", noSplitAt: ["bell"] }] }, link, "bell")).toBe(false);
   });
 });
+
+// Owner, 12 Dec: "if I make a change to a model it also seems like I have to reset every event"; then:
+// follow with differences, or detach (the 5 Dec rule).
+describe("a journey follows its model or package, with differences", () => {
+  const replace = (items: Item[], m: Model) => items.map((i) => (i.key === m.key ? m : i));
+  const flat = (setup: ModelSlot | undefined, name: string) => setup?.inputs?.find((i) => i.name === name)?.value;
+
+  it("a change to a model reaches the journey: a name it reads now is fed from the journey's models", () => {
+    const w = world();
+    const pkg = w.model("Speed with weariness");
+    const j = w.journey({ setupFrom: pkg.key, models: [pkg.key] });
+    const before = workOutJourney(w.items, j).end!;
+    // The speed now reads weariness twice as hard: no reset, the journey works it out the new way.
+    const slowed = w.model("Speed, slowed by weariness");
+    const items = replace(w.items, { ...slowed, rate: "max(lowest, base_speed - 2 * slowing * weariness)" });
+    expect(workOutJourney(items, j).end!).toBeGreaterThan(before);
+    // Fed by a new model: give it a name the package's model gives, and it's wired.
+    const plain = w.model("Speed");
+    const j2 = w.journey({ setupFrom: plain.key, models: [plain.key, w.model("Weariness, carried").key] });
+    const items2 = replace(w.items, { ...plain, rate: "max(1, base_speed - weariness)" });
+    expect(slotsIn(journeyLiveSetup(items2, j2)).size).toBe(2);
+  });
+
+  it("its own settings stay as differences while the rest follows; detached, nothing follows", () => {
+    const w = world();
+    const pkg = w.model("Speed with weariness");
+    const j = w.journey({ setupFrom: pkg.key, models: [pkg.key], setupDiffs: [{ slot: "m1", name: "slowing", input: { name: "slowing", value: "3" } }] });
+    expect(flat(journeyLiveSetup(w.items, j), "slowing")).toBe("3");
+    // The package sets lowest: the journey takes it and keeps its slowing.
+    const base = setupOfPackage(w.items, pkg)!;
+    const changed = replace(w.items, { ...pkg, setup: setSlotInput(base, "m1", "lowest", { value: "1" }) });
+    const live = journeyLiveSetup(changed, j);
+    expect([flat(live, "slowing"), flat(live, "lowest")]).toEqual(["3", "1"]);
+    // Detached (its own set-up as it was): the package's change doesn't reach it.
+    const detached = { ...j, setupFollows: false, setup: journeyLiveSetup(w.items, j), setupDiffs: undefined };
+    expect(flat(journeyLiveSetup(changed, detached), "lowest")).toBeUndefined();
+  });
+
+  it("a journey from before (its set-up stored whole) follows from now on, keeping what it set", () => {
+    const w = world();
+    const pkg = w.model("Speed with weariness");
+    const stored = setSlotInput(setupOfPackage(w.items, pkg)!, "m1", "slowing", { value: "3" });
+    const old = w.journey({ setupFrom: pkg.key, models: [pkg.key], setup: stored });
+    expect(diffsBetween(followedSetup(w.items, old)!, stored)).toEqual([{ slot: "m1", name: "slowing", input: { name: "slowing", value: "3" } }]);
+    const changed = replace(w.items, { ...pkg, setup: setSlotInput(setupOfPackage(w.items, pkg)!, "m1", "lowest", { value: "1" }) });
+    const live = journeyLiveSetup(changed, old);
+    expect([flat(live, "slowing"), flat(live, "lowest")]).toEqual(["3", "1"]);
+  });
+});
+

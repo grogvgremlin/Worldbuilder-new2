@@ -16,12 +16,12 @@ import { thingKindsIn } from "../../../world/world";
 import { useState } from "react";
 import type { OverlayRow, OverlaySet } from "./overlays";
 import type { AppData } from "../../app-data";
-import { directionOf, hasKind, linkKindsOf, linkKindTree } from "../../../world/kinds";
+import { directionOf, hasKind, linkKindTree } from "../../../world/kinds";
 
 type Point = { x: number; y: number };
-export type LinkLine = { link: Link; a: Point; b: Point; style: LinkStyle; via?: boolean; bow?: Point; curve: number };
+type LinkLine = { link: Link; a: Point; b: Point; style: LinkStyle; via?: boolean; bow?: Point; curve: number };
 type Rect = { x: number; y: number; w: number; h: number };
-export type EndAt = (thing: string, other: string) => { p: Point; via?: boolean; bow?: Point; rect?: Rect } | null;
+type EndAt = (thing: string, other: string) => { p: Point; via?: boolean; bow?: Point; rect?: Rect } | null;
 
 // Where the line from a box's middle towards a point leaves the box (owner, 1 Dec: ends move freely
 // round the edge rather than snapping to the middle of a side).
@@ -73,7 +73,7 @@ export function linkLines(items: Item[], world: string, links: Link[], at: EndAt
 }
 
 // Each line's curve as drawn: spread from others between the same two items, plus its own bow.
-export function lineShapes(lines: LinkLine[], k: number, gap = 10, bulge?: Point): Map<LinkLine, { control: Point; point: Point; tangent: Point }> {
+function lineShapes(lines: LinkLine[], k: number, gap = 10, bulge?: Point): Map<LinkLine, { control: Point; point: Point; tangent: Point }> {
   const pairs = new Map<string, LinkLine[]>();
   for (const l of lines) {
     const id = [l.link.from, l.link.to].sort().join("|");
@@ -100,8 +100,8 @@ export function lineShapes(lines: LinkLine[], k: number, gap = 10, bulge?: Point
 // Or, for a world item shown as a thumbnail (owner, 1 Dec), the dot stays and a thin line runs from it
 // to a small box at `thumb` (an offset from the dot; tap, double-tap, and drag in Arrange).
 export type Mark = { key: string; label: string; share?: number; hollow?: boolean; selected: boolean; thumb?: { x: number; y: number } };
-export const THUMB_W = 120;
-export const THUMB_H = 30;
+const THUMB_W = 120;
+const THUMB_H = 30;
 
 // Where each mark on a line is drawn (the same curves as LinkLines), with the line's direction there.
 export function markPoints(lines: LinkLine[], marks: Map<string, Mark[]>, k: number, gap = 10, bulge?: Point): { line: LinkLine; mark: Mark; p: Point; normal: Point }[] {
@@ -335,13 +335,13 @@ export function LinkContainerPopup({ data, nav, world, linkKeys, apply, onClose,
 
 export const LINK_CONTAINERS_SET = "link-containers";
 export const containerRowId = (container: string) => `link-container|${container}`;
-export const CONTAINER_COLOURS = ["#8a6d3b", "#3b6d8a", "#6d8a3b", "#8a3b6d"];
+const CONTAINER_COLOURS = ["#8a6d3b", "#3b6d8a", "#6d8a3b", "#8a3b6d"];
 
 // One container's band along one stretch: the stretch's curve (a → b, control), how far to the side of
 // the connector it runs (`offset`; 0 = under it), its half-width, and the middles of the two boxes it
 // runs on into (so it always meets each box's edge, even at a corner).
-export type BandPiece = { a: Point; b: Point; control: Point; offset: number; half: number; into: [Point | null, Point | null] };
-export type ContainerBand = { container: Thing; colour: string; links: BandPiece[] };
+type BandPiece = { a: Point; b: Point; control: Point; offset: number; half: number; into: [Point | null, Point | null] };
+type ContainerBand = { container: Thing; colour: string; links: BandPiece[] };
 
 // The world items that links are part of, in name order.
 export function linkContainersIn(items: Item[], world: string): Thing[] {
@@ -349,7 +349,7 @@ export function linkContainersIn(items: Item[], world: string): Thing[] {
   return items.filter((i): i is Thing => i.kind === "thing" && wholes.has(i.key)).sort((a, b) => a.name.localeCompare(b.name));
 }
 
-export function containerColour(items: Item[], world: string, container: Thing): string {
+function containerColour(items: Item[], world: string, container: Thing): string {
   return container.colour ?? CONTAINER_COLOURS[Math.max(0, linkContainersIn(items, world).findIndex((r) => r.key === container.key)) % CONTAINER_COLOURS.length];
 }
 

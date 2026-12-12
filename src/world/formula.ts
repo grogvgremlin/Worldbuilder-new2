@@ -15,7 +15,7 @@ export type Formula =
   | { type: "operation"; op: "+" | "-" | "*" | "/" | "^"; left: Formula; right: Formula }
   | { type: "call"; fn: string; args: Formula[] };
 
-export const FUNCTIONS: Record<string, (...xs: number[]) => number> = {
+const FUNCTIONS: Record<string, (...xs: number[]) => number> = {
   min: (...xs) => Math.min(...xs),
   max: (...xs) => Math.max(...xs),
   floor: (x) => Math.floor(x),

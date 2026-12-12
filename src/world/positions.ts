@@ -65,7 +65,7 @@ export type Measure = {
 
 // A position's value (owner, 1 Dec): "50%" and "1/2" are always a share of the way; a plain number is
 // a distance, or a share when the position's fraction box is ticked. Blank: undefined; else NaN.
-export function positionValue(value: string, fraction: boolean): { distance?: number; share?: number } | undefined {
+function positionValue(value: string, fraction: boolean): { distance?: number; share?: number } | undefined {
   if (!value.trim()) return undefined;
   const percent = value.match(/^\s*(\d+(?:\.\d+)?)\s*%/);
   if (percent) return { share: Number(percent[1]) / 100 };

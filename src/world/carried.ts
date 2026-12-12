@@ -22,11 +22,11 @@ import { slotGives, slotsIn, slotValues, type SlotContext } from "./model-setup"
 import { namesIn, readFormula, type Formula } from "./formula";
 import { boundModel, HOW_FAST, JOURNEY, journeyPool, journeyWiring, variablesRead, WAIT, wiredModels, type Wire } from "./journey-models";
 
-export type CarriedFormulas = { start?: Formula; rate?: Formula; waiting?: Formula; arriving?: Formula };
+type CarriedFormulas = { start?: Formula; rate?: Formula; waiting?: Formula; arriving?: Formula };
 export type CarriedPlan = { key: string; name: string; model: Model; formulas: CarriedFormulas }; // key: the model's; state is kept by it
 export type CarriedValues = Record<string, number>; // by carried model key
 
-export function carriedModelsIn(items: Item[], world: string): Model[] {
+function carriedModelsIn(items: Item[], world: string): Model[] {
   return items.filter((i): i is Model => i.kind === "model" && i.world === world && i.measure === "carried" && !!i.carries?.trim());
 }
 
@@ -187,7 +187,7 @@ export function levelWiring(items: Item[], journey: Wiring, setup: ModelSlot): W
 }
 
 // Models chosen for one stretch, network type, node or item type: they read too.
-export function modelsChosenElsewhere(items: Item[], journey: Journey): Model[] {
+function modelsChosenElsewhere(items: Item[], journey: Journey): Model[] {
   const keys = [...(journey.networks ?? []).map((n) => n.model), ...(journey.stretches ?? []).map((s) => s.model), ...(journey.stops ?? []).map((s) => s.model), ...(journey.kinds ?? []).map((k) => k.model)];
   return items.filter((i): i is Model => i.kind === "model" && keys.includes(i.key));
 }

@@ -26,7 +26,7 @@ function showFromElsewhere(nav: Nav, world: string, v: FlagView) {
   nav.popTo(0);
 }
 
-export const LEVEL_WORDS: Record<Level, string> = { break: "Breaks things", warn: "Out of place", info: "Information" };
+const LEVEL_WORDS: Record<Level, string> = { break: "Breaks things", warn: "Out of place", info: "Information" };
 
 // The triangle for a level: red or yellow filled, or outlined.
 export function FlagIcon({ level }: { level: Level }) {

@@ -124,7 +124,7 @@ export function removeFromGroup(items: Item[], world: string, member: string, li
 // Design: rules-overlay.md §6, named scopes ("a saved query that follows the world"): a town added to
 // Averland later is in a group that took Averland with its contents, with no edit.
 
-export type GroupMember = { thing: Thing; via: Thing | null; link: Link | null }; // via: the member that brought it
+type GroupMember = { thing: Thing; via: Thing | null; link: Link | null }; // via: the member that brought it
 
 // Everything in a group: each direct member, what it brings (contents in its tree, or a group's own
 // members, at any depth), less what the group excludes. First reason found is kept.

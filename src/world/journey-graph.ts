@@ -5,7 +5,7 @@
 import { legBreakdown, type JourneyResult } from "./journeys";
 import { outputOf } from "./journey-models";
 
-export type GraphPoint = { t: number; v: number };
+type GraphPoint = { t: number; v: number };
 export type GraphSeries = {
   key: string; // "in:weariness", "out:speed", "carried:weariness", "along"
   label: string;

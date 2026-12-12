@@ -41,7 +41,7 @@ import { setParent } from "./places";
 import { hasKind, refusal } from "./kinds";
 import { join } from "./links";
 
-export type QuickResult = { items: Item[]; readBack: string[]; problems: string[] };
+type QuickResult = { items: Item[]; readBack: string[]; problems: string[] };
 
 type KindSpec = { name: string; newKind?: { parent?: string; fields: string[] } };
 // A +feature: its name, "the name it has on this item", and <type: fields> when it's new.

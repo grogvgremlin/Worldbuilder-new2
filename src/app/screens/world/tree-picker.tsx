@@ -19,7 +19,7 @@ export function useChosenTree(data: AppData, world: string, withNetworks = false
 }
 
 // --- The Diagram's view (owner, 28 Nov): a tree (one), or networks or groups, several at once ---------
-export type ViewType = "tree" | "network" | "group" | "loose" | "events";
+type ViewType = "tree" | "network" | "group" | "loose" | "events";
 // `trees`: the trees ticked (owner, 2 Dec: several at once); `tree` is the first of them.
 // Events (owner, 12 Dec: "an 'events' view via the drop downs in the same way we have others - events both
 // zoomed in to the specific nodes required … or the whole network"): the events ticked, drawn on the
@@ -72,18 +72,18 @@ export function useDiagramView(data: AppData, world: string): [DiagramView, (v: 
 }
 
 // The view as it's drawn: the Events view is drawn as the network types its routes use.
-export type DrawnView = Omit<DiagramView, "type"> & { type: Exclude<ViewType, "events"> };
+type DrawnView = Omit<DiagramView, "type"> & { type: Exclude<ViewType, "events"> };
 export function drawnView(view: DiagramView): DrawnView {
   return { ...view, type: view.type === "events" ? "network" : view.type };
 }
 
 // The events with a route, by name.
-export function journeysIn(items: Item[], world: string): WorldEvent[] {
+function journeysIn(items: Item[], world: string): WorldEvent[] {
   return items.filter((i): i is WorldEvent => i.kind === "event" && i.world === world && (i.journey?.places.length ?? 0) > 1).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // The network types the events' routes go along (each connector's type); none: every network type.
-export function networksOfEvents(items: Item[], world: string, events: string[]): string[] {
+function networksOfEvents(items: Item[], world: string, events: string[]): string[] {
   const all = linkKindsOf(items, world, "none").map((k) => k.key);
   const used = new Set(items.filter((i): i is WorldEvent => i.kind === "event" && events.includes(i.key)).flatMap((e) => e.journey?.links ?? []).map((k) => items.find((i): i is Link => i.kind === "link" && i.key === k)?.linkKind).filter((k): k is string => !!k && all.includes(k)));
   return used.size ? all.filter((k) => used.has(k)) : all;

@@ -34,7 +34,7 @@ function nameIn(items: Item[], key: string | undefined): string {
 }
 
 // "distance 11 from Kleindorf towards Heideck", "distance 0.5 of the way …", or "from Kleindorf, no distance".
-export function storedWords(items: Item[], link: Link, field?: string): string {
+function storedWords(items: Item[], link: Link, field?: string): string {
   const from = nameIn(items, link.measuredFrom);
   const towards = link.towards ? ` towards ${nameIn(items, link.towards)}` : "";
   const values = (field ? [field] : fieldsAlong(items, link.world, link.to)).map((f) => (linkValue(link, f) ? `${f} ${linkValue(link, f)}${link.fraction ? " of the way" : ""}` : "")).filter(Boolean);
@@ -76,7 +76,7 @@ async function offerStretch(items: Item[], world: string, link: Link, save: Save
 }
 
 // "on Kleindorf – Heideck: distance 1 in, 11 to Heideck (derived)", or the flag's reason.
-export function derivedWords(items: Item[], s: Sitting): string {
+function derivedWords(items: Item[], s: Sitting): string {
   if (!s.stretch) return "";
   const stretch = `${nameIn(items, s.start)} – ${nameIn(items, s.finish)}`;
   if (s.into === undefined && s.share !== undefined) return `on ${stretch}: ${num(s.share * 100)}% of the way from ${nameIn(items, s.link.measuredFrom)} (no ${s.field} known)`;

@@ -19,7 +19,7 @@ import type { Item, Thing, ThingField, ThingKind } from "../items/items";
 import { kindLine } from "./kinds";
 
 export type TemplateValue = { value: string; word?: string; from: "preset" | "template"; by: string; preset?: string };
-export type FieldValue = { value: string; word?: string; own: boolean; inherited?: TemplateValue };
+type FieldValue = { value: string; word?: string; own: boolean; inherited?: TemplateValue };
 
 function kindsOf(items: Item[]): Map<string, ThingKind> {
   return new Map(items.filter((i): i is ThingKind => i.kind === "thing-kind").map((k) => [k.key, k]));
@@ -56,7 +56,7 @@ export function presetPicked(items: Item[], thing: Thing, kind: string): string 
 }
 
 // What an item inherits for a template's field: a preset it picked, else the nearest template's value.
-export function inheritedValue(items: Item[], thing: Thing, of: string, field: string): TemplateValue | undefined {
+function inheritedValue(items: Item[], thing: Thing, of: string, field: string): TemplateValue | undefined {
   const above = templatesAbove(items, thing);
   for (const k of above) {
     const picked = presetPicked(items, thing, k.key);
@@ -162,7 +162,7 @@ export function setPresetRows(items: Item[], kind: string, preset: string, rows:
   }) }));
 }
 
-export function splitRow(id: string): [string, string] {
+function splitRow(id: string): [string, string] {
   const at = id.indexOf("|");
   return [id.slice(0, at), id.slice(at + 1)];
 }

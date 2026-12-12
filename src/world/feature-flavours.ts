@@ -39,7 +39,7 @@ export function featureFlavours(items: Item[], key: string): Feature[] {
 
 // The fields a feature offers, its parents' first, each with the feature it comes from. `hidden`: hidden
 // here, or by a flavour between (still listed, so it can be shown again).
-export type OfferedField = { of: string; field: KindField; inherited: boolean; hidden: boolean };
+type OfferedField = { of: string; field: KindField; inherited: boolean; hidden: boolean };
 export function featureFieldsOffered(items: Item[], key: string): OfferedField[] {
   const line = featureLine(items, key);
   const hiddenBelow = (of: string, id: string) => line.slice(0, line.findIndex((f) => f.key === of)).some((f) => f.fieldsHidden?.includes(id));

@@ -29,7 +29,7 @@ function kindOf(items: Item[], key: string | undefined): ThingKind | undefined {
 }
 
 // A generic template read as an item: one of that template with nothing of its own. Not stored.
-export function standIn(kind: ThingKind): Thing {
+function standIn(kind: ThingKind): Thing {
   return { key: kind.key, kind: "thing", world: kind.world, name: kind.name, kinds: [kind.key], fields: [] };
 }
 

@@ -15,7 +15,7 @@ import { genericTemplates, isGenericKey } from "../../../world/generic-items";
 
 // Items under each chosen template: those of it or of any flavour of it. With none chosen, each item under
 // its first template ("No template" last).
-export function itemsByTemplate(items: Item[], world: string, chosen: string[], filter = ""): { kind: string; name: string; things: Thing[] }[] {
+function itemsByTemplate(items: Item[], world: string, chosen: string[], filter = ""): { kind: string; name: string; things: Thing[] }[] {
   const words = filter.trim().toLowerCase();
   const things = thingsIn(items, world).filter((t) => !words || t.name.toLowerCase().includes(words)).sort((a, b) => a.name.localeCompare(b.name));
   const kinds = thingKindsIn(items, world);
@@ -31,7 +31,7 @@ export function itemsByTemplate(items: Item[], world: string, chosen: string[], 
   return none.length ? [...out, { kind: "", name: "No template", things: none }] : out;
 }
 
-export function ItemPickPopup({ items, world, title, use, current, onPick, onNew, onClose }: {
+function ItemPickPopup({ items, world, title, use, current, onPick, onNew, onClose }: {
   items: Item[]; world: string; title: string; use: string; current?: string;
   onPick: (key: string | undefined) => void; onNew?: () => void; onClose: () => void;
 }) {

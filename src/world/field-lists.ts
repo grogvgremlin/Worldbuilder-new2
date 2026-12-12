@@ -12,7 +12,7 @@ import type { FieldPackage, Item, KindField } from "../items/items";
 import { newKey } from "./world";
 
 // A field as it can be defined anywhere (a network type's field can also run each way, or measure).
-export type FieldDef = KindField & { byDirection?: boolean; measures?: boolean };
+type FieldDef = KindField & { byDirection?: boolean; measures?: boolean };
 export type KnownField = { field: FieldDef; where: string[] }; // where: the names of what has it
 
 export function fieldPackagesIn(items: Item[], world: string): FieldPackage[] {

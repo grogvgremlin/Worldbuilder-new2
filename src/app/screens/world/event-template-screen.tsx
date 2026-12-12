@@ -22,7 +22,7 @@ import { TextBox } from "./text-box";
 import { SwipeRow } from "../../swipe";
 import { useFollowersAsk } from "./followers-popup";
 
-export function newTemplate(world: string, extra: Partial<EventTemplate> = {}): EventTemplate {
+function newTemplate(world: string, extra: Partial<EventTemplate> = {}): EventTemplate {
   return { key: "", kind: "event-template", world, name: "", journey: { places: [], links: [] }, ...extra };
 }
 

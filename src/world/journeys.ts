@@ -22,7 +22,7 @@ import { alongEntryOf, alongFeatureValues, alongKey, alongName, isAlongKey } fro
 import { valueByName } from "./template-values";
 import { carriedFormulas, levelWiring, wiringFor, type CarriedPlan, type CarriedValues, type Wiring } from "./carried";
 import { neededWires, variablesRead, variableWords, type Wire } from "./journey-models";
-import { journeyLiveSetup, levelLiveSetup, slotsIn } from "./model-setup";
+import { levelLiveSetup, slotsIn } from "./model-setup";
 import { effectiveJourney } from "./event-layers";
 import { holderOf } from "./generic-items";
 import { withWorldVariables, worldSettings, type WorldSettings } from "./world-settings";
@@ -50,7 +50,7 @@ export function newEvent(items: Item[], world: string, name: string, extra: Part
 
 // The ready-made models (§5, the owner's four, with weariness three ways): copied into the world as
 // the owner's own, to change freely or copy as a start for another.
-export const READY_MADE: Omit<Model, "key" | "kind" | "world">[] = [
+const READY_MADE: Omit<Model, "key" | "kind" | "world">[] = [
   {
     name: "Places per unit time",
     about: "A set number of places reached each unit of time, however far apart they are.",
@@ -248,7 +248,7 @@ export const SOURCE_WORDS: Record<Source, string> = {
 
 // `holder`: the transport or moved item read; `parts`: how a connector's characteristic was made.
 export type InputValue = { input: string; value: number; from: Source; field?: string; holder?: string; parts?: string };
-export type JourneyFlag = { level: Level; why: string; leg?: number };
+type JourneyFlag = { level: Level; why: string; leg?: number };
 
 // One section: a stretch of the route, from one place to the next.
 export type Leg = {
@@ -279,8 +279,8 @@ export type Leg = {
 
 // How finely a stretch is worked out: slices of `size` of time or of distance, and where that was set.
 // `limit`: how long a stretch may take before it's given up on (the world's settings).
-export type Slicing = { by: "time" | "distance"; size: number; from: "event" | "model" | "world" | "default"; limit?: number };
-export const DEFAULT_SLICE = 1 / 256;
+type Slicing = { by: "time" | "distance"; size: number; from: "event" | "model" | "world" | "default"; limit?: number };
+const DEFAULT_SLICE = 1 / 256;
 
 // "1/256", "0.5", "2": a slice's size; undefined if it isn't one.
 export function readSlice(text: string | undefined): number | undefined {
@@ -314,7 +314,7 @@ function plainNumber(n: number): string {
 }
 
 // One point of a stretch as worked out: the time, the share done, and what was carried then.
-export type TrackPoint = { t: number; done: number; carried: CarriedValues };
+type TrackPoint = { t: number; done: number; carried: CarriedValues };
 
 // One stretch broken down by unit of time (owner, 12 Dec: "pop into a breakdown of an individual calc - ie
 // the generated values at the end of each calc leg/unit time"): a row on setting off, at the end of each
@@ -322,7 +322,7 @@ export type TrackPoint = { t: number; done: number; carried: CarriedValues };
 // unit, how fast then, and each carried value.
 // (owner, 12 Dec: "all the inputs by time slice as well as the result"): `env`, every name the formula
 // read then; rows at each whole unit, or at every slice (at most MAX_ROWS).
-export type BreakdownRow = { t: number; done: number; along?: number; gone?: number; speed?: number; carried: CarriedValues; env?: Record<string, number> };
+type BreakdownRow = { t: number; done: number; along?: number; gone?: number; speed?: number; carried: CarriedValues; env?: Record<string, number> };
 export const MAX_ROWS = 400;
 
 export function legBreakdown(leg: Leg, every: "unit" | "slice" = "unit"): BreakdownRow[] {
@@ -356,7 +356,7 @@ export function legBreakdown(leg: Leg, every: "unit" | "slice" = "unit"): Breakd
 }
 
 // The carried values at each place (owner, 11 Dec): as reached, and as left after any wait.
-export type CarriedAt = { place: string; index: number; arrived?: CarriedValues; left?: CarriedValues };
+type CarriedAt = { place: string; index: number; arrived?: CarriedValues; left?: CarriedValues };
 export type CarriedResult = { plan: CarriedPlan[]; at: CarriedAt[]; end?: CarriedValues };
 
 export type JourneyResult = {
@@ -732,7 +732,7 @@ function startValues(items: Item[], journey: Journey, wiring: Wiring, place: str
 }
 
 // A place on the route the journey goes straight past (owner, 12 Dec: "a traveller bypassing the town").
-export function passesBy(journey: Journey, place: string): boolean {
+function passesBy(journey: Journey, place: string): boolean {
   return (journey.stops ?? []).find((s) => s.place === place)?.interact === "no";
 }
 
@@ -846,7 +846,7 @@ function same(a: string, b: string): boolean {
 
 // The transport for one stretch: its own, else its network type's, else the trip's (owner, 9 Dec: "each
 // leg may have its own as well").
-export function transportFor(items: Item[], journey: Journey, link: Link): string | undefined {
+function transportFor(items: Item[], journey: Journey, link: Link): string | undefined {
   return stretchOf(journey, link)?.transport || networkOf(items, journey, link)?.transport || journey.transport;
 }
 
@@ -859,11 +859,11 @@ export function transportFor(items: Item[], journey: Journey, link: Link): strin
 // the feature, what a network type or item type switches off (owner, 10 Dec). `offBy`: where it was
 // switched off.
 export type StretchFeature = { id: string; key: string; name: string; where: string; values: { field: string; value: string }[]; off: boolean; offBy?: OffBy };
-export type OffBy = "here" | "all here" | "network type" | "all on the network type" | "item type" | "all on the item type";
+type OffBy = "here" | "all here" | "network type" | "all on the network type" | "item type" | "all on the item type";
 
 // What's switched off for one stretch or node: by id (here), by feature key (its network or item type),
 // or all; `skip`: what sits on it that's a node of its own (a split), left out altogether.
-export type FeaturesOff = { ids?: string[]; allHere?: boolean; keys?: string[]; allAbove?: boolean; above?: "network type" | "item type"; skip?: string[] };
+type FeaturesOff = { ids?: string[]; allHere?: boolean; keys?: string[]; allAbove?: boolean; above?: "network type" | "item type"; skip?: string[] };
 
 // `keys`: the feature and what it's a flavour of (walls off takes a gatehouse with it).
 function offReason(off: FeaturesOff, id: string, keys: string[]): OffBy | undefined {
@@ -999,7 +999,7 @@ function connectorNumber(items: Item[], journey: Journey, link: Link, direction:
 // One input's value for one stretch: the first found of the stretch, its network type, the trip, the
 // transport (this stretch's), what's moved, the connector's characteristics (this way first), the
 // model's default.
-export function inputValue(items: Item[], journey: Journey, link: Link, direction: "from to" | "to from", input: ModelInput, skip: string[] = []): InputValue | undefined {
+function inputValue(items: Item[], journey: Journey, link: Link, direction: "from to" | "to from", input: ModelInput, skip: string[] = []): InputValue | undefined {
   const fields = readsOf(input);
   const transport = transportFor(items, journey, link);
   let parts: string | undefined;
@@ -1035,7 +1035,7 @@ export function inputValue(items: Item[], journey: Journey, link: Link, directio
 }
 
 // The fields an input reads, in order: those named, else a field of its own name.
-export function readsOf(input: ModelInput): string[] {
+function readsOf(input: ModelInput): string[] {
   const named = readsNamed(input);
   return named.length ? named : [input.name];
 }
@@ -1076,7 +1076,7 @@ function lengthOf(items: Item[], journey: Journey, link: Link): InputValue | und
 }
 
 // What a connector has, for a flag saying no length was found.
-export function characteristicNames(items: Item[], link: Link): string[] {
+function characteristicNames(items: Item[], link: Link): string[] {
   return characteristicsOf(items, link, "from to").map((c) => c.name);
 }
 
@@ -1235,7 +1235,7 @@ export function timeWords(result: JourneyResult, time: number): string {
   const whole = Math.ceil(time - 1e-9);
   return Math.abs(whole - time) < 1e-9 ? `at time ${whole}` : `during time unit ${whole}`;
 }
-export const UNIT_TIME = "unit time";
+const UNIT_TIME = "unit time";
 
 // --- Building a route (owner, 9 Dec: "selected on a diagram showing the networks … built from
 // diagrams. The route is nodes plus edges.") ----------------------------------------------------------

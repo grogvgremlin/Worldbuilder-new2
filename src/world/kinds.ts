@@ -283,7 +283,7 @@ export function takesText(items: Item[], world: string, linkKind: string, end: "
 
 // How an end is named: a tree's or group's ends are inside / the container; a plain connection's
 // are its from and to ends, or either end when it runs both ways.
-export function endWord(kind: LinkKind, end: "from" | "to"): string {
+function endWord(kind: LinkKind, end: "from" | "to"): string {
   if (kind.hierarchy !== "none") return end === "from" ? "inside" : "as the container";
   if (!kind.endsDiffer) return "at either end";
   return end === "from" ? "at the from end" : "at the to end";
@@ -453,7 +453,7 @@ export function moveInOrder(items: Item[], world: string, list: { key: string; n
 // that item and everything under it in this tree, the item at the new tree's top.
 // `duplicate` (a branch; owner, 8 Dec: "independently duplicate the objects"): new items, copies of
 // the branch's, in the new tree in the same shape; the originals stay where they are.
-export type CopyLinks = "none" | "all" | { branch: string; duplicate?: boolean };
+type CopyLinks = "none" | "all" | { branch: string; duplicate?: boolean };
 
 // `derive` (a tree; owner, 2 Dec): the copy follows this tree (the branch, if one is given), storing
 // only where it differs; no links are copied.

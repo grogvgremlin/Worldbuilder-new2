@@ -11,7 +11,7 @@ import { findItems, worldOf } from "../../../world/world";
 import { iconOf } from "../../../world/kinds";
 import { recall, remember } from "./remembered";
 
-export const WORLD_TABS = [
+const WORLD_TABS = [
   { id: "diagram", label: "Diagram" },
   { id: "kinds", label: "Kinds" },
   { id: "bulk", label: "Bulk" }, // bulk updates (owner, 8 Dec)

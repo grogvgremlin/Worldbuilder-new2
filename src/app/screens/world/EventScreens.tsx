@@ -5,23 +5,20 @@
 // item: what, the route, general, network and per-stretch settings), §7 (where each value comes from),
 // §9 (what the item must show: started here, is here now, the evolution, how it adds up).
 import { Fragment, useState } from "react";
-import type { EventTemplate, Item, Journey, JourneyValue, Link, Model, ModelInput, ModelSlot, Thing, WorldEvent } from "../../../items/items";
+import type { EventTemplate, Item, Journey, Link, Model, ModelInput, WorldEvent } from "../../../items/items";
 import { follows, journeyDiffs, journeyLiveSetup, setupModels } from "../../../world/model-setup";
-import { SetupBox } from "./setup-box";
 import { JourneyGraph } from "./journey-graph-view";
 import { useRemembered } from "./remembered";
 import { routeColour } from "./events-on-diagram";
 import { SliceField } from "./slice-field";
 import { IconField, IconMark } from "./icon-look";
 import { ItemPickField } from "./item-pick-popup";
-import type { InputValue } from "../../../world/journeys";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
-import { linkKindsIn, newKey, thingsIn } from "../../../world/world";
-import { linkKindOf, plainLinks } from "../../../world/links";
-import { linkKindIs } from "../../../world/kinds";
-import { BUILT_IN, addReadyMadeModels, missingReadyMade, carriedAtTime, readsNamed, connectorsBetween, timeWords, eventsIn, modelProblems, modelsIn, newEvent, newModel, positionAt, reversedRoute, routeFromRoad, routeName, workOutJourney, legBreakdown, MAX_ROWS, readSlice, sliceWords, slicingFor, type JourneyResult, type Leg } from "../../../world/journeys";
-import { KindSettings, NetworkSettings, NodeFold, OpenName, PickField, SourceWords, StretchRow, Sub, ValueBoxes, sourceWords } from "./journey-settings";
+import { newKey, thingsIn } from "../../../world/world";
+import { plainLinks } from "../../../world/links";
+import { addReadyMadeModels, missingReadyMade, carriedAtTime, readsNamed, connectorsBetween, timeWords, eventsIn, modelProblems, modelsIn, newEvent, newModel, positionAt, reversedRoute, routeFromRoad, routeName, workOutJourney, legBreakdown, MAX_ROWS, sliceWords, slicingFor, type JourneyResult, type Leg } from "../../../world/journeys";
+import { KindSettings, NetworkSettings, NodeFold, OpenName, PickField, SourceWords, StretchRow, sourceWords } from "./journey-settings";
 import { plain, readFormula, workOut } from "../../../world/formula";
 import { SwipeRow } from "../../swipe";
 import { TextBox } from "./text-box";

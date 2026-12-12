@@ -103,7 +103,7 @@ type Drag = { key: string; dragged: string[]; moving: string[]; dx: number; dy: 
 // either open it locally … The route should also be able to be built on this local copy of the diagram by
 // laying an already constructed route out in a sidebar and being able to drag new items in and drag and
 // drop the order"): the route picked for that event, laid out in a side bar; done goes back to the card.
-export type LocalDiagram = { event: string; onDone: () => void };
+type LocalDiagram = { event: string; onDone: () => void };
 
 export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & { local?: LocalDiagram }) {
   // What's shown (owner, 28 Nov): a tree, or networks or groups, several at once.

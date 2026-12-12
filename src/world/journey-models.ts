@@ -106,14 +106,32 @@ export function openModels(items: Item[], keys: string[], seen: string[] = []): 
   for (const key of keys) {
     const m = modelOf(items, key);
     if (!m || seen.includes(key)) continue;
-    if (m.measure === "package") out.push(...openModels(items, m.has ?? [], [...seen, key]));
+    if (m.measure === "package") out.push(...openModels(items, packageKeys(m), [...seen, key]));
     else out.push(m);
   }
   return out.filter((m, n) => out.findIndex((x) => x.key === m.key) === n);
 }
 
+// What a package holds: its top box's models (the wait first, the set-up's, the list), or the earlier `has`.
+function packageKeys(m: Model): string[] {
+  if (!m.box) return m.has ?? [];
+  const inSetup: string[] = [];
+  const walk = (s: { model: string; inputs?: { model?: unknown }[] } | undefined) => {
+    if (!s) return;
+    inSetup.push(s.model);
+    for (const i of s.inputs ?? []) walk(i.model as typeof s);
+  };
+  walk(m.box.setup);
+  return [...new Set([...(m.box.waitModel ? [m.box.waitModel] : []), ...(m.box.setupFrom ? [m.box.setupFrom] : []), ...inSetup, ...(m.box.models ?? [])])];
+}
+
 // What's on a journey's list: its own, else the earlier single choices.
 export function journeyModelKeys(journey: Journey, items?: Item[]): string[] {
+  // The wait chosen in the top box first, so it's the wait used; "" (none): no wait model at all.
+  if (journey.waitModel !== undefined && journey.models) {
+    const others = (journey.models ?? []).filter((k) => !items || modelOf(items, k)?.measure !== "wait");
+    return journey.waitModel ? [journey.waitModel, ...others.filter((k) => k !== journey.waitModel)] : others;
+  }
   if (journey.models) return journey.models;
   const earlier = [journey.model, journey.waitModel, ...(journey.carried ?? []).map((c) => c.model)].filter((k): k is string => !!k);
   return items ? [...earlier, ...carriedFoundBefore(items, journey, earlier)] : earlier;

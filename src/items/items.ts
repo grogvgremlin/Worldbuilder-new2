@@ -1035,7 +1035,12 @@ export const Model = z.strictObject({
   measure: z.enum(["length", "places", "wait", "carried", "package"]),
   has: z.array(z.string()).optional(), // a package: its models and packages, in order
   splitAll: z.boolean().optional(), // a package or top model: stop at places on the way (connectors split at what sits on them, for a journey that takes it (owner, 12 Dec)
-  setup: ModelSlot.optional(), // a package: its top model and what feeds it (owner, 12 Dec: "a package should be able to prepopulate all of this info")
+  setup: ModelSlot.optional(), // earlier: a package's top model and what feeds it; now in `box`
+  // A package is exactly the event card's top box (owner, 12 Dec: "I have the top box on an event card,
+  // this is basically the packages, so let's make them equivalent"): the top model and what feeds it,
+  // the wait at places, values, stopping at places on the way, slices. The same fields as a journey's.
+  // Absent (a package from before, or a ready-made one): worked out from `has` and `setup`. event-layers.ts.
+  box: z.lazy(() => TopBox).optional(),
   // What it gives, named at the start of its formula line (owner, 12 Dec: "the output variable should be
   // named at the start of the line and parsed via an ="): "pace = speed × mud". Absent: speed (travel),
   // wait (a wait); a carried model's is `carries`. model-lines.ts.
@@ -1080,6 +1085,9 @@ export const Journey = z.strictObject({
   // all of them (10 Dec); `split`: broken at what sits on it (owner, 10 Dec), each becoming a node.
   stretches: z.array(z.strictObject({ link: z.string(), model: z.string().optional(), setup: ModelSlot.optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), split: z.union([z.boolean(), z.enum(["yes", "no"])]).optional(), noSplitAt: z.array(z.string()).optional() })).optional(),
   splitAll: z.boolean().optional(), // every connector broken at what sits on it
+  // The event template it follows (owner, 12 Dec: "this is the templates"): its lower part (what moves,
+  // transport, by network type, by item type) and, unless the event picks its own, its top box.
+  template: z.string().optional(),
   // A node's own (owner, 10 Dec: "each node should have the same treatment as each connection"): a wait
   // (overriding), else a wait model reading the node's characteristics, with values; its features
   // switched off, or all. `place` is a thing key, or an entry along a connector (along:…).
@@ -1091,7 +1099,9 @@ export const Journey = z.strictObject({
   // An item type's own (owner, 10 Dec: "each item type a setting in a section like network settings"):
   // for every node of that template (or its flavours).
   kinds: z.array(z.strictObject({ kind: z.string(), split: z.enum(["yes", "no"]).optional(), wait: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional() })).optional(),
-  waitModel: z.string().optional(), // earlier: the wait model for every node; read when `models` isn't set
+  // The wait model at places (owner, 12 Dec: one choice in the top box, so a package or template can set
+  // it and an event change it); "" for none. It goes first among the models, so it's the one used.
+  waitModel: z.string().optional(),
   // The journey's models and model packages (owner, 11 Dec: "it should just be 'add another model' (so you
   // can add as many as you want)"): one model per variable (how fast, wait, each carried value), the
   // first given wins. Absent: read from the earlier `model`, `waitModel` and `carried`.
@@ -1124,6 +1134,10 @@ export const Journey = z.strictObject({
 });
 export type Journey = z.infer<typeof Journey>;
 
+// The top box of an event card, as a package holds it (owner, 12 Dec): the journey's own top fields.
+export const TopBox = Journey.pick({ setupFrom: true, setup: true, setupFollows: true, setupDiffs: true, models: true, bindings: true, waitModel: true, values: true, splitAll: true, slice: true, sliceBy: true });
+export type TopBox = z.infer<typeof TopBox>;
+
 // An event (§6.2): something that happens in the world whether or not anything is worked out from it
 // ("Bob makes a journey"). For now with only a journey; dates and the log come with the timeline.
 export const WorldEvent = z.strictObject({
@@ -1137,8 +1151,20 @@ export const WorldEvent = z.strictObject({
 });
 export type WorldEvent = z.infer<typeof WorldEvent>;
 
-export const WORLD_KINDS = ["thing-kind", "link-kind", "feature", "thing", "link", "model", "event", "field-package"] as const;
+// An event template (owner, 12 Dec: "Then I have down to networks and items. This is the templates"):
+// the lower part of an event card (what moves, transport, by network type, by item type), with its top
+// box following a package (or set here). Its journey has no route. Events follow it. event-layers.ts.
+export const EventTemplate = z.strictObject({
+  ...common,
+  kind: z.literal("event-template"),
+  world: z.string(),
+  about: z.string().optional(),
+  journey: Journey,
+});
+export type EventTemplate = z.infer<typeof EventTemplate>;
 
-export const Item = z.discriminatedUnion("kind", [Game, Package, RaceProfile, Unit, Equipment, MagicItem, SpecialRule, Spell, Lore, SlotKind, ArmyList, CompositionRule, Patch, Source, SettingValue, Sandbox, Context, Roster, ThingKind, LinkKind, Feature, Thing, Link, Model, WorldEvent, FieldPackage]);
+export const WORLD_KINDS = ["thing-kind", "link-kind", "feature", "thing", "link", "model", "event", "event-template", "field-package"] as const;
+
+export const Item = z.discriminatedUnion("kind", [Game, Package, RaceProfile, Unit, Equipment, MagicItem, SpecialRule, Spell, Lore, SlotKind, ArmyList, CompositionRule, Patch, Source, SettingValue, Sandbox, Context, Roster, ThingKind, LinkKind, Feature, Thing, Link, Model, WorldEvent, EventTemplate, FieldPackage]);
 export type Item = z.infer<typeof Item>;
 export type ItemKind = Item["kind"];

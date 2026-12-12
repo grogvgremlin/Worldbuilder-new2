@@ -21,6 +21,7 @@
 import type { Item, Journey, Model, ModelSlot, SlotInput } from "../items/items";
 import { namesIn, readFormula, workOut } from "./formula";
 import { openModels, outputOf, variablesRead } from "./journey-models";
+import { topParent } from "./event-layers";
 
 function modelOf(items: Item[], key: string | undefined): Model | undefined {
   return key ? items.find((i): i is Model => i.kind === "model" && i.key === key) : undefined;
@@ -261,8 +262,11 @@ function poolFor(items: Item[], journey: Journey, extra: string[] = []): Model[]
   return openModels(items, [...(journey.models ?? []), ...extra]);
 }
 
-// The set-up as the package or model gives it now, brought up to date with its models.
-export function followedSetup(items: Item[], journey: Journey): ModelSlot | undefined {
+// The set-up as what it follows gives it now, brought up to date with its models: a package's or a
+// template's top box (event-layers.ts: as worked out there, with its own differences), else a plain model.
+export function followedSetup(items: Item[], journey: Journey, depth = 0): ModelSlot | undefined {
+  const parent = topParent(items, journey);
+  if (parent) return depth > 8 ? undefined : journeyLiveSetup(items, parent.journey, depth + 1);
   const origin = setupOrigin(items, journey);
   if (!origin) return undefined;
   const base = origin.measure === "package" ? setupOfPackage(items, origin) : { id: "m1", model: origin.key };
@@ -325,19 +329,19 @@ export function follows(journey: Journey): boolean {
 
 // The journey's differences from what it follows: its own list, or (a journey from before) its whole
 // set-up read as differences, so it follows from now on keeping what was set.
-export function journeyDiffs(items: Item[], journey: Journey): SetupDiff[] {
+export function journeyDiffs(items: Item[], journey: Journey, depth = 0): SetupDiff[] {
   if (journey.setupDiffs) return journey.setupDiffs;
-  const base = followedSetup(items, journey);
+  const base = followedSetup(items, journey, depth);
   return base && journey.setup ? diffsBetween(base, journey.setup, true) : [];
 }
 
 // The set-up a journey works with: followed with its differences, or (detached) its own; either brought
 // up to date with its models.
-export function journeyLiveSetup(items: Item[], journey: Journey): ModelSlot | undefined {
+export function journeyLiveSetup(items: Item[], journey: Journey, depth = 0): ModelSlot | undefined {
   if (!follows(journey)) return journey.setup ? mendSetup(items, journey.setup, poolFor(items, journey, setupModels(items, journey.setup).map((m) => m.key))) : undefined;
-  const base = followedSetup(items, journey);
+  const base = followedSetup(items, journey, depth);
   if (!base) return journey.setup;
-  const { setup } = withDiffs(base, journeyDiffs(items, journey));
+  const { setup } = withDiffs(base, journeyDiffs(items, journey, depth));
   return mendSetup(items, setup, poolFor(items, journey, setupModels(items, setup).map((m) => m.key)));
 }
 

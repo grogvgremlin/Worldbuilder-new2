@@ -36,3 +36,19 @@ describe("the graph of how it adds up", () => {
     expect(r.v1).toBeGreaterThanOrEqual(10);
   });
 });
+
+// Owner, 12 Dec: a toggle for every fixed value at once; values at the moving marker.
+describe("fixed lines and values at a time", async () => {
+  const { isFixed, valueAt } = await import("../src/world/journey-graph");
+  const series = journeyGraph(result);
+  it("a line that never changes is fixed; one that does isn't", () => {
+    expect(isFixed(series.find((s) => s.key === "in:base_speed")!)).toBe(true);
+    expect(isFixed(series.find((s) => s.key === "in:weariness")!)).toBe(false);
+  });
+  it("reads between points, and nothing during a wait", () => {
+    const w = series.find((s) => s.key === "in:weariness")!;
+    expect(valueAt(w, 0.5)).toBeCloseTo(0.5, 6);
+    expect(valueAt(w, 2.5)).toBeUndefined();
+    expect(valueAt(w, 4)).toBeCloseTo(4, 6);
+  });
+});

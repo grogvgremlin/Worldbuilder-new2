@@ -9,6 +9,7 @@ type Shape = NonNullable<IconLook["shape"]>;
 const SHAPES: { shape: Shape; name: string }[] = [
   { shape: "none", name: "None" }, { shape: "circle", name: "Circle" }, { shape: "square", name: "Square" },
   { shape: "diamond", name: "Diamond" }, { shape: "shield", name: "Shield" }, { shape: "pin", name: "Pin" },
+  { shape: "triangle", name: "Triangle" }, { shape: "hexagon", name: "Hexagon" },
 ];
 
 // The stored icons, in groups: picked with one tap; anything else can be typed.
@@ -27,6 +28,9 @@ function shapePath(shape: Shape, cx: number, cy: number, r: number): string | un
     case "diamond": return `M${cx},${cy - r * 1.25}L${cx + r * 1.25},${cy}L${cx},${cy + r * 1.25}L${cx - r * 1.25},${cy}z`;
     case "shield": return `M${cx - r},${cy - r}h${2 * r}v${r * 0.8}C${cx + r},${cy + r * 0.6} ${cx + r * 0.4},${cy + r} ${cx},${cy + r * 1.3}C${cx - r * 0.4},${cy + r} ${cx - r},${cy + r * 0.6} ${cx - r},${cy - r * 0.2}z`;
     case "pin": return `M${cx},${cy + r * 1.6}C${cx - r * 0.5},${cy + r * 0.8} ${cx - r},${cy + r * 0.4} ${cx - r},${cy - r * 0.1}A${r},${r} 0 1 1 ${cx + r},${cy - r * 0.1}C${cx + r},${cy + r * 0.4} ${cx + r * 0.5},${cy + r * 0.8} ${cx},${cy + r * 1.6}z`;
+    // Owner, 12 Dec: "the circle dot becomes a triangle dot". Centred on its middle, a little larger to match.
+    case "triangle": return `M${cx},${cy - r * 1.35}L${cx + r * 1.25},${cy + r * 0.85}L${cx - r * 1.25},${cy + r * 0.85}z`;
+    case "hexagon": return `M${cx - r * 1.1},${cy}L${cx - r * 0.55},${cy - r * 0.95}L${cx + r * 0.55},${cy - r * 0.95}L${cx + r * 1.1},${cy}L${cx + r * 0.55},${cy + r * 0.95}L${cx - r * 0.55},${cy + r * 0.95}z`;
     default: return undefined;
   }
 }

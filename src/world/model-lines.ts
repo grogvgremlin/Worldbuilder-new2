@@ -1,0 +1,75 @@
+// A model's formula as one line, its output named first (owner, 12 Dec: "The hardcode values are
+// confusing - 'How fast' shouldn't really be there. I feel like the output variable should be named at the
+// start of the line and parsed via an ="): "pace = max(lowest, speed - slowing * weariness)".
+// And the names a formula can use, for the side bar and the autocomplete at the cursor (owner, 12 Dec:
+// "possible inputs being inputs and output variables that are used in other models").
+// Build log "12 Dec 2026: World — a model's formula line, its names to hand".
+
+import type { Item, Model } from "../items/items";
+import { BUILT_IN, modelsIn } from "./journeys";
+import { carriedNamesIn } from "./carried";
+
+const WORD = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+// What a model gives, by name: its own (`output`), a carried model's value, else speed (travel) or wait.
+export function outputOf(model: Model): string {
+  if (model.measure === "carried") return model.carries?.trim() || "";
+  if (model.output?.trim()) return model.output.trim();
+  return model.measure === "wait" ? "wait" : model.measure === "package" ? "" : "speed";
+}
+
+// "pace = speed * 2" → pace, "speed * 2". The first "=" that isn't part of <=, >=, == or != splits it;
+// none: all formula, the output as it was. A name that isn't one plain word is a problem.
+export function readLine(text: string): { output?: string; formula: string; problem?: string } {
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== "=") continue;
+    const before = text[i - 1];
+    const after = text[i + 1];
+    if (before === "<" || before === ">" || before === "!" || before === "=" || after === "=") continue;
+    const output = text.slice(0, i).trim();
+    const formula = text.slice(i + 1).trim();
+    if (!output) return { formula };
+    if (!WORD.test(output)) return { output, formula, problem: `"${output}" isn't one word: name what it gives with letters, digits and _ (pace, speed_on_mud).` };
+    return { output, formula };
+  }
+  return { formula: text.trim() };
+}
+
+export function writeLine(model: Model): string {
+  const out = outputOf(model);
+  return out ? `${out} = ${model.rate}` : model.rate;
+}
+
+export type NameToHand = { name: string; note: string; group: "Its inputs" | "Built in" | "Carried values" | "Other models' inputs" | "Other models give" };
+
+// The names a model's formula can read, and others it might want, in groups: its inputs; t, length (and
+// for a carried model wait and itself); the carried values (any model reads them); the inputs other
+// models name (to use the same name, so one value on the journey feeds both); what other models give
+// (said so: only a carried value is read by another model).
+export function namesToHand(items: Item[], world: string, model: Model): NameToHand[] {
+  const out: NameToHand[] = [];
+  const add = (n: NameToHand) => n.name && !out.some((o) => o.name === n.name) && out.push(n);
+  for (const i of model.inputs) add({ name: i.name, note: i.about ?? (i.default ? `default ${i.default}` : "an input"), group: "Its inputs" });
+  for (const b of BUILT_IN) add({ name: b.name, note: b.about, group: "Built in" });
+  if (model.measure === "carried") {
+    add({ name: "wait", note: "how long the stop is (waiting)", group: "Built in" });
+    if (model.carries?.trim()) add({ name: model.carries.trim(), note: "itself, as it stood", group: "Built in" });
+  }
+  const others = modelsIn(items, world).filter((m) => m.key !== model.key && m.measure !== "package");
+  for (const name of carriedNamesIn(items, world)) {
+    const by = others.filter((m) => m.measure === "carried" && m.carries?.trim() === name).map((m) => m.name);
+    add({ name, note: `carried${by.length ? `, by ${by.join(", ")}` : ""}`, group: "Carried values" });
+  }
+  for (const m of others) for (const i of m.inputs) add({ name: i.name, note: `an input of ${m.name}${i.about ? `: ${i.about}` : ""}`, group: "Other models' inputs" });
+  for (const m of others) {
+    const o = outputOf(m);
+    if (o) add({ name: o, note: `given by ${m.name} (read by the journey, not by other models)`, group: "Other models give" });
+  }
+  return out;
+}
+
+// The name being typed at the cursor, if any: where it starts and what's typed.
+export function nameAt(text: string, at: number): { from: number; typed: string } | undefined {
+  const m = text.slice(0, at).match(/[A-Za-z_][A-Za-z0-9_]*$/);
+  return m ? { from: at - m[0].length, typed: m[0] } : undefined;
+}

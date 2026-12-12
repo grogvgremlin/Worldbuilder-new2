@@ -37,7 +37,7 @@ import { addJourneyModel, fixClash, journeyModelKeys, journeyPool, outputClash, 
 import { derivedSetup, JourneyModels } from "./journey-models-fold";
 import { useFollowersAsk } from "./followers-popup";
 import { worldSettings, worldVariableNames } from "../../../world/world-settings";
-import { sameTemplates as sameTemplatesIn, differsHere, effectiveJourney, linkedToTemplate, ownPatch, packageJourney, templateJourneyFrom, templateOf, templatesIn, TOP_FIELDS } from "../../../world/event-layers";
+import { sameTemplates as sameTemplatesIn, copyToTemplate, ownOverTemplate, differsHere, effectiveJourney, linkedToTemplate, ownPatch, packageJourney, templateJourneyFrom, templateOf, templatesIn, TOP_FIELDS } from "../../../world/event-layers";
 
 // --- The lists, under Kinds → Events --------------------------------------------------------------
 
@@ -406,7 +406,31 @@ function ModelTry({ model }: { model: Model }) {
 export function EventScreen({ data, nav, eventKey, world, draft: given, startEditing, holder }: { data: AppData; nav: Nav; eventKey?: string; world?: string; draft?: Partial<WorldEvent>; startEditing?: boolean; holder?: object }) {
   const [draft] = useState<WorldEvent | undefined>(() => (eventKey ? undefined : newEvent(data.items, world ?? "", "", { journey: { places: [], links: [] }, ...given })));
   const { item: event, isDraft, change } = useDraftCard<WorldEvent>(data, nav, eventKey, draft, "event", undefined, holder);
-  const { editing, bar } = useCardEdit(data, isDraft, startEditing, eventKey, () => nav.back());
+  const followers = useFollowersAsk(data);
+  // Copied up to its template (owner, 12 Dec: "give the option to port to the template - if update is
+  // clicked then flag existing links, and ask to update or detach"): the template takes the event's ◆, the
+  // event follows it with nothing of its own there, and every other follower is asked (followers-popup.tsx).
+  const copyUp = async () => {
+    const now = data.items.find((i): i is WorldEvent => i.kind === "event" && i.key === eventKey);
+    const done = now?.journey && copyToTemplate(data.items, now.journey);
+    if (!now || !done) return;
+    const before = data.items;
+    const after = before.map((i) => (i.key === done.template.key ? done.template : i.key === now.key ? { ...now, journey: done.journey } : i));
+    await data.setItems(after);
+    await followers.ask(done.template.name, done.template.key, before, after, now.key);
+  };
+  // At Save: changed what it sets over its template in this edit? Offer to copy it up.
+  const offerCopyUp = async (before: Item[]) => {
+    const was = before.find((i): i is WorldEvent => i.kind === "event" && i.key === eventKey);
+    const now = data.items.find((i): i is WorldEvent => i.kind === "event" && i.key === eventKey);
+    const t = templateOf(data.items, now?.journey?.template);
+    if (!now?.journey || !t) return;
+    const fields = ownOverTemplate(data.items, now.journey);
+    const changed = fields.filter((f) => JSON.stringify(now.journey![f]) !== JSON.stringify(was?.journey?.[f]));
+    if (!changed.length) return;
+    if (confirm(`${now.name} now sets ${changed.map(fieldWords).join(", ")} over the template ${t.name}.\n\nOK: copy it to ${t.name} as well (the other events following ${t.name} are then asked: update or detach).\nCancel: keep it on this event only (◆).`)) await copyUp();
+  };
+  const { editing, bar } = useCardEdit(data, isDraft, startEditing, eventKey, () => nav.back(), undefined, offerCopyUp);
   if (!event) return <p className="hint">This event isn't in the world any more.</p>;
   const j = event.journey;
   const setJourney = (patch: Partial<Journey>) => change({ journey: { ...(j ?? { places: [], links: [] }), ...patch } });
@@ -422,7 +446,7 @@ export function EventScreen({ data, nav, eventKey, world, draft: given, startEdi
       {!j ? (
         <Locked editing={editing}><div className="buttons"><button onClick={() => setJourney({})}>+ A journey</button></div></Locked>
       ) : (
-        <JourneyPart data={data} nav={nav} event={event} journey={j} set={setJourney} editing={editing} holder={isDraft ? holder : undefined} />
+        <JourneyPart data={data} nav={nav} event={event} journey={j} set={setJourney} editing={editing} holder={isDraft ? holder : undefined} copyUp={isDraft ? undefined : copyUp} />
       )}
       {/* A wiki section as everything else has (owner, 12 Dec). */}
       <CardFold card="event" id="wiki" title="Wiki entry" big>
@@ -430,11 +454,18 @@ export function EventScreen({ data, nav, eventKey, world, draft: given, startEdi
           <TextBox multiline className="description-box" value={event.description ?? ""} placeholder="Its entry: what happened, who was there, what came of it…" onSave={(v) => change({ description: v || undefined })} />
         ) : event.description ? <div className="description">{event.description}</div> : <p className="sub">No entry yet: Edit to write one.</p>}
       </CardFold>
+      {followers.popup}
     </article>
   );
 }
 
-function JourneyPart({ data, nav, event, journey: own, set: setStored, editing, holder }: { data: AppData; nav: Nav; event: WorldEvent; journey: Journey; set: (patch: Partial<Journey>) => void; editing: boolean; holder?: object }) {
+// A field of the journey in words, for the offer to copy up.
+function fieldWords(f: keyof Journey): string {
+  const words: Partial<Record<keyof Journey, string>> = { what: "what moves", transport: "the transport", networks: "by network type", kinds: "by item type", values: "values", waitModel: "the wait at places", splitAll: "stops on the way", slice: "the slice", sliceBy: "what's sliced", models: "models", setup: "the set-up", setupDiffs: "the set-up", setupFrom: "the package", bindings: "the set-up" };
+  return words[f] ?? String(f);
+}
+
+function JourneyPart({ data, nav, event, journey: own, set: setStored, editing, holder, copyUp }: { data: AppData; nav: Nav; event: WorldEvent; journey: Journey; set: (patch: Partial<Journey>) => void; editing: boolean; holder?: object; copyUp?: () => Promise<void> }) {
   const world = event.world;
   // Read as worked out through its template and package (event-layers.ts); a change is kept as the
   // event's own difference from them (the same as above isn't kept, so it goes on following).
@@ -458,7 +489,7 @@ function JourneyPart({ data, nav, event, journey: own, set: setStored, editing, 
     <>
       <CardFold card="event" id="journey-what" title="The journey" startOpen>
         {/* The template it follows (owner, 12 Dec: "this is the templates"): its lower part and top box. */}
-        <TemplatePick data={data} nav={nav} world={world} own={own} set={setStored} editing={editing} />
+        <TemplatePick data={data} nav={nav} world={world} own={own} set={setStored} editing={editing} copyUp={copyUp} />
         {/* Those that can move, and the transports, first (owner, 10 Dec); "+ New…" makes one and picks it. */}
         {/* A button beside each to build one (owner, 11 Dec: "needs to have a build item next to it"). */}
         <ItemPickField items={data.items} nav={nav} world={world} label={`${differsHere(data.items, own, "what") ? "◆ " : ""}What moves`} use="what" editing={editing} value={j.what} none="(nothing chosen)" set={(what) => set({ what })} onNew={newMover} />
@@ -504,7 +535,7 @@ function JourneyPart({ data, nav, event, journey: own, set: setStored, editing, 
 // The template an event follows (owner, 12 Dec), with Open; Save as a template… makes one from the event as
 // it works out, and offers to link to it (owner: "an event should have the ability to do the same for a
 // template"). Choosing one keeps what the event sets itself, as its differences.
-function TemplatePick({ data, nav, world, own, set, editing }: { data: AppData; nav: Nav; world: string; own: Journey; set: (patch: Partial<Journey>) => void; editing: boolean }) {
+function TemplatePick({ data, nav, world, own, set, editing, copyUp }: { data: AppData; nav: Nav; world: string; own: Journey; set: (patch: Partial<Journey>) => void; editing: boolean; copyUp?: () => Promise<void> }) {
   const templates = templatesIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
   const choose = (key: string | undefined) => {
     const t = templateOf(data.items, key);
@@ -525,6 +556,9 @@ function TemplatePick({ data, nav, world, own, set, editing }: { data: AppData; 
       {sameTemplatesIn(data.items, own, world).map((t) => (
         <p key={t.key} className="sub same-as">The same as the template {t.name}. {editing && <button className="link" onClick={() => set(linkedToTemplate(t.key))}>Link to it</button>}</p>
       ))}
+      {copyUp && own.template && ownOverTemplate(data.items, own).length > 0 && (
+        <p className="sub">◆ Sets {[...new Set(ownOverTemplate(data.items, own).map(fieldWords))].join(", ")} over the template. {editing && <button className="link" onClick={() => void copyUp()}>Copy to the template…</button>}</p>
+      )}
       {editing && <div className="buttons"><button className="link" onClick={saveAsTemplate}>Save as a template…</button></div>}
     </>
   );

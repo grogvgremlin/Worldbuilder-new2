@@ -9,7 +9,7 @@ import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
 import { addReadyMadeModels, modelsIn, workOutJourney } from "../src/world/journeys";
 import { journeyLiveSetup, setSlotInput, setupOfPackage } from "../src/world/model-setup";
-import { applyChoice, hasDifferences, differsHere, effectiveJourney, followersOf, linkedToPackage, linkedToTemplate, lowerOf, ownPatch, samePackages, sameTemplates, templateJourneyFrom, topBoxOf } from "../src/world/event-layers";
+import { applyChoice, copyToTemplate, ownOverTemplate, hasDifferences, differsHere, effectiveJourney, followersOf, linkedToPackage, linkedToTemplate, lowerOf, ownPatch, samePackages, sameTemplates, templateJourneyFrom, topBoxOf } from "../src/world/event-layers";
 
 const W = "mine";
 const key = (name: string) => `${W}.thing.${name}`;
@@ -237,5 +237,48 @@ describe("when a package or template changes, each follower as chosen (owner, 12
     const was = applyChoice(w.items, t, pkg.key, "as-it-was") as EventTemplate;
     expect(was.journey.setupFrom).toBeUndefined();
     expect([was.journey.slice, was.journey.what]).toEqual(["1/16", key("bob")]);
+  });
+});
+
+describe("an event's differences copied up to its template (owner, 12 Dec: 'give the option to port to the template')", () => {
+  it("the template takes what moves, a network type's change, values and a slice; the event follows it, the same", () => {
+    const w = world();
+    const pkg = boxed(w);
+    const t = template(w, pkg.key);
+    const j = w.journey({ template: t.key, what: key("hof"), networks: [{ networkType: w.road, split: "no" }], values: [{ input: "rest", value: "3" }], slice: "1/4" });
+    expect(ownOverTemplate(w.items, j)).toEqual(["what", "networks", "values", "slice"]);
+    const before = effectiveJourney(w.items, j);
+    const end = workOutJourney(w.items, j).end;
+    const done = copyToTemplate(w.items, j)!;
+    const after = replace(w.items, done.template);
+    expect(ownOverTemplate(after, done.journey)).toEqual([]);
+    expect(done.journey.template).toBe(t.key);
+    // The template still follows its package, keeping only what differs from it.
+    expect(done.template.journey.setupFrom).toBe(pkg.key);
+    expect(done.template.journey.values).toEqual([{ input: "rest", value: "3" }]);
+    expect(done.template.journey.waitModel).toBeUndefined();
+    const eff = effectiveJourney(after, done.journey);
+    expect([eff.what, eff.networks, eff.values, eff.slice]).toEqual([before.what, before.networks, before.values, before.slice]);
+    expect(workOutJourney(after, done.journey).end).toBeCloseTo(end!, 6);
+  });
+
+  it("an event with its own package: only its lower part goes up; its package stays its own", () => {
+    const w = world();
+    const pkg = boxed(w);
+    const t = template(w, pkg.key);
+    const vanilla = w.model("Speed (vanilla)").key;
+    const j = w.journey({ template: t.key, setupFrom: vanilla, transport: key("hof") });
+    expect(ownOverTemplate(w.items, j)).toEqual(["transport"]);
+    const done = copyToTemplate(w.items, j)!;
+    expect([done.template.journey.transport, done.template.journey.setupFrom]).toEqual([key("hof"), pkg.key]);
+    expect([done.journey.transport, done.journey.setupFrom]).toEqual([undefined, vanilla]);
+  });
+
+  it("nothing of its own, or no template: nothing to copy", () => {
+    const w = world();
+    const pkg = boxed(w);
+    const t = template(w, pkg.key);
+    expect(copyToTemplate(w.items, w.journey({ template: t.key }))).toBeUndefined();
+    expect(copyToTemplate(w.items, w.journey({ what: key("hof") }))).toBeUndefined();
   });
 });

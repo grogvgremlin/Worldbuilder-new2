@@ -26,6 +26,7 @@ import { containersGoingWith, join, joinPairs, linkKindStyle, plainLinks as conn
 import { ScopePanel } from "./scope-panel";
 import { RouteSidebar } from "./route-sidebar";
 import { EventDots, eventRuns, EventsKey, EventsSlider, placesOfRuns, type Geometry } from "./events-on-diagram";
+import { worldSettings } from "../../../world/world-settings";
 import { groupOutlines, treeOutlines, type Outline } from "../../../world/outlines";
 import { colourOf } from "./area-colours";
 import { OverlayList, OverlayMenu, type OverlayRow, type OverlaySet } from "./overlays";
@@ -1526,8 +1527,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
           />
         ) : <p className="hint">Choose what to show above.</p>
       ) : <>
-      {eventsView && <EventsSlider runs={runs} t={eventsT} set={setEventsT} />}
-      {eventsView && <EventsKey runs={runs} t={eventsT} geometry={eventGeometry} nameOf={thingNamed} />}
+      {eventsView && <EventsSlider runs={runs} t={eventsT} set={setEventsT} settings={worldSettings(data.items, world)} />}
       {emptyView && <p className="hint">Nothing chosen: tick {dview.type === "network" ? "network types" : "groups"} to show in the list above.</p>}
       {network && boxes.length === 0 && <p className="hint">Nothing in this network yet: bring items in from Out of scope (drag one onto another to connect them), or connect two with Connect.</p>}
       {/* What's selected, in a bar of its own that keeps its height (owner, 26 Nov: the Group button
@@ -1687,6 +1687,14 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
         )}
       </div>
       <div className="side-column">
+        {/* At the side, not above (owner, 12 Dec: "on diagram maybe sidebar the key rather than at the top -
+            a lot of journeys would become an issue"); below the diagram on a phone. */}
+        {eventsView && runs.length > 0 && (
+          <section className="events-key-side">
+            <h3 className="label">Events · {runs.length}</h3>
+            <EventsKey runs={runs} t={eventsT} geometry={eventGeometry} nameOf={thingNamed} />
+          </section>
+        )}
         {scopeShown && tree && (
           <ScopePanel data={data} world={world} things={outsideShown} inTree={restOfTree} network={network} into={groupView ? intoChoice : undefined} selected={scopePicked} onSelect={setScopePicked} onOpen={(key) => nav.open({ name: "place", key })} onBringIn={(keys) => bringIn(keys, null, null)} onCarry={startCarry} />
         )}

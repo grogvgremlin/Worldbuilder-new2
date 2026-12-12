@@ -14,6 +14,7 @@ import { workOutJourney, type JourneyResult, type Leg } from "../../../world/jou
 import { JourneyDot } from "./EventScreens";
 import { onCurve, type Curve } from "./link-lines";
 import { IconPreview } from "./icon-look";
+import { playSpeeds, playSteps, playTick, type WorldSettings } from "../../../world/world-settings";
 import { useRemembered } from "./remembered";
 
 export type EventRun = { event: WorldEvent; result: JourneyResult; places: string[] };
@@ -21,8 +22,6 @@ type Point = { x: number; y: number };
 export type Geometry = { centreOf: (place: string) => Point | undefined; curveOf: (link: string) => Curve | undefined };
 
 const DEFAULT_DOT = "#f2c200";
-const STEPS = [1, 2, 5, 10];
-const SPEEDS = [0.5, 1, 1.5, 2, 4, 8];
 
 // Each event shown, worked out.
 export function eventRuns(items: Item[], keys: string[]): EventRun[] {
@@ -143,13 +142,17 @@ export function EventsKey({ runs, t, geometry, nameOf }: { runs: EventRun[]; t: 
   );
 }
 
-// One slider for every event shown, with play at a speed: 1× is the base tick, in units of time a second
-// (owner, 12 Dec), remembered on this device.
-export function EventsSlider({ runs, t, set }: { runs: EventRun[]; t: number; set: (t: number) => void }) {
+// One slider for every event shown, with play at a speed: 1× is the world's tick, in units of time a second
+// (owner, 12 Dec). The speeds, the steps and the tick are the world's settings ("the values of speed
+// multipliers is settings … likewise the time steps"); the speed picked is remembered on this device.
+export function EventsSlider({ runs, t, set, settings }: { runs: EventRun[]; t: number; set: (t: number) => void; settings: WorldSettings }) {
   const end = lastTime(runs);
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useRemembered<number>("events-speed", 1);
-  const [tick, setTick] = useRemembered<number>("events-tick", 1);
+  const speeds = playSpeeds(settings);
+  const steps = playSteps(settings);
+  const tick = playTick(settings);
+  const [picked, setSpeed] = useRemembered<number>("events-speed", 1);
+  const speed = speeds.includes(picked) ? picked : 1;
   const now = useRef(t);
   now.current = t;
   useEffect(() => {
@@ -179,15 +182,15 @@ export function EventsSlider({ runs, t, set }: { runs: EventRun[]; t: number; se
       <div className="events-slider-row">
         {/* Step by whole units of time (owner, 12 Dec: "fwd 1 unit, fwd 2 units etc"). */}
         <nav className="segments small" aria-label="Step">
-          {[...STEPS].reverse().map((d) => <button key={-d} aria-label={`Back ${d}`} disabled={t <= 0} onClick={() => (setPlaying(false), set(Math.max(0, t - d)))}>−{d}</button>)}
-          {STEPS.map((d) => <button key={d} aria-label={`Forward ${d}`} disabled={t >= end} onClick={() => (setPlaying(false), set(Math.min(end, t + d)))}>+{d}</button>)}
+          {[...steps].reverse().map((d) => <button key={-d} aria-label={`Back ${d}`} disabled={t <= 0} onClick={() => (setPlaying(false), set(Math.max(0, t - d)))}>−{d}</button>)}
+          {steps.map((d) => <button key={d} aria-label={`Forward ${d}`} disabled={t >= end} onClick={() => (setPlaying(false), set(Math.min(end, t + d)))}>+{d}</button>)}
         </nav>
       </div>
       <div className="events-slider-row">
         <nav className="segments small" aria-label="Speed">
-          {SPEEDS.map((x) => <button key={x} className={speed === x ? "on" : ""} onClick={() => setSpeed(x)}>{x}×</button>)}
+          {speeds.map((x) => <button key={x} className={speed === x ? "on" : ""} onClick={() => setSpeed(x)}>{x}×</button>)}
         </nav>
-        <label className="sub events-tick">1× = <input type="number" min={0.01} step="any" value={tick} aria-label="Units of time a second at 1×" onChange={(e) => Number(e.target.value) > 0 && setTick(Number(e.target.value))} /> unit{tick === 1 ? "" : "s"} of time a second</label>
+        <span className="sub events-tick">1× = {tick} unit{tick === 1 ? "" : "s"} of time a second (World → Settings)</span>
       </div>
     </div>
   );

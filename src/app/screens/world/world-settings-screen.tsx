@@ -55,6 +55,25 @@ export function WorldSettingsScreen({ data, world, save }: { data: AppData; worl
         <span className="label">Give up on a stretch after</span>
         <span><TextBox className="field-box" value={s.giveUp} placeholder="10000" onSave={(v) => put({ giveUp: v.trim() || STARTING_SETTINGS.giveUp })} /> <span className="sub">units of time (a speed that stays at 0 never arrives)</span></span>
       </div>
+      <h2>Playing events on the Diagram</h2>
+      <p className="sub">The buttons under the Diagram's time slider. 1× is always there.</p>
+      <div className="field">
+        <span className="label">Speeds</span>
+        <span><TextBox className="field-box" value={s.speeds.join(", ")} placeholder="0.5, 2, 3" onSave={(v) => put({ speeds: listOf(v) })} /> <span className="sub">× (e.g. 0.5, 2, 3)</span></span>
+      </div>
+      <div className="field">
+        <span className="label">Steps back and forward</span>
+        <span><TextBox className="field-box" value={s.steps.join(", ")} placeholder="1, 2, 5, 10" onSave={(v) => put({ steps: listOf(v) })} /> <span className="sub">units of time</span></span>
+      </div>
+      <div className="field">
+        <span className="label">1× is</span>
+        <span><TextBox className="field-box slice-size" value={s.tick} placeholder="1" onSave={(v) => put({ tick: v.trim() || STARTING_SETTINGS.tick })} /> <span className="sub">units of time a second</span></span>
+      </div>
     </>
   );
+}
+
+// "0.5, 2, 3" as a list ("1" left out: it's always there).
+function listOf(text: string): string[] {
+  return text.split(",").map((x) => x.trim()).filter((x) => x && x !== "1");
 }

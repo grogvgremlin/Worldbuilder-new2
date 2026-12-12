@@ -6,6 +6,7 @@
 // the same settings as the route's places ("each node should have the same treatment as each
 // connection"). Core: src/world/journeys.ts.
 
+import { routeColour } from "./events-on-diagram";
 import type { ReactNode } from "react";
 import type { Item, Journey, JourneyValue, Link, Model, ModelSlot } from "../../../items/items";
 import type { CarriedPlan } from "../../../world/carried";
@@ -197,7 +198,7 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
   const done = legs.every((l) => l.start !== undefined && l.end !== undefined);
   const time = done && legs.length ? legs[legs.length - 1].end! - legs[0].start! : undefined;
   return (
-    <div className={"route-stretch" + (linkKey ? "" : " gap")}>
+    <div className={"route-stretch" + (linkKey ? "" : " gap")} style={{ borderLeftColor: routeColour(j) }}>
       <Locked editing={editing}>
         <select value={linkKey} onChange={(e) => setLink(n, e.target.value)}>
           <option value="">(no connector: a gap)</option>

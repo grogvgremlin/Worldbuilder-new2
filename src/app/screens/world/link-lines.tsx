@@ -184,8 +184,15 @@ function bend(a: Point, b: Point, offset: number, bulge?: Point) {
   return { control, point, tangent: { x: dx / length, y: dy / length } };
 }
 
+// Each connector's curve as drawn, by link key: from its `from` end (a) to its `to` end (b), bent by c.
+export type Curve = { a: Point; c: Point; b: Point };
+export function curvesByLink(lines: LinkLine[], k: number, gap = 10, bulge?: Point): Map<string, Curve> {
+  const shapes = lineShapes(lines, k, gap, bulge);
+  return new Map(lines.map((l) => [l.link.key, { a: l.a, c: shapes.get(l)!.control, b: l.b }]));
+}
+
 // A point on the quadratic curve a → b (control c), t from 0 at a to 1 at b.
-function onCurve(a: Point, c: Point, b: Point, t: number): Point {
+export function onCurve(a: Point, c: Point, b: Point, t: number): Point {
   const u = 1 - t;
   return { x: u * u * a.x + 2 * u * t * c.x + t * t * b.x, y: u * u * a.y + 2 * u * t * c.y + t * t * b.y };
 }

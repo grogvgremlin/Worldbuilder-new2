@@ -590,6 +590,19 @@ export type KindField = z.infer<typeof KindField>;
 export const OwnFieldDef = KindField.extend({ of: z.string().optional(), copy: z.string().optional(), byDirection: z.boolean().optional() });
 export type OwnFieldDef = z.infer<typeof OwnFieldDef>;
 
+// One icon look for everything that has an icon (owner, 12 Dec: "Shape, fill colour, border and
+// colour; simple prestored icons (eg the pins, fortress, crowns); upload your own (still to be done).
+// Again, single pop up"). The symbol is a letter or emoji, typed or picked from the stored ones; the
+// rest is the mark it sits on. Absent fields: no shape (the symbol alone), the app's colours.
+export const IconLook = z.strictObject({
+  symbol: z.string().optional(),
+  shape: z.enum(["none", "circle", "square", "diamond", "shield", "pin"]).optional(),
+  colour: z.string().optional(), // the fill
+  border: z.string().optional(), // the border's colour
+  line: z.enum(["none", "thin", "thick"]).optional(), // the border's weight; absent: thin
+});
+export type IconLook = z.infer<typeof IconLook>;
+
 export const ThingKind = z.strictObject({
   ...common,
   kind: z.literal("thing-kind"),
@@ -598,6 +611,7 @@ export const ThingKind = z.strictObject({
   // parent's fields too, and whatever expects the parent accepts it, even one added later.
   flavourOf: z.string().optional(), // the parent kind's key
   icon: z.string().optional(), // a symbol or emoji, shown on the Diagram and in lists
+  look: IconLook.omit({ symbol: true }).optional(), // the mark the icon sits on (shape, fill, border)
   fields: z.array(KindField), // the fields offered on a thing of this kind
   about: z.string().optional(),
   // A kind is a template (owner, 5 Dec): features, presets and packages activated on it reach its
@@ -805,6 +819,7 @@ export const Thing = z.strictObject({
   world: z.string(),
   kinds: z.array(z.string()), // thing-kind keys; several allowed (Nuln: settlement + polity)
   icon: z.string().optional(), // overrides its kind's icon
+  look: IconLook.omit({ symbol: true }).optional(), // overrides its kind's mark
   colour: z.string().optional(), // its outline on the Diagram ("#2f6f8f"); blank: by depth
   // What it is as a container (owner, 30 Nov: one of none, tree, group or link container): "tree" may
   // hold in several trees (different views of the same thing); a group or a link container by one
@@ -1084,8 +1099,9 @@ export const Journey = z.strictObject({
   setup: ModelSlot.optional(),
   setupFrom: z.string().optional(),
   // The dot that shows where it is on the slider's line and the diagram (owner, 12 Dec: "make the slider dot
-  // icon configurable"): a symbol (a letter or emoji) on it, and its colour.
-  dot: z.strictObject({ symbol: z.string().optional(), colour: z.string().optional() }).optional(),
+  // icon configurable"): the same icon look as items (owner, 12 Dec: "the same functionality as item …
+  // template & card icon"). Absent shape: a circle.
+  dot: IconLook.optional(),
 });
 export type Journey = z.infer<typeof Journey>;
 

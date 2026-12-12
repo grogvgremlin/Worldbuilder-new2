@@ -26,6 +26,7 @@ import { BulkScreen } from "./BulkScreen";
 import { linkKindStyle } from "../../../world/links";
 import { worldTab } from "./Trail";
 import { directionOf, inOrder, linkKindTree, moveInOrder, removeLinkKind } from "../../../world/kinds";
+import { KindLead } from "./icon-look";
 
 export function WorldScreen({ data, nav, worldKey }: { data: AppData; nav: Nav; worldKey: string }) {
   // Which section is open: chosen in the World bar (src/app/screens/world/Trail.tsx), read here.
@@ -247,7 +248,7 @@ function ItemKindRow({ data, nav, world, save, kind: k, siblings, depth, onRemov
         {flavours.length > 0 ? <button className="twisty" aria-label={open ? "Fold" : "Unfold"} onClick={() => setOpen(!open)}>{open ? "▾" : "▸"}</button> : <span className="twisty-space" />}
         <SwipeRow action="Remove" onAction={() => onRemove(k.key, k.name)}>
           <button onClick={() => nav.open({ name: "thing-kind", key: k.key })}>
-            <span className="title"><span className="kind-lead">{k.icon ?? "•"}</span>{depth > 0 ? "↳ " : ""}{k.name}{k.flavourOf && <FromMark name={data.items.find((i) => i.key === k.flavourOf)?.name} />}{k.tucked ? <span className="sub"> · tucked away</span> : null}</span>
+            <span className="title"><KindLead icon={k.icon} look={k.look} />{depth > 0 ? "↳ " : ""}{k.name}{k.flavourOf && <FromMark name={data.items.find((i) => i.key === k.flavourOf)?.name} />}{k.tucked ? <span className="sub"> · tucked away</span> : null}</span>
             <span className="sub">{[flavours.length ? `${flavours.length} flavour${flavours.length === 1 ? "" : "s"}` : "", k.about, k.fields.map((f) => f.name).join(", ")].filter(Boolean).join(" · ") || (depth > 0 ? "its parent's fields" : "no fields yet")}</span>
           </button>
         </SwipeRow>

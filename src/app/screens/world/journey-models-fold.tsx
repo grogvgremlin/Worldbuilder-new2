@@ -15,7 +15,7 @@ import type { Choice } from "../../../world/movers";
 import { addReadyMadeModels, missingReadyMade, modelsIn, type JourneyResult } from "../../../world/journeys";
 import { bindJourneyModel, groupOrder, HOW_FAST, JOURNEY, journeyModelKeys, modelGroups, outputOf, PACKAGES, WAIT, type Wire } from "../../../world/journey-models";
 import { diffsBetween, followedSetup, follows, journeyDiffs, journeyLiveSetup, setupFrom, setupModels, setupOrigin, withDiffs } from "../../../world/model-setup";
-import { differsHere, effectiveJourney, linkedToPackage, ownPatch, topBoxOf, topParent } from "../../../world/event-layers";
+import { differsHere, effectiveJourney, linkedToPackage, ownPatch, samePackages, topBoxOf, topParent } from "../../../world/event-layers";
 import { newKey } from "../../../world/world";
 import { SetupBox } from "./setup-box";
 import { PickField, Sub, ValueBoxes } from "./journey-settings";
@@ -137,6 +137,10 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
       {fromTemplate && j.setupFrom && j.setupFrom !== fromTemplate && (
         <p className="sub">◆ Its own pick, not the template's. {editing && <button className="link" onClick={() => chooseTop(fromTemplate)}>Revert to the template's</button>}</p>
       )}
+      {/* The same as a package already there (owner, 12 Dec): offer to link to it. */}
+      {!self && samePackages(data.items, j, world).map((p) => (
+        <p key={p.key} className="sub same-as">The same as the package {p.name}. {editing && <button className="link" onClick={() => set(linkedToPackage(p.key))}>Link to it</button>}</p>
+      ))}
       {followsName && following && (
         <p className="sub">
           Follows {followsName} as it changes{diffs.length ? `, with ${diffs.length} difference${diffs.length === 1 ? "" : "s"} here (◆)` : ""}.

@@ -1,0 +1,74 @@
+// When a package or template is saved changed (owner, 12 Dec: "it's either change all or keep all - can we
+// have some configurability", as features and templates do elsewhere): each event, template and package
+// following it, listed, each with a choice: take the change keeping its own differences (the default), take
+// it and drop them, or keep it as it was (detached). Core: applyChoice in src/world/event-layers.ts.
+import { useState } from "react";
+import type { Item } from "../../../items/items";
+import type { AppData } from "../../app-data";
+import { applyChoice, followersOf, hasDifferences, type Follower, type FollowerChoice } from "../../../world/event-layers";
+
+type Asking = { name: string; key: string; before: Item[]; followers: Follower[]; done: () => void };
+
+const CHOICES: [FollowerChoice, string][] = [
+  ["keep-differences", "Change, keep its own ◆"],
+  ["exact", "Change, drop its own ◆"],
+  ["as-it-was", "Keep as it was"],
+];
+
+function kindWords(f: Follower): string {
+  return f.kind === "event" ? "Event" : f.kind === "event-template" ? "Template" : "Package";
+}
+
+// The pop-up, and `ask` to call at Save with the items from before the change; it resolves once answered.
+export function useFollowersAsk(data: AppData) {
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const ask = (name: string, key: string, before: Item[]) =>
+    new Promise<void>((done) => {
+      const was = before.find((i) => i.key === key);
+      const now = data.items.find((i) => i.key === key);
+      const followers = followersOf(before, key);
+      if (!followers.length || JSON.stringify(was) === JSON.stringify(now)) return done();
+      setAsking({ name, key, before, followers, done });
+    });
+  const popup = asking ? <FollowersPopup data={data} asking={asking} close={() => (asking.done(), setAsking(null))} /> : null;
+  return { popup, ask };
+}
+
+function FollowersPopup({ data, asking, close }: { data: AppData; asking: Asking; close: () => void }) {
+  const [choices, setChoices] = useState<Record<string, FollowerChoice>>({});
+  const choiceOf = (key: string): FollowerChoice => choices[key] ?? "keep-differences";
+  const setAll = (c: FollowerChoice) => setChoices(Object.fromEntries(asking.followers.map((f) => [f.key, c])));
+  const apply = async () => {
+    const changed = new Map(asking.followers.map((f) => [f.key, applyChoice(asking.before, f, asking.key, choiceOf(f.key))]));
+    await data.setItems(data.items.map((i) => changed.get(i.key) ?? i));
+    close();
+  };
+  const n = asking.followers.length;
+  return (
+    <div className="popup-back">
+      <div className="popup followers-popup" onClick={(e) => e.stopPropagation()}>
+        <h3>{n} follow{n === 1 ? "s" : ""} {asking.name}</h3>
+        <p className="sub">{asking.name} has changed. For each, choose what happens.</p>
+        <div className="field">
+          <span className="label">All</span>
+          <select value="" onChange={(e) => e.target.value && setAll(e.target.value as FollowerChoice)}>
+            <option value="">(set every one)</option>
+            {CHOICES.map(([c, words]) => <option key={c} value={c}>{words}</option>)}
+          </select>
+        </div>
+        <ul className="plain follower-rows">
+          {asking.followers.map((f) => (
+            <li key={f.key} className="field">
+              <span className="label">{kindWords(f)}: {f.name}{hasDifferences(asking.before, f, asking.key) ? " ◆" : ""}</span>
+              <select value={choiceOf(f.key)} aria-label={`What happens to ${f.name}`} onChange={(e) => setChoices({ ...choices, [f.key]: e.target.value as FollowerChoice })}>
+                {CHOICES.map(([c, words]) => <option key={c} value={c}>{words}</option>)}
+              </select>
+            </li>
+          ))}
+        </ul>
+        <p className="sub">◆ sets something of its own over {asking.name}. "Keep as it was" detaches it: it stops following {asking.name}, keeping how it worked out before this change.</p>
+        <div className="buttons"><button onClick={apply}>Apply</button></div>
+      </div>
+    </div>
+  );
+}

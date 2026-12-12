@@ -14,7 +14,7 @@
 // from above. `effectiveJourney` gives the journey as worked out: every layer merged, the set-up as it is
 // now. The engine and the screens read that; changes are written back as differences (`ownPatch`).
 
-import type { EventTemplate, Item, Journey, JourneyValue, Model, ModelSlot, TopBox } from "../items/items";
+import type { EventTemplate, Item, Journey, JourneyValue, Model, ModelSlot, TopBox, WorldEvent } from "../items/items";
 import { diffsBetween, followedSetup, follows, journeyLiveSetup, setupOfPackage } from "./model-setup";
 
 // The event card's top box (a package's fields), and its lower part (a template's).
@@ -258,11 +258,11 @@ export function linkedToTemplate(template: string): Partial<Journey> {
 }
 
 // The packages and templates using a level (by key): what follows it directly.
-export function followersOf(items: Item[], key: string): (Model | EventTemplate | (Item & { kind: "event" }))[] {
-  const out: (Model | EventTemplate | (Item & { kind: "event" }))[] = [];
+export function followersOf(items: Item[], key: string): Follower[] {
+  const out: Follower[] = [];
   for (const i of items) {
     const j = i.kind === "event" ? i.journey : i.kind === "event-template" ? i.journey : i.kind === "model" && i.measure === "package" ? (i.box as Journey | undefined) : undefined;
-    if (j && (j.setupFrom === key || j.template === key)) out.push(i as Model | EventTemplate | (Item & { kind: "event" }));
+    if (j && (j.setupFrom === key || j.template === key)) out.push(i as Follower);
   }
   return out;
 }
@@ -325,4 +325,53 @@ export function sameTemplates(items: Item[], j: Journey, world: string, self?: s
   return templatesIn(items, world)
     .filter((t) => t.key !== self && !(j.template === t.key && !ownAny))
     .filter((t) => topSignature(items, t.journey) === top && lowerSignature(items, t.journey) === low);
+}
+
+// --- When a package or template changes (owner, 12 Dec: "it's either change all or keep all - can we have
+// some configurability"): each event, template or package following it, one of: ---------------------------
+//   - "keep-differences": take the change, keeping what it sets itself (◆);
+//   - "exact": take the change and drop its differences, so it's the same as what it follows;
+//   - "as-it-was": keep it as it was before the change, detached (its own settings, following nothing).
+export type FollowerChoice = "keep-differences" | "exact" | "as-it-was";
+export type Follower = Model | EventTemplate | WorldEvent;
+
+// The journey a follower holds: an event's or template's, a package's box.
+export function followerJourney(items: Item[], f: Follower): Journey | undefined {
+  if (f.kind === "model") return packageJourney(items, f);
+  return f.journey;
+}
+
+function withJourney(f: Follower, j: Journey): Follower {
+  if (f.kind !== "model") return { ...f, journey: j };
+  const box: Record<string, unknown> = {};
+  for (const k of TOP_FIELDS) if (j[k] !== undefined) box[k] = j[k];
+  return { ...f, box: box as TopBox, has: undefined, setup: undefined, splitAll: undefined };
+}
+
+function cleared(j: Journey, fields: readonly (keyof Journey)[]): Journey {
+  const out = { ...j };
+  for (const f of fields) delete out[f];
+  return out;
+}
+
+// One follower after the change to `key`, as chosen. `before`: the items as they were before the change.
+export function applyChoice(before: Item[], f: Follower, key: string, choice: FollowerChoice): Follower {
+  const j = followerJourney(before, f);
+  if (!j || choice === "keep-differences") return f;
+  const viaTemplate = j.template === key;
+  if (choice === "exact") {
+    const drop = viaTemplate ? [...TOP_FIELDS, ...LOWER_FIELDS] : TOP_FIELDS.filter((x) => x !== "setupFrom");
+    return withJourney(f, cleared(j, drop));
+  }
+  // As it was: what it followed written onto it, as it worked out before the change.
+  if (viaTemplate) return withJourney(f, { ...cleared(j, [...TOP_FIELDS, ...LOWER_FIELDS, "template"]), ...lowerOf(before, j), ...topBoxOf(before, j) });
+  return withJourney(f, { ...cleared(j, TOP_FIELDS), ...topBoxOf(before, j) });
+}
+
+// Whether a follower sets anything itself over what it follows (so "exact" would change it).
+export function hasDifferences(items: Item[], f: Follower, key: string): boolean {
+  const j = followerJourney(items, f);
+  if (!j) return false;
+  const fields = j.template === key ? [...TOP_FIELDS, ...LOWER_FIELDS] : TOP_FIELDS.filter((x) => x !== "setupFrom");
+  return fields.some((x) => j[x] !== undefined && !(x === "setupFollows" && j[x] !== false));
 }

@@ -20,6 +20,7 @@ import { Locked, useCardEdit } from "./card-edit";
 import { CardFold } from "./card-fold";
 import { TextBox } from "./text-box";
 import { SwipeRow } from "../../swipe";
+import { useFollowersAsk } from "./followers-popup";
 
 export function newTemplate(world: string, extra: Partial<EventTemplate> = {}): EventTemplate {
   return { key: "", kind: "event-template", world, name: "", journey: { places: [], links: [] }, ...extra };
@@ -70,7 +71,9 @@ export function TemplateList({ data, nav, world }: { data: AppData; nav: Nav; wo
 export function EventTemplateScreen({ data, nav, templateKey, world, draft: given, startEditing, holder }: { data: AppData; nav: Nav; templateKey?: string; world?: string; draft?: Partial<EventTemplate>; startEditing?: boolean; holder?: object }) {
   const [draft] = useState<EventTemplate | undefined>(() => (templateKey ? undefined : newTemplate(world ?? "", given)));
   const { item: t, isDraft, change } = useDraftCard<EventTemplate>(data, nav, templateKey, draft, "event-template", undefined, holder);
-  const { editing, bar } = useCardEdit(data, isDraft, startEditing, templateKey, () => nav.back());
+  // Changed: each event following it chosen in a list (owner, 12 Dec: "some configurability").
+  const followers = useFollowersAsk(data);
+  const { editing, bar } = useCardEdit(data, isDraft, startEditing, templateKey, () => nav.back(), undefined, (before) => t && followers.ask(t.name, t.key, before));
   if (!t) return <p className="hint">This template isn't in the world any more.</p>;
   const j = t.journey;
   // A change from the template as it is now (several in a row each build on the last).
@@ -87,6 +90,7 @@ export function EventTemplateScreen({ data, nav, templateKey, world, draft: give
     <article className="card">
       <p className="sub">{isDraft ? "A new event template: nothing is saved until it has a name." : "An event template: what events following it start with."}</p>
       {bar}
+      {followers.popup}
       <Locked editing={editing}>
         <TextBox className="name-box" autoFocus={isDraft} value={t.name} placeholder="Its name (e.g. Lone messenger)" onSave={(v) => v && change({ name: v })} />
         <TextBox className="filter" value={t.about ?? ""} placeholder="What it's for (one line)" onSave={(v) => change({ about: v || undefined })} />

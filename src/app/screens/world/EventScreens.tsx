@@ -35,6 +35,7 @@ import { namesToHand, readLine, writeLine, type NameToHand } from "../../../worl
 import { carriedFormulas, carriedNamesIn } from "../../../world/carried";
 import { addJourneyModel, fixClash, journeyModelKeys, journeyPool, outputClash, outputOf } from "../../../world/journey-models";
 import { derivedSetup, JourneyModels } from "./journey-models-fold";
+import { useFollowersAsk } from "./followers-popup";
 import { sameTemplates as sameTemplatesIn, differsHere, effectiveJourney, linkedToTemplate, ownPatch, packageJourney, templateJourneyFrom, templateOf, templatesIn, TOP_FIELDS } from "../../../world/event-layers";
 
 // --- The lists, under Kinds → Events --------------------------------------------------------------
@@ -207,9 +208,11 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
     return newModel(data.items, world ?? "", "", asPackage ? { measure: "package", rate: "", inputs: [], has: [] } : {});
   });
   const { item: model, isDraft, change } = useDraftCard<Model>(data, nav, modelKey, draft, "model", token, holder);
+  // A package changed: each follower chosen in a list (owner, 12 Dec); a model: the events asked as before.
+  const followers = useFollowersAsk(data);
   // A model that reads what it gives can't be saved, but each change on the way is kept (owner, 12 Dec:
   // "I can't change both at once").
-  const { editing, bar } = useCardEdit(data, isDraft, startEditing, modelKey, () => nav.back(), () => (model ? outputClash(model) : undefined), (before) => model && askAboutEvents(data, model, before));
+  const { editing, bar } = useCardEdit(data, isDraft, startEditing, modelKey, () => nav.back(), () => (model ? outputClash(model) : undefined), (before) => model && (model.measure === "package" ? followers.ask(model.name, model.key, before) : askAboutEvents(data, model, before)));
   if (!model) return <p className="hint">This model isn't in the world any more.</p>;
   const clash = outputClash(model);
   const problems = [...modelProblems(model, carriedNamesIn(data.items, model.world).filter((n) => n !== model.carries)), ...(clash ? [clash] : [])];
@@ -224,6 +227,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
     <article className="card">
       <p className="sub">{isDraft ? `A new model${copyOf ? ", copied" : ""}: nothing is saved until it has a name.` : "A model: how a journey is worked out."}</p>
       {bar}
+      {followers.popup}
       {/* The names to hand beside the set-up while editing (owner, 12 Dec: "shown in a side bar"). */}
       <div className={editing && model.measure !== "package" ? "model-setup" : undefined}>
       <div className="model-main">

@@ -108,7 +108,7 @@ function PresetRows({ data, kind, preset: p, fields, editing, save }: { data: Ap
       {inRows.map(({ of, field }) => (
         <div className="field preset-row" key={idOf(of, field.name)}>
           <span className="label">{field.name}</span>
-          <ValueBox value={valueIn(p.values, of, field.name)} choices={field.choices} placeholder="(blank)" onSave={(x) => save(setPresetValue(data.items, kind.key, p.name, of, field.name, x))} />
+          <ValueBox field={field.name} value={valueIn(p.values, of, field.name)} choices={field.choices} placeholder="(blank)" onSave={(x) => save(setPresetValue(data.items, kind.key, p.name, of, field.name, x))} />
           <button className="link" aria-label={`Take ${field.name} out of ${p.name}`} onClick={() => setRows(rows.filter((r) => r !== idOf(of, field.name)))}>✕</button>
         </div>
       ))}

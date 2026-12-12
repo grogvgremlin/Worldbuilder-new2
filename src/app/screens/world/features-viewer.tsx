@@ -9,6 +9,7 @@
 // On a kind's card (a kind is a template) the same viewer: what it brings reaches its items and its
 // flavours, and so do a switch-off and its own values (owner, 6 Dec), ◆ with Revert as on an item.
 // Not here yet: the Connectors view (F4), "keep both" on a clash.
+import { knownFields } from "../../../world/field-lists";
 import { useState, type ReactElement } from "react";
 import type { Feature, Item, Link, Thing, ThingKind } from "../../../items/items";
 import { linkTitle } from "../../../world/links";
@@ -271,7 +272,7 @@ function FeatureRow({ r, tools }: { r: FeatureRead; tools: Tools }) {
         return (
           <div className={v.extra && editing ? "field extra" : "field"} key={v.field}>
             <span className="label">{v.own && !v.extra && <span className="diff-mark" title={`Differs: it follows "${v.inherited || "blank"}"`}>◆ </span>}{v.field}{v.extra && <span className="sub"> (here only)</span>}</span>
-            {editing ? <ValueBox value={v.value} choices={field?.choices} placeholder={field?.about ?? "—"} onSave={(x) => set(v.field, x)} /> : <span>{v.value || "—"}</span>}
+            {editing ? <ValueBox field={v.field} value={v.value} choices={field?.choices} placeholder={field?.about ?? "—"} onSave={(x) => set(v.field, x)} /> : <span>{v.value || "—"}</span>}
             {editing && v.own && !v.extra && <button className="link" onClick={() => save(revertFeature(data.items, holder.key, r.feature.key, v.field, r.copy))}>Revert</button>}
             {editing && v.extra && (
               <span className="value-actions">
@@ -329,7 +330,7 @@ function InstanceTools({ r, tools }: { r: FeatureRead; tools: Tools }) {
         <button className="link" onClick={toPreset}>Make a preset…</button>
       </div>
       {adding && (
-        <FieldPopup title={`A field on this ${r.name ?? r.as ?? r.feature.name} only`} asks={{ value: true }} onClose={() => setAdding(false)} onSave={async (f, value) => {
+        <FieldPopup title={`A field on this ${r.name ?? r.as ?? r.feature.name} only`} known={knownFields(data.items, r.feature.world)} asks={{ value: true }} onClose={() => setAdding(false)} onSave={async (f, value) => {
           const done = setInstanceField(data.items, holder.key, r, f, value);
           if (done.problem) return done.problem;
           await save(done.items);

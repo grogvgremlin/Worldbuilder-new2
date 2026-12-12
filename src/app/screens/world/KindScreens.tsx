@@ -863,7 +863,7 @@ function InheritedValue({ field, got, editing, put }: { field: { name: string; c
   return (
     <span className="row-value">
       {got.diff && got.value ? <span className="diff-mark" title={got.diff}>◆ </span> : null}
-      {editing ? <ValueBox value={got.value} choices={field.choices} placeholder={got.hint || "value"} onSave={put} /> : got.value || <span className="sub">{got.hint || "—"}</span>}
+      {editing ? <ValueBox field={field.name} value={got.value} choices={field.choices} placeholder={got.hint || "value"} onSave={put} /> : got.value || <span className="sub">{got.hint || "—"}</span>}
     </span>
   );
 }

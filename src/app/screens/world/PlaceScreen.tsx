@@ -5,6 +5,7 @@
 // card-sections.tsx (owner, 30 Nov).
 // The form is worked out from the place's kinds (one definition drives every surface,
 // authoring-v2 §5.2); it will join the shared form when Lists' editor brings one.
+import { knownFields } from "../../../world/field-lists";
 import { ChildCards } from "./child-cards";
 import { QuickAddPopup } from "./QuickAddPopup";
 import { useState } from "react";
@@ -304,7 +305,7 @@ function Fields({ data, nav, thing, editing, change }: { data: AppData; nav: Nav
             <div className={"field" + (byItem.has(`${g.of}|${f.name}`) ? " hidden-field" : "")} key={f.name}>
               <span className="label">{r.own && r.inherited && <span className="diff-mark" title={`Differs: it follows "${r.inherited.value}" (${fromWords(r.inherited)})`}>◆ </span>}{f.name}</span>
               {editing
-                ? <ValueBox value={valueOf(g.of, f.name)} choices={f.choices} placeholder={r.inherited ? `${r.inherited.value} (${fromWords(r.inherited)})` : f.about ?? ""} onSave={(v) => setValue(g.of, f.name, v)} />
+                ? <ValueBox field={f.name} value={valueOf(g.of, f.name)} choices={f.choices} placeholder={r.inherited ? `${r.inherited.value} (${fromWords(r.inherited)})` : f.about ?? ""} onSave={(v) => setValue(g.of, f.name, v)} />
                 : <span>{shownValue({ field: f.name, value: r.value, word: r.word })}{!r.own && r.inherited && <span className="sub"> · {fromWords(r.inherited)}</span>}</span>}
               {editing && (
                 <span className="field-extras">
@@ -332,12 +333,12 @@ function Fields({ data, nav, thing, editing, change }: { data: AppData; nav: Nav
       {(editing ? own : own.filter((o) => valueOf(undefined, o.name))).map((o) => (
         <div className="field" key={`own|${o.name}`}>
           <span className="label">{o.name}</span>
-          {editing ? <ValueBox value={valueOf(undefined, o.name)} choices={o.def.choices} placeholder={o.def.about ?? ""} onSave={(v) => setValue(undefined, o.name, v)} /> : <span>{valueOf(undefined, o.name)}</span>}
+          {editing ? <ValueBox field={o.name} value={valueOf(undefined, o.name)} choices={o.def.choices} placeholder={o.def.about ?? ""} onSave={(v) => setValue(undefined, o.name, v)} /> : <span>{valueOf(undefined, o.name)}</span>}
           {editing && <button className="link" onClick={() => setOpen(o.name)}>Change…</button>}
         </div>
       ))}
       {editing && <div className="buttons"><button onClick={() => setOpen("new")}>+ A field just for this item…</button></div>}
-      {open === "new" && <FieldPopup title={`A field just for ${thing.name || "this item"}`} asks={{ value: true }} onClose={() => setOpen(null)} onSave={(f, value) => saveOwn(f, value)} />}
+      {open === "new" && <FieldPopup title={`A field just for ${thing.name || "this item"}`} known={knownFields(data.items, thing.world)} asks={{ value: true }} onClose={() => setOpen(null)} onSave={(f, value) => saveOwn(f, value)} />}
       {opened && (
         <FieldPopup title={`${opened.name}, on ${thing.name} only`} start={opened.def} value={valueOf(undefined, opened.name)} asks={{ value: true }} onClose={() => setOpen(null)}
           onSave={(f, value) => saveOwn(f, value, opened.name)} onRemove={() => removeOwn(opened.name)} />
@@ -461,7 +462,7 @@ function PresetRow({ data, nav, thing, kind, editing, change, setValue }: { data
       {reads.map(({ of, field, r }) => (
         <div className="field" key={`${of}|${field}`}>
           <span className="label">{r.own && <span className="diff-mark" title={`Differs: it follows "${r.inherited?.value ?? "blank"}"`}>◆ </span>}{field}</span>
-          {editing ? <ValueBox value={r.value} choices={defOf(of, field)?.choices} placeholder={defOf(of, field)?.about ?? "—"} onSave={(v) => setValue(of, field, v)} /> : <span>{shownValue({ field, value: r.value, word: r.word }) || "—"}</span>}
+          {editing ? <ValueBox field={field} value={r.value} choices={defOf(of, field)?.choices} placeholder={defOf(of, field)?.about ?? "—"} onSave={(v) => setValue(of, field, v)} /> : <span>{shownValue({ field, value: r.value, word: r.word }) || "—"}</span>}
           {editing && r.own && <button className="link" onClick={() => setValue(of, field, "")}>Revert</button>}
         </div>
       ))}

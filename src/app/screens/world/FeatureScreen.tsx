@@ -280,7 +280,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
             return (
               <div className="field" key={f.name}>
                 <span className="label">{f.name}</span>
-                <ValueBox value={value} choices={f.choices} placeholder={f.about ?? ""} onSave={(v) => change({ values: v.trim() ? [...rest, { field: f.name, value: v }] : rest.length ? rest : undefined })} />
+                <ValueBox field={f.name} value={value} choices={f.choices} placeholder={f.about ?? ""} onSave={(v) => change({ values: v.trim() ? [...rest, { field: f.name, value: v }] : rest.length ? rest : undefined })} />
               </div>
             );
           })}

@@ -390,7 +390,7 @@ function AlongEditor({ data, nav, whole, entryKey, save }: { data: AppData; nav:
       {alongFeatureValues(data.items, entry).map((v) => (
         <div key={v.field} className="field">
           <span className="label">{v.field}{!v.own && v.value ? <span className="sub"> (preset)</span> : null}</span>
-          <ValueBox value={v.value} onSave={(x) => save(setAlongFeatureValue(data.items, entryKey, v.field, x))} />
+          <ValueBox field={v.field} value={v.value} onSave={(x) => save(setAlongFeatureValue(data.items, entryKey, v.field, x))} />
         </div>
       ))}
       <div className="field">

@@ -342,6 +342,10 @@ export function journeyLiveSetup(items: Item[], journey: Journey): ModelSlot | u
 }
 
 // A stretch's or network type's own set-up, brought up to date with its models.
+// A name it reads that it leaves unset is fed as the journey's own set-up feeds it first (owner, 12 Dec: a
+// weariness model chosen on the journey didn't reach a stretch or network type with a set-up of its own, so
+// those stretches said nothing gives weariness "even when a model is selected").
 export function levelLiveSetup(items: Item[], journey: Journey, own: ModelSlot): ModelSlot {
-  return mendSetup(items, own, poolFor(items, journey, setupModels(items, own).map((m) => m.key)));
+  const journeys = setupModels(items, journeyLiveSetup(items, journey)).map((m) => m.key);
+  return mendSetup(items, own, openModels(items, [...new Set([...journeys, ...(journey.models ?? []), ...setupModels(items, own).map((m) => m.key)])]));
 }

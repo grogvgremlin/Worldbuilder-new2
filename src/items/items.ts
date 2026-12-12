@@ -1082,6 +1082,9 @@ export const Journey = z.strictObject({
   // `models` and `bindings` as before. `package`: the package it was set up from, if any.
   setup: ModelSlot.optional(),
   setupFrom: z.string().optional(),
+  // The dot that shows where it is on the slider's line and the diagram (owner, 12 Dec: "make the slider dot
+  // icon configurable"): a symbol (a letter or emoji) on it, and its colour.
+  dot: z.strictObject({ symbol: z.string().optional(), colour: z.string().optional() }).optional(),
 });
 export type Journey = z.infer<typeof Journey>;
 

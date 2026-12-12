@@ -677,7 +677,7 @@ fieldset.locked:disabled button.on { opacity: 1; }
 .route-strip line.ahead { stroke-dasharray: 6 5; opacity: .6; }
 .route-strip line.unknown { stroke: #c62828; stroke-dasharray: 4 8; opacity: .6; }
 .route-strip .route-stop { fill: var(--panel); stroke: var(--ink); stroke-width: 2; }
-.route-strip .route-dot { fill: #f2c200; stroke: var(--ink); stroke-width: 2; }
+.route-dot { fill: #f2c200; stroke: var(--ink); stroke-width: 2; }
 .route-strip text { font-size: 12px; fill: var(--ink); }
 .journey-table td.journey-how { white-space: normal; min-width: 12em; position: static; font-weight: normal; }
 .model-input { display: grid; grid-template-columns: 6em 4.5em 1fr auto; gap: 6px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--line); }
@@ -788,3 +788,31 @@ fieldset.locked:disabled .field-rows .field-row-open { display: flex; }
 .setup-value::placeholder { color: #999; }
 .setup-nest { margin-left: 1.2em; padding-left: 0.6em; border-left: 2px solid #ddd; }
 .setup-feeder { margin-left: 0; }
+
+/* Choosing an item by template (item-pick-popup.tsx). */
+.item-pick-popup { max-height: 85vh; overflow: auto; min-width: min(30em, 92vw); }
+.item-pick-popup .filter { margin: 0.5em 0; width: 100%; }
+.item-pick-group h3 { margin: 0.6em 0 0.2em; font-size: 0.95em; }
+.item-pick-group li.chosen button { font-weight: bold; }
+.item-pick-value { display: inline-flex; gap: 0.5em; align-items: baseline; flex-wrap: wrap; }
+
+/* The journey's dot (owner, 12 Dec: configurable). */
+.route-dot-symbol { font-size: 13px; pointer-events: none; }
+.dot-field { align-items: center; }
+.dot-field .dot-symbol { width: 4em; margin-right: 0.4em; }
+.dot-field input[type="color"] { width: 2.4em; height: 1.8em; padding: 0; border: none; background: none; vertical-align: middle; }
+
+/* An event's route on a diagram of its own (event-diagram.tsx): the route in a side bar. */
+.event-diagram-back { display: flex; gap: 1em; align-items: baseline; flex-wrap: wrap; }
+.local-diagram { display: grid; grid-template-columns: 15em 1fr; gap: 1em; align-items: start; }
+.local-diagram-main { min-width: 0; }
+@media (max-width: 700px) { .local-diagram { grid-template-columns: 1fr; } }
+.route-sidebar { border: 2px dashed #ccc; border-radius: 8px; padding: 0.5em 0.7em; position: sticky; top: 0.5em; background: var(--paper, #fff); }
+.route-sidebar h3 { margin: 0 0 0.3em; font-size: 1em; }
+.route-sidebar-list { padding-left: 0; margin: 0.4em 0; list-style: none; }
+.route-sidebar-list li { padding: 0.25em 0; cursor: grab; display: flex; gap: 0.3em; align-items: center; }
+.route-sidebar-list li .route-sidebar-name { flex: 1; }
+.route-sidebar-list li .order-arrows { white-space: nowrap; }
+.route-sidebar-list li.dragging { opacity: 0.4; }
+.route-sidebar-list li.drop-here { border-top: 3px solid #f2c200; }
+.drag-grip { color: #999; }

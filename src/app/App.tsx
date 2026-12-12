@@ -27,6 +27,7 @@ import { useBackSwipe } from "./swipe";
 import { PresetScreen } from "./screens/config/PresetScreen";
 import { SettingScreen } from "./screens/config/SettingScreen";
 import { WorldsScreen } from "./screens/world/WorldsScreen";
+import { EventDiagramScreen } from "./screens/world/event-diagram";
 import { NewKindScreen, WorldScreen, type NewKindWhat } from "./screens/world/WorldScreen";
 import { PlaceScreen } from "./screens/world/PlaceScreen";
 import { LinkKindScreen, ThingKindScreen } from "./screens/world/KindScreens";
@@ -68,6 +69,7 @@ export type Screen =
   | { name: "field-package"; key: string; edit?: boolean }
   | { name: "new-field-package"; world: string }
   | { name: "event"; key: string; edit?: boolean }
+  | { name: "event-diagram"; key: string }
   | { name: "new-event"; world: string; draft?: Partial<WorldEvent> };
 
 // `replace`: this screen swapped for another, so Back skips it (stepping through a view's items: owner, 8 Dec).
@@ -236,6 +238,8 @@ function render(screen: Screen, data: AppData, nav: Nav, draft: Draft | null, se
       return <FieldPackageScreen key="new" data={data} nav={nav} world={screen.world} />;
     case "event":
       return <EventScreen key={screen.key} data={data} nav={nav} eventKey={screen.key} startEditing={screen.edit} />;
+    case "event-diagram":
+      return <EventDiagramScreen key={screen.key} data={data} nav={nav} eventKey={screen.key} />;
     case "new-event":
       return <EventScreen key="new" data={data} nav={nav} world={screen.world} draft={screen.draft} holder={screen} />;
     case "library":

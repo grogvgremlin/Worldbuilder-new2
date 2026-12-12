@@ -376,6 +376,14 @@ export function wordAt(text: string, at: number): { symbol: string; typed: strin
   return symbol ? { symbol, typed: m[2], from: at - m[2].length } : undefined;
 }
 
+// Where the name being typed ends, after the cursor: a suggestion replaces the whole of it (owner, 12 Dec:
+// "Autocomplete in a string should replace the string (otherwise you end up with speedspeed)").
+export function wordEndAt(text: string, at: number): number {
+  const m = text.slice(at).match(/^[^@~:{},#<>+[\]\n]*/);
+  const rest = m ? m[0].replace(/\s+$/, "") : "";
+  return at + rest.length;
+}
+
 export type Suggestion = { label: string; insert: string; from: number };
 const SORT_NAME: Record<string, string> = { "one parent": "tree", "several parents": "group", none: "network" };
 

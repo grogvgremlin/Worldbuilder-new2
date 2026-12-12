@@ -6,18 +6,21 @@
 // keep the links for things but put them inline -> go to card with a straight go to edit … if a model is
 // selected as an input then open the model box for that and have the same process. If two inputs are the
 // same model have the option to use independently or the same instance."
-// Used on a journey (its How fast) and on a model package (its set-up). Engine: src/world/model-setup.ts.
+// Later (12 Dec): "Don't nest input models - you'll end up crushing them to the edge of the screen - I
+// liked the ring fenced collapsible boxes": the top model's names first, then each feeder in a folding box
+// of its own, one after another (in the order they're reached), each saying what it feeds.
+// Used on a journey and on a model package (its set-up). Engine: src/world/model-setup.ts.
 import { useState } from "react";
 import type { Item, Model, ModelSlot } from "../../../items/items";
 import type { Nav } from "../../App";
-import { outputOf } from "../../../world/journey-models";
+import { outputClash, outputOf } from "../../../world/journey-models";
 import { feederOf, namesTaken, setSlotInput, slotsIn } from "../../../world/model-setup";
 
 function modelOf(items: Item[], key: string | undefined): Model | undefined {
   return key ? items.find((i): i is Model => i.kind === "model" && i.key === key) : undefined;
 }
 
-// Open · Edit, inline after a model's name.
+// Open · edit, inline after a model's name.
 export function ModelLinks({ nav, model }: { nav: Nav; model: Model }) {
   return (
     <span className="setup-links">
@@ -27,41 +30,76 @@ export function ModelLinks({ nav, model }: { nav: Nav; model: Model }) {
   );
 }
 
-// The whole tree: the top slot's box, and each feeder's below its row.
-export function SetupBox({ items, nav, top, set, editing, models, hint }: {
-  items: Item[]; nav: Nav; top: ModelSlot; set: (top: ModelSlot) => void; editing: boolean;
-  models: Model[]; // the models that can feed an input (not packages)
-  hint?: (name: string) => string | undefined; // the top's placeholder, where it's found elsewhere
-}) {
-  return <SlotBox items={items} nav={nav} top={top} slot={top} set={set} editing={editing} models={models} hint={hint} depth={0} />;
+// Each feeder of the tree, once, in the order it's reached, with what it feeds (its first reader).
+type Feeder = { slot: ModelSlot; name: string; reader: Model | undefined };
+function feedersIn(items: Item[], top: ModelSlot): Feeder[] {
+  const out: Feeder[] = [];
+  const seen = new Set<string>([top.id]);
+  const walk = (s: ModelSlot) => {
+    for (const input of s.inputs ?? []) {
+      if (!input.model || seen.has(input.model.id)) continue;
+      seen.add(input.model.id);
+      out.push({ slot: input.model, name: input.name, reader: modelOf(items, s.model) });
+      walk(input.model);
+    }
+  };
+  walk(top);
+  return out;
 }
 
-function SlotBox({ items, nav, top, slot, set, editing, models, hint, depth, readAs }: {
-  items: Item[]; nav: Nav; top: ModelSlot; slot: ModelSlot; set: (top: ModelSlot) => void; editing: boolean;
-  models: Model[]; hint?: (name: string) => string | undefined; depth: number; readAs?: string;
-}) {
-  const model = modelOf(items, slot.model);
-  if (!model) return <p className="sub">A model that's gone.</p>;
+// What a model gives, as words for its head: "gives speed" (with a warning if it also reads it).
+function GivesWords({ model, readAs }: { model: Model; readAs?: string }) {
   const out = outputOf(model);
-  // Its output under another name here: kept linked, the name quietly masked for this instance.
-  const masked = readAs && out && out !== readAs ? <span className="sub"> · gives {out}, read here as {readAs}</span> : null;
-  const names = namesTaken(model);
+  const clash = outputClash(model);
   return (
-    <div className={`setup-box${depth ? " setup-feeder" : ""}`}>
-      {depth === 0 && <div className="setup-head"><ModelLinks nav={nav} model={model} />{masked}</div>}
-      {names.length === 0 && <p className="sub">It reads nothing.</p>}
-      {names.map((name) => (
-        <SlotRow key={name} items={items} nav={nav} top={top} slot={slot} model={model} name={name} set={set} editing={editing} models={models}
-          hint={depth === 0 ? hint : undefined} depth={depth} />
-      ))}
+    <span className="sub">
+      {out ? <> · gives <b>{out}</b>{readAs && readAs !== out ? <>, read here as <b>{readAs}</b></> : null}</> : null}
+      {clash && <span className="warn"> · ⚠ it reads {out} too: rename its input</span>}
+    </span>
+  );
+}
+
+// The whole tree: the top model's names, then each feeder's box.
+export function SetupBox({ items, nav, top, set, editing, models, hint }: {
+  items: Item[]; nav: Nav; top: ModelSlot; set: (top: ModelSlot) => void; editing: boolean;
+  models: Model[]; // the models that can feed a name (not packages)
+  hint?: (name: string) => string | undefined; // the top's placeholder, where it's found elsewhere
+}) {
+  const model = modelOf(items, top.model);
+  if (!model) return <p className="sub">A model that's gone.</p>;
+  return (
+    <div className="setup-box">
+      <div className="setup-head"><ModelLinks nav={nav} model={model} /><GivesWords model={model} /></div>
+      <SlotRows items={items} top={top} slot={top} model={model} set={set} editing={editing} models={models} hint={hint} />
+      {feedersIn(items, top).map((f) => {
+        const fm = modelOf(items, f.slot.model);
+        if (!fm) return null;
+        return (
+          <details key={f.slot.id} className="fold sub-fold setup-fold" open>
+            <summary>
+              {fm.name}<span className="sub"> · feeds {f.name}{f.reader ? ` for ${f.reader.name}` : ""}</span>
+            </summary>
+            <div className="setup-head"><ModelLinks nav={nav} model={fm} /><GivesWords model={fm} readAs={f.name} /></div>
+            <SlotRows items={items} top={top} slot={f.slot} model={fm} set={set} editing={editing} models={models} />
+          </details>
+        );
+      })}
     </div>
   );
 }
 
-// One name a slot reads: flat (a value; its default in grey) or a model (chosen; then its own box).
-function SlotRow({ items, nav, top, slot, model, name, set, editing, models, hint, depth }: {
-  items: Item[]; nav: Nav; top: ModelSlot; slot: ModelSlot; model: Model; name: string; set: (top: ModelSlot) => void;
-  editing: boolean; models: Model[]; hint?: (name: string) => string | undefined; depth: number;
+function SlotRows({ items, top, slot, model, set, editing, models, hint }: {
+  items: Item[]; top: ModelSlot; slot: ModelSlot; model: Model; set: (top: ModelSlot) => void; editing: boolean; models: Model[]; hint?: (name: string) => string | undefined;
+}) {
+  const names = namesTaken(model);
+  if (names.length === 0) return <p className="sub">It reads nothing.</p>;
+  return <>{names.map((name) => <SlotRow key={name} items={items} top={top} slot={slot} model={model} name={name} set={set} editing={editing} models={models} hint={hint} />)}</>;
+}
+
+// One name a slot reads: flat (a value; its default in grey) or a model (chosen; set up in its own box).
+function SlotRow({ items, top, slot, model, name, set, editing, models, hint }: {
+  items: Item[]; top: ModelSlot; slot: ModelSlot; model: Model; name: string; set: (top: ModelSlot) => void;
+  editing: boolean; models: Model[]; hint?: (name: string) => string | undefined;
 }) {
   const slots = slotsIn(top);
   const input = slot.inputs?.find((i) => i.name === name);
@@ -71,15 +109,15 @@ function SlotRow({ items, nav, top, slot, model, name, set, editing, models, hin
   const [matching, setMatching] = useState(true);
   const isModel = asModel || !!feeder;
   const declared = model.inputs.find((i) => i.name === name);
-  const placeholder = hint?.(name) || (declared?.default ? declared.default : declared ? "found on the way" : "found on the way (carried)");
+  const found = hint?.(name);
+  const placeholder = found || (declared?.default ? `${declared.default} (its default)` : declared ? "found on the way" : "found on the way (carried)");
   const change = (to: Parameters<typeof setSlotInput>[3]) => set(setSlotInput(top, slot.id, name, to));
 
-  // Models giving this name first; all of them if the tick's off, or if none does.
-  const giving = models.filter((m) => outputOf(m) === name);
-  const offered = matching && giving.length ? giving : models;
-  // Other instances of the chosen model elsewhere in the tree: to share.
+  // Models giving this name first (the tick); every model if it's off, or if none gives it.
+  const giving = models.filter((m) => outputOf(m) === name && m.key !== model.key);
+  const offered = matching && giving.length ? giving : models.filter((m) => m.key !== model.key);
+  // Other instances of the chosen model in the tree: to share.
   const others = fedBy ? [...slots.values()].filter((s) => s.model === fedBy.key && s.id !== (input?.same ?? feeder?.id)) : [];
-  const sharedWith = input?.same ? readerOfSlot(items, top, input.same) : undefined;
 
   return (
     <div className="setup-row">
@@ -96,15 +134,16 @@ function SlotRow({ items, nav, top, slot, model, name, set, editing, models, hin
                   {offered.map((m) => <option key={m.key} value={m.key}>{m.name}{outputOf(m) && outputOf(m) !== name ? ` (gives ${outputOf(m)})` : ""}</option>)}
                   {fedBy && !offered.includes(fedBy) && <option value={fedBy.key}>{fedBy.name}</option>}
                 </select>
-                {giving.length > 0 && giving.length < models.length && (
-                  <label className="tick sub"><input type="checkbox" checked={matching} onChange={(e) => setMatching(e.target.checked)} /> only ones giving {name}</label>
-                )}
+                {/* On every name (owner, 12 Dec): with none giving it, it says so and every model is offered. */}
+                <label className="tick sub">
+                  <input type="checkbox" checked={matching} onChange={(e) => setMatching(e.target.checked)} /> only ones giving {name}{matching && giving.length === 0 ? " (none do: showing all)" : ""}
+                </label>
               </>
             )}
           </span>
         ) : (
           <span className="setup-shown">
-            {fedBy ? <ModelLinks nav={nav} model={fedBy} /> : input?.value !== undefined ? <b>{input.value}</b> : <span className="sub">{placeholder}</span>}
+            {fedBy ? <>{fedBy.name}<span className="sub"> · {input?.same ? "the same instance as another" : "below"}</span></> : input?.value !== undefined ? <b>{input.value}</b> : <span className="sub">{placeholder}</span>}
           </span>
         )}
       </div>
@@ -115,13 +154,6 @@ function SlotRow({ items, nav, top, slot, model, name, set, editing, models, hin
             <option value="">Its own (worked out independently)</option>
             {(input?.same ? [slots.get(input.same)!] : others).map((s) => <option key={s.id} value={s.id}>The same instance as {readerOfSlot(items, top, s.id)}</option>)}
           </select>
-        </div>
-      )}
-      {fedBy && input?.same && !editing && <p className="sub setup-feeder">the same instance as {sharedWith}</p>}
-      {feeder && fedBy && !input?.same && (
-        <div className="setup-nest">
-          {editing && <div className="setup-head sub">{fedBy.name}{outputOf(fedBy) && outputOf(fedBy) !== name ? ` · gives ${outputOf(fedBy)}, read here as ${name}` : ""}</div>}
-          <SlotBox items={items} nav={nav} top={top} slot={feeder} set={set} editing={editing} models={models} depth={depth + 1} readAs={name} />
         </div>
       )}
     </div>

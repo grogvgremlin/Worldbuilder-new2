@@ -822,3 +822,6 @@ fieldset.locked:disabled .field-rows .field-row-open { display: flex; }
 .event-dot { cursor: pointer; }
 .events-slider { display: flex; gap: 0.6em; align-items: center; margin: 0.3em 0; flex-wrap: wrap; }
 .events-slider input[type="range"] { flex: 1; min-width: 10em; }
+.setup-fold { margin: 0.5em 0; }
+.setup-fold > summary { font-weight: 600; }
+.setup-head .warn { color: #a33; }

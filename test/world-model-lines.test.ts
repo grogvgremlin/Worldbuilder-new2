@@ -27,7 +27,9 @@ describe("a model's formula line", () => {
   });
 
   it("finds the name being typed at the cursor", () => {
-    expect(nameAt("max(low", 7)).toEqual({ from: 4, typed: "low" });
+    expect(nameAt("max(low", 7)).toEqual({ from: 4, to: 7, typed: "low" });
+    // In the middle of a name: picking one replaces all of it (owner, 12 Dec: "speedspeed").
+    expect(nameAt("max(speed, 2)", 6)).toEqual({ from: 4, to: 9, typed: "sp" });
     expect(nameAt("max(", 4)).toBeUndefined();
   });
 });
@@ -38,10 +40,10 @@ describe("names to hand", () => {
     const slowed = modelsIn(items, W).find((m) => m.name === "Speed, slowed by weariness")!;
     const names = namesToHand(items, W, slowed);
     const group = (g: string) => names.filter((n) => n.group === g).map((n) => n.name);
-    expect(group("Its inputs")).toEqual(["speed", "slowing", "lowest"]);
+    expect(group("Its inputs")).toEqual(["base_speed", "slowing", "lowest"]);
     expect(group("Built in")).toEqual(["t", "length"]);
     expect(group("Carried values")).toEqual(["weariness"]);
     expect(group("Other models' inputs")).toContain("tiring");
-    expect(names.filter((n) => n.name === "speed")).toHaveLength(1); // each name once
+    expect(names.filter((n) => n.name === "base_speed")).toHaveLength(1); // each name once
   });
 });

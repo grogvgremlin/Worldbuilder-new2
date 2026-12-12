@@ -65,7 +65,13 @@ export function namesToHand(items: Item[], world: string, model: Model): NameToH
 }
 
 // The name being typed at the cursor, if any: where it starts and what's typed.
-export function nameAt(text: string, at: number): { from: number; typed: string } | undefined {
+export function nameAt(text: string, at: number): { from: number; to: number; typed: string } | undefined {
   const m = text.slice(0, at).match(/[A-Za-z_][A-Za-z0-9_]*$/);
-  return m ? { from: at - m[0].length, typed: m[0] } : undefined;
+  return m ? { from: at - m[0].length, to: nameEnd(text, at), typed: m[0] } : undefined;
+}
+
+// Where the name at the cursor ends: a name picked replaces all of it (owner, 12 Dec: "otherwise you end
+// up with speedspeed").
+export function nameEnd(text: string, at: number): number {
+  return at + (text.slice(at).match(/^[A-Za-z0-9_]*/)?.[0].length ?? 0);
 }

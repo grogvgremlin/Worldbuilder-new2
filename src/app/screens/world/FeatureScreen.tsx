@@ -19,7 +19,7 @@ import { TextBox, ValueBox, asList } from "./text-box";
 import { CardFold } from "./card-fold";
 import { settle } from "./pending";
 import { SwipeRow } from "../../swipe";
-import { Locked, NavLink, rememberBeforeMade, useCardEdit } from "./card-edit";
+import { Locked, NavLink, OpenParent, rememberBeforeMade, useCardEdit } from "./card-edit";
 
 const FORM_WORDS: Record<Feature["form"], string> = { group: "type of feature", feature: "feature", preset: "preset", package: "package" };
 
@@ -203,6 +203,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
             <option value="">(none: a feature of its own)</option>
             {flavourChoices.map((f) => <option key={f.key} value={f.key}>{f.name}</option>)}
           </select>
+          <OpenParent name={parent?.name} open={() => nav.open({ name: "feature", key: parent!.key })} />
         </div>
       )}
       {feature.form === "group" && (

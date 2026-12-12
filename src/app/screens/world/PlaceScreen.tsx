@@ -100,6 +100,9 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
 
       <Kinds data={data} thing={thing} editing={editing} change={change} only={isDraft ? made?.only : undefined} />
       {!isDraft && <FeaturesSection data={data} nav={nav} holder={thing} editing={editing} save={save} card="item" />}
+      {/* Its own section, out of the wiki (owner, 12 Dec: "these are mainly world interaction fields rather
+          than static"). */}
+      <Fields data={data} nav={nav} thing={thing} editing={editing} change={change} />
 
       {/* The owner's layout (26 Nov mock-up): two folding groups, each section folding inside. */}
       <CardFold card="item" id="wiki" title="Wiki entry" big>
@@ -117,7 +120,6 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
           )}
         </CardFold>
         {!editing && !thing.summary && !thing.description && <p className="sub">No entry yet: Edit to write one.</p>}
-        <Fields data={data} nav={nav} thing={thing} editing={editing} change={change} />
         <OtherNames data={data} thing={thing} editing={editing} change={change} />
       </CardFold>
 
@@ -295,9 +297,10 @@ function Fields({ data, nav, thing, editing, change }: { data: AppData; nav: Nav
           </select>
         </div>
       ))}
+      {/* Each template's fields in a box as a preset's are (owner, 12 Dec: "be consistent"). */}
       {rows.map((g) => (
-        <div key={g.of}>
-          {g.title && <div className="sub field-group">{g.title}</div>}
+        <details className="fold feature-box" open key={g.of}>
+          <summary><span className="title">{data.items.find((i) => i.key === g.of)?.name ?? "Its template"}</span><span className="sub"> · template</span></summary>
           {g.fields.map((f) => {
             const r = read(g.of, f.name);
             return (
@@ -321,7 +324,7 @@ function Fields({ data, nav, thing, editing, change }: { data: AppData; nav: Nav
             </div>
             );
           })}
-        </div>
+        </details>
       ))}
       {others.map((f) => (
         <div className="field" key={`${f.of}|${f.field}`}>

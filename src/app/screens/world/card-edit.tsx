@@ -82,3 +82,10 @@ function EditButton({ onClick }: { onClick: () => void }) {
 export function NavLink({ onClick, className, children }: { onClick: () => void; className?: string; children: ReactNode }) {
   return <a href="#" role="button" className={"link nav-link" + (className ? ` ${className}` : "")} onClick={(e) => (e.preventDefault(), onClick())}>{children}</a>;
 }
+
+// Go to the parent, wherever something inherits (owner, 12 Dec: "connector flavour I can't go to the
+// parent template - from the card or in edit … wherever we have inheritance we're able to do that"): a
+// NavLink, so a locked card still has it.
+export function OpenParent({ name, open }: { name: string | undefined; open: () => void }) {
+  return name ? <NavLink className="open-parent" onClick={open}>Open {name} ↑</NavLink> : null;
+}

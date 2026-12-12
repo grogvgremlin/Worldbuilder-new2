@@ -19,6 +19,7 @@ import { SwipeRow } from "../../swipe";
 import { whenMade } from "./pending";
 import { CardFold, useCardFolds } from "./card-fold";
 import { Locked, NavLink, useCardEdit } from "./card-edit";
+import { changeLinkField, linkFieldOwner } from "../../../world/kinds";
 import { FeaturesSection } from "./features-viewer";
 import { AlongEntries, PositionFold } from "./position-parts";
 import { alongOf } from "../../../world/along";
@@ -91,7 +92,7 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
         </CardFold>
       )}
       <Locked editing={editing}>
-        <Carries data={data} link={link} name={name} save={save} />
+        <Carries data={data} nav={nav} link={link} name={name} save={save} editing={editing} />
         <PositionFold data={data} link={link} save={save} />
       </Locked>
 
@@ -166,7 +167,10 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
 
 // What it carries: its link kind's fields, then any of its own. A field kept each way has a value for
 // each direction, named by its ends ("Nuln → Wurtbad"). Swipe one of its own fields left to remove it.
-function Carries({ data, link, name, save }: { data: AppData; link: Link; name: (key: string) => string; save: (items: Item[]) => Promise<void> }) {
+// A field its network type offers is changed there, for every connector of the type (owner, 12 Dec: "fields
+// in connectors … need to be able to be editable in edit").
+function Carries({ data, nav, link, name, save, editing }: { data: AppData; nav: Nav; link: Link; name: (key: string) => string; save: (items: Item[]) => Promise<void>; editing: boolean }) {
+  const [typeField, setTypeField] = useState<string | null>(null);
   // A field of its own, made or changed in the one field pop-up (owner, 8 Dec): "new", or its name. Its
   // definition is kept on the link, so it stays before it has a value.
   const [open, setOpen] = useState<string | null>(null);
@@ -201,7 +205,10 @@ function Carries({ data, link, name, save }: { data: AppData; link: Link; name: 
             {box(f.name)}
           </div>
         );
-        return f.offered ? <div key={f.name}>{rows}</div> : (
+        const owner = f.offered ? linkFieldOwner(data.items, link.linkKind, f.name) : undefined;
+        return f.offered ? (
+          <div key={f.name}>{rows}{editing && owner && <div className="value-actions"><button className="link" onClick={() => setTypeField(f.name)}>Change {f.name} (on {owner.name})…</button> <NavLink onClick={() => nav.open({ name: "link-kind", key: owner.key })}>Open {owner.name}</NavLink></div>}</div>
+        ) : (
           <SwipeRow key={f.name} action="Remove" onAction={() => save(removeLinkField(data.items, link.key, f.name))}>
             <div>{rows}<div className="value-actions"><button className="link" onClick={() => setOpen(f.name)}>Change {f.name}…</button></div></div>
           </SwipeRow>
@@ -209,6 +216,16 @@ function Carries({ data, link, name, save }: { data: AppData; link: Link; name: 
       })}
       <div className="buttons"><button onClick={() => setOpen("new")}>+ A field just for this connector…</button></div>
       {open === "new" && <FieldPopup title="A field just for this connector" asks={{ value: true, eachWay: true }} onClose={() => setOpen(null)} onSave={(f, value) => saveOwn(f, value)} />}
+      {typeField && (() => {
+        const owner = linkFieldOwner(data.items, link.linkKind, typeField);
+        const def = owner?.fields?.find((x) => x.name === typeField);
+        if (!owner || !def) return null;
+        return (
+          <FieldPopup title={`${typeField}, on ${owner.name}: every connector of it`} start={def} asks={{ names: false, eachWay: true, measures: true }} onClose={() => setTypeField(null)}
+            taken={(owner.fields ?? []).map((x) => x.name).filter((n) => n !== typeField)}
+            onSave={async (next) => { await save(changeLinkField(data.items, owner.key, typeField, { ...def, ...next })); setTypeField(null); }} />
+        );
+      })()}
       {opened && (
         <FieldPopup title={`${opened.name}, on this connector only`} start={{ ...(opened.def ?? { name: opened.name }), byDirection: opened.byDirection }} value={opened.byDirection ? undefined : linkValue(link, opened.name)} asks={{ value: true, eachWay: true }} onClose={() => setOpen(null)}
           onSave={(f, value) => saveOwn(f, value, opened.name)} onRemove={() => save(removeLinkField(data.items, link.key, opened.name))} />

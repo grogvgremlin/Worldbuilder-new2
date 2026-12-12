@@ -8,6 +8,7 @@ import { Fragment, useState } from "react";
 import type { Item, Journey, JourneyValue, Link, Model, ModelInput, ModelSlot, Thing, WorldEvent } from "../../../items/items";
 import { setupFrom, setupModels, setupOfPackage } from "../../../world/model-setup";
 import { SetupBox } from "./setup-box";
+import { IconField, IconMark } from "./icon-look";
 import { ItemPickField } from "./item-pick-popup";
 import type { InputValue } from "../../../world/journeys";
 import type { AppData } from "../../app-data";
@@ -444,7 +445,7 @@ function JourneyPart({ data, nav, event, journey: j, set, editing, holder }: { d
         {/* A button beside each to build one (owner, 11 Dec: "needs to have a build item next to it"). */}
         <ItemPickField items={data.items} nav={nav} world={world} label="What moves" use="what" editing={editing} value={j.what} none="(nothing chosen)" set={(what) => set({ what })} onNew={newMover} />
         <ItemPickField items={data.items} nav={nav} world={world} label="Transport" use="transport" editing={editing} value={j.transport} none="(none named)" set={(transport) => set({ transport })} onNew={newTransport} />
-        <DotField dot={j.dot} set={(dot) => set({ dot })} editing={editing} />
+        <IconField label="Its dot" title="The journey's dot" look={j.dot} set={(dot) => set({ dot })} editing={editing} fallback="circle" />
       </CardFold>
 
       {/* Models added freely, keyed to what each reads (owner, 11 Dec). */}
@@ -768,36 +769,9 @@ function RouteStrip({ result, t, nameOf, dot }: { result: JourneyResult; t: numb
   );
 }
 
-// The dot showing where it is: its colour, and a symbol on it if it has one (owner, 12 Dec).
+// The dot showing where it is, drawn with the one icon look (owner, 12 Dec); a circle unless shaped.
 export function JourneyDot({ x, y, dot, r = 8 }: { x: number; y: number; dot?: Journey["dot"]; r?: number }) {
-  const symbol = dot?.symbol?.trim();
-  return (
-    <g className="journey-dot">
-      <circle cx={x} cy={y} r={symbol ? r * 1.4 : r} className="route-dot" style={dot?.colour ? { fill: dot.colour } : undefined} />
-      {symbol && <text x={x} y={y} textAnchor="middle" dominantBaseline="central" className="route-dot-symbol">{symbol}</text>}
-    </g>
-  );
-}
-
-// The dot's look, on the journey (owner, 12 Dec: "make the slider dot icon configurable").
-function DotField({ dot, set, editing }: { dot: Journey["dot"]; set: (dot: Journey["dot"]) => void; editing: boolean }) {
-  const patch = (p: Partial<NonNullable<Journey["dot"]>>) => {
-    const next = { ...dot, ...p };
-    if (!next.symbol?.trim()) delete next.symbol;
-    if (!next.colour) delete next.colour;
-    set(Object.keys(next).length ? next : undefined);
-  };
-  return (
-    <div className="field dot-field">
-      <span className="label">Its dot</span>
-      <svg width={30} height={30} viewBox="0 0 30 30" aria-hidden><JourneyDot x={15} y={15} dot={dot} /></svg>
-      <Locked editing={editing}>
-        <input className="dot-symbol" maxLength={3} value={dot?.symbol ?? ""} placeholder="symbol" aria-label="A symbol on the dot" onChange={(e) => patch({ symbol: e.target.value })} />
-        <input type="color" value={dot?.colour ?? "#f2c200"} aria-label="The dot's colour" onChange={(e) => patch({ colour: e.target.value })} />
-        {dot && <button className="link" onClick={() => set(undefined)}>As it was</button>}
-      </Locked>
-    </div>
-  );
+  return <IconMark x={x} y={y} look={dot} r={r} fallback="circle" className="journey-dot" />;
 }
 
 // The fields an input reads, typed with commas (owner, 10 Dec: "Moving pace and walking pace").

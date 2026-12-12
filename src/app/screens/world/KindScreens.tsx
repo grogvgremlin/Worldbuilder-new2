@@ -33,6 +33,7 @@ import { CardFold, useCardFolds } from "./card-fold";
 import { FeaturesSection } from "./features-viewer";
 import { Locked, NavLink, OpenParent, rememberBeforeMade, useCardEdit } from "./card-edit";
 import { GroupLookFields } from "./group-look";
+import { IconField, joinLook, splitLook } from "./icon-look";
 
 // A kind being made is its own card from the start, held here and saved only once it has a name
 // (owner, 28 Nov: "just have the button go straight to the card … don't create/save unless the name
@@ -99,7 +100,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
       {bar}
       <Locked editing={editing}>
       <div className="place-head">
-        <TextBox className="icon-box" value={kind.icon ?? ""} placeholder="•" onSave={(v) => change({ icon: v || undefined })} />
+        <IconField title={`${kind.name || "The template"}'s icon`} look={joinLook(kind.icon, kind.look)} set={(l) => change(splitLook(l))} editing={editing} className="icon-box" />
         <div className="place-title"><TextBox className="name-box" value={kind.name} placeholder="Its name (e.g. City)" onSave={(v) => v && change({ name: v })} /></div>
       </div>
       <TextBox className="filter" value={kind.about ?? ""} placeholder="What it is (one line)" onSave={(v) => change({ about: v || undefined })} />
@@ -143,7 +144,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
         <div className="sub field-group">Item</div>
         <div className="field">
           <span className="label">Icon</span>
-          <TextBox className="field-box" value={kind.icon ?? ""} placeholder="a symbol or emoji, e.g. 🏰" onSave={(v) => change({ icon: v || undefined })} />
+          <IconField title={`${kind.name || "The template"}'s icon`} look={joinLook(kind.icon, kind.look)} set={(l) => change(splitLook(l))} editing={editing} />
         </div>
         <p className="sub">Every item from this template shows it, unless the item has its own.</p>
       </CardFold>

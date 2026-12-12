@@ -20,6 +20,7 @@ import type { Nav } from "../../App";
 import { useFoldAll } from "./fold-all";
 import { DOUBLE_TAP_MS } from "./gestures";
 import { BringInButton, PickBar, type IntoChoice } from "./scope-panel";
+import { KindLead } from "./icon-look";
 
 type Row = { key: string; thing: Thing; note?: string }; // key: what the view calls it (a group view: "group::member")
 
@@ -188,7 +189,7 @@ function NewItemPopup({ data, world, takes, onPick, onClose }: { data: AppData; 
           {offered.map(({ kind, depth }) => (
             <li key={kind.key}>
               <button onClick={() => onPick(kind.key, where === "in")} style={depth ? { paddingLeft: `${12 + depth * 16}px` } : undefined}>
-                <span className="title"><span className="kind-lead">{kind.icon ?? "•"}</span>{depth ? "↳ " : ""}{kind.name}</span>
+                <span className="title"><KindLead icon={kind.icon} look={kind.look} />{depth ? "↳ " : ""}{kind.name}</span>
               </button>
             </li>
           ))}

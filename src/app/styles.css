@@ -833,3 +833,17 @@ fieldset.locked:disabled .field-rows .field-row-open { display: flex; }
 .breakdown-table { font-size: 0.9em; margin: 0.3em 0; }
 .breakdown-table td, .breakdown-table th { padding: 0.15em 0.5em; text-align: right; }
 .breakdown-table td:first-child, .breakdown-table th:first-child { text-align: left; }
+
+/* One icon editor (owner, 12 Dec) */
+.icon-button { background: none; border: 1px dashed var(--line, #c9c0b4); border-radius: 8px; padding: 2px; line-height: 0; cursor: pointer; }
+.icon-field { display: inline-flex; align-items: center; gap: 6px; }
+.icon-popup-preview { display: flex; justify-content: center; margin: 4px 0 8px; }
+.icon-grid { margin: 4px 0; }
+.icon-grid > div { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.icon-grid button { font-size: 1.3rem; min-width: 40px; min-height: 40px; border-radius: 8px; border: 1px solid transparent; background: none; }
+.icon-grid button.on { border-color: var(--ink); background: rgba(0,0,0,.06); }
+.icon-shapes { flex-wrap: wrap; }
+.icon-shapes button { display: inline-flex; align-items: center; gap: 4px; }
+.icon-mark-symbol { pointer-events: none; }
+.place-head .icon-field .icon-button { width: 52px; height: 52px; display: flex; align-items: center; justify-content: center; border-radius: 12px; background: var(--panel); }
+.place-head .icon-field .icon-preview { width: 40px; height: 40px; }

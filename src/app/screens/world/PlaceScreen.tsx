@@ -11,7 +11,7 @@ import { useState } from "react";
 import type { Item, Thing, ThingField, ThingName } from "../../../items/items";
 import { copyOfThing, linkKindsIn, newThing, removeThing, thingKindsIn } from "../../../world/world";
 import { childrenOf, firstTree, pathOf } from "../../../world/places";
-import { fieldsOffered, iconOf, kindLine, kindNameFor, kindTree, shownValue } from "../../../world/kinds";
+import { fieldsOffered, iconOf, lookOf, kindLine, kindNameFor, kindTree, shownValue } from "../../../world/kinds";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { settle } from "./pending";
@@ -27,6 +27,7 @@ import { Breadcrumb, ContainerSection, DraftContainer, firstGroupKind, Formattin
 import { CardFold, useCardFolds } from "./card-fold";
 import { FeaturesSection } from "./features-viewer";
 import { rememberBeforeMade, useCardEdit } from "./card-edit";
+import { IconField, joinLook, splitLook } from "./icon-look";
 
 // A new item (owner, 30 Nov: "one step, not two"): this same card, open for editing, held here and saved
 // only once it has a name. What was waiting on it (put inside a box, connected, added to a group) runs
@@ -71,11 +72,9 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
   return (
     <article className="card place" key={folds.epoch}>
       <div className="place-head">
-        {editing ? (
-          <TextBox className="icon-box" value={thing.icon ?? ""} placeholder={iconOf(data.items, thing)} onSave={(v) => change({ icon: v || undefined })} />
-        ) : (
-          <span className="place-icon">{iconOf(data.items, thing)}</span>
-        )}
+        {/* The one icon look (owner, 12 Dec); its template's until changed here. */}
+        <IconField title={`${thing.name}'s icon`} look={joinLook(thing.icon, thing.look)} set={(l) => change(splitLook(l))} editing={editing} className="place-icon"
+          inherited={joinLook(iconOf(data.items, { ...thing, icon: undefined }), lookOf(data.items, { ...thing, look: undefined }))} />
         <div className="place-title">
           {editing ? <TextBox className="name-box" autoFocus={isDraft} placeholder="Its name" value={thing.name} onSave={(v) => v && change({ name: v })} /> : <h1>{thing.name}</h1>}
           {/* Editing: where it is, as a dropdown per tree (the read-only trail would say it twice). */}

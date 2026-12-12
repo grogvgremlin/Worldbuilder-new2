@@ -15,11 +15,13 @@ import { useEffect, useRef, useState } from "react";
 import type { Item } from "../../../items/items";
 import { MultiPick } from "./multi-pick";
 import { useRemembered } from "./remembered";
+import { KindLead } from "./icon-look";
+import type { IconLook } from "../../../items/items";
 
 export const ALL = "__all__";
 const HOLD_MS = 300;
 
-export type BoardEntry = { key: string; name: string; icon?: string; parent?: string; tucked?: boolean; note?: string };
+export type BoardEntry = { key: string; name: string; icon?: string; look?: Omit<IconLook, "symbol">; parent?: string; tucked?: boolean; note?: string };
 export type BoardBox = { key: string; name: string; kinds: string[] };
 
 export type BoardSource = {
@@ -146,7 +148,7 @@ export function Board({ source: s, items, save }: { source: BoardSource; items: 
       onPointerCancel={() => (dragRef.current = null, setDrag(null), setOver(null))}
     >
       {depth > 0 && <span className="sub board-chip-arrow">↳</span>}
-      <span className="kind-lead">{k.icon ?? "•"}</span>
+      <KindLead icon={k.icon} look={k.look} />
       <span className="board-chip-name">{k.name}{k.note && <span className="sub"> · {k.note}</span>}</span>
       {k.tucked && <span className="sub"> · tucked</span>}
       {s.onNew && !tuckMode && (

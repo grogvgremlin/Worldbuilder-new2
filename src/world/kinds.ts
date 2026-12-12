@@ -537,6 +537,16 @@ export function kindsForNewItems(items: Item[], world: string, linkKinds: string
 
 // The icon an item shows: its own, else its first kind's that has one, looking up through the kinds
 // it's a flavour of (a City with no icon of its own shows Place's).
+// The mark a thing's icon sits on (shape, fill, border): its own, else the nearest of its kinds' (owner, 12 Dec).
+export function lookOf(items: Item[], thing: Thing): Thing["look"] {
+  if (thing.look) return thing.look;
+  for (const k of thing.kinds) {
+    const look = kindLine(items, thing.world, k).find((kind) => kind.look)?.look;
+    if (look) return look;
+  }
+  return undefined;
+}
+
 export function iconOf(items: Item[], thing: Thing): string {
   if (thing.icon) return thing.icon;
   for (const k of thing.kinds) {

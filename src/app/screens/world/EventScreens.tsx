@@ -4,7 +4,7 @@
 // Research: spec/research/propagation-first-principles.md §5 (models), §6 (an event with a propagation
 // item: what, the route, general, network and per-stretch settings), §7 (where each value comes from),
 // §9 (what the item must show: started here, is here now, the evolution, how it adds up).
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { Item, Journey, JourneyValue, Link, Model, ModelInput, ModelSlot, Thing, WorldEvent } from "../../../items/items";
 import { setupFrom, setupModels, setupOfPackage } from "../../../world/model-setup";
 import { SetupBox } from "./setup-box";
@@ -15,7 +15,7 @@ import type { Nav } from "../../App";
 import { linkKindsIn, newKey, thingsIn } from "../../../world/world";
 import { linkKindOf, plainLinks } from "../../../world/links";
 import { linkKindIs } from "../../../world/kinds";
-import { BUILT_IN, addReadyMadeModels, missingReadyMade, carriedAtTime, readsNamed, connectorsBetween, timeWords, eventsIn, modelProblems, modelsIn, newEvent, newModel, positionAt, reversedRoute, routeFromRoad, routeName, workOutJourney, type JourneyResult } from "../../../world/journeys";
+import { BUILT_IN, addReadyMadeModels, missingReadyMade, carriedAtTime, readsNamed, connectorsBetween, timeWords, eventsIn, modelProblems, modelsIn, newEvent, newModel, positionAt, reversedRoute, routeFromRoad, routeName, workOutJourney, legBreakdown, type JourneyResult, type Leg } from "../../../world/journeys";
 import { KindSettings, NetworkSettings, NodeFold, OpenName, PickField, SourceWords, StretchRow, Sub, ValueBoxes, sourceWords } from "./journey-settings";
 import { plain, readFormula, workOut } from "../../../world/formula";
 import { SwipeRow } from "../../swipe";
@@ -633,6 +633,8 @@ function JourneyResults({ data, nav, result, nameOf, dot }: { data: AppData; nav
   const nowCarried = carriedAtTime(result, t);
   const num = (v: number | undefined) => (v === undefined ? "?" : plain(Math.round(v * 100) / 100));
   const carriedAt = (index: number) => result.carried.at.find((a) => a.index === index);
+  const [openLegs, setOpenLegs] = useState<number[]>([]);
+  const flipLeg = (n: number) => setOpenLegs(openLegs.includes(n) ? openLegs.filter((x) => x !== n) : [...openLegs, n]);
 
   return (
     <>
@@ -660,17 +662,22 @@ function JourneyResults({ data, nav, result, nameOf, dot }: { data: AppData; nav
               <thead><tr><th>Stretch, and how</th><th>Wait</th><th>Takes</th><th>Arrives</th>{carriedCols.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
               <tbody>
                 {result.legs.map((leg) => (
-                  <tr key={leg.index}>
+                  <Fragment key={leg.index}>
+                  <tr>
                     <td className="journey-how">
                       <b>{nameOf(leg.from)} – {nameOf(leg.to)}</b>{leg.length !== undefined ? <span className="sub"> · {plain(leg.length)}</span> : null}
-                      <div>{leg.model ? <><OpenName nav={nav} screen="model" item={leg.model} />: {leg.rateText}</> : "—"}</div>
-                      {leg.inputs.length > 0 && <div className="sub">{leg.inputs.map((v, n) => <span key={v.input}>{n > 0 && " · "}{v.input} {plain(v.value)} (<SourceWords nav={nav} v={v} nameOf={(k) => nameOf(k)} />)</span>)}</div>}
+                      <div>{leg.model ? <OpenName nav={nav} screen="model" item={leg.model} /> : "—"}</div>
+                      {leg.track?.length ? <button className="link breakdown-toggle" aria-expanded={openLegs.includes(leg.index)} onClick={() => flipLeg(leg.index)}>{openLegs.includes(leg.index) ? "▾" : "▸"} Breakdown</button> : null}
                     </td>
                     <td>{leg.wait ? <>{plain(leg.wait)}{result.nodes[leg.index]?.how === "worked out" ? <div className="sub">{result.nodes[leg.index].model?.name}: {result.nodes[leg.index].rateText}</div> : null}</> : ""}</td>
                     <td>{leg.start !== undefined && leg.end !== undefined ? plain(leg.end - leg.start) : "?"}</td>
                     <td>{leg.end !== undefined ? timeWords(result, leg.end) : "?"}</td>
                     {carriedCols.map(({ key: n }) => <td key={n}>{num(carriedAt(leg.index)?.left?.[n])} → {num(carriedAt(leg.index + 1)?.arrived?.[n])}</td>)}
                   </tr>
+                  {openLegs.includes(leg.index) && (
+                    <tr className="breakdown-row"><td colSpan={4 + carriedCols.length}><LegBreakdown nav={nav} leg={leg} carriedCols={carriedCols} nameOf={nameOf} /></td></tr>
+                  )}
+                  </Fragment>
                 ))}
                 <tr className="sub-row"><td>Total</td><td>{plain(result.legs.reduce((s, l) => s + l.wait, 0)) || ""}</td><td>{result.end !== undefined ? plain(result.end) : "?"}</td><td>{result.end !== undefined ? timeWords(result, result.end) : "?"}</td>{carriedCols.map(({ key: n }) => <td key={n}>{num(result.carried.end?.[n])}</td>)}</tr>
               </tbody>
@@ -682,6 +689,38 @@ function JourneyResults({ data, nav, result, nameOf, dot }: { data: AppData; nav
         </CardFold>
       )}
     </>
+  );
+}
+
+// One stretch broken down (owner, 12 Dec: "pop into a breakdown of an individual calc … Add the stuff
+// underneath the summary as it's the same stuff"): the formula with its values, where each value came from,
+// then a row on setting off, at the end of each whole unit of time, and on arriving.
+function LegBreakdown({ nav, leg, carriedCols, nameOf }: { nav: Nav; leg: Leg; carriedCols: { key: string; label: string }[]; nameOf: (key: string | undefined) => string }) {
+  const rows = legBreakdown(leg);
+  const n2 = (v: number | undefined) => (v === undefined ? "?" : plain(Math.round(v * 100) / 100));
+  const perWord = leg.model?.measure === "places" ? "places per unit" : "per unit";
+  return (
+    <div className="leg-breakdown">
+      {leg.model && <p><b>{leg.model.name}</b>: {leg.rateText}</p>}
+      {leg.inputs.length > 0 && <ul className="plain sub">{leg.inputs.map((v) => <li key={v.input}>{v.input} {plain(v.value)}: <SourceWords nav={nav} v={v} nameOf={(k) => nameOf(k)} /></li>)}</ul>}
+      {rows.length > 0 && (
+        <table className="grid breakdown-table">
+          <thead><tr><th>Time</th><th>Along{leg.length !== undefined ? ` (of ${plain(leg.length)})` : ""}</th><th>This unit</th><th>Speed ({perWord})</th>{carriedCols.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={i}>
+                <td>{n2(r.t)}{i === 0 ? " (sets off)" : i === rows.length - 1 && leg.end !== undefined ? " (arrives)" : ""}</td>
+                <td>{r.along !== undefined ? n2(r.along) : `${Math.round(r.done * 100)}%`}</td>
+                <td>{r.gone !== undefined ? n2(r.gone) : ""}</td>
+                <td>{n2(r.speed)}</td>
+                {carriedCols.map((c) => <td key={c.key}>{n2(r.carried[c.key])}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <p className="sub">Worked in slices of 1/256 of a unit of time; the speed in each row is as it was at that moment (it changes as the carried values do).</p>
+    </div>
   );
 }
 

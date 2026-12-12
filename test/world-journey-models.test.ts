@@ -180,3 +180,20 @@ describe("Ready-made models: what's missing", () => {
     expect(missingReadyMade(earlier, W)).toEqual([]);
   });
 });
+
+describe("a stretch broken down by unit of time (owner, 12 Dec)", () => {
+  it("gives a row on setting off, at each whole unit, and on arriving, adding up to the stretch", async () => {
+    const { legBreakdown } = await import("../src/world/journeys");
+    const w = world();
+    const result = workOutJourney(w.items, w.journey(["Speed"]));
+    const leg = result.legs[0]; // 10 at 10: one unit
+    const rows = legBreakdown(leg);
+    expect(rows.map((r) => r.t)).toEqual([0, 1]);
+    expect(rows[1].along).toBeCloseTo(10, 6);
+    expect(rows[1].gone).toBeCloseTo(10, 6);
+    expect(rows[0].speed).toBeCloseTo(10, 6);
+    const long = legBreakdown(result.legs[2]); // 25 at 10, from 1.5 to 4
+    expect(long.map((r) => Math.round(r.t * 1000) / 1000)).toEqual([1.5, 2, 3, 4]);
+    expect(long.reduce((s, r) => s + (r.gone ?? 0), 0)).toBeCloseTo(25, 6);
+  });
+});

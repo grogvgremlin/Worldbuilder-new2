@@ -825,3 +825,11 @@ fieldset.locked:disabled .field-rows .field-row-open { display: flex; }
 .setup-fold { margin: 0.5em 0; }
 .setup-fold > summary { font-weight: 600; }
 .setup-head .warn { color: #a33; }
+
+/* A stretch broken down by unit of time (EventScreens LegBreakdown). */
+.breakdown-toggle { font-size: 0.9em; margin-top: 0.2em; }
+.breakdown-row > td { background: #faf8f3; }
+.leg-breakdown p { margin: 0.3em 0; }
+.breakdown-table { font-size: 0.9em; margin: 0.3em 0; }
+.breakdown-table td, .breakdown-table th { padding: 0.15em 0.5em; text-align: right; }
+.breakdown-table td:first-child, .breakdown-table th:first-child { text-align: left; }

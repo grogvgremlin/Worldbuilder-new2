@@ -272,6 +272,39 @@ export type Leg = {
 // One point of a stretch as worked out: the time, the share done, and what was carried then.
 export type TrackPoint = { t: number; done: number; carried: CarriedValues };
 
+// One stretch broken down by unit of time (owner, 12 Dec: "pop into a breakdown of an individual calc - ie
+// the generated values at the end of each calc leg/unit time"): a row on setting off, at the end of each
+// whole unit on the way, and on arriving: the time, how far along (and the share), how far in that row's
+// unit, how fast then, and each carried value.
+export type BreakdownRow = { t: number; done: number; along?: number; gone?: number; speed?: number; carried: CarriedValues };
+
+export function legBreakdown(leg: Leg): BreakdownRow[] {
+  const track = leg.track ?? [];
+  if (leg.start === undefined || track.length === 0) return [];
+  const end = leg.end ?? track[track.length - 1].t;
+  const times = [leg.start];
+  for (let u = Math.floor(leg.start + 1e-6) + 1; u < end - 1e-6; u++) times.push(u);
+  if (end > leg.start) times.push(end);
+  const at = (t: number): TrackPoint => track.reduce((best, p) => (Math.abs(p.t - t) < Math.abs(best.t - t) ? p : best), track[0]);
+  const rows: BreakdownRow[] = [];
+  for (const t of times) {
+    const p = at(t);
+    const done = Math.min(1, p.done);
+    const along = leg.length !== undefined ? done * leg.length : undefined;
+    const before = rows[rows.length - 1];
+    const share = leg.rate ? leg.rate(Math.min(t, end - 1e-9), p.carried) : undefined;
+    rows.push({
+      t,
+      done,
+      along,
+      gone: before && along !== undefined && before.along !== undefined ? along - before.along : undefined,
+      speed: share !== undefined && Number.isFinite(share) ? (leg.model?.measure === "length" ? share * (leg.length ?? 0) : share) : undefined,
+      carried: p.carried,
+    });
+  }
+  return rows;
+}
+
 // The carried values at each place (owner, 11 Dec): as reached, and as left after any wait.
 export type CarriedAt = { place: string; index: number; arrived?: CarriedValues; left?: CarriedValues };
 export type CarriedResult = { plan: CarriedPlan[]; at: CarriedAt[]; end?: CarriedValues };

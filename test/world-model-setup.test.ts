@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import type { Item, Journey, Model, ModelSlot, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
-import { addReadyMadeModels, modelsIn, newModel, workOutJourney } from "../src/world/journeys";
+import { addReadyMadeModels, legBreakdown, modelsIn, newModel, readSlice, slicingFor, workOutJourney } from "../src/world/journeys";
 import { fixClash, newClash, outputClash } from "../src/world/journey-models";
 import { diffsBetween, followedSetup, journeyLiveSetup, namesTaken, setSlotInput, setupFrom, setupModels, setupOfPackage, slotsIn } from "../src/world/model-setup";
 
@@ -225,6 +225,41 @@ describe("a journey follows its model or package, with differences", () => {
     const changed = replace(w.items, { ...pkg, setup: setSlotInput(setupOfPackage(w.items, pkg)!, "m1", "lowest", { value: "1" }) });
     const live = journeyLiveSetup(changed, old);
     expect([flat(live, "slowing"), flat(live, "lowest")]).toEqual(["3", "1"]);
+  });
+});
+
+// Owner, 12 Dec: "where do I see and change this 1/256 … a setting on each model's card … alongside which
+// variable is sliced"; and the breakdown "should have all the inputs by time slice as well as the result".
+describe("how finely a journey is worked out", () => {
+  it("a slice is a number or a fraction; the event's wins over its model's, else 1/256 of time", () => {
+    expect([readSlice("1/256"), readSlice("0.5"), readSlice("2"), readSlice("x"), readSlice("0")]).toEqual([1 / 256, 0.5, 2, undefined, undefined]);
+    expect(slicingFor({}, undefined)).toEqual({ by: "time", size: 1 / 256, from: "default" });
+    expect(slicingFor({}, { slice: "1/4" })).toEqual({ by: "time", size: 0.25, from: "model" });
+    expect(slicingFor({ slice: "2", sliceBy: "distance" }, { slice: "1/4" })).toEqual({ by: "distance", size: 2, from: "event" });
+  });
+
+  it("a steady speed arrives at the same time however it's sliced; a changing one comes closer as slices shrink", () => {
+    const w = world();
+    const speed = w.model("Speed");
+    const steady = (extra: Partial<Journey>) => workOutJourney(w.items, w.journey({ setup: { id: "m1", model: speed.key, inputs: [{ name: "base_speed", value: "5" }] }, ...extra })).end!;
+    for (const extra of [{}, { slice: "1" }, { slice: "3", sliceBy: "distance" as const }]) expect(steady(extra)).toBeCloseTo(8, 6);
+    const pkg = w.model("Speed with weariness");
+    const tired = (extra: Partial<Journey>) => workOutJourney(w.items, w.journey({ setupFrom: pkg.key, models: [pkg.key], ...extra })).end!;
+    const fine = tired({ slice: "1/1024" });
+    expect(Math.abs(tired({}) - fine)).toBeLessThan(0.01);
+    expect(Math.abs(tired({ slice: "1/1024", sliceBy: "distance" }) - fine)).toBeLessThan(0.01);
+    expect(tired({ slice: "1" })).not.toBeCloseTo(fine, 3); // coarse slices: a different answer
+  });
+
+  it("the breakdown gives every name the formula read, and what it gave, at each slice", () => {
+    const w = world();
+    const pkg = w.model("Speed with weariness");
+    const leg = workOutJourney(w.items, w.journey({ setupFrom: pkg.key, models: [pkg.key], slice: "1/2" })).legs[0];
+    const rows = legBreakdown(leg, "slice");
+    expect(rows.length).toBe(leg.track!.length); // every slice, and the arrival
+    expect(Object.keys(rows[1].env!)).toEqual(expect.arrayContaining(["base_speed", "slowing", "lowest", "weariness", "t"]));
+    const r = rows[1].env!;
+    expect(rows[1].speed).toBeCloseTo(Math.max(r.lowest, r.base_speed - r.slowing * r.weariness), 6);
   });
 });
 

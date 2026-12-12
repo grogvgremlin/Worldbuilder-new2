@@ -18,6 +18,8 @@ import { diffsBetween, followedSetup, follows, journeyDiffs, journeyLiveSetup, s
 import { SetupBox } from "./setup-box";
 import { PickField, Sub, ValueBoxes } from "./journey-settings";
 import { Locked } from "./card-edit";
+import { SliceField } from "./slice-field";
+import { sliceWords, slicingFor } from "../../../world/journeys";
 
 const ALL = "All";
 
@@ -121,6 +123,12 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
           set={(top) => following && base ? setDiffs(diffsBetween(base, top)) : set({ setup: top, models: [...new Set([topKey ?? top.model, ...keys.filter((k) => all.find((x) => x.key === k)?.measure === "wait")])], model: undefined, waitModel: undefined, carried: undefined })} />
       )}
       {!setup && <p className="sub">None yet: choose one above.</p>}
+      {/* How finely it's worked out (owner, 12 Dec): the event's own, else its model's. */}
+      <Locked editing={editing}>
+        {(() => { const m = setup ? data.items.find((i): i is Model => i.kind === "model" && i.key === setup.model) : undefined; const s = slicingFor({}, m); return (
+          <SliceField slice={j.slice} by={j.sliceBy} above={`as ${s.from === "model" ? m!.name : "the default"}: ${sliceWords(s)}`} set={(p) => set({ ...p, carried: undefined })} />
+        ); })()}
+      </Locked>
       {/* The top of the split settings (owner, 12 Dec): network types, item types and each connector can change it. */}
       <Locked editing={editing}>
         <label className="choice">

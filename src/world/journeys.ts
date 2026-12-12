@@ -267,7 +267,39 @@ export type Leg = {
   rate?: (t: number, carried: CarriedValues) => number;
   progressAt?: (t: number) => number; // how much of it is done at t (0 to 1)
   track?: TrackPoint[]; // how it went: at each slice, how much was done and the carried values
+  slicing?: Slicing; // how finely it was worked out
+  // Every name its formula reads at t (its inputs, what feeds it, t and length), for the breakdown.
+  envAt?: (t: number, carried: CarriedValues) => Record<string, number>;
 };
+
+// How finely a stretch is worked out: slices of `size` of time or of distance, and where that was set.
+export type Slicing = { by: "time" | "distance"; size: number; from: "event" | "model" | "default" };
+export const DEFAULT_SLICE = 1 / 256;
+
+// "1/256", "0.5", "2": a slice's size; undefined if it isn't one.
+export function readSlice(text: string | undefined): number | undefined {
+  const t = text?.trim();
+  if (!t) return undefined;
+  const m = t.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+  const n = m ? Number(m[1]) / Number(m[2]) : Number(t);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
+}
+
+// The event's slicing if it sets one, else the model's, else 1/256 of a unit of time.
+export function slicingFor(journey: Pick<Journey, "slice" | "sliceBy">, model: Pick<Model, "slice" | "sliceBy"> | undefined): Slicing {
+  if (journey.slice || journey.sliceBy) return { by: journey.sliceBy ?? "time", size: readSlice(journey.slice) ?? DEFAULT_SLICE, from: "event" };
+  if (model?.slice || model?.sliceBy) return { by: model.sliceBy ?? "time", size: readSlice(model.slice) ?? DEFAULT_SLICE, from: "model" };
+  return { by: "time", size: DEFAULT_SLICE, from: "default" };
+}
+
+// A slice in words: "1/256 of a unit of time", "0.5 of distance".
+export function sliceWords(s: Slicing): string {
+  const size = s.size === DEFAULT_SLICE ? "1/256" : plainNumber(s.size);
+  return s.by === "time" ? `${size} of a unit of time` : `${size} of distance`;
+}
+function plainNumber(n: number): string {
+  return String(Math.round(n * 1e6) / 1e6);
+}
 
 // One point of a stretch as worked out: the time, the share done, and what was carried then.
 export type TrackPoint = { t: number; done: number; carried: CarriedValues };
@@ -276,14 +308,19 @@ export type TrackPoint = { t: number; done: number; carried: CarriedValues };
 // the generated values at the end of each calc leg/unit time"): a row on setting off, at the end of each
 // whole unit on the way, and on arriving: the time, how far along (and the share), how far in that row's
 // unit, how fast then, and each carried value.
-export type BreakdownRow = { t: number; done: number; along?: number; gone?: number; speed?: number; carried: CarriedValues };
+// (owner, 12 Dec: "all the inputs by time slice as well as the result"): `env`, every name the formula
+// read then; rows at each whole unit, or at every slice (at most MAX_ROWS).
+export type BreakdownRow = { t: number; done: number; along?: number; gone?: number; speed?: number; carried: CarriedValues; env?: Record<string, number> };
+export const MAX_ROWS = 400;
 
-export function legBreakdown(leg: Leg): BreakdownRow[] {
+export function legBreakdown(leg: Leg, every: "unit" | "slice" = "unit"): BreakdownRow[] {
   const track = leg.track ?? [];
   if (leg.start === undefined || track.length === 0) return [];
   const end = leg.end ?? track[track.length - 1].t;
+  const slack = leg.slicing?.by === "time" ? Math.min(leg.slicing.size, 0.5) : DEFAULT_SLICE;
   const times = [leg.start];
-  for (let u = Math.floor(leg.start + STEP) + 1; u < end - STEP; u++) times.push(u); // not within a slice of either end
+  if (every === "slice") for (const p of track.slice(1, MAX_ROWS)) { if (p.t < end - 1e-9) times.push(p.t); }
+  else for (let u = Math.floor(leg.start + slack) + 1; u < end - slack; u++) times.push(u); // not within a slice of either end
   if (end > leg.start) times.push(end);
   const at = (t: number): TrackPoint => track.reduce((best, p) => (Math.abs(p.t - t) < Math.abs(best.t - t) ? p : best), track[0]);
   const rows: BreakdownRow[] = [];
@@ -300,6 +337,7 @@ export function legBreakdown(leg: Leg): BreakdownRow[] {
       gone: before && along !== undefined && before.along !== undefined ? along - before.along : undefined,
       speed: share !== undefined && Number.isFinite(share) ? (leg.model?.measure === "length" ? share * (leg.length ?? 0) : share) : undefined,
       carried: p.carried,
+      env: leg.envAt?.(Math.min(t, end - 1e-9), p.carried),
     });
   }
   return rows;
@@ -321,7 +359,7 @@ export type JourneyResult = {
   wires: Wire[]; // which model gives each reader each variable (journey-models.ts)
 };
 
-const STEP = 1 / 256; // the slice of time a rate is worked out over (a power of two, so whole units fall on it)
+const STEP = DEFAULT_SLICE; // the slice of time a rate is worked out over unless set (a power of two, so whole units fall on it)
 const LIMIT = 10000; // units: a section not done by then never ends (a rate of 0)
 
 export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
@@ -532,7 +570,9 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
   const dir = leg.direction;
   const find = (input: ModelInput) => inputValue(items, journey, link, dir, input, section.skip);
   const along = leg.length ?? 0;
-  leg.rate = (t: number, carried: CarriedValues) => workOut(formula, { ...values, ...wiring.env(reader, carried, { find, t, length: along }), t }) / need; // a share of the stretch per unit
+  leg.envAt = (t: number, carried: CarriedValues) => ({ ...values, ...wiring.env(reader, carried, { find, t, length: along }), t, length: along });
+  leg.rate = (t: number, carried: CarriedValues) => workOut(formula, leg.envAt!(t, carried)) / need; // a share of the stretch per unit
+  leg.slicing = slicingFor(journey, model);
   leg.progressAt = (t: number) => doneAt(leg.track ?? [], t);
   return leg;
 }
@@ -545,8 +585,10 @@ function travel(leg: Leg, start: number, carried: CarriedValues, change: Change)
   const rate = leg.rate;
   if (!rate) return { carried, track };
   let [t, done, now] = [start, 0, carried];
+  const slicing = leg.slicing ?? { by: "time", size: STEP, from: "default" };
+  if (slicing.by === "distance") return travelByDistance(leg, start, carried, change, slicing.size);
   while (t < start + LIMIT) {
-    const next = nextStep(t);
+    const next = nextStep(t, slicing.size);
     const r = Math.max(0, rate((t + next) / 2, now));
     if (Number.isNaN(r)) return { carried: now, track };
     if (done + r * (next - t) >= 1 - 1e-12) {
@@ -561,6 +603,28 @@ function travel(leg: Leg, start: number, carried: CarriedValues, change: Change)
     track.push({ t, done, carried: now });
   }
   return { carried: now, track };
+}
+
+// Sliced by distance: each slice a set distance (for a model by places, a share of the stretch); its time is
+// the distance over the speed read at the slice's middle (first guessed from its start).
+function travelByDistance(leg: Leg, start: number, carried: CarriedValues, change: Change, size: number): { end?: number; carried: CarriedValues; track: TrackPoint[] } {
+  const track: TrackPoint[] = [{ t: start, done: 0, carried }];
+  const rate = leg.rate!;
+  const share = leg.model?.measure === "length" && leg.length ? size / leg.length : size; // of the stretch
+  let [t, done, now] = [start, 0, carried];
+  for (let n = 0; done < 1 - 1e-12 && t < start + LIMIT && n < 1e6; n++) {
+    const d = Math.min(share, 1 - done);
+    const first = Math.max(0, rate(t, now));
+    if (!(first > 0)) return { carried: now, track }; // stopped: never there
+    const mid = Math.max(0, rate(t + d / first / 2, now));
+    if (!(mid > 0)) return { carried: now, track };
+    const dt = d / mid;
+    now = advance(now, change, t, dt);
+    t += dt;
+    done += d;
+    track.push({ t, done: Math.min(1, done), carried: now });
+  }
+  return done >= 1 - 1e-12 ? { end: t, carried: now, track } : { carried: now, track };
 }
 
 // How much of a stretch was done at t, from its track (straight between slices).
@@ -705,8 +769,8 @@ export function carriedAtTime(result: JourneyResult, time: number): CarriedValue
 }
 
 // The next slice boundary after t, so slices line up with whole units wherever a section starts.
-function nextStep(t: number): number {
-  return (Math.floor(t / STEP + 1e-9) + 1) * STEP;
+function nextStep(t: number, step = STEP): number {
+  return (Math.floor(t / step + 1e-9) + 1) * step;
 }
 
 // --- Where each value comes from (§7) -------------------------------------------------------------------

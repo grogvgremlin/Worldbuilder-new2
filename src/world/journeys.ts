@@ -25,7 +25,8 @@ import { withWorldVariables, worldSettings } from "./world-settings";
 import { linkOf, thingOf, modelOf } from "./lookups";
 import { BUILT_IN } from "./models";
 import { DEFAULT_SLICE, readSlice, type Slicing, slicingFor } from "./slices";
-import { anyPersisted, characteristicNames, effectsAt, flatWithModifiers, type Effects, inputValue, kindSettingsFor, lengthOf, networkOf, nodeInput, offAtNode, offOnStretch, outputAdjuster, outputWords, stretchOf, type ReadAt } from "./journey-inputs";
+import { DONE, SPAN_D, SPAN_T } from "./modifiers";
+import { anyPersisted, spansOn, type Part, characteristicNames, effectsAt, flatWithModifiers, type Effects, inputValue, kindSettingsFor, lengthOf, networkOf, nodeInput, offAtNode, offOnStretch, outputAdjuster, outputWords, stretchOf, type ReadAt } from "./journey-inputs";
 import { routeName } from "./routes";
 
 // --- Working a journey out ---------------------------------------------------------------------------
@@ -339,13 +340,15 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
     flags.push({ level: "break", leg: i, why: `${where}: no length. Fill in the connector's length (or tick the field that measures it on its network type), or give one on the journey for this stretch.${has.length ? ` The connector has: ${has.join(", ")}.` : " The connector has no fields filled in."}` });
     return leg;
   }
-  // Where this stretch's values are read, for the features' modifiers (owner, 13 Dec).
-  const at: ReadAt = { link, off: offOnStretch(items, journey, link, section.skip) };
+  // Where this stretch's values are read, for the features' modifiers (owner, 13 Dec); its part of the
+  // connector, for the spans along it.
+  const part = partOf(section, leg.direction);
+  const at: ReadAt = { link, off: offOnStretch(items, journey, link, section.skip), part };
   const adjust = outputAdjuster(items, journey, at, (why) => flags.push({ level: "info", leg: i, why }));
   for (const input of model.inputs) {
     // A flat value in the set-up is the trip's: a stretch's or network type's own still wins.
     const flat = wiring.flat?.(reader, input.name);
-    const found = inputValue(items, journey, link, leg.direction, input, section.skip);
+    const found = inputValue(items, journey, link, leg.direction, input, section.skip, part);
     if (flat !== undefined && !(found && (found.from === "stretch" || found.from === "network"))) leg.inputs.push(flatWithModifiers(items, at, input, flat.value, flat.fixed));
     else if (found) leg.inputs.push(found);
     else if (wiring.gives(reader, input.name)) continue; // given by its set-up (a flat value or a model)
@@ -369,25 +372,29 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
   const need = model.measure === "length" ? leg.length! : 1;
   const formula = read.formula;
   const dir = leg.direction;
-  const find = (input: ModelInput) => inputValue(items, journey, link, dir, input, section.skip);
+  const find = (input: ModelInput) => inputValue(items, journey, link, dir, input, section.skip, part);
   const total = leg.length ?? 0;
   const effects = leg.effects;
   const varying = leg.inputs.filter((v) => v.varies);
+  // With spans along it, how far along goes in with the running values (modifiers.ts DONE).
+  const spanned = spansOn(items, at);
+  const withDone = (carried: CarriedValues, done: number) => (spanned ? { ...carried, [DONE]: done } : carried);
   // Every value read part way along (owner, 13 Dec: changes per time or distance, and what persists from
   // earlier stretches): its inputs worked out again, a carried value read with this stretch's overlay.
   leg.envAt = (t: number, carried: CarriedValues, done = 0) => {
     const since = t - (leg.start ?? t);
     const gone = done * total;
     const persisting = anyPersisted(carried);
+    const st = withDone(carried, done);
     const own: Record<string, number> = { ...values };
-    for (const v of persisting ? leg.inputs : varying) own[v.input] = v.rework?.(since, gone, carried) ?? v.value;
-    const ctx: SlotContext = { find, t, length: total, since, along: gone, carried, adjust: (m, v) => adjust(m, v, since, gone, carried), flat: (input, n, fixed) => reworked(flatWithModifiers(items, at, input, n, fixed), since, gone, carried) };
-    return { ...own, ...effects.overlay(wiring.env(reader, carried, ctx), since, gone), t, length: total };
+    for (const v of persisting ? leg.inputs : varying) own[v.input] = v.rework?.(since, gone, st) ?? v.value;
+    const ctx: SlotContext = { find, t, length: total, since, along: gone, carried: st, adjust: (m, v) => adjust(m, v, since, gone, st), flat: (input, n, fixed) => reworked(flatWithModifiers(items, at, input, n, fixed), since, gone, st) };
+    return { ...own, ...effects.overlay(wiring.env(reader, carried, ctx), since, gone, st), t, length: total };
   };
   // What the model gives, then the modifiers on it where it's ticked to apply them (owner, 13 Dec).
   leg.rate = (t: number, carried: CarriedValues, done = 0) => {
     const since = t - (leg.start ?? t);
-    return adjust(model, workOut(formula, leg.envAt!(t, carried, done)), since, done * total, carried) / need; // a share of the stretch per unit
+    return adjust(model, workOut(formula, leg.envAt!(t, carried, done)), since, done * total, withDone(carried, done)) / need; // a share of the stretch per unit
   };
   const after = outputWords(items, journey, at, model);
   if (after) leg.rateText += ` then ${after}`;
@@ -415,11 +422,11 @@ function travel(leg: Leg, start: number, carried: CarriedValues, change: Change)
     const speed = r * (leg.length ?? 0);
     if (done + r * (next - t) >= 1 - 1e-12) {
       const end = t + (r > 0 ? (1 - done) / r : 0);
-      now = advance(now, change, t, end - t, speed);
+      now = crossing(leg, advance(now, change, t, end - t, speed, done), done, 1, t, end);
       track.push({ t: end, done: 1, carried: now });
       return { end, carried: now, track };
     }
-    now = advance(now, change, t, next - t, speed);
+    now = crossing(leg, advance(now, change, t, next - t, speed, done), done, done + r * (next - t), t, next);
     done += r * (next - t);
     t = next;
     track.push({ t, done, carried: now });
@@ -442,12 +449,32 @@ function travelByDistance(leg: Leg, start: number, carried: CarriedValues, chang
     const mid = Math.max(0, rate(t + d / first / 2, now, done + d / 2));
     if (!(mid > 0)) return { carried: now, track };
     const dt = d / mid;
-    now = advance(now, change, t, dt, mid * (leg.length ?? 0));
+    now = crossing(leg, advance(now, change, t, dt, mid * (leg.length ?? 0), done), done, done + d, t, t + dt);
     t += dt;
     done += d;
     track.push({ t, done: Math.min(1, done), carried: now });
   }
   return done >= 1 - 1e-12 ? { end: t, carried: now, track } : { carried: now, track };
+}
+
+// Crossing into a span over a slice (from `d0` to `d1` of the section, between times t0 and t1): what
+// persists from it is made then, and when and how far along it was entered is kept, for its changes per
+// time or distance (owner, 13 Dec).
+function crossing(leg: Leg, carried: CarriedValues, d0: number, d1: number, t0: number, t1: number): CarriedValues {
+  const list = leg.effects?.crossings;
+  if (!list?.length) return carried;
+  let out = carried;
+  for (const c of list) {
+    if (!(c.at > d0 && c.at <= d1 + 1e-12)) continue;
+    const t = t0 + ((t1 - t0) * (c.at - d0)) / (d1 - d0 || 1);
+    out = { ...c.entry(out), [SPAN_T + c.key]: t - (leg.start ?? t0), [SPAN_D + c.key]: c.at * (leg.length ?? 0) };
+  }
+  return out;
+}
+
+// A section's part of its connector and which way it's travelled, for the spans along it.
+function partOf(section: Section, direction: "from to" | "to from"): Part {
+  return { a: section.a, b: section.b, forward: direction === "from to" };
 }
 
 // How much of a stretch was done at t, from its track (straight between slices).
@@ -477,12 +504,13 @@ function nodeAdjust(items: Item[], journey: Journey, place: string, state: Carri
 
 // How each carried value changes per unit time at t, given the values at the start of the slice; `speed`:
 // distance per unit time then (for changes per distance, owner 13 Dec).
-type Change = (t: number, carried: CarriedValues, speed?: number) => CarriedValues;
+// `done`: how far along a section (for spans, owner 13 Dec).
+type Change = (t: number, carried: CarriedValues, speed?: number, done?: number) => CarriedValues;
 
 // The carried values a slice later: each changed by its rate over the slice (read at its start).
-function advance(carried: CarriedValues, change: Change, t: number, dt: number, speed = 0): CarriedValues {
+function advance(carried: CarriedValues, change: Change, t: number, dt: number, speed = 0, done?: number): CarriedValues {
   if (dt <= 0) return carried;
-  const by = change(t, carried, speed);
+  const by = change(t, carried, speed, done);
   const out = { ...carried };
   for (const [name, d] of Object.entries(by)) if (Number.isFinite(d)) out[name] = (out[name] ?? 0) + d * dt;
   return out;
@@ -603,9 +631,11 @@ function changeOnLeg(items: Item[], journey: Journey, wiring: Wiring, section: S
   if (!leg.link || !leg.direction) return () => ({});
   const [link, direction] = [leg.link, leg.direction];
   const where = `${routeName(items, leg.from)} to ${routeName(items, leg.to)}`;
-  const find = (input: ModelInput) => inputValue(items, journey, link, direction, input, section.skip);
-  const at: ReadAt = { link, off: offOnStretch(items, journey, link, section.skip) };
+  const part = partOf(section, direction);
+  const find = (input: ModelInput) => inputValue(items, journey, link, direction, input, section.skip, part);
+  const at: ReadAt = { link, off: offOnStretch(items, journey, link, section.skip), part };
   const adjust = outputAdjuster(items, journey, at);
+  const spanned = spansOn(items, at);
   const effects = leg.effects ?? effectsAt(items, at, wiring.plan);
   const parts = wiring.plan.flatMap((p) => {
     if (!p.formulas.rate) return [];
@@ -614,11 +644,13 @@ function changeOnLeg(items: Item[], journey: Journey, wiring: Wiring, section: S
   });
   const length = leg.length ?? 0;
   // With what the stretch's features change per unit of time or distance (owner, 13 Dec).
-  return (t, carried, speed = 0) => {
+  return (t, carried, speed = 0, done = 0) => {
     const since = t - (leg.start ?? t);
-    const here: SlotContext = { find, t, length, since, along: 0, carried, adjust: (m, v) => adjust(m, v, since, 0, carried), flat: (input, n, fixed) => reworked(flatWithModifiers(items, at, input, n, fixed), since, 0, carried) };
-    const out = effects.rate(carried, speed);
-    for (const { p, inputs, formula } of parts) out[p.key] = (out[p.key] ?? 0) + workOut(formula, { ...inputs, ...effects.overlay(wiring.env(p.key, carried, here), since, 0), t, length });
+    const gone = done * length;
+    const st = spanned ? { ...carried, [DONE]: done } : carried;
+    const here: SlotContext = { find, t, length, since, along: gone, carried: st, adjust: (m, v) => adjust(m, v, since, gone, st), flat: (input, n, fixed) => reworked(flatWithModifiers(items, at, input, n, fixed), since, gone, st) };
+    const out = effects.rate(st, speed);
+    for (const { p, inputs, formula } of parts) out[p.key] = (out[p.key] ?? 0) + workOut(formula, { ...inputs, ...effects.overlay(wiring.env(p.key, carried, here), since, gone, st), t, length });
     return out;
   };
 }

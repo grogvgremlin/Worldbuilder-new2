@@ -5,7 +5,6 @@
 
 import { useState } from "react";
 import type { Item, Journey, Model, ModelInput } from "../../../items/items";
-import { follows, journeyDiffs, journeyLiveSetup, setupModels } from "../../../world/model-setup";
 import { SliceField } from "./slice-field";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
@@ -21,11 +20,11 @@ import { CardFold } from "./card-fold";
 import { FormulaBox, NamesToHand } from "./formula-box";
 import { namesToHand, readLine, writeLine, type NameToHand } from "../../../world/model-lines";
 import { carriedFormulas, carriedNamesIn } from "../../../world/carried";
-import { fixClash, journeyModelKeys, journeyPool, outputClash, outputOf } from "../../../world/journey-models";
+import { fixClash, outputClash, outputOf } from "../../../world/journey-models";
 import { JourneyModels } from "./journey-models-fold";
 import { useFollowersAsk } from "./followers-popup";
 import { worldSettings, worldVariableNames } from "../../../world/world-settings";
-import { sameTemplates as sameTemplatesIn, packageJourney, TOP_FIELDS } from "../../../world/event-layers";
+import { sameTemplates as sameTemplatesIn, packageJourney, TOP_FIELDS, usesModel } from "../../../world/event-layers";
 import { modelOf } from "../../../world/lookups";
 import { useDraftCard } from "./EventScreens";
 
@@ -72,46 +71,6 @@ function packageWords(items: Item[], m: Model): string {
   return [top ? `top box: ${top}` : "top box: no model yet", wait ? `wait: ${wait}` : "", j.splitAll ? "stops on the way" : "", j.slice ? `slices ${j.slice}` : ""].filter(Boolean).join(" · ");
 }
 
-// On the journey's list (or in a package there), or chosen anywhere on it.
-function usesModel(j: Journey | undefined, model: string, items?: Item[]): boolean {
-  if (!j) return false;
-  if (journeyModelKeys(j, items).includes(model)) return true;
-  if ([...(j.networks ?? []), ...(j.stretches ?? []), ...(j.stops ?? []), ...(j.kinds ?? [])].some((x) => x.model === model)) return true;
-  if (!items) return false;
-  if (journeyPool(items, j).some((m) => m.key === model) || j.setupFrom === model) return true;
-  return setupModels(items, journeyLiveSetup(items, j)).some((m) => m.key === model);
-}
-
-// At Save of a model or package the events use (owner, 12 Dec, "Ask"): change them too (and offer to drop
-// the differences of those that differ), or keep them as they were, each detached onto a copy of how it was.
-async function askAboutEvents(data: AppData, model: Model, before: Item[]): Promise<void> {
-  const was = modelOf(before, model.key);
-  if (!was || JSON.stringify(was) === JSON.stringify(model)) return;
-  const users = eventsIn(before, model.world).filter((e) => usesModel(e.journey, model.key, before));
-  if (!users.length) return;
-  const names = users.map((e) => e.name).join(", ");
-  const s = users.length === 1 ? "" : "s";
-  if (confirm(`${users.length} event${s} use${s ? "" : "s"} ${model.name}: ${names}.\n\nOK: change ${s ? "them" : "it"} too.\nCancel: keep ${s ? "them" : "it"} as ${s ? "they were" : "it was"} (on a copy of how ${model.name} was).`)) {
-    const differing = users.filter((e) => e.journey && follows(e.journey) && journeyDiffs(data.items, e.journey).length > 0);
-    if (differing.length && confirm(`${differing.map((e) => e.name).join(", ")} ${differing.length === 1 ? "differs" : "differ"} from it here and there (◆).\n\nOK: drop the differences, so ${differing.length === 1 ? "it matches" : "they match"} it exactly.\nCancel: keep them.`)) {
-      const ids = new Set(differing.map((e) => e.key));
-      await data.setItems(data.items.map((i) => (i.kind === "event" && ids.has(i.key) && i.journey ? { ...i, journey: { ...i.journey, setupDiffs: [], setup: undefined } } : i)));
-    }
-    return;
-  }
-  // Kept as they were: a copy of the model as it was, and each event detached onto it.
-  const copy: Model = { ...structuredClone(was), key: newModel(data.items, model.world, `${was.name} as it was`).key, name: `${was.name} (as it was)` };
-  const swap = (j: Journey): Journey => JSON.parse(JSON.stringify(j).split(JSON.stringify(model.key)).join(JSON.stringify(copy.key)));
-  const ids = new Set(users.map((e) => e.key));
-  const items = data.items.map((i) => {
-    if (i.kind !== "event" || !ids.has(i.key) || !i.journey) return i;
-    const old = users.find((e) => e.key === i.key)!.journey!;
-    const setup = journeyLiveSetup(before, old);
-    return { ...i, journey: swap({ ...i.journey, setupFollows: false, setup, setupDiffs: undefined }) };
-  });
-  await data.setItems([...items, copy]);
-}
-
 // --- A model's card ----------------------------------------------------------------------------------
 
 // What its formula comes to, in words (owner, 12 Dec: "how are you identifying 'places' here … likewise
@@ -134,7 +93,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
   const followers = useFollowersAsk(data);
   // A model that reads what it gives can't be saved, but each change on the way is kept (owner, 12 Dec:
   // "I can't change both at once").
-  const { editing, bar } = useCardEdit(data, isDraft, startEditing, modelKey, () => nav.back(), () => (model ? outputClash(model) : undefined), (before) => model && (model.measure === "package" ? followers.ask(model.name, model.key, before) : askAboutEvents(data, model, before)));
+  const { editing, bar } = useCardEdit(data, isDraft, startEditing, modelKey, () => nav.back(), () => (model ? outputClash(model) : undefined), (before) => model && followers.ask(model.name, model.key, before));
   if (!model) return <p className="hint">This model isn't in the world any more.</p>;
   const clash = outputClash(model);
   const problems = [...modelProblems(model, [...carriedNamesIn(data.items, model.world).filter((n) => n !== model.carries), ...worldVariableNames(data.items, model.world)]), ...(clash ? [clash] : [])];

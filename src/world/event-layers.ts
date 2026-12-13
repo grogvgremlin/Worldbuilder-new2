@@ -15,7 +15,9 @@
 // now. The engine and the screens read that; changes are written back as differences (`ownPatch`).
 
 import type { EventTemplate, Item, Journey, JourneyValue, Model, ModelSlot, TopBox, WorldEvent } from "../items/items";
-import { diffsBetween, followedSetup, follows, journeyLiveSetup, setupOfPackage } from "./model-setup";
+import { diffsBetween, followedSetup, follows, journeyDiffs, journeyLiveSetup, setupModels } from "./model-setup";
+import { journeyModelKeys, journeyPool } from "./journey-models";
+import { newKey } from "./world";
 import { modelOf, templateOf } from "./lookups";
 
 // The event card's top box (a package's fields), and its lower part (a template's).
@@ -243,8 +245,10 @@ export function linkedToTemplate(template: string): Partial<Journey> {
   return { ...clear, template };
 }
 
-// The packages and templates using a level (by key): what follows it directly.
+// The packages and templates using a level (by key): what follows it directly. A plain model's: the events
+// that use it (one pop-up for every followers' question: clean-up, 12 Dec; owner, "converge where possible").
 export function followersOf(items: Item[], key: string): Follower[] {
+  if (isPlainModel(items, key)) return items.filter((i): i is WorldEvent => i.kind === "event" && usesModel(i.journey, key, items));
   const out: Follower[] = [];
   for (const i of items) {
     const j = i.kind === "event" ? i.journey : i.kind === "event-template" ? i.journey : i.kind === "model" && i.measure === "package" ? (i.box as Journey | undefined) : undefined;
@@ -341,9 +345,12 @@ function cleared(j: Journey, fields: readonly (keyof Journey)[]): Journey {
 }
 
 // One follower after the change to `key`, as chosen. `before`: the items as they were before the change.
+// A plain model's event, dropping its differences: they go; it keeps following the model. (Kept as it was,
+// it's detached onto a copy of the model: applyChoices.)
 export function applyChoice(before: Item[], f: Follower, key: string, choice: FollowerChoice): Follower {
   const j = followerJourney(before, f);
   if (!j || choice === "keep-differences") return f;
+  if (isPlainModel(before, key)) return choice === "exact" && follows(j) ? withJourney(f, { ...j, setupDiffs: [], setup: undefined }) : f;
   const viaTemplate = j.template === key;
   if (choice === "exact") {
     const drop = viaTemplate ? [...TOP_FIELDS, ...LOWER_FIELDS] : TOP_FIELDS.filter((x) => x !== "setupFrom");
@@ -358,8 +365,44 @@ export function applyChoice(before: Item[], f: Follower, key: string, choice: Fo
 export function hasDifferences(items: Item[], f: Follower, key: string): boolean {
   const j = followerJourney(items, f);
   if (!j) return false;
+  if (isPlainModel(items, key)) return follows(j) && journeyDiffs(items, j).length > 0;
   const fields = j.template === key ? [...TOP_FIELDS, ...LOWER_FIELDS] : TOP_FIELDS.filter((x) => x !== "setupFrom");
   return fields.some((x) => j[x] !== undefined && !(x === "setupFollows" && j[x] !== false));
+}
+
+// Every follower chosen for, after the change to `key` (`choices`: by the follower's key; one not in it is left
+// alone), as the items to save. A plain model's events kept as they were (owner, 12 Dec, "Ask"): one copy of
+// the model as it was, "(as it was)", and each detached onto it with its set-up as it worked out.
+export function applyChoices(before: Item[], items: Item[], key: string, choices: Record<string, FollowerChoice>): Item[] {
+  const followers = followersOf(before, key).filter((f) => choices[f.key]);
+  const changed = new Map(followers.map((f) => [f.key, applyChoice(before, f, key, choices[f.key])]));
+  const was = modelOf(before, key);
+  const detached = isPlainModel(before, key) ? followers.filter((f) => choices[f.key] === "as-it-was") : [];
+  if (!was || !detached.length) return items.map((i) => changed.get(i.key) ?? i);
+  const copy: Model = { ...structuredClone(was), key: newKey(items, was.world, "model", `${was.name} as it was`), name: `${was.name} (as it was)` };
+  const swap = (j: Journey): Journey => JSON.parse(JSON.stringify(j).split(JSON.stringify(key)).join(JSON.stringify(copy.key)));
+  for (const f of detached) {
+    const old = (f as WorldEvent).journey!;
+    const now = (items.find((i) => i.key === f.key) as WorldEvent | undefined)?.journey ?? old;
+    changed.set(f.key, { ...(f as WorldEvent), journey: swap({ ...now, setupFollows: false, setup: journeyLiveSetup(before, old), setupDiffs: undefined }) });
+  }
+  return [...items.map((i) => changed.get(i.key) ?? i), copy];
+}
+
+// A model that isn't a package: its followers are the events that use it.
+function isPlainModel(items: Item[], key: string): boolean {
+  const m = modelOf(items, key);
+  return !!m && m.measure !== "package";
+}
+
+// Whether a journey uses a model: on its list (or in a package there), chosen anywhere on it, or in its set-up.
+export function usesModel(j: Journey | undefined, model: string, items?: Item[]): boolean {
+  if (!j) return false;
+  if (journeyModelKeys(j, items).includes(model)) return true;
+  if ([...(j.networks ?? []), ...(j.stretches ?? []), ...(j.stops ?? []), ...(j.kinds ?? [])].some((x) => x.model === model)) return true;
+  if (!items) return false;
+  if (journeyPool(items, j).some((m) => m.key === model) || j.setupFrom === model) return true;
+  return setupModels(items, journeyLiveSetup(items, j)).some((m) => m.key === model);
 }
 
 // --- An event's own differences copied up to its template (owner, 12 Dec: "if an event uses a template

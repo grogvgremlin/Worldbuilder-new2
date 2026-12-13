@@ -79,6 +79,17 @@ describe("a model set up on a journey", () => {
     expect(tree.carried.plan.map((p) => p.name)).toEqual(["weariness"]);
   });
 
+  it("with a set-up, the carried value reads the slice's speed too (owner, 13 Dec)", () => {
+    const w = world();
+    const slowed = w.model("Speed, slowed by weariness");
+    const weary = { ...w.model("Weariness, carried"), rate: "speed / 10" };
+    const items = w.items.map((i) => (i.key === weary.key ? weary : i));
+    const setup = setupFrom(slowed, (name) => (name === "weariness" ? weary : undefined));
+    const tree = workOutJourney(items, w.journey({ setup }));
+    expect(tree.flags.filter((f) => f.level !== "info")).toEqual([]);
+    expect(tree.end).toBeCloseTo(-10 * Math.log(0.6), 1);
+  });
+
   it("a flat value for an input is used for the whole trip", () => {
     const w = world();
     const speed = w.model("Speed");

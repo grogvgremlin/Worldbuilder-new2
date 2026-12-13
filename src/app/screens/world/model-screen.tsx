@@ -21,7 +21,7 @@ import { CardFold } from "./card-fold";
 import { FormulaBox, NamesToHand } from "./formula-box";
 import { namesToHand, readLine, writeLine, type NameToHand } from "../../../world/model-lines";
 import { carriedFormulas, carriedNamesIn } from "../../../world/carried";
-import { fixClash, outputClash, outputOf } from "../../../world/journey-models";
+import { fixClash, outputClash, outputOf, travelOutputsIn } from "../../../world/journey-models";
 import { JourneyModels } from "./journey-models-fold";
 import { useFollowersAsk } from "./followers-popup";
 import { worldSettings, worldVariableNames } from "../../../world/world-settings";
@@ -98,7 +98,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
   const { editing, bar } = useCardEdit(data, isDraft, startEditing, modelKey, () => nav.back(), () => (model ? outputClash(model) : undefined), (before) => model && followers.ask(model.name, model.key, before));
   if (!model) return <p className="hint">This model isn't in the world any more.</p>;
   const clash = outputClash(model);
-  const problems = [...modelProblems(model, [...carriedNamesIn(data.items, model.world).filter((n) => n !== model.carries), ...worldVariableNames(data.items, model.world)]), ...(clash ? [clash] : [])];
+  const problems = [...modelProblems(model, [...carriedNamesIn(data.items, model.world).filter((n) => n !== model.carries), ...worldVariableNames(data.items, model.world)], travelOutputsIn(data.items, model.world)), ...(clash ? [clash] : [])];
   const setInput = (n: number, patch: Partial<ModelInput>) => {
     const inputs = model.inputs.map((x, i) => (i === n ? cleanInput({ ...x, ...patch }) : x));
     change({ inputs });
@@ -127,7 +127,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
             <option value="package">A package: several models added to a journey together</option>
           </select>
         </div>
-        {model.measure === "package" ? null : model.measure === "carried" ? <CarriedParts model={model} change={change} carried={carriedNamesIn(data.items, model.world)} names={names} /> : <>
+        {model.measure === "package" ? null : model.measure === "carried" ? <CarriedParts model={model} change={change} carried={carriedNamesIn(data.items, model.world)} slice={travelOutputsIn(data.items, model.world)} names={names} /> : <>
         {/* One line, what it gives named first (owner, 12 Dec: "parsed via an ="). */}
         <div className="field formula-line">
           <span className="label">Formula</span>
@@ -215,7 +215,7 @@ function PackageBox({ data, nav, model, change, editing }: { data: AppData; nav:
 
 // A carried value's parts (owner, 11 Dec): its name, its value setting off, how it changes per unit
 // time while moving and while waiting, and its value on reaching a place. Each a formula.
-function CarriedParts({ model, change, carried, names }: { model: Model; change: (patch: Partial<Model>) => void; carried: string[]; names: NameToHand[] }) {
+function CarriedParts({ model, change, carried, slice, names }: { model: Model; change: (patch: Partial<Model>) => void; carried: string[]; slice: string[]; names: NameToHand[] }) {
   const others = carried.filter((n) => n !== model.carries);
   const part = (label: string, value: string | undefined, placeholder: string, set: (v: string) => void) => (
     <div className="field">
@@ -234,7 +234,7 @@ function CarriedParts({ model, change, carried, names }: { model: Model; change:
       {part("While moving", model.rate, `its change per unit time on the move (blank: none), e.g. tiring`, (v) => change({ rate: v }))}
       {part("While waiting", model.waiting, `its change per unit time at a stop (blank: none), e.g. -${name} / recovery`, (v) => change({ waiting: v || undefined }))}
       {part("On arriving", model.arriving, `its new value on reaching a place (blank: unchanged), e.g. ${name} - toll`, (v) => change({ arriving: v || undefined }))}
-      <p className="sub">Other models read it as <b>{name}</b>, as it stood at the end of the previous slice of time. It's carried on a journey only if a model there reads it. Each formula reads the inputs below (from the stretch or place, as any model's are), {name} itself, t, length (moving), wait (how long the stop is){others.length ? `, and the other values carried: ${others.join(", ")}` : ""}.</p>
+      <p className="sub">Other models read it as <b>{name}</b>, as it stood at the end of the previous slice of time. It's carried on a journey only if a model there reads it. Each formula reads the inputs below (from the stretch or place, as any model's are), {name} itself, t, length (moving), wait (how long the stop is){others.length ? `, the other values carried: ${others.join(", ")}` : ""}{slice.length ? `, and what the travel model gives in the same slice (${slice.join(", ")}: worked out from the values at the slice's start; 0 while waiting)` : ""}.</p>
     </>
   );
 }

@@ -203,7 +203,9 @@ export function olderModelOf(items: Item[], world: string, journey: WorldEvent["
 // What's wrong with a model: a formula that can't be read, a name it reads that isn't an input, an
 // input name that isn't a plain word.
 // `carried`: the names carried in the world, which any formula may read (carried.ts).
-export function modelProblems(model: Model, carried: string[] = []): string[] {
+// `slice`: what the world's travel models give (speed), which a carried value may read slice by slice
+// (owner, 13 Dec).
+export function modelProblems(model: Model, carried: string[] = [], slice: string[] = []): string[] {
   const out: string[] = [];
   const known = new Set([...BUILT_IN.map((b) => b.name), ...model.inputs.map((i) => i.name), ...carried]);
   if (model.measure === "package") return out; // a list of models: no formula of its own
@@ -213,9 +215,10 @@ export function modelProblems(model: Model, carried: string[] = []): string[] {
     else if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(name)) out.push(`"${name}" can't be used in a formula: one word, letters, digits and _.`);
     known.add(name);
     known.add("wait");
+    for (const s of slice) known.add(s);
     const { formulas, problems } = carriedFormulas(model);
     out.push(...problems);
-    for (const f of Object.values(formulas)) for (const n of f ? namesIn(f) : []) if (!known.has(n)) out.push(`A formula reads ${n}, which isn't an input or a carried value: add it below.`);
+    for (const f of Object.values(formulas)) for (const n of f ? namesIn(f) : []) if (!known.has(n)) out.push(`A formula reads ${n}, which isn't an input, a carried value or what a travel model gives: add it below.`);
   } else {
     const read = readFormula(model.rate);
     if (read.problem) out.push(`The formula: ${read.problem}.`);

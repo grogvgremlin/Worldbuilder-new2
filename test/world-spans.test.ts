@@ -348,6 +348,9 @@ describe("the marsh as an item", () => {
     const sat = sitsOn(done.items, W, fen(done.items).key)[0] as Link;
     expect([sat.range, sat.rangeEnd]).toEqual([true, { from: m.bridge }]);
     expect(spanOnStretch(done.items, W, linkOf(done.items, m.w.links[0])!, sat.key)).toEqual({ from: 0.2, to: 0.6 });
+    expect(sat.beside).toBeUndefined();
+    const besideDone = promoteAlong(changeAlong(m.w.items, m.entry, { beside: true }), W, m.entry, m.sits);
+    expect((sitsOn(besideDone.items, W, fen(besideDone.items).key)[0] as Link).beside).toBe(true); // stays beside
     const after = workOutJourney(done.items, m.w.journey({ splitAll: true }));
     expect(after.legs.map((l) => l.share)).toEqual(before.legs.map((l) => l.share)); // split at the bridge only
     expect(after.legs.map((l) => l.end! - l.start!).reduce((a, b) => a + b)).toBeCloseTo(before.legs.map((l) => l.end! - l.start!).reduce((a, b) => a + b), 6);
@@ -363,5 +366,47 @@ describe("the marsh as an item", () => {
     expect(sat.rangeEnd?.kept).toEqual([{ field: "length", value: "6" }]);
     expect(spanOnStretch(gone, W, linkOf(gone, m.w.links[0])!, sat.key)).toEqual({ from: 0.2, to: 0.6 });
     expect(positionFlags(gone, W).some((f) => /Black Fen's end was measured from something that isn't on/.test(f.why))).toBe(true);
+  });
+});
+
+// Owner, 13 Dec: "a tick which is 'sits off' or 'sits alongside' … The marshes may be a point of interest that
+// run for 4 miles along the road, but the main route goes along a causeway."
+describe("beside it, not on it", () => {
+  it("a range beside: placed as ever, but its features don't act on the way", () => {
+    const w = world();
+    const plain = workOutJourney(w.items, w.journey());
+    const k = w.along({ feature: w.mud, at: "2", toAt: "6", speed: "*0.5" });
+    const muddy = workOutJourney(w.items, w.journey());
+    w.items = changeAlong(w.items, k, { beside: true });
+    const beside = workOutJourney(w.items, w.journey());
+    expect(took(muddy, 0)).toBeGreaterThan(took(plain, 0));
+    expect(took(beside, 0)).toBeCloseTo(took(plain, 0), 9);
+    expect(spanOnStretch(w.items, W, first(w), k)).toEqual({ from: 0.2, to: 0.6 });
+    expect(featuresOnStretch(w.items, first(w)).map((f) => f.name)).not.toContain("Mud");
+  });
+
+  it("a point beside: never a stop, its features not read", () => {
+    const w = world();
+    const k = w.along({ feature: w.inn, text: "The Bell", at: "4" });
+    expect(workOutJourney(w.items, w.journey({ splitAll: true })).legs.filter((l) => l.route === 0)).toHaveLength(2);
+    w.items = changeAlong(w.items, k, { beside: true });
+    expect(workOutJourney(w.items, w.journey({ splitAll: true })).legs.filter((l) => l.route === 0)).toHaveLength(1);
+    expect(featuresOnStretch(w.items, first(w)).map((f) => f.name)).not.toContain("The Bell");
+  });
+
+  it("an item beside (the marsh as an item, by the causeway): the same", () => {
+    const w = world();
+    const road: Thing = { key: key("old road"), kind: "thing", world: W, name: "Old road", kinds: [], fields: [] };
+    const sits: LinkKind = { key: `${W}.link-kind.sits`, kind: "link-kind", world: W, name: "sits on", direction: "one-way", hierarchy: "none", strictness: "warn" };
+    w.items = [...w.items.map((i) => (i.kind === "link" && w.links.includes(i.key) ? { ...i, partOf: [road.key] } : i)), road, sits];
+    const plain = workOutJourney(w.items, w.journey());
+    const made = addAlong(w.items, road.key, { feature: w.mud, text: "Black Fen", measuredFrom: key("averheim"), fields: [{ field: "length", value: "2" }], end: { fields: [{ field: "length", value: "4" }] }, values: [{ field: "speed", value: "*0.5" }] });
+    let items = promoteAlong(made.items, W, made.key, sits.key).items;
+    const fen = items.find((i): i is Thing => i.kind === "thing" && i.name === "Black Fen")!;
+    const sat = sitsOn(items, W, fen.key)[0] as Link;
+    expect(took(workOutJourney(items, w.journey()), 0)).toBeGreaterThan(took(plain, 0));
+    items = items.map((i) => (i.key === sat.key ? { ...i, beside: true } : i)) as Item[];
+    expect(took(workOutJourney(items, w.journey()), 0)).toBeCloseTo(took(plain, 0), 9);
+    for (const i of items) expect(ItemSchema.safeParse(i).success).toBe(true);
   });
 });

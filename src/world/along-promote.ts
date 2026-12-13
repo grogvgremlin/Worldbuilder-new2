@@ -57,6 +57,8 @@ export function promoteAlong(items: Item[], world: string, entryKey: string, lin
   if (!sat.link || !sitting || sitting.from !== thing.key) return { items, problem: sat.problem ?? "that link kind doesn't run from it to what it sits on" };
   const from = renamed(entry.measuredFrom, entryKey, thing.key) ?? readsFrom(sat.items, world, whole!);
   out = changeLink(sat.items, sat.link, { measuredFrom: from, towards: entry.towards, fraction: entry.fraction || undefined });
+  // Beside it stays beside it (owner, 13 Dec).
+  if (entry.beside) out = out.map((i) => (i.key === sat.link && i.kind === "link" ? { ...i, beside: true } : i));
   // A range stays one (owner, 13 Dec: "size on an item … roll with your suggestion when it comes to the
   // marsh"): its sitting link takes the entry's end, from or towards itself as the new item.
   if (isRange(out, entry)) {

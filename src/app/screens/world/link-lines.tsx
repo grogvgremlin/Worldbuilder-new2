@@ -102,7 +102,7 @@ function lineShapes(lines: LinkLine[], k: number, gap = 10, bulge?: Point): Map<
 // to a small box at `thumb` (an offset from the dot; tap, double-tap, and drag in Arrange).
 // `to`: a range's (owner, 13 Dec: "two dots, start and end, with a body in the middle"), from `share` to `to`
 // on this line; `ends`: whether it starts and ends on this line (a dot there), else it runs on past its end.
-export type Mark = { key: string; label: string; share?: number; to?: number; ends?: [boolean, boolean]; hollow?: boolean; selected: boolean; thumb?: { x: number; y: number } };
+export type Mark = { key: string; label: string; share?: number; to?: number; ends?: [boolean, boolean]; hollow?: boolean; selected: boolean; thumb?: { x: number; y: number }; beside?: boolean };
 const THUMB_W = 120;
 const THUMB_H = 30;
 
@@ -116,11 +116,13 @@ export function markPoints(lines: LinkLine[], marks: Map<string, Mark[]>, k: num
     const loose = all.filter((x) => x.share === undefined);
     const length = Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y) || 1;
     const normal = { x: -(l.b.y - l.a.y) / length, y: (l.b.x - l.a.x) / length };
+    // Beside it, not on it (owner, 13 Dec): drawn just off the line.
+    const off = (q: Point, m: Mark): Point => (m.beside ? { x: q.x + (normal.x * 9) / k, y: q.y + (normal.y * 9) / k } : q);
     return all.map((m) => {
-      const p = onCurve(l.a, mid.control, l.b, m.share ?? (loose.indexOf(m) + 1) / (loose.length + 1));
+      const p = off(onCurve(l.a, mid.control, l.b, m.share ?? (loose.indexOf(m) + 1) / (loose.length + 1)), m);
       if (m.to === undefined || m.share === undefined) return { line: l, mark: m, normal, p };
       // A range: its body along the curve, from its start to its end on this line.
-      const body = Array.from({ length: 17 }, (_, i) => onCurve(l.a, mid.control, l.b, m.share! + ((m.to! - m.share!) * i) / 16));
+      const body = Array.from({ length: 17 }, (_, i) => off(onCurve(l.a, mid.control, l.b, m.share! + ((m.to! - m.share!) * i) / 16), m));
       return { line: l, mark: m, normal, p, body };
     });
   });
@@ -156,7 +158,7 @@ export function SitterMarks({ lines, marks, k, gap = 10, bulge }: { lines: LinkL
     <g className="sitter-marks">
       {all.map((x) => {
         const { line, mark: m, p } = x;
-        const cls = "sitter-mark" + (m.hollow || m.share === undefined ? " hollow" : "") + (m.selected ? " selected" : "");
+        const cls = "sitter-mark" + (m.hollow || m.share === undefined ? " hollow" : "") + (m.selected ? " selected" : "") + (m.beside ? " beside" : "");
         if (x.body) {
           // A range: a dot at each end it has on this line, the body between them, its name in the middle.
           const [s, e] = [x.body[0], x.body[x.body.length - 1]];
@@ -164,7 +166,7 @@ export function SitterMarks({ lines, marks, k, gap = 10, bulge }: { lines: LinkL
           return (
             <g key={`${line.link.key}|${m.key}`} style={{ color: line.style.colour }} data-sitter={m.key} className={cls + " sitter-range"}>
               <polyline className="sitter-body-hit" points={x.body.map((q) => `${q.x},${q.y}`).join(" ")} style={{ strokeWidth: 18 / k }} />
-              <polyline className="sitter-body" points={x.body.map((q) => `${q.x},${q.y}`).join(" ")} style={{ strokeWidth: 8 / k }} />
+              <polyline className="sitter-body" points={x.body.map((q) => `${q.x},${q.y}`).join(" ")} style={{ strokeWidth: 8 / k, ...(m.beside ? { strokeDasharray: `${10 / k} ${6 / k}` } : {}) }} />
               {m.ends?.[0] !== false && <circle className="sitter-dot" cx={s.x} cy={s.y} r={6 / k} />}
               {m.ends?.[1] !== false && <circle className="sitter-dot" cx={e.x} cy={e.y} r={6 / k} />}
               {m.label && !m.thumb && <text x={mid.x} y={mid.y + (below(x) ? 20 : -11) / k} style={{ fontSize: 11 / k }}>{m.label}</text>}

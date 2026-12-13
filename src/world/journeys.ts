@@ -15,7 +15,7 @@
 
 import type { Item, Journey, Link, Model, ModelInput } from "../items/items";
 import { kindLine, linkKindAsRead } from "./kinds";
-import { numberIn, numberOf, sittersOnStretch, sitsAsRange, type Level } from "./positions";
+import { numberIn, numberOf, sittersOnStretch, sitsAsRange, sitsBeside, type Level } from "./positions";
 import { crossingsOf, withCrossings } from "./crossings";
 import { namesIn, plain, readBack, readFormula, workOut } from "./formula";
 import { carriedFormulas, levelWiring, wiringFor, type CarriedPlan, type CarriedValues, type Wiring } from "./carried";
@@ -293,6 +293,7 @@ export function splitPoints(items: Item[], link: Link, from: string, flags: Jour
   for (const s of sittersOnStretch(items, link.world, link)) {
     // A range is never a stop (owner, 13 Dec: "if it has range it doesn't split - it's just in the background").
     if (sitsAsRange(items, s.link)) continue;
+    if (sitsBeside(items, s.link)) continue; // beside it, not on it (owner, 13 Dec): never a stop
     if (s.share === undefined) {
       flags.push({ level: "info", why: `${routeName(items, s.place)} sits on ${routeName(items, link.from)} – ${routeName(items, link.to)}, but where on it isn't known: not split there.` });
       continue;

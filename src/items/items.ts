@@ -736,6 +736,10 @@ export const AlongEntry = z.strictObject({
   // things along a connection: points and ranges, one idea".
   range: z.boolean().optional(),
   end: RangeEnd.optional(),
+  // Beside it, not on it (owner, 13 Dec: "a tick which is 'sits off' or 'sits alongside' … The marshes may be
+  // a point of interest that run for 4 miles along the road, but the main route goes along a causeway"):
+  // placed as ever; its features don't act on the way, and it's never a stop.
+  beside: z.boolean().optional(),
   // As first built (#280), read as an end: `to` an anchor; `toFields` a distance from where the start is
   // measured from. Not written any more.
   to: z.string().optional(),
@@ -981,6 +985,7 @@ export const Link = z.strictObject({
   // entry's `end` does (`end` here is when the link stops being so).
   range: z.boolean().optional(),
   rangeEnd: RangeEnd.optional(),
+  beside: z.boolean().optional(), // sitting beside what it's on, not on it (as an entry's `beside`)
   along: z.array(AlongEntry).optional(), // what sits along it, not an item (owner, 7 Dec)
 });
 export type Link = z.infer<typeof Link>;

@@ -585,6 +585,13 @@ export function rangeEndOf(items: Item[], link: Link): AlongEnd | undefined {
   return link.range ? (link.rangeEnd ?? {}) : undefined;
 }
 
+// Whether something sitting along (its sitting link) is beside it, not on it (owner, 13 Dec: the marsh
+// beside the causeway): its features don't act on the way, and it's never a stop.
+export function sitsBeside(items: Item[], link: Link): boolean {
+  if (isAlongKey(link.key)) return !!alongEntryOf(items, link.key)?.beside;
+  return !!link.beside;
+}
+
 // Whether something sitting along (its sitting link) is a range: never a stop, in the background.
 export function sitsAsRange(items: Item[], link: Link): boolean {
   return rangeEndOf(items, link) !== undefined;

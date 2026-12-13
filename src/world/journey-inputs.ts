@@ -8,7 +8,7 @@
 import type { Item, Journey, JourneyValue, Link, Model, ModelInput } from "../items/items";
 import { outputOf } from "./journey-models";
 import { kindLine, linkKindIs, linkKindAsRead } from "./kinds";
-import { measuresAlong, numberOf, spanOnStretch, spansNear } from "./positions";
+import { measuresAlong, numberOf, sitsBeside, spanOnStretch, spansNear } from "./positions";
 import { plain } from "./formula";
 import { featuresOf } from "./features";
 import { featureLine, featureLineKeys } from "./feature-flavours";
@@ -116,8 +116,14 @@ export function featuresOnStretch(items: Item[], link: Link, offHere: FeaturesOf
   // What sits along it: entries and items on the connector itself, or placed on this stretch of a road.
   const sitters = new Set<string>();
   for (const e of link.along ?? []) sitters.add(alongKey(link.key, e.id));
+  // Beside it, not on it (owner, 13 Dec: the marsh beside the causeway): its features don't act on the way.
+  const beside = new Set<string>();
+  for (const e of link.along ?? []) if (e.beside) beside.add(alongKey(link.key, e.id));
   for (const whole of [...(link.partOf ?? []), ...(link.asThing ? [link.asThing] : [])]) {
-    for (const m of measuresAlong(items, link.world, whole)) for (const sat of m.sitting) if (!sat.stretch || sat.stretch.key === link.key) if (sat.stretch || whole === link.asThing) sitters.add(sat.place);
+    for (const m of measuresAlong(items, link.world, whole)) for (const sat of m.sitting) if (!sat.stretch || sat.stretch.key === link.key) if (sat.stretch || whole === link.asThing) {
+      sitters.add(sat.place);
+      if (sitsBeside(items, sat.link)) beside.add(sat.place);
+    }
   }
   // A span (owner, 13 Dec): on the part of this stretch it covers, wherever along the road it starts; one
   // whose ends aren't known acts as what sits on the stretch does, over all of it. Never a node's alone.
@@ -125,9 +131,13 @@ export function featuresOnStretch(items: Item[], link: Link, offHere: FeaturesOf
   // An item that sits as a range (the marsh as an item): its features, on its part, the same way.
   const rangeItems = new Set<string>();
   for (const key of spans) {
-    const span = spanOnStretch(items, link.world, link, key);
     const sat = isAlongKey(key) ? undefined : linkOf(items, key);
     const place = sat?.from ?? key;
+    if (beside.has(place) || (sat ? sat.beside : alongEntryOf(items, key)?.beside)) {
+      if (sat) rangeItems.add(place);
+      continue;
+    }
+    const span = spanOnStretch(items, link.world, link, key);
     if (span === null || (span === undefined && !sitters.has(place))) continue;
     const whole = !span || (span.from <= 1e-9 && span.to >= 1 - 1e-9);
     const where = whole ? "along it" : `along part of it (${pct(span.from)} to ${pct(span.to)})`;
@@ -141,7 +151,7 @@ export function featuresOnStretch(items: Item[], link: Link, offHere: FeaturesOf
     add(key, entry.feature, alongName(items, key), where, alongFeatureValues(items, entry), whole ? undefined : span);
   }
   for (const key of sitters) {
-    if (spans.includes(key) || rangeItems.has(key)) continue;
+    if (spans.includes(key) || rangeItems.has(key) || beside.has(key)) continue;
     if (off.skip?.includes(key)) continue; // a node of its own here
     if (isAlongKey(key)) {
       const entry = alongEntryOf(items, key);

@@ -335,7 +335,9 @@ function RouteEditor({ data, nav, event, journey: j, set, result, editing, model
   const setLink = (n: number, key: string) => set({ links: j.places.slice(1).map((_, i) => (i === n ? key : j.links[i] ?? "")) });
   // Each place of the route: when it's reached (its stretch's last part), and its node (the first leg
   // setting off from it).
-  const legsOf = (n: number) => result.legs.filter((l) => l.route === n);
+  const legsOf = (n: number) => result.legs.filter((l) => l.route === n && !l.crossing);
+  // Crossing a place with a size, passing through (owner, 13 Dec): after reaching it, before setting off.
+  const crossingOf = (n: number) => (n > 0 ? result.legs.find((l) => l.crossing && l.route === n - 1) : undefined);
   const reachedAt = (n: number) => (n === 0 ? 0 : legsOf(n - 1).at(-1)?.end);
   const nodeOf = (n: number) => {
     const first = legsOf(n)[0];
@@ -367,6 +369,7 @@ function RouteEditor({ data, nav, event, journey: j, set, result, editing, model
                 </Locked>
               </div>
               <NodeFold data={data} nav={nav} journey={j} place={place} node={node} set={set} editing={editing} waitModels={waitModels} end={n === j.places.length - 1} carried={result.carried} />
+              {crossingOf(n) && <StretchRow data={data} nav={nav} world={world} journey={j} n={n - 1} legs={[crossingOf(n)!]} nodes={result.nodes} set={set} setLink={setLink} editing={editing} waitModels={waitModels} carried={result.carried} models={models} topSetup={journeyLiveSetup(data.items, j) ?? derivedSetup(result.wires)} crossing={place} />}
               {n < j.places.length - 1 && <StretchRow data={data} nav={nav} world={world} journey={j} n={n} legs={legsOf(n)} nodes={result.nodes} set={set} setLink={setLink} editing={editing} waitModels={waitModels} carried={result.carried} models={models} topSetup={journeyLiveSetup(data.items, j) ?? derivedSetup(result.wires)} />}
             </li>
           );

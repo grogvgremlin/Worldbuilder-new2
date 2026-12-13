@@ -1,0 +1,94 @@
+// Places with a size (owner, 13 Dec): "Things connect at the edge." … "treat an item with size as a network
+// in terms of a journey - the same options, etc. features drive things." … the size is the place's value of
+// the field its connectors measure by ("1 is fine"). Journeys end at the edge for now; a place without a
+// size is a point. Build log "13 Dec: size on items and places (agreed)".
+import { describe, expect, it } from "vitest";
+import type { Feature, Item, Journey, Thing } from "../src/items/items";
+import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
+import { join, setLinkValue } from "../src/world/links";
+import { workOutJourney } from "../src/world/journeys";
+import { addReadyMadeModels, modelsIn } from "../src/world/models";
+import { activateFeature, setFeatureValue } from "../src/world/features";
+import { crossingKey } from "../src/world/crossings";
+
+const W = "mine";
+const key = (name: string) => `${W}.thing.${name}`;
+const stops = ["averheim", "kleindorf", "hof"];
+
+function world() {
+  const start = newWorld([], "Mine", "starter");
+  const place = thingKindsIn(start, W)[0].key;
+  const thing = (name: string): Thing => ({ key: key(name), kind: "thing", world: W, name, kinds: [place], fields: [] });
+  let items: Item[] = [...start, ...stops.map(thing)];
+  const road = linkKindsIn(items, W).find((k) => k.name === "adjacent to")!.key;
+  const links: string[] = [];
+  [10, 5].forEach((length, i) => {
+    const made = join(items, W, key(stops[i]), road, key(stops[i + 1]));
+    items = setLinkValue(made.items, made.link!, "length", String(length));
+    links.push(made.link!);
+  });
+  items = addReadyMadeModels(items, W);
+  const mud: Feature = { key: `${W}.feature.mud`, kind: "feature", world: W, form: "feature", name: "Mud", fields: [{ name: "speed" }] };
+  items = [...items, mud];
+  const speed = modelsIn(items, W).find((m) => m.name === "Speed")!;
+  const sized = (size: string) => items.map((i) => (i.key === key("kleindorf") ? { ...(i as Thing), fields: [{ field: "length", value: size }] } : i));
+  return { items, links, mud: mud.key, sized, journey: (extra: Partial<Journey> = {}): Journey => ({ places: stops.map(key), links, model: speed.key, ...extra }) };
+}
+
+const total = (items: Item[], j: Journey) => workOutJourney(items, j).end!;
+
+describe("a place with a size", () => {
+  it("passing through, it's crossed edge to edge: a leg of its own", () => {
+    const w = world();
+    const point = workOutJourney(w.items, w.journey());
+    const r = workOutJourney(w.sized("2"), w.journey());
+    expect(r.legs.map((l) => [l.from, l.to, l.crossing])).toEqual([
+      [key("averheim"), key("kleindorf"), undefined],
+      [key("kleindorf"), key("kleindorf"), key("kleindorf")],
+      [key("kleindorf"), key("hof"), undefined],
+    ]);
+    expect(r.legs[1].length).toBe(2);
+    expect(r.end! - point.end!).toBeCloseTo(r.legs[1].end! - r.legs[1].start!, 9);
+    expect(r.legs[1].end! - r.legs[1].start!).toBeCloseTo((point.legs[0].end! - point.legs[0].start!) * 2 / 10, 6); // the same speed as the road: 2 of 10
+    expect(r.arrivals.map((a) => a.place)).toEqual(stops.map(key)); // reached at its edge, once
+  });
+
+  it("without a size, or 0, a point: as before", () => {
+    const w = world();
+    expect(total(w.sized("0"), w.journey())).toBeCloseTo(total(w.items, w.journey()), 9);
+    expect(workOutJourney(w.sized("0"), w.journey()).legs).toHaveLength(2);
+  });
+
+  it("where it starts or ends, not crossed: it ends at the edge", () => {
+    const w = world();
+    const items = w.sized("2");
+    expect(workOutJourney(items, { ...w.journey(), places: [key("averheim"), key("kleindorf")], links: [w.links[0]] }).legs).toHaveLength(1);
+    expect(workOutJourney(items, { ...w.journey(), places: [key("kleindorf"), key("hof")], links: [w.links[1]] }).legs).toHaveLength(1);
+  });
+
+  it("its features drive the crossing, and only it", () => {
+    const w = world();
+    let items = activateFeature(w.sized("2"), key("kleindorf"), w.mud).items;
+    items = setFeatureValue(items, key("kleindorf"), w.mud, "speed", "*0.5");
+    const plain = workOutJourney(w.sized("2"), w.journey());
+    const muddy = workOutJourney(items, w.journey());
+    const took = (r: ReturnType<typeof workOutJourney>, n: number) => r.legs[n].end! - r.legs[n].start!;
+    expect(took(muddy, 1)).toBeCloseTo(took(plain, 1) * 2, 6);
+    expect(took(muddy, 0)).toBeCloseTo(took(plain, 0), 9);
+    expect(took(muddy, 2)).toBeCloseTo(took(plain, 2), 9);
+  });
+
+  it("the same options as a connector on the journey: its own length here", () => {
+    const w = world();
+    const r = workOutJourney(w.sized("2"), w.journey({ stretches: [{ link: crossingKey(key("kleindorf")), values: [{ input: "length", value: "4" }] }] }));
+    expect(r.legs[1].length).toBe(4);
+  });
+
+  it("a wait there is taken once, before crossing", () => {
+    const w = world();
+    const r = workOutJourney(w.sized("2"), w.journey({ stops: [{ place: key("kleindorf"), wait: "3" }] }));
+    expect(r.legs.map((l) => l.wait)).toEqual([0, 3, 0]);
+    expect(r.legs[1].start! - r.legs[0].end!).toBeCloseTo(3, 9);
+    expect(r.legs[2].start!).toBeCloseTo(r.legs[1].end!, 9);
+  });
+});

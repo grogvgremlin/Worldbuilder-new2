@@ -6,6 +6,7 @@
 // the same settings as the route's places ("each node should have the same treatment as each
 // connection"). Core: src/world/journeys.ts.
 
+import { crossingKey, withCrossings } from "../../../world/crossings";
 import { routeColour } from "./events-on-diagram";
 import type { ReactNode } from "react";
 import type { Item, Journey, JourneyValue, Link, Model, ModelSlot } from "../../../items/items";
@@ -185,13 +186,17 @@ type KindEntry = NonNullable<Journey["kinds"]>[number];
 
 // One stretch: the connector taken (a choice where several join the two places), what it comes to, and
 // its own settings folding under it; split at what sits on it, each of those a node with its own.
-export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, setLink, editing, waitModels, carried, topSetup }: {
+export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, setLink, editing, waitModels, carried, topSetup, crossing }: {
   topSetup: ModelSlot | undefined; // the journey's set-up, used here unless changed
+  // Crossing a place with a size (owner, 13 Dec: "treat an item with size as a network in terms of a journey
+  // - the same options, etc. features drive things"): the place; its leg's own settings, as a connector's.
+  crossing?: string;
   data: AppData; nav: Nav; world: string; journey: Journey; n: number; legs: Leg[]; nodes: NodeWait[]; set: (patch: Partial<Journey>) => void;
   setLink: (n: number, key: string) => void; editing: boolean; models: Model[]; waitModels: Model[]; carried?: CarriedResult;
 }) {
-  const between = connectorsBetween(data.items, world, j.places[n], j.places[n + 1]);
-  const linkKey = j.links[n] ?? "";
+  const items = crossing ? withCrossings(data.items, j) : data.items;
+  const between = crossing ? [] : connectorsBetween(items, world, j.places[n], j.places[n + 1]);
+  const linkKey = crossing ? crossingKey(crossing) : (j.links[n] ?? "");
   const own = (j.stretches ?? []).find((s) => s.link === linkKey);
   const leg = legs[0];
   const setOwn = (patch: Partial<Stretch>) => set({ stretches: putEntry<Stretch>(j.stretches, (s) => s.link === linkKey, { link: linkKey }, patch) });
@@ -200,37 +205,41 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
     stops: putEntry<Stop>(j.stops, (s) => s.place === place, { place }, { interact }),
     ...(own?.noSplitAt?.includes(place) ? { stretches: putEntry<Stretch>(j.stretches, (s) => s.link === linkKey, { link: linkKey }, { noSplitAt: own.noSplitAt.filter((x) => x !== place) }) } : {}),
   });
-  const kindName = (key: string) => linkKindOf(data.items, key)?.name ?? "connector";
-  const nameOf = (key: string) => routeName(data.items, key);
-  const stretchLink = linkOf(data.items, linkKey);
-  const networkTransport = stretchLink ? (j.networks ?? []).find((x) => linkKindIs(data.items, stretchLink.linkKind, x.networkType))?.transport : undefined;
-  const points = stretchLink ? splitPoints(data.items, stretchLink, j.places[n]) : [];
-  const splitHere = stretchLink ? points.map((p) => p.place).filter((p) => splitsAt(data.items, j, stretchLink, p)) : [];
+  const kindName = (key: string) => linkKindOf(items, key)?.name ?? "connector";
+  const nameOf = (key: string) => routeName(items, key);
+  const stretchLink = linkOf(items, linkKey);
+  const networkTransport = stretchLink ? (j.networks ?? []).find((x) => linkKindIs(items, stretchLink.linkKind, x.networkType))?.transport : undefined;
+  const points = stretchLink && !crossing ? splitPoints(items, stretchLink, j.places[n]) : [];
+  const splitHere = stretchLink ? points.map((p) => p.place).filter((p) => splitsAt(items, j, stretchLink, p)) : [];
   const split = splitHere.length > 0;
   // What the levels above say, for "as above": the stretch's own yes / no and points left aside.
-  const splitAbove = stretchLink && points[0] ? splitsAt(data.items, { ...j, stretches: (j.stretches ?? []).filter((x) => x.link !== linkKey) }, stretchLink, points[0].place) : false;
-  const networkOwn = stretchLink ? (j.networks ?? []).find((x) => linkKindIs(data.items, stretchLink.linkKind, x.networkType)) : undefined;
-  const off = stretchLink ? offOnStretch(data.items, j, stretchLink, splitHere) : {};
-  const features = stretchLink ? featuresOnStretch(data.items, stretchLink, off) : [];
-  const chars = stretchLink ? characteristicsOf(data.items, stretchLink, leg?.direction ?? "from to", off) : [];
+  const splitAbove = stretchLink && points[0] ? splitsAt(items, { ...j, stretches: (j.stretches ?? []).filter((x) => x.link !== linkKey) }, stretchLink, points[0].place) : false;
+  const networkOwn = stretchLink ? (j.networks ?? []).find((x) => linkKindIs(items, stretchLink.linkKind, x.networkType)) : undefined;
+  const off = stretchLink ? offOnStretch(items, j, stretchLink, splitHere) : {};
+  const features = stretchLink ? featuresOnStretch(items, stretchLink, off) : [];
+  const chars = stretchLink ? characteristicsOf(items, stretchLink, leg?.direction ?? "from to", off) : [];
   const transportUsed = own?.transport || networkTransport || j.transport;
   const done = legs.every((l) => l.start !== undefined && l.end !== undefined);
   const time = done && legs.length ? legs[legs.length - 1].end! - legs[0].start! : undefined;
   return (
     <div className={"route-stretch" + (linkKey ? "" : " gap")} style={{ borderLeftColor: routeColour(j) }}>
-      <Locked editing={editing}>
-        <select value={linkKey} onChange={(e) => setLink(n, e.target.value)}>
-          <option value="">(no connector: a gap)</option>
-          {between.map((l) => <option key={l.key} value={l.key}>{kindName(l.linkKind)}</option>)}
-        </select>
-      </Locked>
-      {linkKey && <span className="sub"><button className="link" onClick={() => nav.open({ name: "link", key: linkKey })}>Open the connector</button></span>}
+      {crossing ? <span className="route-crossing">Across {nameOf(crossing)} <span className="sub">· {(stretchLink?.fields ?? []).map((f) => `${f.field} ${f.value}`).join(", ")}, edge to edge</span></span> : (
+        <>
+          <Locked editing={editing}>
+            <select value={linkKey} onChange={(e) => setLink(n, e.target.value)}>
+              <option value="">(no connector: a gap)</option>
+              {between.map((l) => <option key={l.key} value={l.key}>{kindName(l.linkKind)}</option>)}
+            </select>
+          </Locked>
+          {linkKey && <span className="sub"><button className="link" onClick={() => nav.open({ name: "link", key: linkKey })}>Open the connector</button></span>}
+        </>
+      )}
       {leg?.model && <span className="sub"><OpenName nav={nav} screen="model" item={leg.model} />: {leg.rateText}{time !== undefined ? ` · takes ${plain(time)}` : ""}{own ? " · ◆" : ""}</span>}
       {linkKey && (
         <details className="fold stretch-own">
-          <summary>This leg's own settings{own ? " ◆" : ""}</summary>
+          <summary>{crossing ? "This crossing's own settings" : "This leg's own settings"}{own ? " ◆" : ""}</summary>
           <Sub title="Model" says={leg?.model?.name} changed={!!(own?.setup || own?.model)}>
-            <LevelModel items={data.items} nav={nav} world={world} own={own?.setup} above={networkOwn?.setup ?? (own?.model ? { id: "m1", model: own.model } : topSetup)} aboveWord={networkOwn?.setup ? `its ${kindName(stretchLink?.linkKind ?? "")}` : "the journey"}
+            <LevelModel items={items} nav={nav} world={world} own={own?.setup} above={networkOwn?.setup ?? (own?.model ? { id: "m1", model: own.model } : topSetup)} aboveWord={networkOwn?.setup ? `its ${kindName(stretchLink?.linkKind ?? "")}` : "the journey"}
               set={(setup) => setOwn({ setup, model: undefined })} editing={editing} hint={(input) => {
                 const v = leg?.inputs.find((x) => x.input === input);
                 return v ? `${plain(v.value)} from ${sourceWords(v, nameOf)}` : undefined;
@@ -238,13 +247,13 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
             <Locked editing={editing}>
               <div className="field">
                 <span className="label">{own?.values?.some((v) => v.input === "length") ? "◆ " : ""}length</span>
-                <TextBox className="field-box" value={own?.values?.find((v) => v.input === "length")?.value ?? ""} placeholder={legs.length && legs.every((l) => l.length !== undefined) ? `${plain(legs.reduce((sum, l) => sum + l.length!, 0))} from the connector` : "from the connector"}
+                <TextBox className="field-box" value={own?.values?.find((v) => v.input === "length")?.value ?? ""} placeholder={legs.length && legs.every((l) => l.length !== undefined) ? `${plain(legs.reduce((sum, l) => sum + l.length!, 0))} from the ${crossing ? "place" : "connector"}` : `from the ${crossing ? "place" : "connector"}`}
                   onSave={(v) => setOwn({ values: [...(own?.values ?? []).filter((x) => x.input !== "length"), ...(v.trim() ? [{ input: "length", value: v.trim() }] : [])] })} />
               </div>
             </Locked>
           </Sub>
           <Sub title="Transport" says={transportUsed ? nameOf(transportUsed) : "none"} changed={!!own?.transport}>
-            <ItemPickField items={data.items} nav={nav} world={world} label="Transport" use="transport" editing={editing} value={own?.transport} none={`(as ${networkTransport ? `its ${kindName(stretchLink?.linkKind ?? "")}` : "the journey"}${networkTransport || j.transport ? `: ${nameOf(networkTransport ?? j.transport!)}` : ": none"})`} set={(x) => setOwn({ transport: x })} />
+            <ItemPickField items={items} nav={nav} world={world} label="Transport" use="transport" editing={editing} value={own?.transport} none={`(as ${networkTransport ? `its ${kindName(stretchLink?.linkKind ?? "")}` : "the journey"}${networkTransport || j.transport ? `: ${nameOf(networkTransport ?? j.transport!)}` : ": none"})`} set={(x) => setOwn({ transport: x })} />
           </Sub>
           {points.length > 0 && (
             <Sub title={ON_THE_WAY} says={splitHere.length ? `stops at ${splitHere.map(nameOf).join(", ")}` : "goes straight past"} changed={!!(own?.split || own?.noSplitAt?.length || points.some((p) => stopOf(j, p.place)?.interact))}>
@@ -262,7 +271,7 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
             </Sub>
           )}
           <FeatureSwitches editing={editing} what="on this leg" features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => setOwn({ featuresOff })} setAll={(allOff) => setOwn({ allOff })} />
-          {charsLine("The connector", chars)}
+          {charsLine(crossing ? "The place" : "The connector", chars)}
         </details>
       )}
       {split && points.filter((p) => splitHere.includes(p.place)).map((p) => {

@@ -76,7 +76,7 @@ function treesLayout(items: Item[], world: string, trees: string[], direction: D
     }
     offset += most - least + (across ? NODE_H * 3 : NODE_W * 1.8);
   }
-  const loose = workspace.map((k) => items.find((t): t is Thing => t.kind === "thing" && t.key === k)).filter((t): t is Thing => !!t);
+  const loose = workspace.map((k) => thingOf(items, k)).filter((t): t is Thing => !!t);
   loose.forEach((t, n) => {
     const spot = n * (direction === "across" ? NODE_H * 1.6 : NODE_W * 1.15);
     out.push({ key: `${LOOSE_BLOCK}::${t.key}`, thing: t, parent: null, x: direction === "across" ? 0 : spot, y: direction === "across" ? offset + spot : offset, holds: 0, hidden: 0 });

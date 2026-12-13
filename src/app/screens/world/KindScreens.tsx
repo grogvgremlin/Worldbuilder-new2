@@ -113,7 +113,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
           <option value="">(nothing: a template of its own)</option>
           {parentChoices.map(({ kind: k, depth }) => <option key={k.key} value={k.key}>{"  ".repeat(depth)}{k.name}</option>)}
         </select>
-        <OpenParent name={kind.flavourOf ? data.items.find((i) => i.key === kind.flavourOf)?.name : undefined} open={() => nav.open({ name: "thing-kind", key: kind.flavourOf! })} />
+        <OpenParent name={thingKindOf(data.items, kind.flavourOf)?.name} open={() => nav.open({ name: "thing-kind", key: kind.flavourOf! })} />
       </label>
       {/* Generic (owner, 12 Dec: "item templates need the option to become generic stubs"). */}
       <label className="choice"><input type="checkbox" checked={isGeneric(data.items, kind)} onChange={() => change({ generic: isGeneric(data.items, kind) ? (kind.flavourOf && isGenericAbove(data.items, kind) ? false : undefined) : true })} /> <span>Generic: can stand in for an item (what moves, transport: a horse, not Bessie), read through this template's values; never placed or tracked, so any number of journeys can use it at once{kind.generic === undefined && isGeneric(data.items, kind) ? " (from the template it's a flavour of)" : ""}</span></label>

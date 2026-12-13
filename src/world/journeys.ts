@@ -15,14 +15,14 @@
 
 import type { Item, Journey, Link, Model, ModelInput } from "../items/items";
 import { kindLine, linkKindAsRead } from "./kinds";
-import { numberIn, sittersOnStretch, type Level } from "./positions";
+import { numberIn, numberOf, sittersOnStretch, type Level } from "./positions";
 import { namesIn, plain, readBack, readFormula, workOut } from "./formula";
 import { carriedFormulas, levelWiring, wiringFor, type CarriedPlan, type CarriedValues, type Wiring } from "./carried";
 import { neededWires, variablesRead, variableWords, type Wire } from "./journey-models";
 import { levelLiveSetup, slotsIn } from "./model-setup";
 import { effectiveJourney } from "./event-layers";
 import { withWorldVariables, worldSettings } from "./world-settings";
-import { thingOf, modelOf } from "./lookups";
+import { linkOf, thingOf, modelOf } from "./lookups";
 import { BUILT_IN } from "./models";
 import { DEFAULT_SLICE, readSlice, type Slicing, slicingFor } from "./slices";
 import { characteristicNames, inputValue, kindSettingsFor, lengthOf, networkOf, nodeInput, offAtNode, stretchOf } from "./journey-inputs";
@@ -226,7 +226,7 @@ export function sectionsOf(items: Item[], journey: Journey, flags: JourneyFlag[]
     const from = journey.places[i];
     const to = journey.places[i + 1];
     const linkKey = journey.links[i] ?? "";
-    const link = items.find((x): x is Link => x.kind === "link" && x.key === linkKey);
+    const link = linkOf(items, linkKey);
     const split = link ? splitPoints(items, link, from, flags).filter((p) => splitsAt(items, journey, link, p.place)) : [];
     if (split.length === 0) {
       out.push({ route: i, from, to, linkKey, a: 0, b: 1, skip: [] });
@@ -279,7 +279,7 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
   const { from, to, linkKey } = section;
   const leg: Leg = { index: i, route: section.route, ...(section.part !== undefined ? { part: section.part } : {}), share: [section.a, section.b], from, to, wait: 0, inputs: [], rateText: "" };
   const where = `${routeName(items, from)} to ${routeName(items, to)}`;
-  const link = items.find((x): x is Link => x.kind === "link" && x.key === linkKey);
+  const link = linkOf(items, linkKey);
   if (!link) {
     flags.push({ level: "break", leg: i, why: `${where}: no connector chosen (a gap). He stops at ${routeName(items, from)}.` });
     return leg;
@@ -518,10 +518,10 @@ function arriving(items: Item[], journey: Journey, wiring: Wiring, place: string
     if (v !== undefined) out[p.key] = v;
   }
   for (const set of (journey.stops ?? []).find((s) => s.place === place)?.carried ?? []) {
-    const n = numberIn(set.value);
+    const n = numberOf(set.value);
     // Set by its model's key, or (as first written) by its name where one model carries it.
     const p = plan.find((x) => x.key === set.input) ?? (plan.filter((x) => x.name === set.input).length === 1 ? plan.find((x) => x.name === set.input) : undefined);
-    if (n !== undefined && !Number.isNaN(n) && p) out[p.key] = n;
+    if (n !== undefined && p) out[p.key] = n;
   }
   return out;
 }

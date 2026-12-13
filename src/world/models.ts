@@ -1,5 +1,5 @@
 // Models and events: making and finding them, the ready-made models, and a model's own checks. Moved out of
-// journeys.ts (clean-up, 12 Dec), word for word. Research: spec/research/propagation-first-principles.md §5
+// journeys.ts (clean-up, 12 Dec); the ready-made packages are made with a `box` since #266. Research: spec/research/propagation-first-principles.md §5
 // (the simple models), §6 (a model, an event).
 
 

@@ -15,7 +15,6 @@ import { splitPoints, splitsAt, SOURCE_WORDS, type CarriedResult, type InputValu
 import { featuresAtNode, featuresOnStretch, characteristicsOf, kindSettingsFor, nodeCharacteristics, offAtNode, offOnStretch, partsWords, type Characteristic, type StretchFeature } from "../../../world/journey-inputs";
 import { connectorsBetween, routeName } from "../../../world/routes";
 import { linkKindsIn, thingKindsIn } from "../../../world/world";
-import { type Choice } from "../../../world/movers";
 import { linkKindOf } from "../../../world/links";
 import { kindLine, linkKindIs } from "../../../world/kinds";
 import { alongParts } from "../../../world/along";
@@ -47,6 +46,9 @@ export function SourceWords({ nav, v, nameOf }: { nav: Nav; v: InputValue; nameO
 export function OpenName({ nav, screen, item }: { nav: Nav; screen: "model" | "place"; item: { key: string; name: string } }) {
   return <button className="link" onClick={() => nav.open({ name: screen, key: item.key })}>{item.name}</button>;
 }
+
+// One entry in a picker: its key, its name, and the group it's listed under.
+export type Choice = { key: string; name: string; group?: string };
 
 // A choice of a model, transport or what moves, with Open beside it (owner, 10 Dec: "accessible from
 // wherever it's selected … go to the transport and transported cards wherever they pop up"). Open

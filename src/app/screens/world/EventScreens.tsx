@@ -175,7 +175,7 @@ function JourneyPart({ data, nav, event, journey: own, set: setStored, editing, 
   const result = workOutJourney(data.items, own);
   const topSetup = journeyLiveSetup(data.items, own) ?? derivedSetup(result.wires); // what each level starts from
   // What's made from here is picked on the event: the saved one, or the draft held for when you're back.
-  const newMover = () => nav.open({ name: "new-item", world, title: "Something that moves, for this journey", token: whenMade(onEvent(event, holder, (_, key) => ({ what: key }), true)) });
+  const newMover = () => nav.open({ name: "new-item", world, title: "Something that moves, for this journey", token: whenMade(onEvent(event, holder, (_, key) => ({ what: key }))) });
   const newTransport = () => nav.open({ name: "new-item", world, title: "A transport, for this journey", token: whenMade(onEvent(event, holder, (_, key) => ({ transport: key }))) });
   const newModelHere = () => nav.open({ name: "new-model", world, token: whenMade(onEvent(event, holder, (journey, key, items) => addJourneyModel(items, journey, key))) });
   const all = modelsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
@@ -264,10 +264,9 @@ function TemplatePick({ data, nav, world, own, set, editing, copyUp }: { data: A
 }
 
 // Once a new item or model is saved, it's picked on the event (what moves, transport, a model): on the
-// saved event, or, while the event has no name, on its held draft. A new item for what moves is ticked as
-// one that can move.
+// saved event, or, while the event has no name, on its held draft.
 type JourneyPatch = (journey: Journey, key: string, items: Item[]) => Partial<Journey>;
-function onEvent(event: WorldEvent, holder: object | undefined, patch: JourneyPatch, canMove = false) {
+function onEvent(event: WorldEvent, holder: object | undefined, patch: JourneyPatch) {
   const patched = (e: WorldEvent, items: Item[], key: string): WorldEvent => {
     const journey = e.journey ?? { places: [], links: [] };
     return { ...e, journey: { ...journey, ...patch(journey, key, items) } };
@@ -275,11 +274,7 @@ function onEvent(event: WorldEvent, holder: object | undefined, patch: JourneyPa
   return (items: Item[], key: string): Item[] => {
     const draft = heldDraft<WorldEvent>(holder);
     if (draft) holdDraft(holder, patched(draft, items, key));
-    return items.map((i) => {
-      if (!draft && i.kind === "event" && i.key === event.key) return patched(i, items, key);
-      if (canMove && i.kind === "thing" && i.key === key) return { ...i, canMove: true };
-      return i;
-    });
+    return items.map((i) => (!draft && i.kind === "event" && i.key === event.key ? patched(i, items, key) : i));
   };
 }
 

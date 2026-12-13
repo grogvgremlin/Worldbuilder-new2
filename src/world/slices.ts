@@ -4,7 +4,7 @@
 
 
 import type { Journey, Model } from "../items/items";
-import type { WorldSettings } from "./world-settings";
+import { readNumber, type WorldSettings } from "./world-settings";
 
 // How finely a stretch is worked out: slices of `size` of time or of distance, and where that was set.
 // `limit`: how long a stretch may take before it's given up on (the world's settings).
@@ -13,11 +13,8 @@ export const DEFAULT_SLICE = 1 / 256;
 
 // "1/256", "0.5", "2": a slice's size; undefined if it isn't one.
 export function readSlice(text: string | undefined): number | undefined {
-  const t = text?.trim();
-  if (!t) return undefined;
-  const m = t.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
-  const n = m ? Number(m[1]) / Number(m[2]) : Number(t);
-  return Number.isFinite(n) && n > 0 ? n : undefined;
+  const n = readNumber(text ?? "");
+  return n !== undefined && n > 0 ? n : undefined;
 }
 
 // The event's slicing if it sets one, else the model's, else the world's (World → Settings: owner, 12 Dec,

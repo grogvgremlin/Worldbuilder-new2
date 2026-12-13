@@ -78,6 +78,12 @@ function positionValue(value: string, fraction: boolean): { distance?: number; s
   return fraction ? { share: n } : { distance: n };
 }
 
+// The same, for reading a value as a number: undefined both when blank and when it isn't a number.
+export function numberOf(value: string | undefined): number | undefined {
+  const n = value === undefined ? undefined : numberIn(value);
+  return n === undefined || Number.isNaN(n) ? undefined : n;
+}
+
 // A value's leading number ("12 miles" → 12); undefined when blank; NaN when it isn't a number.
 export function numberIn(value: string): number | undefined {
   if (!value.trim()) return undefined;
@@ -197,8 +203,7 @@ function measureOne(items: Item[], world: string, whole: string, field: string):
   const all = runs.flatMap((r) => r.links);
   const known = all.every((l) => lengths.get(l.key)?.value !== undefined);
   const length = !gap && all.length && known ? all.reduce((n, l) => n + lengths.get(l.key)!.value!, 0) : undefined;
-  const statedRaw = numberIn(thingValue(items, whole, field));
-  const stated = statedRaw !== undefined && !Number.isNaN(statedRaw) ? statedRaw : undefined;
+  const stated = numberOf(thingValue(items, whole, field));
   const wholeName = nameOf(items, whole);
   if (stated !== undefined && length !== undefined && Math.abs(stated - length) > 1e-9 && !all.some((l) => lengths.get(l.key)?.derived)) {
     flags.push({ level: "warn", item: whole, why: `${wholeName}: ${field} is ${stated}, but its stretches add up to ${length}` });

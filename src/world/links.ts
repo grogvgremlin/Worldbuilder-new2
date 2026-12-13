@@ -14,7 +14,7 @@ import { addToGroup } from "./groups";
 import { descendantsOf, parentOf, setParent } from "./places";
 import { linkKindsIn, linksIn, newKey, newLink, newLinkKind, newThing } from "./world";
 import { holdsAs } from "./containers";
-import { thingOf, linkOf } from "./lookups";
+import { thingOf, linkOf, rememberedFor } from "./lookups";
 
 // One link kind offered for joining A to B.
 //   fits: "yes" (both ends fit), "reversed" (only B to A fits: joining swaps them), "no";
@@ -423,6 +423,10 @@ export type Run = { links: Link[]; points: string[] };
 export type Along = { pieces: { runs: Run[] }[]; meets: Map<string, Thing[]> };
 
 export function alongLinks(items: Item[], world: string, whole: string): Along {
+  return rememberedFor(items, `along links|${world}|${whole}`, () => alongWorkedOut(items, world, whole)); // large worlds, 13 Dec
+}
+
+function alongWorkedOut(items: Item[], world: string, whole: string): Along {
   const parts = linksIn(items, world).filter((l) => !!l.partOf?.includes(whole));
   const start = thingOf(items, whole)?.startsAt;
   const pieces = joinedPieces(parts).map((piece) => ({ runs: walk(items, piece, start) }));

@@ -29,7 +29,7 @@ import { alongLinks, linkValue, makeLinkAThing, type Run } from "./links";
 import { linksIn } from "./world";
 import { alongHolder, alongKey, alongName, alongOf, isAlongKey } from "./along";
 import { linkKindAsRead } from "./kinds";
-import { thingOf, linkOf } from "./lookups";
+import { thingOf, linkOf, rememberedFor } from "./lookups";
 
 export type Level = "break" | "warn" | "info";
 export type Flag = { level: Level; why: string; link?: Link; item?: string; similar?: string[] }; // similar: identical items, all of them
@@ -192,6 +192,11 @@ export function canSitOn(items: Item[], world: string, whole: string): boolean {
 
 // Everything derived along one road or stretch, one Measure per field.
 export function measuresAlong(items: Item[], world: string, whole: string): Measure[] {
+  // Once per list of items (large worlds, 13 Dec).
+  return rememberedFor(items, `measures along|${world}|${whole}`, () => Object.freeze(measuresWorkedOut(items, world, whole)) as Measure[]);
+}
+
+function measuresWorkedOut(items: Item[], world: string, whole: string): Measure[] {
   return fieldsAlong(items, world, whole).map((field) => measureOne(items, world, whole, field));
 }
 

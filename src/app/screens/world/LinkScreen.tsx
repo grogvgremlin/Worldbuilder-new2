@@ -36,7 +36,7 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
   const kind = linkKindOf(data.items, link.linkKind);
   const save = async (items: Item[]) => (await data.setItems(items), setChanged((n) => n + 1));
   const attempt = (result: { items: Item[]; problem?: string }) => (result.problem ? alert(result.problem) : save(result.items));
-  const things = thingsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
+  const things = [...thingsIn(data.items, world)].sort((a, b) => a.name.localeCompare(b.name));
   const name = (key: string) => things.find((t) => t.key === key)?.name ?? key;
   const why = misfit(data.items, world, link.linkKind, "from", link.from) ?? misfit(data.items, world, link.linkKind, "to", link.to);
   const style = linkStyle(data.items, world, link);

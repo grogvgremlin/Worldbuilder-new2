@@ -717,13 +717,28 @@ export const AlongEntry = z.strictObject({
   towards: z.string().optional(),
   fraction: z.boolean().optional(),
   fields: z.array(LinkValue).optional(),
-  // A span (owner, 13 Dec: "it can measure to a sat on or a distance point"): it runs from its position
-  // to `to` (something on the road: an end, an item or another entry sitting on it), else to `toFields`,
-  // measured as its start is (from measuredFrom, towards, fraction). With `to`, `toFields` keeps where
-  // that end last was, so a span whose end is taken away stays where it was (flagged).
+  // A range (owner, 13 Dec: "we have 2x2 cases - feature/not feature x range/no range"): a feature entry is
+  // one when its feature sits along as a range; a description entry, when `range` is ticked. Its `end` is
+  // placed as a point is: from an anchor (an item or entry on it, an end of the road; blank: its own start),
+  // towards or away from another (blank: as a point measures; "@next": the next point along), by a distance
+  // or a share in `fields` (blank: at the anchor). `kept`: where it last was, along the whole from where it
+  // reads, per field, for when an anchor is taken away ("keeps its last position"). Build log "13 Dec:
+  // things along a connection: points and ranges, one idea".
+  range: z.boolean().optional(),
+  end: z.strictObject({
+    from: z.string().optional(),
+    towards: z.string().optional(),
+    away: z.boolean().optional(),
+    fields: z.array(LinkValue).optional(),
+    fraction: z.boolean().optional(),
+    kept: z.array(LinkValue).optional(),
+  }).optional(),
+  // As first built (#280), read as an end: `to` an anchor; `toFields` a distance from where the start is
+  // measured from. Not written any more.
   to: z.string().optional(),
   toFields: z.array(LinkValue).optional(),
 });
+export type AlongEnd = NonNullable<AlongEntry["end"]>;
 export type AlongEntry = z.infer<typeof AlongEntry>;
 
 // A kind of link, declared once (§3): which way it runs, whether it makes a tree, what it expects.
@@ -995,6 +1010,9 @@ export const Feature = z.strictObject({
   // have the option of 'sits on' … they would get distance values"). A preset follows its feature.
   // Without it a feature can still be on a connector as a whole; it just has no place along it.
   sitsOn: z.boolean().optional(),
+  // Sitting along: at a point, or over a range (owner, 13 Dec: "let the differentiator be set up on the
+  // feature itself rather than the instance"). Blank: a point. A preset and a flavour follow their feature.
+  sitsAs: z.enum(["point", "range"]).optional(),
   about: z.string().optional(),
 });
 export type Feature = z.infer<typeof Feature>;

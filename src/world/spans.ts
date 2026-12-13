@@ -1,48 +1,66 @@
-// Spans along a connector or road (owner, 13 Dec: "it can measure to a sat on or a distance point";
-// "adding something at 35% on a 33% paved road shouldn't assume the past value is wrong"). A span is an
-// entry along it with an end: `to`, something on the road it follows, or `toFields`, a distance measured as
-// its start is. Where it runs is worked out in positions.ts (SpanEnd, spanOnStretch); here, keeping where
-// an end was, so a span whose end is taken away stays where it last was (flagged). Build log "13 Dec:
-// modifiers at every level, variables on features, persistence, spans".
+// Ranges along a connection or road (owner, 13 Dec: "it can measure to a sat on or a distance point";
+// "we have 2x2 cases - feature/not feature x range/no range"). Where a range runs is worked out in
+// positions.ts (SpanEnd, spanOnStretch). Here, before an anchor is taken away: an end placed from or
+// towards it keeps where it is now (flagged until re-anchored), and a start measured from or towards it is
+// measured from where the whole reads instead, at the same place ("keeps its last position"). Build log
+// "13 Dec: things along a connection: points and ranges, one idea".
 
 import type { AlongEntry, Item, LinkValue } from "../items/items";
-import { alongHolder, alongKey } from "./along";
-import { measuresAlong } from "./positions";
+import { alongHolder, alongKey, endOf, isRange } from "./along";
+import { measuresAlong, readsFrom } from "./positions";
 
-// Where an entry's end is now, as distances measured as its start is (from its measuredFrom, towards
-// its towards), per field that places both; empty when none does.
-export function endAsDistances(items: Item[], world: string, whole: string, entry: AlongEntry): LinkValue[] {
+const round = (n: number) => String(Math.round(n * 1000) / 1000);
+
+// Where an entry's end is now, along the whole from where it reads, per field that places it.
+export function endNow(items: Item[], world: string, whole: string, entry: AlongEntry): LinkValue[] {
   const key = alongKey(alongHolder(items, whole), entry.id);
-  const out: LinkValue[] = [];
-  for (const m of measuresAlong(items, world, whole)) {
-    const start = m.sitting.find((s) => s.link.key === key);
-    const end = m.spans.find((s) => s.key === key);
-    if (!start || end?.at === undefined) continue;
-    const ref = start.link.measuredFrom ?? "";
-    const at = (k: string | undefined) => (k === undefined ? undefined : m.points.has(k) ? m.points.get(k) : m.sitting.find((s) => s.place === k && s.link.to === start.link.to)?.at);
-    const base = at(ref);
-    if (base === undefined) continue;
-    const target = start.toward && start.toward !== ref ? at(start.toward) : undefined;
-    const ahead = target === undefined ? (start.at !== undefined && start.value ? start.at >= base : true) : target >= base;
-    const d = ahead ? end.at - base : base - end.at;
-    out.push({ field: m.field, value: String(Math.round(d * 1000) / 1000) });
-  }
-  return out;
+  return measuresAlong(items, world, whole).flatMap((m) => {
+    const at = m.spans.find((s) => s.key === key)?.at;
+    return at === undefined ? [] : [{ field: m.field, value: round(at) }];
+  });
 }
 
-// Before something is taken away: every span that runs to it keeps where its end is now.
+// Where an entry's start is now, the same way.
+function startNow(items: Item[], world: string, whole: string, entry: AlongEntry): LinkValue[] {
+  const key = alongKey(alongHolder(items, whole), entry.id);
+  return measuresAlong(items, world, whole).flatMap((m) => {
+    const at = m.sitting.find((s) => s.link.key === key)?.at;
+    return at === undefined ? [] : [{ field: m.field, value: round(at) }];
+  });
+}
+
+// Before `anchor` is taken away: what's placed from or towards it, along any connection or road, stays put.
 export function keepSpansAt(items: Item[], anchor: string): Item[] {
   let changed = false;
   const out = items.map((i) => {
-    if ((i.kind !== "link" && i.kind !== "thing") || !i.along?.some((e) => e.to === anchor)) return i;
+    if ((i.kind !== "link" && i.kind !== "thing") || !i.along?.length) return i;
     const whole = i.kind === "link" ? (i.asThing ?? i.key) : i.key;
+    let touched = false;
     const along = i.along.map((e) => {
-      if (e.to !== anchor) return e;
-      const kept = endAsDistances(items, i.world, whole, e);
-      if (!kept.length) return e;
-      changed = true;
-      return { ...e, toFields: kept };
+      let next = e;
+      if (isRange(items, e)) {
+        const end = endOf(e, e.measuredFrom);
+        if (end.from === anchor || end.towards === anchor) {
+          const kept = endNow(items, i.world, whole, e);
+          next = { ...next, end: { ...end, ...(kept.length ? { kept } : {}) } };
+          delete next.to;
+          delete next.toFields;
+        }
+      }
+      if (e.measuredFrom === anchor || e.towards === anchor) {
+        const now = startNow(items, i.world, whole, e);
+        const reads = readsFrom(items, i.world, whole);
+        if (now.length && reads && reads !== anchor) {
+          next = { ...next, measuredFrom: reads, fields: [...(e.fields ?? []).filter((f) => f.direction), ...now] };
+          delete next.towards;
+          delete next.fraction;
+        }
+      }
+      if (next !== e) touched = true;
+      return next;
     });
+    if (!touched) return i;
+    changed = true;
     return { ...i, along } as typeof i;
   });
   return changed ? out : items;

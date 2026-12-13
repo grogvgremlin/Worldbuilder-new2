@@ -8,7 +8,7 @@
 // Build log "7 Dec 2026: World — sits on, along a connector".
 
 import { featureAsRead } from "./feature-flavours";
-import type { AlongEntry, Feature, Item, Link, LinkValue, Thing } from "../items/items";
+import type { AlongEnd, AlongEntry, Feature, Item, Link, LinkValue, Thing } from "../items/items";
 import { linkOf, rememberedFor, thingOf } from "./lookups";
 
 const PREFIX = "along:";
@@ -70,6 +70,43 @@ export function alongName(items: Item[], key: string): string {
 function featureOf(items: Item[], key: string): Feature | undefined {
   const f = items.find((i): i is Feature => i.kind === "feature" && i.key === key);
   return f && featureAsRead(items, f);
+}
+
+// Whether an entry is a range (owner, 13 Dec): as its feature (or its preset's feature) sits along; a
+// description, as ticked on it (or, as first built, with an end set).
+export function isRange(items: Item[], entry: AlongEntry): boolean {
+  if (entry.feature) {
+    const chosen = featureOf(items, entry.feature);
+    const base = chosen?.form === "preset" && chosen.of ? featureOf(items, chosen.of) : chosen;
+    return base?.sitsAs === "range";
+  }
+  return entry.range ?? !!(entry.to || entry.toFields?.length);
+}
+
+// A range's end as stored, or as first built (#280): `to` an anchor; `toFields` a distance from `startFrom`,
+// where its start is measured from.
+export function endOf(entry: AlongEntry, startFrom?: string): AlongEnd {
+  if (entry.end) return entry.end;
+  if (entry.to) return { from: entry.to };
+  if (entry.toFields?.length) return { from: startFrom, ...(entry.towards ? { towards: entry.towards } : {}), fields: entry.toFields, ...(entry.fraction ? { fraction: true } : {}) };
+  return {};
+}
+
+// What an end is placed from: its anchor, else its own start.
+export const START = "@start";
+export const NEXT = "@next";
+
+// Changes a range's end (fields as given; empty parts dropped); the first-built `to` and `toFields` go.
+export function setAlongEnd(items: Item[], key: string, end: AlongEnd | undefined): Item[] {
+  const parts = alongParts(key);
+  if (!parts) return items;
+  return withEntries(items, parts.holder, (list) =>
+    list.map((e) => {
+      if (e.id !== parts.id) return e;
+      const tidyEnd = end ? (Object.fromEntries(Object.entries(end).filter(([, v]) => v !== undefined && v !== "" && v !== false && !(Array.isArray(v) && !v.length))) as AlongEnd) : undefined;
+      return clean({ ...e, end: tidyEnd && Object.keys(tidyEnd).length ? tidyEnd : undefined, to: undefined, toFields: undefined });
+    }),
+  );
 }
 
 // Whether a feature or preset can sit along a connector (a preset follows its feature).

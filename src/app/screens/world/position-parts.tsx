@@ -6,14 +6,14 @@
 //   - Position on a link's card: measured from, the suggested fields, and where it is (derived);
 //   - Along it with values: each point's place along the road per field, with what sits between;
 //   - What sits along a connection, road or stretch without being an item (owner, 7 Dec): a description
-//     and, if given, a position (along.ts), added and changed on the card it sits along; and where it runs
-//     to, for a span (owner, 13 Dec: "it can measure to a sat on or a distance point").
+//     and, if given, a position (along.ts), added and changed on the card it sits along; a point or a
+//     range, and where a range ends (owner, 13 Dec).
 // Design: design/world-structure.md §4 (measured positions). Core: src/world/positions.ts.
-import { keepSpansAt, endAsDistances } from "../../../world/spans";
+import { keepSpansAt } from "../../../world/spans";
 import { useState } from "react";
-import type { AlongEntry, Item, Link, Thing } from "../../../items/items";
+import type { AlongEnd, AlongEntry, Item, Link, Thing } from "../../../items/items";
 import { changeLink, joinPairs, linkValue, offersFor, setLinkValue } from "../../../world/links";
-import { addAlong, alongFeatureValues, setAlongFeatureValue, sitsAlongFeatures, alongOf, changeAlong, isAlongKey, alongName, alongKey, alongHolder, removeAlong, setAlongValue } from "../../../world/along";
+import { addAlong, endOf, isRange, NEXT, setAlongEnd, alongFeatureValues, setAlongFeatureValue, sitsAlongFeatures, alongOf, changeAlong, isAlongKey, alongName, alongKey, alongHolder, removeAlong, setAlongValue } from "../../../world/along";
 import { SwipeRow } from "../../swipe";
 import { TextBox } from "./text-box";
 import { sittingLinks, canSitOn, fieldsAlong, measuresAlong, measuringPoints, moveToStretch, defaultTowards, placedLink, readsFrom, stretchFor, type Measure, type Sitting } from "../../../world/positions";
@@ -414,57 +414,77 @@ function AlongEditor({ data, nav, whole, entryKey, save }: { data: AppData; nav:
       ))}
       {fields.length > 0 && <label className="choice"><input type="checkbox" checked={!!entry.fraction} onChange={() => save(changeAlong(data.items, entryKey, { fraction: entry.fraction ? undefined : true }))} /> Fraction of the way (0.5 = half; 50% and 1/2 always are)</label>}
       {fields.length === 0 && <p className="sub">No distance: it carries no fields to measure by yet (a distance field on the connector gives one).</p>}
-      <RunsTo data={data} whole={whole} entry={entry} entryKey={entryKey} points={points} fields={fields} save={save} />
+      <RangeFields data={data} whole={whole} entry={entry} entryKey={entryKey} points={points} fields={fields} save={save} />
       <MakeItAnItem data={data} nav={nav} entryKey={entryKey} feature={!!entry.feature} save={save} />
     </div>
   );
 }
 
-// A span's end in words: " · runs to The Bell", " · runs to distance 6".
+// A range's end in words: " · runs to The Bell", " · runs from its start, length 10, away from Averheim".
 function spanWords(items: Item[], e: AlongEntry): string {
-  if (e.to) return ` · runs to ${nameIn(items, e.to)}`;
-  if (e.toFields?.length) return ` · runs to ${e.toFields.map((f) => `${f.field} ${f.value}`).join(", ")}`;
-  return "";
+  if (!isRange(items, e)) return "";
+  const end = endOf(e, e.measuredFrom);
+  const from = end.from ? nameIn(items, end.from) : "its start";
+  const amount = (end.fields ?? []).filter((f) => !f.direction && f.value.trim()).map((f) => `${f.field} ${f.value}`).join(", ");
+  if (!amount) return end.from ? ` · runs to ${from}` : " · a range (where it ends not set)";
+  const way = end.towards === NEXT ? "the next point along" : end.towards ? nameIn(items, end.towards) : "";
+  return ` · runs to ${amount} from ${from}${way ? `, ${end.away ? "away from" : "towards"} ${way}` : end.away ? ", the other way" : ""}`;
 }
 
-// Where it runs to (owner, 13 Dec): nowhere (it sits at one point), a distance measured as its start is
-// (it never moves on its own: something added later doesn't shift it), or something on it (it follows
-// that; taken away, it stays where it last was, flagged). Its features act on the part it covers.
-function RunsTo({ data, whole, entry, entryKey, points, fields, save }: { data: AppData; whole: string; entry: AlongEntry; entryKey: string; points: string[]; fields: string[]; save: Save }) {
-  const world = worldOfKey(data.items, whole);
-  const [distance, setDistance] = useState(!entry.to && !!entry.toFields?.length);
-  const choice = entry.to ?? (distance || entry.toFields?.length ? "@distance" : "");
-  const choose = async (v: string) => {
-    setDistance(v === "@distance");
-    if (v === "" || v === "@distance") return save(changeAlong(data.items, entryKey, { to: undefined, toFields: v === "" ? undefined : entry.toFields }));
-    // Following something: where it is now is kept too, for if it's taken away.
-    const next = changeAlong(data.items, entryKey, { to: v });
-    const now = alongOf(next, whole).find((x) => x.id === entry.id);
-    const kept = now ? endAsDistances(next, world, whole, now) : [];
-    await save(kept.length ? changeAlong(next, entryKey, { toFields: kept }) : next);
-  };
-  const value = (f: string) => entry.toFields?.find((v) => v.field === f && !v.direction)?.value ?? "";
+// A range (owner, 13 Dec: "we have 2x2 cases - feature/not feature x range/no range"): a description says
+// here whether it's one; a feature entry, as its feature says. Its end is placed as a point is: from an
+// anchor (blank: its own start), towards or away from another (or the next point along), by a distance or
+// a share (blank: at the anchor). It follows its anchors; one taken away, it stays where it was (flagged).
+function RangeFields({ data, whole, entry, entryKey, points, fields, save }: { data: AppData; whole: string; entry: AlongEntry; entryKey: string; points: string[]; fields: string[]; save: Save }) {
+  const range = isRange(data.items, entry);
+  const end = endOf(entry, entry.measuredFrom);
+  const setEnd = (patch: Partial<AlongEnd>) => save(setAlongEnd(data.items, entryKey, { ...end, ...patch, kept: undefined }));
+  const value = (f: string) => end.fields?.find((v) => v.field === f && !v.direction)?.value ?? "";
   const setValue = (f: string, v: string) => {
-    const kept = (entry.toFields ?? []).filter((x) => x.field !== f || x.direction);
-    return save(changeAlong(data.items, entryKey, { toFields: v.trim() ? [...kept, { field: f, value: v.trim() }] : kept.length ? kept : undefined }));
+    const kept = (end.fields ?? []).filter((x) => x.field !== f || x.direction);
+    return setEnd({ fields: v.trim() ? [...kept, { field: f, value: v.trim() }] : kept });
   };
+  const choice = entry.feature ? (
+    <p className="sub">{range ? "A range" : "At a point"}, as its feature sits along (set on the feature).</p>
+  ) : (
+    <div className="field">
+      <span className="label">Sits as</span>
+      <select value={range ? "range" : "point"} onChange={(e) => save(changeAlong(data.items, entryKey, { range: e.target.value === "range" ? true : undefined, to: undefined, toFields: undefined, ...(e.target.value === "range" ? {} : { end: undefined }) }))}>
+        <option value="point">A point</option>
+        <option value="range">A range</option>
+      </select>
+    </div>
+  );
+  if (!range) return choice;
+  const anchors = points.filter((k) => k !== entryKey);
   return (
     <>
+      {choice}
+      <div className="sub field-group">Where it ends</div>
       <div className="field">
-        <span className="label">Runs to</span>
-        <select value={choice} onChange={(e) => choose(e.target.value)}>
-          <option value="">(nowhere: it sits at one point)</option>
-          {fields.length > 0 && <option value="@distance">A distance</option>}
-          {points.map((k) => <option key={k} value={k}>{nameIn(data.items, k)}</option>)}
+        <span className="label">From</span>
+        <select value={end.from ?? ""} onChange={(e) => setEnd({ from: e.target.value || undefined })}>
+          <option value="">its start</option>
+          {anchors.map((k) => <option key={k} value={k}>{nameIn(data.items, k)}</option>)}
         </select>
       </div>
-      {choice === "@distance" && fields.map((f) => (
+      <div className="field">
+        <span className="label">{end.away ? "Away from" : "Towards"}</span>
+        <select value={end.towards ?? ""} onChange={(e) => setEnd({ towards: e.target.value || undefined })}>
+          <option value="">(blank: the way it reads)</option>
+          <option value={NEXT}>the next point along</option>
+          {anchors.filter((k) => k !== end.from).map((k) => <option key={k} value={k}>{nameIn(data.items, k)}</option>)}
+        </select>
+      </div>
+      <label className="choice"><input type="checkbox" checked={!!end.away} onChange={() => setEnd({ away: end.away ? undefined : true })} /> Away from it (the other way)</label>
+      {fields.map((f) => (
         <div key={f} className="field">
-          <span className="label">to {f}</span>
-          <ValueBox value={value(f)} placeholder="where it ends, e.g. 6, 33%" onSave={(v) => setValue(f, v)} />
+          <span className="label">{f}</span>
+          <ValueBox value={value(f)} placeholder="blank: at the point it's from; e.g. 10, 50%, 1/2" onSave={(v) => setValue(f, v)} />
         </div>
       ))}
-      {choice !== "" && <p className="sub">{choice === "@distance" ? "Measured as its start is. It stays where it is: something added along it later doesn't move it." : "It follows it; if that's taken away, it stays where it last was (flagged)."} What it is acts on the part it covers.</p>}
+      {fields.length > 0 && <label className="choice"><input type="checkbox" checked={!!end.fraction} onChange={() => setEnd({ fraction: end.fraction ? undefined : true })} /> Fraction of the way</label>}
+      <p className="sub">It follows what it's measured from; if that's taken away, it stays where it last was (flagged). Something added along it later doesn't move it. What it is acts only on the part it covers.</p>
     </>
   );
 }

@@ -4,7 +4,7 @@
 // level, variables on features, persistence, spans".
 // The map: Averheim → Kleindorf 10 → Hof 5 → Streissen 25; Speed's default 10.
 import { describe, expect, it } from "vitest";
-import type { Feature, Item, Journey, Thing } from "../src/items/items";
+import type { AlongEntry, Feature, Item, Journey, Thing } from "../src/items/items";
 import { Item as ItemSchema } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
@@ -34,7 +34,7 @@ function world() {
     links.push(made.link!);
   });
   items = addReadyMadeModels(items, W);
-  const mud: Feature = { key: `${W}.feature.mud`, kind: "feature", world: W, form: "feature", name: "Mud", sitsOn: true, fields: [{ name: "speed" }] };
+  const mud: Feature = { key: `${W}.feature.mud`, kind: "feature", world: W, form: "feature", name: "Mud", sitsOn: true, sitsAs: "range", fields: [{ name: "speed" }] };
   const inn: Feature = { key: `${W}.feature.inn`, kind: "feature", world: W, form: "feature", name: "Inn", sitsOn: true, fields: [{ name: "rest" }] };
   items = [...items, mud, inn];
   const speed = modelsIn(items, W).find((m) => m.name === "Speed")!;
@@ -48,8 +48,9 @@ function world() {
         ...(entry.feature ? { feature: entry.feature } : { text: entry.text ?? "Bell" }),
         measuredFrom: key("averheim"),
         ...(entry.at ? { fields: [{ field: "length", value: entry.at }] } : {}),
-        ...(entry.to ? { to: entry.to } : {}),
-        ...(entry.toAt ? { toFields: [{ field: "length", value: entry.toAt }] } : {}),
+        // to: an anchor it runs to; toAt: a distance from Averheim (where its start is measured from).
+        ...(entry.to ? { end: { from: entry.to } } : {}),
+        ...(entry.toAt ? { end: { from: key("averheim"), fields: [{ field: "length", value: entry.toAt }] } } : {}),
         ...(entry.speed ? { values: [{ field: "speed", value: entry.speed }] } : {}),
       });
       items = made.items;
@@ -118,19 +119,19 @@ describe("where a span ends", () => {
   it("its end taken away: it stays where it last was, flagged", () => {
     const w = world();
     const bell = w.along({ text: "The Bell", at: "6" });
-    const k = w.along({ feature: w.mud, at: "2", to: bell, toAt: "6", speed: "*0.5" });
-    w.items = removeAlong(w.items, bell);
+    const k = w.along({ feature: w.mud, at: "2", to: bell, speed: "*0.5" });
+    w.items = removeAlong(keepSpansAt(w.items, bell), bell);
     expect(spanOnStretch(w.items, W, first(w), k)).toEqual({ from: 0.2, to: 0.6 });
-    expect(positionFlags(w.items, W).map((f) => f.why).join(" | ")).toMatch(/ran to .*isn't on .* any more: it ends where it was/);
+    expect(positionFlags(w.items, W).map((f) => f.why).join(" | ")).toMatch(/end was measured from something that isn't on .* any more: it ends where it was/);
   });
 
   it("taken away after it moved: kept where it was last, not where it was first chosen", () => {
     const w = world();
     const bell = w.along({ text: "The Bell", at: "6" });
-    const k = w.along({ feature: w.mud, at: "2", to: bell, toAt: "6", speed: "*0.5" });
+    const k = w.along({ feature: w.mud, at: "2", to: bell, speed: "*0.5" });
     const moved = w.items.map((i) => (i.kind === "link" && i.key === w.links[0] ? { ...i, along: i.along!.map((e) => (e.text === "The Bell" ? { ...e, fields: [{ field: "length", value: "8" }] } : e)) } : i));
     const gone = removeAlong(keepSpansAt(moved, bell), bell);
-    expect(alongOf(gone, w.links[0]).find((e) => e.feature)?.toFields).toEqual([{ field: "length", value: "8" }]);
+    expect(alongOf(gone, w.links[0]).find((e) => e.feature)?.end?.kept).toEqual([{ field: "length", value: "8" }]);
     expect(spanOnStretch(gone, W, linkOf(gone, w.links[0])!, k)).toEqual({ from: 0.2, to: 0.8 });
   });
 
@@ -149,7 +150,7 @@ describe("a span along a road", () => {
     const w = world();
     const road: Thing = { key: key("old road"), kind: "thing", world: W, name: "Old road", kinds: [], fields: [] };
     w.items = [...w.items.map((i) => (i.kind === "link" && w.links.slice(0, 2).includes(i.key) ? { ...i, partOf: [road.key] } : i)), road];
-    const made = addAlong(w.items, road.key, { feature: w.mud, measuredFrom: key("averheim"), fields: [{ field: "length", value: "8" }], toFields: [{ field: "length", value: "12" }], values: [{ field: "speed", value: "*0.5" }] });
+    const made = addAlong(w.items, road.key, { feature: w.mud, measuredFrom: key("averheim"), fields: [{ field: "length", value: "8" }], end: { fields: [{ field: "length", value: "4" }] }, values: [{ field: "speed", value: "*0.5" }] });
     w.items = made.items;
     expect(spanOnStretch(w.items, W, first(w), made.key)).toEqual({ from: 0.8, to: 1 });
     const second = spanOnStretch(w.items, W, linkOf(w.items, w.links[1])!, made.key)!;
@@ -187,5 +188,105 @@ describe("spans on the journey", () => {
     w.along({ feature: w.mud, at: "5", toAt: "10", speed: "+1 per time" });
     const r = workOutJourney(w.items, w.journey());
     expect(took(r, 0)).toBeCloseTo(0.5 + (-10 + Math.sqrt(110)), 2); // 10t + t²/2 = 5 from there
+  });
+});
+
+// The owner's marshes (13 Dec), on a road: Averheim 0 – Kleindorf 10 – Hof 15 – Streissen 40, a toll house
+// at 3 and a bridge at 6.
+describe("where a range ends: the owner's marshes", () => {
+  function road() {
+    const w = world();
+    const road: Thing = { key: key("old road"), kind: "thing", world: W, name: "Old road", kinds: [], fields: [] };
+    w.items = [...w.items.map((i) => (i.kind === "link" && w.links.includes(i.key) ? { ...i, partOf: [road.key] } : i)), road];
+    const put = (entry: Parameters<typeof addAlong>[2]) => {
+      const made = addAlong(w.items, road.key, entry);
+      w.items = made.items;
+      return made.key;
+    };
+    const len = (v: string) => [{ field: "length", value: v }];
+    const toll = put({ text: "Toll house", measuredFrom: key("averheim"), fields: len("3") });
+    const bridge = put({ text: "Bridge", measuredFrom: key("averheim"), fields: len("6") });
+    // A marsh: from its start, to its end; where it runs on each of the three stretches.
+    const marsh = (start: { from: string; at: string }, end: AlongEntry["end"]) => {
+      const k = put({ feature: w.mud, measuredFrom: start.from, fields: len(start.at), end, values: [{ field: "speed", value: "*0.5" }] });
+      return w.links.map((l) => spanOnStretch(w.items, W, linkOf(w.items, l)!, k));
+    };
+    return { w, road, toll, bridge, marsh, len, put };
+  }
+  const near = (got: unknown, want: ({ from: number; to: number } | null)[]) => {
+    (got as ({ from: number; to: number } | null)[]).forEach((g, i) => {
+      if (want[i] === null) expect(g).toBeNull();
+      else {
+        expect(g!.from).toBeCloseTo(want[i]!.from, 9);
+        expect(g!.to).toBeCloseTo(want[i]!.to, 9);
+      }
+    });
+  };
+
+  it("runs from the toll house to the bridge", () => {
+    const r = road();
+    near(r.marsh({ from: r.toll, at: "0" }, { from: r.bridge }), [{ from: 0.3, to: 0.6 }, null, null]);
+  });
+
+  it("starts 10 miles out and runs for 10 miles", () => {
+    const r = road();
+    near(r.marsh({ from: key("averheim"), at: "10" }, { fields: r.len("10") }), [null, { from: 0, to: 1 }, { from: 0, to: 0.2 }]);
+  });
+
+  it("runs from the bridge for 10 miles", () => {
+    const r = road();
+    near(r.marsh({ from: r.bridge, at: "0" }, { fields: r.len("10") }), [{ from: 0.6, to: 1 }, { from: 0, to: 1 }, { from: 0, to: 1 / 25 }]);
+  });
+
+  it("runs for the same distance from the bridge as from the node to the bridge", () => {
+    const r = road();
+    near(r.marsh({ from: r.bridge, at: "0" }, { towards: key("averheim"), away: true, fields: r.len("100%") }), [{ from: 0.6, to: 1 }, { from: 0, to: 0.4 }, null]);
+  });
+
+  it("runs from the bridge to halfway between here (Streissen) and Kleindorf", () => {
+    const r = road();
+    near(r.marsh({ from: r.bridge, at: "0" }, { from: key("streissen"), towards: key("kleindorf"), fields: r.len("50%") }), [{ from: 0.6, to: 1 }, { from: 0, to: 1 }, { from: 0, to: 10 / 25 }]);
+  });
+
+  it("runs from the bridge to halfway between the bridge and Kleindorf; or to the next point along", () => {
+    const r = road();
+    near(r.marsh({ from: r.bridge, at: "0" }, { towards: key("kleindorf"), fields: r.len("50%") }), [{ from: 0.6, to: 0.8 }, null, null]);
+    near(r.marsh({ from: r.bridge, at: "0" }, { towards: "@next", fields: r.len("50%") }), [{ from: 0.6, to: 0.8 }, null, null]);
+  });
+
+  it("follows its anchors: the bridge moved, both ends go with it", () => {
+    const r = road();
+    const k = r.put({ feature: r.w.mud, measuredFrom: r.bridge, fields: r.len("0"), end: { towards: key("kleindorf"), fields: r.len("50%") } });
+    const moved = r.w.items.map((i) => (i.key === r.road.key && i.kind === "thing" ? { ...i, along: i.along!.map((e) => (e.text === "Bridge" ? { ...e, fields: r.len("8") } : e)) } : i));
+    near([spanOnStretch(moved, W, linkOf(moved, r.w.links[0])!, k)], [{ from: 0.8, to: 0.9 }]);
+  });
+
+  it("an anchor taken away: the start stays put, the end is kept and flagged", () => {
+    const r = road();
+    const k = r.put({ feature: r.w.mud, measuredFrom: r.toll, fields: r.len("0"), end: { from: r.bridge } });
+    const gone = removeAlong(keepSpansAt(removeAlong(keepSpansAt(r.w.items, r.toll), r.toll), r.bridge), r.bridge);
+    near([spanOnStretch(gone, W, linkOf(gone, r.w.links[0])!, k)], [{ from: 0.3, to: 0.6 }]);
+    expect(positionFlags(gone, W).map((f) => f.why).join(" | ")).toMatch(/Mud's end was measured from something that isn't on Old road any more: it ends where it was/);
+  });
+});
+
+describe("point or range", () => {
+  it("is set on the feature: a point feature's entry has no range, whatever end it has", () => {
+    const w = world();
+    const k = w.along({ feature: w.inn, at: "2", toAt: "6" });
+    expect(spanOnStretch(w.items, W, first(w), k)).toBeNull();
+  });
+
+  it("a description says for itself; a description range is a note: placed, but nothing on the journey", () => {
+    const w = world();
+    const made = addAlong(w.items, w.links[0], { text: "the boggy bit", range: true, measuredFrom: key("averheim"), fields: [{ field: "length", value: "2" }], end: { fields: [{ field: "length", value: "4" }] } });
+    expect(spanOnStretch(made.items, W, linkOf(made.items, w.links[0])!, made.key)).toEqual({ from: 0.2, to: 0.6 });
+    expect(featuresOnStretch(made.items, linkOf(made.items, w.links[0])!)).toEqual([]);
+  });
+
+  it("as first built (#280): an end in `to` or `toFields` still reads", () => {
+    const w = world();
+    const made = addAlong(w.items, w.links[0], { feature: w.mud, measuredFrom: key("averheim"), fields: [{ field: "length", value: "2" }], toFields: [{ field: "length", value: "6" }] });
+    expect(spanOnStretch(made.items, W, linkOf(made.items, w.links[0])!, made.key)).toEqual({ from: 0.2, to: 0.6 });
   });
 });

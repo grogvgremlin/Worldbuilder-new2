@@ -233,5 +233,5 @@ function OwnLevels({ data, journey: j }: { data: AppData; journey: Journey }) {
     }),
   ];
   if (!levels.length) return null;
-  return <p className="sub warn">Set up separately, so what's set in this box doesn't reach them: {levels.join(", ")}. Change or clear their own set-up (under By network type, or the stretch's own settings).</p>;
+  return <p className="sub warn">Set up separately, so what's set in this box doesn't reach them: {levels.join(", ")}. Change or clear their own set-up (under By network type, or the leg's own settings).</p>;
 }

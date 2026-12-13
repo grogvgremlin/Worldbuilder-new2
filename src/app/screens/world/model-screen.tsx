@@ -79,8 +79,8 @@ function packageWords(items: Item[], m: Model): string {
 // 'rest' - how does that model work?").
 function measureWords(model: Model): string {
   if (model.measure === "wait") return "How long a stop takes, in units of time: its inputs are read from the place (its fields, then its features' fields added up: a rest house's rest), so Rest at stops waits as long as the place's rest comes to.";
-  if (model.measure === "places") return "Places reached per unit time: every stretch counts as one, however long (no connector's length is read).";
-  return "Length per unit time: each stretch is as long as its connector's length field.";
+  if (model.measure === "places") return "Places reached per unit time: every leg counts as one, however long (no connector's length is read).";
+  return "Length per unit time: each leg is as long as its connector's length field.";
 }
 
 export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, token, holder, asPackage }: { data: AppData; nav: Nav; modelKey?: string; world?: string; copyOf?: string; startEditing?: boolean; token?: string; holder?: object; asPackage?: boolean }) {
@@ -121,7 +121,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
           <span className="label">What it works out</span>
           <select value={model.measure} onChange={(e) => change({ measure: e.target.value as Model["measure"] })}>
             <option value="length">Travel, along each connector's length</option>
-            <option value="places">Travel, by places: each stretch counts as one</option>
+            <option value="places">Travel, by places: each leg counts as one</option>
             <option value="wait">A wait at a stop: how long, from the place and its features</option>
             <option value="carried">A carried value: a number carried from place to place (weariness, money)</option>
             <option value="package">A package: several models added to a journey together</option>
@@ -159,7 +159,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
 
       {model.measure !== "package" && <>
       <CardFold card="model" id="model-inputs" title={`Inputs (${model.inputs.length})`} startOpen>
-        <p className="sub">Each is looked for on the journey (a stretch, its network type, the whole trip), then the transport, what's moved and the connector, by the field named; else its default.</p>
+        <p className="sub">Each is looked for on the journey (a leg, its network type, the whole trip), then the transport, what's moved and the connector, by the field named; else its default.</p>
         <Locked editing={editing}>
           {model.inputs.map((input, n) => (
             <div className="model-input" key={n}>

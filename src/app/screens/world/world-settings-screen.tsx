@@ -52,7 +52,7 @@ export function WorldSettingsScreen({ data, world, save }: { data: AppData; worl
         </span>
       </div>
       <div className="field">
-        <span className="label">Give up on a stretch after</span>
+        <span className="label">Give up on a leg after</span>
         <span><TextBox className="field-box" value={s.giveUp} placeholder="10000" onSave={(v) => put({ giveUp: v.trim() || STARTING_SETTINGS.giveUp })} /> <span className="sub">units of time (a speed that stays at 0 never arrives)</span></span>
       </div>
       <h2>Features changing values</h2>

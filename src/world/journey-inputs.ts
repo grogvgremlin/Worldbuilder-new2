@@ -327,7 +327,7 @@ function createdBy(mods: Modifier[], from: Source): Found | undefined {
 }
 
 // Where a base value came from, in a breakdown.
-const BASE_WORDS: Record<Source, string> = { stretch: "this stretch", network: "the network type", setup: "the set-up", trip: "the journey", transport: "the transport", moved: "what's moved", connector: "the connector", node: "this place", kind: "the item type", place: "the place", default: "the default", world: "the world's settings" };
+const BASE_WORDS: Record<Source, string> = { stretch: "this leg", network: "the network type", setup: "the set-up", trip: "the journey", transport: "the transport", moved: "what's moved", connector: "the connector", node: "this place", kind: "the item type", place: "the place", default: "the default", world: "the world's settings" };
 
 // A value found (before modifiers): where from, and whether it was ticked Fixed.
 // `done`: made by the modifiers already (createdBy).

@@ -100,12 +100,14 @@ function lineShapes(lines: LinkLine[], k: number, gap = 10, bulge?: Point): Map<
 // link's from end, or (no share derived) hollow, spread evenly. Tap and double-tap as a box.
 // Or, for a world item shown as a thumbnail (owner, 1 Dec), the dot stays and a thin line runs from it
 // to a small box at `thumb` (an offset from the dot; tap, double-tap, and drag in Arrange).
-export type Mark = { key: string; label: string; share?: number; hollow?: boolean; selected: boolean; thumb?: { x: number; y: number } };
+// `to`: a range's (owner, 13 Dec: "two dots, start and end, with a body in the middle"), from `share` to `to`
+// on this line; `ends`: whether it starts and ends on this line (a dot there), else it runs on past its end.
+export type Mark = { key: string; label: string; share?: number; to?: number; ends?: [boolean, boolean]; hollow?: boolean; selected: boolean; thumb?: { x: number; y: number } };
 const THUMB_W = 120;
 const THUMB_H = 30;
 
 // Where each mark on a line is drawn (the same curves as LinkLines), with the line's direction there.
-export function markPoints(lines: LinkLine[], marks: Map<string, Mark[]>, k: number, gap = 10, bulge?: Point): { line: LinkLine; mark: Mark; p: Point; normal: Point }[] {
+export function markPoints(lines: LinkLine[], marks: Map<string, Mark[]>, k: number, gap = 10, bulge?: Point): { line: LinkLine; mark: Mark; p: Point; normal: Point; body?: Point[] }[] {
   const shapes = lineShapes(lines, k, gap, bulge);
   return lines.flatMap((l) => {
     const all = marks.get(l.link.key) ?? [];
@@ -114,7 +116,13 @@ export function markPoints(lines: LinkLine[], marks: Map<string, Mark[]>, k: num
     const loose = all.filter((x) => x.share === undefined);
     const length = Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y) || 1;
     const normal = { x: -(l.b.y - l.a.y) / length, y: (l.b.x - l.a.x) / length };
-    return all.map((m) => ({ line: l, mark: m, normal, p: onCurve(l.a, mid.control, l.b, m.share ?? (loose.indexOf(m) + 1) / (loose.length + 1)) }));
+    return all.map((m) => {
+      const p = onCurve(l.a, mid.control, l.b, m.share ?? (loose.indexOf(m) + 1) / (loose.length + 1));
+      if (m.to === undefined || m.share === undefined) return { line: l, mark: m, normal, p };
+      // A range: its body along the curve, from its start to its end on this line.
+      const body = Array.from({ length: 17 }, (_, i) => onCurve(l.a, mid.control, l.b, m.share! + ((m.to! - m.share!) * i) / 16));
+      return { line: l, mark: m, normal, p, body };
+    });
   });
 }
 
@@ -149,6 +157,20 @@ export function SitterMarks({ lines, marks, k, gap = 10, bulge }: { lines: LinkL
       {all.map((x) => {
         const { line, mark: m, p } = x;
         const cls = "sitter-mark" + (m.hollow || m.share === undefined ? " hollow" : "") + (m.selected ? " selected" : "");
+        if (x.body) {
+          // A range: a dot at each end it has on this line, the body between them, its name in the middle.
+          const [s, e] = [x.body[0], x.body[x.body.length - 1]];
+          const mid = x.body[Math.floor(x.body.length / 2)];
+          return (
+            <g key={`${line.link.key}|${m.key}`} style={{ color: line.style.colour }} data-sitter={m.key} className={cls + " sitter-range"}>
+              <polyline className="sitter-body-hit" points={x.body.map((q) => `${q.x},${q.y}`).join(" ")} style={{ strokeWidth: 18 / k }} />
+              <polyline className="sitter-body" points={x.body.map((q) => `${q.x},${q.y}`).join(" ")} style={{ strokeWidth: 8 / k }} />
+              {m.ends?.[0] !== false && <circle className="sitter-dot" cx={s.x} cy={s.y} r={6 / k} />}
+              {m.ends?.[1] !== false && <circle className="sitter-dot" cx={e.x} cy={e.y} r={6 / k} />}
+              {m.label && !m.thumb && <text x={mid.x} y={mid.y + (below(x) ? 20 : -11) / k} style={{ fontSize: 11 / k }}>{m.label}</text>}
+            </g>
+          );
+        }
         return (
           <g key={`${line.link.key}|${m.key}`} style={{ color: line.style.colour }}>
             {m.thumb && <line className="sitter-leader" x1={p.x} y1={p.y} x2={p.x + m.thumb.x} y2={p.y + m.thumb.y} style={{ strokeWidth: 1 / k }} />}

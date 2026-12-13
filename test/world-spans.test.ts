@@ -165,13 +165,13 @@ describe("a span along a road", () => {
 });
 
 describe("spans on the journey", () => {
-  it("split part way: each section takes its part of the span", () => {
+  it("split at a point part way: each leg takes its part of the range, which never splits", () => {
     const w = world();
     w.along({ text: "The Bell", at: "4" });
     w.along({ feature: w.mud, at: "2", toAt: "6", speed: "*0.5" });
     const r = workOutJourney(w.items, w.journey({ splitAll: true }));
     const first = r.legs.filter((l) => l.route === 0);
-    expect(first.map((l) => l.share)).toEqual([[0, 0.2], [0.2, 0.4], [0.4, 1]]); // at the Mud's start and the Bell
+    expect(first.map((l) => l.share)).toEqual([[0, 0.4], [0.4, 1]]); // at the Bell; a range never splits (owner, 13 Dec)
     expect(first.reduce((n, l) => n + l.end! - l.start!, 0)).toBeCloseTo(1.4, 2);
   });
 

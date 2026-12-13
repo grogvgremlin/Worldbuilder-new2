@@ -523,6 +523,10 @@ main:has(.diagram-wrap) { max-width: none; }
 .sitter-mark.hollow .sitter-dot { fill: var(--panel, #fff); stroke: currentColor; stroke-width: 2; }
 .sitter-mark.selected .sitter-dot { stroke: var(--accent, #2f6f8f); stroke-width: 3.5; }
 .sitter-mark text { fill: var(--ink); text-anchor: middle; paint-order: stroke; stroke: var(--ground); stroke-width: 3px; }
+/* A range along a line (13 Dec): two dots and a body between them. */
+.sitter-range .sitter-body { fill: none; stroke: currentColor; stroke-opacity: 0.35; stroke-linecap: round; }
+.sitter-range .sitter-body-hit { fill: none; stroke: transparent; }
+.sitter-range.selected .sitter-body { stroke: var(--accent, #2f6f8f); stroke-opacity: 0.6; }
 .position-line { display: block; }
 .sitter-leader { stroke: currentColor; opacity: 0.7; }
 .sitter-thumb rect { fill: var(--panel); stroke: currentColor; stroke-width: 1.2; }

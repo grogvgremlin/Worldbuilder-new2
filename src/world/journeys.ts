@@ -26,6 +26,7 @@ import { linkOf, thingOf, modelOf } from "./lookups";
 import { BUILT_IN } from "./models";
 import { DEFAULT_SLICE, readSlice, type Slicing, slicingFor } from "./slices";
 import { DONE, SPAN_D, SPAN_T } from "./modifiers";
+import { alongEntryOf, isAlongKey, isRange } from "./along";
 import { anyPersisted, spansOn, type Part, characteristicNames, effectsAt, flatWithModifiers, type Effects, inputValue, kindSettingsFor, lengthOf, networkOf, nodeInput, offAtNode, offOnStretch, outputAdjuster, outputWords, stretchOf, type ReadAt } from "./journey-inputs";
 import { routeName } from "./routes";
 
@@ -275,6 +276,11 @@ export function splitsAt(items: Item[], journey: Journey, link: Link, place: str
 export function splitPoints(items: Item[], link: Link, from: string, flags: JourneyFlag[] = []): { place: string; at: number }[] {
   const out: { place: string; at: number }[] = [];
   for (const s of sittersOnStretch(items, link.world, link)) {
+    // A range is never a stop (owner, 13 Dec: "if it has range it doesn't split - it's just in the background").
+    if (isAlongKey(s.place)) {
+      const entry = alongEntryOf(items, s.place);
+      if (entry && isRange(items, entry)) continue;
+    }
     if (s.share === undefined) {
       flags.push({ level: "info", why: `${routeName(items, s.place)} sits on ${routeName(items, link.from)} – ${routeName(items, link.to)}, but where on it isn't known: not split there.` });
       continue;

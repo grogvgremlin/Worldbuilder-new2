@@ -995,8 +995,8 @@ export const ModelInput = z.strictObject({
   about: z.string().optional(),
   default: z.string().optional(), // the model's own value; blank: none (missing is flagged)
   // The fields it reads, the first found (owner, 10 Dec: "Moving pace and walking pace"); absent: a
-  // field of the input's own name. One name, as first written, still reads.
-  reads: z.preprocess((v) => (typeof v === "string" ? (v.trim() ? [v.trim()] : undefined) : v), z.array(z.string()).optional()),
+  // field of the input's own name.
+  reads: z.array(z.string()).optional(),
   fromWorld: z.boolean().optional(), // a world variable read as an input while working out (world-settings.ts); never stored
 });
 export type ModelInput = z.infer<typeof ModelInput>;

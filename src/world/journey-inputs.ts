@@ -243,12 +243,9 @@ function readsOf(input: ModelInput): string[] {
   return named.length ? named : [input.name];
 }
 
-// The field names typed in an input's reads box. A model saved before reads took several (10 Dec) has one
-// name as plain text: read as a list of one (saved items aren't upgraded as they load).
+// The field names typed in an input's reads box.
 export function readsNamed(input: ModelInput): string[] {
-  const stored: unknown = input.reads;
-  const list = typeof stored === "string" ? [stored] : Array.isArray(stored) ? stored : [];
-  return list.filter((r): r is string => typeof r === "string").map((r) => r.trim()).filter(Boolean);
+  return (input.reads ?? []).map((r) => r.trim()).filter(Boolean);
 }
 
 // A stretch's length: given on the journey (this stretch, its network type), else the connector's

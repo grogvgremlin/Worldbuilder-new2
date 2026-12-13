@@ -30,7 +30,7 @@ import { addJourneyModel, journeyModelKeys } from "../../../world/journey-models
 import { derivedSetup, JourneyModels } from "./journey-models-fold";
 import { useFollowersAsk } from "./followers-popup";
 import { sameTemplates as sameTemplatesIn, copyToTemplate, ownOverTemplate, differsHere, effectiveJourney, linkedToTemplate, ownPatch, templateJourneyFrom, templatesIn } from "../../../world/event-layers";
-import { templateOf, eventOf, itemName } from "../../../world/lookups";
+import { templateOf, eventOf, itemName, linkOf } from "../../../world/lookups";
 import { JourneyResults } from "./journey-results";
 
 // --- The lists, under Kinds → Events --------------------------------------------------------------
@@ -322,7 +322,7 @@ function RouteEditor({ data, nav, event, journey: j, set, result, editing, model
     const links = places.slice(1).map((b, i) => {
       const a = places[i];
       const kept = j.links.find((k) => {
-        const l = data.items.find((x): x is Link => x.kind === "link" && x.key === k);
+        const l = linkOf(data.items, k);
         return !!l && ((l.from === a && l.to === b) || (l.from === b && l.to === a));
       });
       return kept ?? connectorsBetween(data.items, world, a, b)[0]?.key ?? "";

@@ -59,7 +59,7 @@ import { BringsPopup, needsBringsChoice } from "./brings-popup";
 import { SplitPopup } from "./split-popup";
 import { endRoutePick, keepPicked, routePickFor, startRoutePick, takeRouteToShow } from "./route-pick";
 import { routeFromLinks, routeFromPlaces } from "../../../world/routes";
-import { thingOf, linkOf, itemName } from "../../../world/lookups";
+import { thingOf, linkOf, itemName, eventOf } from "../../../world/lookups";
 import { explodeFactor, nearest, outlineId, clip, distance, middle, clamp, FINGER, TAB_H, type Point, type View } from "./diagram-helpers";
 import { frameBorder, FrameInfo, GroupLookMenu } from "./group-frame-parts";
 
@@ -891,7 +891,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
   // plus edges"): onto the event it's being picked for, or a new event.
   const picking = routePickFor(world);
   const pickingFor = picking?.event;
-  const pickingName = pickingFor ? data.items.find((i) => i.key === pickingFor)?.name : undefined;
+  const pickingName = eventOf(data.items, pickingFor)?.name;
   useEffect(() => keepPicked(world, selected), [selected, world]);
   const useAsRoute = async (route: { places: string[]; links: string[] }) => {
     if (picking && !pickingFor) (endRoutePick(), setSelected([]), setPickedLinks([]));

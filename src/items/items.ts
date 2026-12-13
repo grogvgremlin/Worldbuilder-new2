@@ -1043,7 +1043,7 @@ export const Model = z.strictObject({
   // "package" (owner, 11 Dec: "models should also be able to come as packages … model presets more as
   // the package of specific models to prepopulate with"): its top box (`box`) holds them; no formula.
   measure: z.enum(["length", "places", "wait", "carried", "package"]),
-  splitAll: z.boolean().optional(), // a package or top model: stop at places on the way (connectors split at what sits on them, for a journey that takes it (owner, 12 Dec)
+  splitAll: z.boolean().optional(), // a plain model: stop at places on the way (connectors split at what sits on them), copied onto a journey that picks it (owner, 12 Dec). A package keeps its own in its `box`.
   // A package is exactly the event card's top box (owner, 12 Dec: "I have the top box on an event card,
   // this is basically the packages, so let's make them equivalent"): the top model and what feeds it,
   // the wait at places, values, stopping at places on the way, slices. The same fields as a journey's.

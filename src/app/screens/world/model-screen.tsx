@@ -67,7 +67,7 @@ export function ModelList({ data, nav, world, show = "models" }: { data: AppData
 function packageWords(items: Item[], m: Model): string {
   const j = packageJourney(items, m);
   const top = items.find((i) => i.key === (j.setupFrom ?? j.setup?.model))?.name;
-  const wait = j.waitModel ? items.find((i) => i.key === j.waitModel)?.name : undefined;
+  const wait = modelOf(items, j.waitModel)?.name;
   return [top ? `top box: ${top}` : "top box: no model yet", wait ? `wait: ${wait}` : "", j.splitAll ? "stops on the way" : "", j.slice ? `slices ${j.slice}` : ""].filter(Boolean).join(" · ");
 }
 
@@ -89,7 +89,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
     return newModel(data.items, world ?? "", "", asPackage ? { measure: "package", rate: "", inputs: [] } : {});
   });
   const { item: model, isDraft, change } = useDraftCard<Model>(data, nav, modelKey, draft, "model", token, holder);
-  // A package changed: each follower chosen in a list (owner, 12 Dec); a model: the events asked as before.
+  // Saved changed: each follower chosen in one pop-up (owner, 12 Dec), a plain model's events as a package's.
   const followers = useFollowersAsk(data);
   // A model that reads what it gives can't be saved, but each change on the way is kept (owner, 12 Dec:
   // "I can't change both at once").

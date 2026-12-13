@@ -25,7 +25,7 @@ import { TextBox } from "./text-box";
 import { Locked } from "./card-edit";
 import { LevelModel, ON_THE_WAY, ON_THE_WAY_WORDS, SplitChoice, stopWords } from "./level-settings";
 import { ItemPickField } from "./item-pick-popup";
-import { linkOf } from "../../../world/lookups";
+import { linkOf, modelOf } from "../../../world/lookups";
 
 // --- Small pieces ----------------------------------------------------------------------------------
 
@@ -433,7 +433,7 @@ export function NetworkSettings({ data, nav, world, journey: j, set, models, edi
             <summary>{t.name}{(layering?.template ? mineOf(t.key) : !layering?.standalone && own) ? " ◆" : ""}</summary>
             {covered(t.key) && <EntryDiff layering={layering} has={!!mineOf(t.key)} revert={() => revert(t.key)} editing={editing} />}
             {layering?.standalone && editing && <div className="buttons"><button className="link" onClick={() => set({ networks: (j.networks ?? []).filter((n) => n.networkType !== t.key) })}>✕ Take {t.name} off the template</button></div>}
-            <Sub title="Model" says={own?.setup ? data.items.find((i) => i.key === own.setup!.model)?.name : own?.model ? model?.name : "as the journey"} changed={!!(own?.setup || own?.model)}>
+            <Sub title="Model" says={own?.setup ? modelOf(data.items, own.setup!.model)?.name : own?.model ? model?.name : "as the journey"} changed={!!(own?.setup || own?.model)}>
               <LevelModel items={data.items} nav={nav} world={world} own={own?.setup} above={own?.model ? { id: "m1", model: own.model } : topSetup} aboveWord="the journey" set={(setup) => put(t.key, { setup, model: undefined })} editing={editing} />
             </Sub>
             <Sub title="Transport" says={own?.transport ? data.items.find((x) => x.key === own.transport)?.name : "as the journey"} changed={!!own?.transport}>

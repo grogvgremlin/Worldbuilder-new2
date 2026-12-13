@@ -60,10 +60,9 @@ export function setupModels(items: Item[], top: ModelSlot | undefined): Model[] 
   return [...slotsIn(top).values()].map((s) => modelOf(items, s.model)).filter((m, n, all): m is Model => !!m && all.findIndex((x) => x?.key === m.key) === n);
 }
 
-// A package's set-up: its own if it has one; else its top model (its first that isn't carried or a wait),
+// A package's set-up worked out from its models: its top model (its first that isn't carried or a wait),
 // each name it reads fed by a model of the package that gives that name (one instance of each), and so on.
 export function setupOfPackage(items: Item[], pkg: Model): ModelSlot | undefined {
-  if (pkg.setup) return structuredClone(pkg.setup);
   const models = openModels(items, [pkg.key]);
   const top = models.find((m) => m.measure === "length" || m.measure === "places") ?? models.find((m) => m.measure !== "wait");
   return top ? setupFrom(top, (name) => models.find((m) => m !== top && m.measure !== "wait" && outputOf(m) === name)) : undefined;

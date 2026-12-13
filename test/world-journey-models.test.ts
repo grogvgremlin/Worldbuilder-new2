@@ -89,8 +89,8 @@ describe("a journey's models", () => {
   it("a package in a package opens all the way, each model once, and a loop stops", () => {
     const w = world();
     const loop = `${W}.model.loop`;
-    const outer = w.add({ ...newModel(w.items, W, "Outer"), measure: "package", rate: "", inputs: [], has: [w.model("Speed with weariness"), w.model("Speed"), loop] });
-    w.add({ ...newModel(w.items, W, "Loop"), key: loop, measure: "package", rate: "", inputs: [], has: [outer.key, w.model("Speed")] });
+    const outer = w.add({ ...newModel(w.items, W, "Outer"), measure: "package", rate: "", inputs: [], box: { models: [w.model("Speed with weariness"), w.model("Speed"), loop] } });
+    w.add({ ...newModel(w.items, W, "Loop"), key: loop, measure: "package", rate: "", inputs: [], box: { models: [outer.key, w.model("Speed")] } });
     const items = w.items;
     expect(openModels(items, [outer.key]).map((m) => m.name)).toEqual(["Speed, slowed by weariness", "Weariness, carried", "Speed"]);
   });
@@ -170,15 +170,15 @@ describe("A journey's models: groups to add from", () => {
   });
 });
 
-// The "+ Add the ready-made" buttons go once they're all there, earlier names included (owner, 11 Dec:
-// it stayed after adding them).
+// The "+ Add the ready-made" buttons go once they're all there (owner, 11 Dec: it stayed after adding
+// them). Earlier names ("Places per day") no longer count: the owner rebuilds (clean-up, 12 Dec).
 describe("Ready-made models: what's missing", () => {
-  it("is nothing once added, even where some were added under their earlier names", () => {
+  it("is nothing once added; one renamed is missing again", () => {
     const fresh = world().items.filter((i) => i.kind !== "model"); // the test world comes with them
     expect(missingReadyMade(fresh, W).length).toBeGreaterThan(0);
     expect(missingReadyMade(addReadyMadeModels(fresh, W), W)).toEqual([]);
     const earlier = addReadyMadeModels(fresh, W).map((i) => (i.kind === "model" && i.name === "Places per unit time" ? { ...i, name: "Places per day" } : i));
-    expect(missingReadyMade(earlier, W)).toEqual([]);
+    expect(missingReadyMade(earlier, W).map((m) => m.name)).toEqual(["Places per unit time"]);
   });
 });
 

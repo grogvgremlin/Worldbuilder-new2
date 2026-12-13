@@ -1041,15 +1041,13 @@ export const Model = z.strictObject({
   // slice as a factor which is in itself calculated based on prior moving time"): a value the journey
   // carries from place to place (weariness, money). carried.ts.
   // "package" (owner, 11 Dec: "models should also be able to come as packages … model presets more as
-  // the package of specific models to prepopulate with"): `has` lists models and packages; no formula.
+  // the package of specific models to prepopulate with"): its top box (`box`) holds them; no formula.
   measure: z.enum(["length", "places", "wait", "carried", "package"]),
-  has: z.array(z.string()).optional(), // a package: its models and packages, in order
   splitAll: z.boolean().optional(), // a package or top model: stop at places on the way (connectors split at what sits on them, for a journey that takes it (owner, 12 Dec)
-  setup: ModelSlot.optional(), // earlier: a package's top model and what feeds it; now in `box`
   // A package is exactly the event card's top box (owner, 12 Dec: "I have the top box on an event card,
   // this is basically the packages, so let's make them equivalent"): the top model and what feeds it,
   // the wait at places, values, stopping at places on the way, slices. The same fields as a journey's.
-  // Absent (a package from before, or a ready-made one): worked out from `has` and `setup`. event-layers.ts.
+  // Absent: nothing set yet. event-layers.ts.
   box: z.lazy(() => TopBox).optional(),
   // What it gives, named at the start of its formula line (owner, 12 Dec: "the output variable should be
   // named at the start of the line and parsed via an ="): "pace = speed × mud". Absent: speed (travel),
@@ -1060,7 +1058,6 @@ export const Model = z.strictObject({
   start: z.string().optional(), // carried: its value setting off (a formula; blank: 0)
   waiting: z.string().optional(), // carried: its change per unit time while waiting at a place (blank: none)
   arriving: z.string().optional(), // carried: its new value on reaching a place (blank: unchanged)
-  unit: z.string().optional(), // no longer read (owner, 11 Dec: everything is per unit time); kept so older saves still load
   steps: z.enum(["continuous", "whole"]).optional(), // whole: progress is read at each whole unit; absent: continuous
   // How finely it's worked out (owner, 12 Dec: "where do I see and change this 1/256 … a setting on each
   // model's card … alongside which variable is sliced"): a slice's size ("1/256", "0.5") and what's sliced,
@@ -1093,7 +1090,7 @@ export const Journey = z.strictObject({
   // A stretch's own: a model, a transport, values, and features switched off for this journey (owner,
   // 9 Dec: "switch off features for the purposes of the journey - eg the rest house on the road"), or
   // all of them (10 Dec); `split`: broken at what sits on it (owner, 10 Dec), each becoming a node.
-  stretches: z.array(z.strictObject({ link: z.string(), model: z.string().optional(), setup: ModelSlot.optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), split: z.union([z.boolean(), z.enum(["yes", "no"])]).optional(), noSplitAt: z.array(z.string()).optional() })).optional(),
+  stretches: z.array(z.strictObject({ link: z.string(), model: z.string().optional(), setup: ModelSlot.optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), split: z.enum(["yes", "no"]).optional(), noSplitAt: z.array(z.string()).optional() })).optional(),
   splitAll: z.boolean().optional(), // every connector broken at what sits on it
   // The event template it follows (owner, 12 Dec: "this is the templates"): its lower part (what moves,
   // transport, by network type, by item type) and, unless the event picks its own, its top box.

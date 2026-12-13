@@ -29,12 +29,9 @@ export function templatesIn(items: Item[], world: string): EventTemplate[] {
   return items.filter((i): i is EventTemplate => i.kind === "event-template" && i.world === world);
 }
 
-// A package's top box as a journey (no route). One from before (a list of models, `has`, and perhaps a
-// set-up) reads as its set-up worked out from them.
+// A package's top box as a journey (no route).
 export function packageJourney(items: Item[], pkg: Model): Journey {
-  if (pkg.box) return { places: [], links: [], ...structuredClone(pkg.box) };
-  const setup = setupOfPackage(items, pkg);
-  return { places: [], links: [], ...(setup ? { setup, setupFollows: false } : {}), ...(pkg.has?.length ? { models: [...pkg.has] } : {}), ...(pkg.splitAll ? { splitAll: true } : {}) };
+  return { places: [], links: [], ...structuredClone(pkg.box ?? {}) };
 }
 
 // What a level's top box follows: a package it picks itself (`setupFrom`), else its template's top box.
@@ -334,7 +331,7 @@ function withJourney(f: Follower, j: Journey): Follower {
   if (f.kind !== "model") return { ...f, journey: j };
   const box: Record<string, unknown> = {};
   for (const k of TOP_FIELDS) if (j[k] !== undefined) box[k] = j[k];
-  return { ...f, box: box as TopBox, has: undefined, setup: undefined, splitAll: undefined };
+  return { ...f, box: box as TopBox, splitAll: undefined };
 }
 
 function cleared(j: Journey, fields: readonly (keyof Journey)[]): Journey {

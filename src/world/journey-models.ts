@@ -109,9 +109,9 @@ export function openModels(items: Item[], keys: string[], seen: string[] = []): 
   return out.filter((m, n) => out.findIndex((x) => x.key === m.key) === n);
 }
 
-// What a package holds: its top box's models (the wait first, the set-up's, the list), or the earlier `has`.
+// What a package holds: its top box's models (the wait first, the set-up's, the list).
 function packageKeys(m: Model): string[] {
-  if (!m.box) return m.has ?? [];
+  if (!m.box) return [];
   const inSetup: string[] = [];
   const walk = (s: { model: string; inputs?: { model?: unknown }[] } | undefined) => {
     if (!s) return;

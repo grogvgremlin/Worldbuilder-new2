@@ -6,7 +6,9 @@ import { describe, expect, it } from "vitest";
 import { ModelInput, type Item, type Journey, type Model, type Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
-import { addReadyMadeModels, modelProblems, modelsIn, positionAt, workOutJourney, newModel, timeWords } from "../src/world/journeys";
+import { workOutJourney } from "../src/world/journeys";
+import { addReadyMadeModels, modelProblems, modelsIn, newModel } from "../src/world/models";
+import { positionAt, timeWords } from "../src/world/journey-reading";
 import { readBack, readFormula, workOut } from "../src/world/formula";
 
 const W = "mine";
@@ -202,14 +204,14 @@ describe("a model of the owner's own", () => {
 
 describe("building a route (nodes plus edges)", () => {
   it("from places tapped in order: the connector between each two, a gap where there's none", async () => {
-    const { routeFromPlaces } = await import("../src/world/journeys");
+    const { routeFromPlaces } = await import("../src/world/routes");
     const w = world();
     expect(routeFromPlaces(w.items, W, [key("averheim"), key("kleindorf"), key("hof")])).toEqual({ places: [key("averheim"), key("kleindorf"), key("hof")], links: [w.links[0], w.links[1]] });
     expect(routeFromPlaces(w.items, W, [key("averheim"), key("hof")]).links).toEqual([""]);
   });
 
   it("from connectors tapped in order, either way round; reversed", async () => {
-    const { routeFromLinks, reversedRoute } = await import("../src/world/journeys");
+    const { routeFromLinks, reversedRoute } = await import("../src/world/routes");
     const w = world();
     const there = routeFromLinks(w.items, w.links);
     expect(there.places).toEqual(["averheim", "kleindorf", "hof", "streissen"].map(key));
@@ -234,7 +236,7 @@ describe("a connector's characteristics, fed by its features (owner, 9 Dec)", ()
   }
 
   it("a feature's numeric field adds to the connector's, and creates one it doesn't have", async () => {
-    const { characteristicsOf } = await import("../src/world/journeys");
+    const { characteristicsOf } = await import("../src/world/journey-inputs");
     const { w } = await withRestHouse();
     w.items = setLinkValue(w.items, w.links[0], "speed", "8");
     const link = w.items.find((i) => i.key === w.links[0]) as import("../src/items/items").Link;
@@ -314,7 +316,7 @@ describe("nodes, splits and switching features off (owner, 10 Dec)", () => {
 
   it("a connector splits at what sits on it: the Bell becomes a node, the parts share its length", async () => {
     const { w, bell } = await withBell();
-    const { routeName } = await import("../src/world/journeys");
+    const { routeName } = await import("../src/world/routes");
     const r = workOutJourney(w.items, w.journey("Speed", { stretches: [{ link: w.links[1], split: true }] }));
     expect(r.legs.map((l) => [routeName(w.items, l.from), routeName(w.items, l.to), l.route, l.part ?? null, l.length])).toEqual([
       ["Averheim", "Kleindorf", 0, null, 10],
@@ -332,7 +334,7 @@ describe("nodes, splits and switching features off (owner, 10 Dec)", () => {
 
   it("a node's wait: given (overriding), else its wait model reading the place's features", async () => {
     const { w, bell } = await withBell();
-    const { addReadyMadeModels, modelsIn } = await import("../src/world/journeys");
+    const { addReadyMadeModels, modelsIn } = await import("../src/world/models");
     w.items = addReadyMadeModels(w.items, W);
     const rest = modelsIn(w.items, W).find((m) => m.name === "Rest at stops")!;
     const split = { stretches: [{ link: w.links[1], split: true }], waitModel: rest.key };

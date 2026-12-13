@@ -7,7 +7,8 @@ import { describe, expect, it } from "vitest";
 import type { EventTemplate, Item, Journey, Model, ModelSlot, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
-import { addReadyMadeModels, modelsIn, workOutJourney } from "../src/world/journeys";
+import { workOutJourney } from "../src/world/journeys";
+import { addReadyMadeModels, modelsIn } from "../src/world/models";
 import { journeyLiveSetup, setSlotInput, setupOfPackage } from "../src/world/model-setup";
 import { applyChoice, copyToTemplate, ownOverTemplate, hasDifferences, differsHere, effectiveJourney, followersOf, linkedToPackage, linkedToTemplate, lowerOf, ownPatch, samePackages, sameTemplates, templateJourneyFrom, topBoxOf } from "../src/world/event-layers";
 

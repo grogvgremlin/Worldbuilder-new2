@@ -8,7 +8,7 @@ import { newFeature, newWorld } from "../src/world/world";
 import { addGroup, addToGroup, groupsOn, removeFromGroup, removeGroup, setGroupsOf } from "../src/world/board-groups";
 import { kindGroupsOf } from "../src/world/kind-groups";
 import { featuresOf, featureTypes, removeFeature, setFeatureTypes } from "../src/world/features";
-import { newModel } from "../src/world/journeys";
+import { newModel } from "../src/world/models";
 
 const W = "mine";
 const sandbox = (items: Item[]) => items.find((i): i is Sandbox => i.kind === "sandbox" && i.key === W)!;

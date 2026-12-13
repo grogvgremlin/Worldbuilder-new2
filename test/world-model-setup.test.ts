@@ -9,7 +9,9 @@ import { describe, expect, it } from "vitest";
 import type { Item, Journey, Model, ModelSlot, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
-import { addReadyMadeModels, legBreakdown, modelsIn, newModel, readSlice, slicingFor, workOutJourney } from "../src/world/journeys";
+import { legBreakdown, workOutJourney } from "../src/world/journeys";
+import { addReadyMadeModels, modelsIn, newModel } from "../src/world/models";
+import { readSlice, slicingFor } from "../src/world/slices";
 import { fixClash, newClash, outputClash } from "../src/world/journey-models";
 import { diffsBetween, followedSetup, journeyLiveSetup, namesTaken, setSlotInput, setupFrom, setupModels, setupOfPackage, slotsIn } from "../src/world/model-setup";
 

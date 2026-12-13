@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import type { Item, Journey, Thing, ThingKind } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
-import { addReadyMadeModels, modelsIn, workOutJourney } from "../src/world/journeys";
+import { workOutJourney } from "../src/world/journeys";
+import { addReadyMadeModels, modelsIn } from "../src/world/models";
 import { setTemplateValue } from "../src/world/template-values";
 import { genericTemplates, holderOf, isGeneric } from "../src/world/generic-items";
 

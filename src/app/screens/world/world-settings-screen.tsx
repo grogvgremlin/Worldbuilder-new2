@@ -5,7 +5,7 @@
 import type { Item } from "../../../items/items";
 import type { AppData } from "../../app-data";
 import { setWorldSettings, STARTING_SETTINGS, worldSettings, type WorldVariable } from "../../../world/world-settings";
-import { readSlice } from "../../../world/journeys";
+import { readSlice } from "../../../world/slices";
 import { TextBox } from "./text-box";
 
 const WORD = /^[A-Za-z][A-Za-z0-9_]*$/;

@@ -11,7 +11,7 @@ import type { Item, Model, ModelSlot } from "../../../items/items";
 import type { Nav } from "../../App";
 import { outputOf } from "../../../world/journey-models";
 import { setupFrom, setupModels, setupOfPackage } from "../../../world/model-setup";
-import { modelsIn } from "../../../world/journeys";
+import { modelsIn } from "../../../world/models";
 import { SetupBox } from "./setup-box";
 import { Locked } from "./card-edit";
 

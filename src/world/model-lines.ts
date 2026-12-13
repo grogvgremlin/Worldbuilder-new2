@@ -7,7 +7,7 @@
 
 import { worldSettings } from "./world-settings";
 import type { Item, Model } from "../items/items";
-import { BUILT_IN, modelsIn } from "./journeys";
+import { BUILT_IN, modelsIn } from "./models";
 import { carriedNamesIn } from "./carried";
 import { outputOf } from "./journey-models";
 

@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 import type { Item, Journey, Model, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
-import { addReadyMadeModels, carriedAtTime, modelProblems, modelsIn, newModel, workOutJourney } from "../src/world/journeys";
+import { carriedAtTime, workOutJourney } from "../src/world/journeys";
+import { addReadyMadeModels, modelProblems, modelsIn, newModel } from "../src/world/models";
 
 const W = "mine";
 const key = (name: string) => `${W}.thing.${name}`;

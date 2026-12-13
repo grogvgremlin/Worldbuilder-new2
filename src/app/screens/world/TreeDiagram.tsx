@@ -81,7 +81,7 @@ import { DiagramList } from "./diagram-list";
 import { BringsPopup, needsBringsChoice } from "./brings-popup";
 import { SplitPopup } from "./split-popup";
 import { endRoutePick, keepPicked, routePickFor, startRoutePick, takeRouteToShow } from "./route-pick";
-import { routeFromLinks, routeFromPlaces } from "../../../world/journeys";
+import { routeFromLinks, routeFromPlaces } from "../../../world/routes";
 import { thingOf, linkOf, itemName } from "../../../world/lookups";
 
 

@@ -9,7 +9,8 @@ import { describe, expect, it } from "vitest";
 import type { Item, Journey, Model, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
-import { addReadyMadeModels, missingReadyMade, modelsIn, newModel, workOutJourney } from "../src/world/journeys";
+import { workOutJourney } from "../src/world/journeys";
+import { addReadyMadeModels, missingReadyMade, modelsIn, newModel } from "../src/world/models";
 import { addJourneyModel, bindJourneyModel, groupOrder, modelGroups, journeyModelKeys, journeyPool, journeyWiring, neededWires, openModels, removeJourneyModel } from "../src/world/journey-models";
 
 const W = "mine";

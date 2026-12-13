@@ -178,6 +178,21 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
           {differs_("splitAll") && <button className="link" onClick={() => revert("splitAll")}>Revert</button>}
         </label>
       </Locked>
+      {/* The models' second stage, for the whole event (owner, 13 Dec: "Models, packages and templates get a tick to apply output modifiers"). */}
+      <Locked editing={editing}>
+        <div className="field">
+          <span className="label">{differs_("applyModifiers") ? "◆ " : ""}Apply modifiers</span>
+          <span>
+            <select value={eff.applyModifiers ?? ""} aria-label="Apply modifiers" onChange={(e) => setOwn({ applyModifiers: (e.target.value || undefined) as "yes" | "no" | undefined })}>
+              <option value="">as each model says</option>
+              <option value="yes">yes, for every model</option>
+              <option value="no">no, for every model</option>
+            </select>
+            {differs_("applyModifiers") && <button className="link" onClick={() => revert("applyModifiers")}>Revert</button>}
+            <span className="sub"> · what each model gives, changed by the features where it's worked out</span>
+          </span>
+        </div>
+      </Locked>
       <PickField nav={nav} label={`${differs_("waitModel") ? "◆ " : ""}Wait at places`} editing={editing} value={wait?.key} none="(no wait model: only the waits set on places)" options={waits.map((m) => ({ key: m.key, name: m.name }))} screen="model" set={chooseWait} />
       {differs_("waitModel") && editing && <p className="sub">Its own, not {followsName}'s. <button className="link" onClick={() => revert("waitModel")}>Revert</button></p>}
       {wait && wait.inputs.length > 0 && (

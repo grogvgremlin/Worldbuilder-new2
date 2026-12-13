@@ -31,14 +31,19 @@ import { linkOf, modelOf } from "../../../world/lookups";
 
 // Where a value came from, in words: "the transport (Bessie: speed)", "the connector (10 (the connector) + 2 (Rest house))".
 export function sourceWords(v: InputValue, nameOf: (key: string) => string): string {
-  const detail = [v.holder ? nameOf(v.holder) : "", v.field && v.field !== v.input ? v.field : "", v.parts && v.parts.includes("+") ? v.parts : ""].filter(Boolean).join(": ");
+  const detail = [v.holder ? nameOf(v.holder) : "", v.field && v.field !== v.input ? v.field : "", madeOf(v), v.fixed ? "fixed" : ""].filter(Boolean).join(": ");
   return `${SOURCE_WORDS[v.from]}${detail ? ` (${detail})` : ""}`;
+}
+
+// How a value was made, when more than one thing made it ("4 (the journey) × 0.5 (Mud)").
+function madeOf(v: InputValue): string {
+  return v.parts && /[+×^]|- |fix\(|min\(|max\(/.test(v.parts) ? v.parts : "";
 }
 
 // Where an input's value came from, with the transport or the one moving as a link to its card.
 export function SourceWords({ nav, v, nameOf }: { nav: Nav; v: InputValue; nameOf: (key: string) => string }) {
   if (!v.holder) return <>{sourceWords(v, nameOf)}</>;
-  const rest = [v.field && v.field !== v.input ? v.field : "", v.parts && v.parts.includes("+") ? v.parts : ""].filter(Boolean).join(": ");
+  const rest = [v.field && v.field !== v.input ? v.field : "", madeOf(v), v.fixed ? "fixed" : ""].filter(Boolean).join(": ");
   return <>{SOURCE_WORDS[v.from]} (<OpenName nav={nav} screen="place" item={{ key: v.holder, name: nameOf(v.holder) }} />{rest ? `: ${rest}` : ""})</>;
 }
 
@@ -86,10 +91,11 @@ const NEW = "__new__";
 // used, shown as the placeholder).
 export function ValueBoxes({ model, values, set, hint, withLength }: { model: Model; values: JourneyValue[] | undefined; set: (values: JourneyValue[] | undefined) => void; hint?: (input: string) => string; withLength?: boolean }) {
   const names = [...(withLength ? ["length"] : []), ...model.inputs.map((i) => i.name)];
-  const valueOf = (name: string) => (values ?? []).find((v) => v.input === name)?.value ?? "";
-  const put = (name: string, value: string) => {
+  const entryOf = (name: string) => (values ?? []).find((v) => v.input === name);
+  const valueOf = (name: string) => entryOf(name)?.value ?? "";
+  const put = (name: string, value: string, fixed = !!entryOf(name)?.fixed) => {
     const rest = (values ?? []).filter((v) => v.input !== name);
-    const next = value.trim() ? [...rest, { input: name, value: value.trim() }] : rest;
+    const next = value.trim() ? [...rest, { input: name, value: value.trim(), ...(fixed ? { fixed: true } : {}) }] : rest;
     set(next.length ? next : undefined);
   };
   return (
@@ -97,7 +103,11 @@ export function ValueBoxes({ model, values, set, hint, withLength }: { model: Mo
       {names.map((name) => (
         <div className="field" key={name}>
           <span className="label">{valueOf(name) ? "◆ " : ""}{name}</span>
-          <TextBox className="field-box" value={valueOf(name)} placeholder={hint?.(name) || model.inputs.find((i) => i.name === name)?.about || ""} onSave={(v) => put(name, v)} />
+          <span>
+            <TextBox className="field-box" value={valueOf(name)} placeholder={hint?.(name) || model.inputs.find((i) => i.name === name)?.about || ""} onSave={(v) => put(name, v)} />
+            {/* Fixed (owner, 13 Dec): no feature's modifier changes it. */}
+            {valueOf(name) && <label className="tick sub"><input type="checkbox" checked={!!entryOf(name)?.fixed} onChange={(e) => put(name, valueOf(name), e.target.checked)} /> fixed</label>}
+          </span>
         </div>
       ))}
     </>

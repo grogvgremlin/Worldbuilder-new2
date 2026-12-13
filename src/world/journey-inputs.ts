@@ -5,7 +5,8 @@
 // (clean-up, 12 Dec), word for word.
 
 
-import type { Item, Journey, JourneyValue, Link, ModelInput } from "../items/items";
+import type { Item, Journey, JourneyValue, Link, Model, ModelInput } from "../items/items";
+import { outputOf } from "./journey-models";
 import { kindLine, linkKindIs, linkKindAsRead } from "./kinds";
 import { measuresAlong, numberOf } from "./positions";
 import { plain } from "./formula";
@@ -132,7 +133,8 @@ export function featuresAtNode(items: Item[], place: string, offHere: FeaturesOf
 // each feature feeding it adds (or the value it creates).
 export type Characteristic = { name: string; value: string; number?: number; parts: { from: string; value: string; op?: Op }[] };
 
-export function characteristicsOf(items: Item[], link: Link, direction: "from to" | "to from", offHere: FeaturesOff | string[] = []): Characteristic[] {
+// `withFeatures` false: the connector's own values only (a value a journey reads, before modifiers).
+export function characteristicsOf(items: Item[], link: Link, direction: "from to" | "to from", offHere: FeaturesOff | string[] = [], withFeatures = true): Characteristic[] {
   const out: Characteristic[] = [];
   const base = baseAdder(out);
   const fields = link.fields ?? [];
@@ -140,13 +142,13 @@ export function characteristicsOf(items: Item[], link: Link, direction: "from to
   for (const f of fields.filter((x) => !x.direction)) base(f.field, f.value, "the connector");
   const item = link.asThing ? thingOf(items, link.asThing) : undefined;
   for (const f of item?.fields ?? []) if (!f.of && !f.copy) base(f.field, f.value, "the connector's item");
-  addFeatures(out, featuresOnStretch(items, link, offHere), plainNumberIn(items, link.world));
+  if (withFeatures) addFeatures(out, featuresOnStretch(items, link, offHere), plainNumberIn(items, link.world));
   return out;
 }
 
 // A node's characteristics (owner, 10 Dec: "features in general may be read"): its own fields (and its
 // templates' and presets' values), with its features' fields feeding them as on a connector.
-export function nodeCharacteristics(items: Item[], place: string, offHere: FeaturesOff | string[] = []): Characteristic[] {
+export function nodeCharacteristics(items: Item[], place: string, offHere: FeaturesOff | string[] = [], withFeatures = true): Characteristic[] {
   const out: Characteristic[] = [];
   const base = baseAdder(out);
   const thing = thingOf(items, place);
@@ -155,7 +157,7 @@ export function nodeCharacteristics(items: Item[], place: string, offHere: Featu
     for (const f of thing.fields) if (!f.copy && !(f.of && features.has(f.of))) base(f.field, f.value, "the place");
     for (const k of thing.kinds.flatMap((k) => kindLine(items, thing.world, k))) for (const f of k.fields) base(f.name, valueByName(items, thing, f.name) ?? "", "the place");
   }
-  addFeatures(out, featuresAtNode(items, place, offHere), plainNumberIn(items, worldOfPlace(items, place)));
+  if (withFeatures) addFeatures(out, featuresAtNode(items, place, offHere), plainNumberIn(items, worldOfPlace(items, place)));
   return out;
 }
 
@@ -177,13 +179,17 @@ function baseAdder(out: Characteristic[]) {
   };
 }
 
+// What's along a connector first (the nearest source wins a replace), then the connector's own.
+function nearestFirst(features: StretchFeature[]): StretchFeature[] {
+  return [...features.filter((f) => !f.where.startsWith("on the connector")), ...features.filter((f) => f.where.startsWith("on the connector"))];
+}
+
 // Features feed characteristics: a field not there yet is made; a number changes a number by its
 // modifier (modifiers.ts: replace → add → multiply → limits; a plain number adds unless World → Settings
 // says it sets). Nearest first for replace: what's along the connector, then the connector's own.
 function addFeatures(out: Characteristic[], features: StretchFeature[], plainOp: PlainNumber): void {
   const changes = new Map<string, { name: string; mods: Modifier[] }>();
-  const nearestFirst = [...features.filter((f) => !f.where.startsWith("on the connector")), ...features.filter((f) => f.where.startsWith("on the connector"))];
-  for (const feature of nearestFirst) {
+  for (const feature of nearestFirst(features)) {
     if (feature.off) continue;
     for (const v of feature.values) {
       const m = readModifier(v.value, plainOp);
@@ -234,42 +240,164 @@ function connectorNumber(items: Item[], journey: Journey, link: Link, direction:
   return c?.number === undefined ? undefined : { value: c.number, parts: partsWords(c) };
 }
 
-// One input's value for one stretch: the first found of the stretch, its network type, the trip, the
-// transport (this stretch's), what's moved, the connector's characteristics (this way first), the
-// model's default.
+// --- Modifiers wherever a value is read (owner, 13 Dec: "a flat input would be adjusted, a modelled input
+// calcd then adj, then the top level calcd, then adj"; "yes, adjust hand-set values too, fix(n) to pin"; "a
+// fix tickbox (better) which would make the value invariant"). Build log 13 Dec. -------------------------
+
+// Where on the route a value is read: a stretch (its connector, with what's switched off there), or a node.
+export type ReadAt = { link: Link; off: FeaturesOff } | { place: string; off: FeaturesOff };
+
+// The features' modifiers for a value read here, by its names (and the fields read as them), nearest
+// source first.
+export function modifiersFor(items: Item[], at: ReadAt, names: string[]): Modifier[] {
+  const world = "link" in at ? at.link.world : worldOfPlace(items, at.place);
+  const fields = fieldsReadAs(items, world, names).map((f) => f.trim().toLowerCase());
+  const features = "link" in at ? featuresOnStretch(items, at.link, at.off) : featuresAtNode(items, at.place, at.off);
+  const plainOp = plainNumberIn(items, world);
+  const out: Modifier[] = [];
+  for (const f of nearestFirst(features)) {
+    if (f.off) continue;
+    for (const v of f.values) {
+      if (!fields.includes(v.field.trim().toLowerCase())) continue;
+      const m = readModifier(v.value, plainOp);
+      if (m) out.push({ ...m, text: v.value, from: f.name, field: v.field });
+    }
+  }
+  return out;
+}
+
+// With nothing on the connector (or the place) itself, its features make the value (owner, 9 Dec: "if they
+// don't exist they create them"): a fix or an add starts one, and it counts as the connector's (or the
+// place's) own, ahead of the model's default. Their modifiers are then used up.
+function createdBy(mods: Modifier[], from: Source): Found | undefined {
+  const { value, applied } = applyModifiers(undefined, mods);
+  if (value === undefined) return undefined;
+  const parts = applied.map((m) => `${modifierWords(m)} (${m.from})`).join(" ").replace(/^\+ /, "");
+  return { value, from, field: applied[0]?.field, parts, done: true };
+}
+
+// Where a base value came from, in a breakdown.
+const BASE_WORDS: Record<Source, string> = { stretch: "this stretch", network: "the network type", setup: "the set-up", trip: "the journey", transport: "the transport", moved: "what's moved", connector: "the connector", node: "this place", kind: "the item type", place: "the place", default: "the default", world: "the world's settings" };
+
+// A value found (before modifiers): where from, and whether it was ticked Fixed.
+// `done`: made by the modifiers already (createdBy).
+type Found = { value: number; from: Source; fixed?: boolean; field?: string; holder?: string; parts?: string; done?: boolean };
+
+// The found value with this place's modifiers applied (none to a Fixed one); with no value found, the
+// modifiers alone (a fix or an add starts one). How it was made goes in `parts`.
+export function withModifiers(input: string, found: Found | undefined, mods: Modifier[]): InputValue | undefined {
+  if (found?.fixed || found?.done || mods.length === 0) return found ? { input, ...dropFixed(found), ...(found.fixed ? { fixed: true } : {}) } : undefined;
+  const { value, applied } = applyModifiers(found?.value, mods);
+  if (value === undefined) return found ? { input, ...dropFixed(found) } : undefined;
+  const words = applied.map((m) => `${modifierWords(m)} (${m.from})`);
+  const start = found ? `${found.parts ? `${plain(found.value)} [${found.parts}]` : plain(found.value)} (${BASE_WORDS[found.from]})` : "";
+  const parts = [start, ...words].filter(Boolean).join(" ").replace(/^\+ /, "");
+  const base = found ? dropFixed(found) : { from: "connector" as Source };
+  return { input, ...base, value, parts };
+}
+
+function dropFixed(f: Found): Omit<Found, "fixed" | "done"> {
+  const { fixed: _fixed, done: _done, ...rest } = f;
+  return rest;
+}
+
+// A value set by hand at one level, and whether it's Fixed.
+function givenFound(values: JourneyValue[] | undefined, input: string, from: Source): Found | undefined {
+  const v = (values ?? []).find((x) => x.input === input);
+  const n = numberOf(v?.value);
+  return n === undefined ? undefined : { value: n, from, ...(v?.fixed ? { fixed: true } : {}) };
+}
+
+// The names a value is modified by: the input's own name and the fields it reads.
+function modifiedBy(input: ModelInput): string[] {
+  return [...new Set([input.name, ...readsOf(input)])];
+}
+
+// One input's value for one stretch: the first found of the stretch, its network type, the trip (set by
+// hand), the transport (this stretch's), what's moved, the connector's own value (this way first), the
+// model's default; then the modifiers of the features here (unless it's Fixed).
 export function inputValue(items: Item[], journey: Journey, link: Link, direction: "from to" | "to from", input: ModelInput, skip: string[] = []): InputValue | undefined {
+  const off = offOnStretch(items, journey, link, skip);
+  const mods = modifiersFor(items, { link, off }, modifiedBy(input));
+  return withModifiers(input.name, baseInputValue(items, journey, link, direction, input, off, mods), mods);
+}
+
+// The value before modifiers.
+function baseInputValue(items: Item[], journey: Journey, link: Link, direction: "from to" | "to from", input: ModelInput, off: FeaturesOff, mods: Modifier[]): Found | undefined {
   const fields = fieldsReadAs(items, link.world, readsOf(input)); // and every field read as one of them (field-variables.ts)
   const transport = transportFor(items, journey, link);
-  let parts: string | undefined;
-  let field = fields[0];
-  // The first of the fields it reads found on this holder (owner, 10 Dec: "Moving pace and walking pace").
-  const firstOf = (read: (f: string) => number | undefined): number | undefined => {
+  const own = characteristicsOf(items, link, direction, off, false);
+  const firstOf = (from: Source, read: (f: string) => number | undefined, holder?: string): Found | undefined => {
     for (const f of fields) {
       const n = read(f);
-      if (n !== undefined) return (field = f), n;
+      if (n !== undefined) return { value: n, from, field: f, ...(holder ? { holder } : {}) };
     }
     return undefined;
   };
-  const levels: [Source, () => number | undefined][] = [
-    ["stretch", () => given(stretchOf(journey, link)?.values, input.name)],
-    ["network", () => given(networkOf(items, journey, link)?.values, input.name)],
-    ["trip", () => given(journey.values, input.name)],
-    ["transport", () => firstOf((f) => thingNumber(items, transport, f))],
-    ["moved", () => firstOf((f) => thingNumber(items, journey.what, f))],
-    ["connector", () => firstOf((f) => {
-      const c = connectorNumber(items, journey, link, direction, f, skip);
-      parts = c?.parts;
-      return c?.value;
-    })],
-    [input.fromWorld ? "world" : "default", () => (input.default === undefined ? undefined : numberOf(input.default))],
+  const levels: (() => Found | undefined)[] = [
+    () => givenFound(stretchOf(journey, link)?.values, input.name, "stretch"),
+    () => givenFound(networkOf(items, journey, link)?.values, input.name, "network"),
+    () => givenFound(journey.values, input.name, "trip"),
+    () => firstOf("transport", (f) => thingNumber(items, transport, f), transport),
+    () => firstOf("moved", (f) => thingNumber(items, journey.what, f), journey.what),
+    () => firstOf("connector", (f) => own.find((c) => same(c.name, f))?.number) ?? createdBy(mods, "connector"),
+    () => (input.default === undefined || numberOf(input.default) === undefined ? undefined : { value: numberOf(input.default)!, from: input.fromWorld ? "world" : "default" }),
   ];
-  for (const [from, read] of levels) {
-    const value = read();
-    if (value === undefined) continue;
-    const holder = from === "transport" ? transport : from === "moved" ? journey.what : undefined;
-    return { input: input.name, value, from, ...(from === "transport" || from === "moved" || from === "connector" ? { field } : {}), ...(holder ? { holder } : {}), ...(from === "connector" && parts ? { parts } : {}) };
+  for (const read of levels) {
+    const found = read();
+    if (found) return found;
   }
   return undefined;
+}
+
+// A value given in a set-up (a flat value), with this place's modifiers (owner, 13 Dec: hand-set values
+// are adjusted too).
+export function flatWithModifiers(items: Item[], at: ReadAt, input: ModelInput, value: number, fixed?: boolean): InputValue {
+  return withModifiers(input.name, { value, from: "setup", ...(fixed ? { fixed: true } : {}) }, modifiersFor(items, at, modifiedBy(input)))!;
+}
+
+// What a model gives, adjusted by this place's modifiers of that name (owner, 13 Dec: "a modelled input
+// calcd then adj, then the top level calcd, then adj") where the model (or the journey: its event,
+// template or package) says to apply them; else unchanged, and an information flag says what was left out
+// (once per model here). A carried model's formulas are changes, not the value: left alone here.
+export function outputAdjuster(items: Item[], journey: Journey, at: ReadAt, flag?: (why: string) => void): (model: Model, value: number) => number {
+  const told = new Set<string>();
+  const cache = new Map<string, Modifier[]>();
+  return (model, value) => {
+    const name = outputOf(model);
+    if (!name || model.measure === "carried" || model.measure === "package") return value;
+    let mods = cache.get(model.key);
+    if (!mods) cache.set(model.key, (mods = outputModifiers(items, at, model)));
+    if (mods.length === 0) return value;
+    if (!appliesModifiers(journey, model)) {
+      if (flag && !told.has(model.key)) flag(`${model.name} gives ${name} as worked out: ${mods.map((m) => `${modifierWords(m)} (${m.from})`).join(", ")} not applied (tick Apply modifiers on the model, or on the event).`);
+      told.add(model.key);
+      return value;
+    }
+    return applyModifiers(value, mods).value ?? value;
+  };
+}
+
+// The modifiers on what a model gives: those of its output's name, less any one already used on its inputs
+// (the ready-made Speed reads the field speed and gives speed: Mud's × 0.5 halves it once, not twice).
+function outputModifiers(items: Item[], at: ReadAt, model: Model): Modifier[] {
+  const read = new Set(model.inputs.flatMap(modifiedBy).flatMap((n) => fieldsReadAs(items, "link" in at ? at.link.world : worldOfPlace(items, at.place), [n])).map((n) => n.trim().toLowerCase()));
+  return modifiersFor(items, at, [outputOf(model)]).filter((m) => !read.has((m.field ?? "").trim().toLowerCase()));
+}
+
+// Whether a model's output is adjusted: the event's (or its template's or package's) choice, else the
+// model's own tick (owner, 13 Dec: "Models, packages and templates get a tick to apply output modifiers").
+export function appliesModifiers(journey: Journey, model: Model): boolean {
+  if (journey.applyModifiers) return journey.applyModifiers === "yes";
+  return !!model.applyModifiers;
+}
+
+// How a model's output is adjusted here, in words ("× 0.5 (Mud)"), when it is.
+export function outputWords(items: Item[], journey: Journey, at: ReadAt, model: Model): string {
+  const name = outputOf(model);
+  if (!name || !appliesModifiers(journey, model) || model.measure === "carried") return "";
+  const mods = outputModifiers(items, at, model);
+  return mods.length ? applyModifiers(0, mods).applied.map((m) => `${modifierWords(m)} (${m.from})`).join(" ") : "";
 }
 
 // The fields an input reads, in order: those named, else a field of its own name.
@@ -331,27 +459,35 @@ export function offAtNode(items: Item[], journey: Journey, place: string): Featu
   return { ids: own?.featuresOff ?? [], allHere: !!own?.allOff, keys: kind?.featuresOff ?? [], allAbove: !!kind?.allOff, above: "item type" };
 }
 
-// One input of a wait model at a node: the node, its item type, the trip, the transport, what's moved,
-// the place's characteristics (its own fields and its features'), the model's default.
+// One input of a wait model at a node: the node, its item type, the trip (set by hand), the transport,
+// what's moved, the place's own values, the model's default; then the modifiers of its features (unless
+// it's Fixed).
 export function nodeInput(items: Item[], journey: Journey, place: string, off: FeaturesOff, input: ModelInput): InputValue | undefined {
+  const mods = modifiersFor(items, { place, off }, modifiedBy(input));
+  return withModifiers(input.name, baseNodeInput(items, journey, place, off, input, mods), mods);
+}
+
+function baseNodeInput(items: Item[], journey: Journey, place: string, off: FeaturesOff, input: ModelInput, mods: Modifier[]): Found | undefined {
   const fields = fieldsReadAs(items, worldOfPlace(items, place), readsOf(input));
   const own = (journey.stops ?? []).find((s) => s.place === place);
   const kind = kindSettingsFor(items, journey, place);
   for (const [from, values] of [["node", own?.values], ["kind", kind?.values], ["trip", journey.values]] as const) {
-    const n = given(values, input.name);
-    if (n !== undefined) return { input: input.name, value: n, from };
+    const found = givenFound(values, input.name, from);
+    if (found) return found;
   }
   for (const [from, holder] of [["transport", journey.transport], ["moved", journey.what]] as const) {
     for (const f of fields) {
       const n = thingNumber(items, holder, f);
-      if (n !== undefined) return { input: input.name, value: n, from, field: f, holder: holder! };
+      if (n !== undefined) return { value: n, from, field: f, holder: holder! };
     }
   }
-  const chars = nodeCharacteristics(items, place, off);
+  const chars = nodeCharacteristics(items, place, off, false);
   for (const f of fields) {
     const c = chars.find((x) => same(x.name, f));
-    if (c?.number !== undefined) return { input: input.name, value: c.number, from: "place", field: f, ...(c.parts.length > 1 ? { parts: partsWords(c) } : {}) };
+    if (c?.number !== undefined) return { value: c.number, from: "place", field: f };
   }
+  const created = createdBy(mods, "place");
+  if (created) return created;
   const d = input.default === undefined ? undefined : numberOf(input.default);
-  return d === undefined ? undefined : { input: input.name, value: d, from: input.fromWorld ? "world" : "default" };
+  return d === undefined ? undefined : { value: d, from: input.fromWorld ? "world" : "default" };
 }

@@ -1025,7 +1025,7 @@ export type FieldPackage = z.infer<typeof FieldPackage>;
 // a flat value or fed by another model (a slot of its own, set up the same way), or the same instance as
 // another slot (`same`: its id). model-setup.ts.
 export type ModelSlot = { id: string; model: string; inputs?: SlotInput[] };
-export type SlotInput = { name: string; value?: string; model?: ModelSlot; same?: string };
+export type SlotInput = { name: string; value?: string; fixed?: boolean; model?: ModelSlot; same?: string };
 export const ModelSlot: z.ZodType<ModelSlot> = z.lazy(() =>
   z.strictObject({
     id: z.string(),
@@ -1033,7 +1033,7 @@ export const ModelSlot: z.ZodType<ModelSlot> = z.lazy(() =>
     inputs: z.array(SlotInputSchema).optional(),
   }),
 );
-export const SlotInputSchema: z.ZodType<SlotInput> = z.lazy(() => z.strictObject({ name: z.string(), value: z.string().optional(), model: ModelSlot.optional(), same: z.string().optional() }));
+export const SlotInputSchema: z.ZodType<SlotInput> = z.lazy(() => z.strictObject({ name: z.string(), value: z.string().optional(), fixed: z.boolean().optional(), model: ModelSlot.optional(), same: z.string().optional() }));
 
 export const Model = z.strictObject({
   ...common,
@@ -1058,6 +1058,9 @@ export const Model = z.strictObject({
   // named at the start of the line and parsed via an ="): "pace = speed × mud". Absent: speed (travel),
   // wait (a wait); a carried model's is `carries`. model-lines.ts.
   output: z.string().optional(),
+  // Apply the features' modifiers to what it gives (owner, 13 Dec: "effectively it just becomes a two stage
+  // calc"); absent: as worked out, the modifiers flagged. An event, template or package can override it.
+  applyModifiers: z.boolean().optional(),
   rate: z.string(), // how fast, per unit of time: "speed", "max(lowest, start - drop * floor(t))"; carried: its change per unit time while moving
   carries: z.string().optional(), // carried: the value's name, read by other models' formulas (weariness)
   start: z.string().optional(), // carried: its value setting off (a formula; blank: 0)
@@ -1075,7 +1078,8 @@ export const Model = z.strictObject({
 export type Model = z.infer<typeof Model>;
 
 // A value given on a journey for one of its model's inputs (or length), at some level (§6.3, §7).
-export const JourneyValue = z.strictObject({ input: z.string(), value: z.string() });
+// `fixed` (owner, 13 Dec: "a fix tickbox … which would make the value invariant"): no modifier changes it.
+export const JourneyValue = z.strictObject({ input: z.string(), value: z.string(), fixed: z.boolean().optional() });
 export type JourneyValue = z.infer<typeof JourneyValue>;
 
 // What an event moves, and how (§6: the propagation item attached to the event). The route is nodes
@@ -1097,6 +1101,9 @@ export const Journey = z.strictObject({
   // all of them (10 Dec); `split`: broken at what sits on it (owner, 10 Dec), each becoming a node.
   stretches: z.array(z.strictObject({ link: z.string(), model: z.string().optional(), setup: ModelSlot.optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), split: z.enum(["yes", "no"]).optional(), noSplitAt: z.array(z.string()).optional() })).optional(),
   splitAll: z.boolean().optional(), // every connector broken at what sits on it
+  // Whether the features' modifiers change what each model gives (owner, 13 Dec: "Models, packages and
+  // templates get a tick to apply output modifiers"): set here, it overrides each model's own tick.
+  applyModifiers: z.enum(["yes", "no"]).optional(),
   // The event template it follows (owner, 12 Dec: "this is the templates"): its lower part (what moves,
   // transport, by network type, by item type) and, unless the event picks its own, its top box.
   template: z.string().optional(),
@@ -1147,7 +1154,7 @@ export const Journey = z.strictObject({
 export type Journey = z.infer<typeof Journey>;
 
 // The top box of an event card, as a package holds it (owner, 12 Dec): the journey's own top fields.
-export const TopBox = Journey.pick({ setupFrom: true, setup: true, setupFollows: true, setupDiffs: true, models: true, bindings: true, waitModel: true, values: true, splitAll: true, slice: true, sliceBy: true });
+export const TopBox = Journey.pick({ setupFrom: true, setup: true, setupFollows: true, setupDiffs: true, models: true, bindings: true, waitModel: true, values: true, splitAll: true, slice: true, sliceBy: true, applyModifiers: true });
 export type TopBox = z.infer<typeof TopBox>;
 
 // An event (§6.2): something that happens in the world whether or not anything is worked out from it

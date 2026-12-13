@@ -19,13 +19,13 @@ import { numberIn, numberOf, sittersOnStretch, type Level } from "./positions";
 import { namesIn, plain, readBack, readFormula, workOut } from "./formula";
 import { carriedFormulas, levelWiring, wiringFor, type CarriedPlan, type CarriedValues, type Wiring } from "./carried";
 import { neededWires, variablesRead, variableWords, type Wire } from "./journey-models";
-import { levelLiveSetup, slotsIn } from "./model-setup";
+import { levelLiveSetup, slotsIn, type SlotContext } from "./model-setup";
 import { effectiveJourney } from "./event-layers";
 import { withWorldVariables, worldSettings } from "./world-settings";
 import { linkOf, thingOf, modelOf } from "./lookups";
 import { BUILT_IN } from "./models";
 import { DEFAULT_SLICE, readSlice, type Slicing, slicingFor } from "./slices";
-import { characteristicNames, inputValue, kindSettingsFor, lengthOf, networkOf, nodeInput, offAtNode, stretchOf } from "./journey-inputs";
+import { characteristicNames, flatWithModifiers, inputValue, kindSettingsFor, lengthOf, networkOf, nodeInput, offAtNode, offOnStretch, outputAdjuster, outputWords, stretchOf, type ReadAt } from "./journey-inputs";
 import { routeName } from "./routes";
 
 // --- Working a journey out ---------------------------------------------------------------------------
@@ -48,7 +48,7 @@ export const SOURCE_WORDS: Record<Source, string> = {
 };
 
 // `holder`: the transport or moved item read; `parts`: how a connector's characteristic was made.
-export type InputValue = { input: string; value: number; from: Source; field?: string; holder?: string; parts?: string };
+export type InputValue = { input: string; value: number; from: Source; field?: string; holder?: string; parts?: string; fixed?: boolean };
 type JourneyFlag = { level: Level; why: string; leg?: number };
 
 // One section: a stretch of the route, from one place to the next.
@@ -329,11 +329,15 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
     flags.push({ level: "break", leg: i, why: `${where}: no length. Fill in the connector's length (or tick the field that measures it on its network type), or give one on the journey for this stretch.${has.length ? ` The connector has: ${has.join(", ")}.` : " The connector has no fields filled in."}` });
     return leg;
   }
+  // Where this stretch's values are read, for the features' modifiers (owner, 13 Dec).
+  const at: ReadAt = { link, off: offOnStretch(items, journey, link, section.skip) };
+  const adjust = outputAdjuster(items, journey, at, (why) => flags.push({ level: "info", leg: i, why }));
+  const flatHere = (input: ModelInput, value: number, fixed?: boolean) => flatWithModifiers(items, at, input, value, fixed).value;
   for (const input of model.inputs) {
     // A flat value in the set-up is the trip's: a stretch's or network type's own still wins.
     const flat = wiring.flat?.(reader, input.name);
     const found = inputValue(items, journey, link, leg.direction, input, section.skip);
-    if (flat !== undefined && !(found && (found.from === "stretch" || found.from === "network"))) leg.inputs.push({ input: input.name, value: flat, from: "setup" });
+    if (flat !== undefined && !(found && (found.from === "stretch" || found.from === "network"))) leg.inputs.push(flatWithModifiers(items, at, input, flat.value, flat.fixed));
     else if (found) leg.inputs.push(found);
     else if (wiring.gives(reader, input.name)) continue; // given by its set-up (a flat value or a model)
     else if (namesIn(read.formula).includes(input.name)) {
@@ -357,8 +361,12 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
   const dir = leg.direction;
   const find = (input: ModelInput) => inputValue(items, journey, link, dir, input, section.skip);
   const along = leg.length ?? 0;
-  leg.envAt = (t: number, carried: CarriedValues) => ({ ...values, ...wiring.env(reader, carried, { find, t, length: along }), t, length: along });
-  leg.rate = (t: number, carried: CarriedValues) => workOut(formula, leg.envAt!(t, carried)) / need; // a share of the stretch per unit
+  leg.envAt = (t: number, carried: CarriedValues) => ({ ...values, ...wiring.env(reader, carried, { find, t, length: along, adjust, flat: flatHere }), t, length: along });
+  // What the model gives, then the modifiers on it where it's ticked to apply them (owner, 13 Dec).
+  leg.rate = (t: number, carried: CarriedValues) => adjust(model, workOut(formula, leg.envAt!(t, carried))) / need; // a share of the stretch per unit
+  const after = outputWords(items, journey, at, model);
+  if (after) leg.rateText += ` then ${after}`;
+  adjust(model, 1); // says once, in the flags, when modifiers are there but not applied
   leg.slicing = slicingFor(journey, model, worldSettings(items, journeyWorld(items, journey)));
   leg.progressAt = (t: number) => doneAt(leg.track ?? [], t);
   return leg;
@@ -426,6 +434,17 @@ function doneAt(track: TrackPoint[], t: number): number {
   return track[track.length - 1].done;
 }
 
+// The modifiers where a value is read, for a set-up's feeders and flat values (owner, 13 Dec).
+function nodeAdjust(items: Item[], journey: Journey, place: string): Pick<SlotContext, "adjust" | "flat"> {
+  const at: ReadAt = { place, off: offAtNode(items, journey, place) };
+  return { adjust: outputAdjuster(items, journey, at), flat: (input, value, fixed) => flatWithModifiers(items, at, input, value, fixed).value };
+}
+
+function legAdjust(items: Item[], journey: Journey, link: Link, skip: string[]): Pick<SlotContext, "adjust" | "flat"> {
+  const at: ReadAt = { link, off: offOnStretch(items, journey, link, skip) };
+  return { adjust: outputAdjuster(items, journey, at), flat: (input, value, fixed) => flatWithModifiers(items, at, input, value, fixed).value };
+}
+
 // --- Carried values over time (carried.ts) ------------------------------------------------------------
 
 // How each carried value changes per unit time at t, given the values at the start of the slice.
@@ -485,13 +504,14 @@ function carriedFormula(p: CarriedPlan, part: string, value: number, where: stri
 function startValues(items: Item[], journey: Journey, wiring: Wiring, place: string, flags: JourneyFlag[]): CarriedValues {
   const out: CarriedValues = {};
   const off = offAtNode(items, journey, place);
+  const here = nodeAdjust(items, journey, place);
   for (const p of wiring.plan) {
     out[p.key] = 0;
     if (!p.formulas.start) continue;
     const find = (input: ModelInput) => nodeInput(items, journey, place, off, input);
     const inputs = carriedInputs(p, find, `Setting off (${p.name})`, flags, 0, wiring);
     if (!inputs) continue;
-    const v = carriedFormula(p, "start", workOut(p.formulas.start, { ...inputs, ...wiring.env(p.key, {}, { find, t: 0, length: 0 }), t: 0 }), `Setting off (${p.name})`, flags, 0);
+    const v = carriedFormula(p, "start", workOut(p.formulas.start, { ...inputs, ...wiring.env(p.key, {}, { find, t: 0, length: 0, ...here }), t: 0 }), `Setting off (${p.name})`, flags, 0);
     if (v !== undefined) out[p.key] = v;
   }
   return out;
@@ -508,13 +528,14 @@ function arriving(items: Item[], journey: Journey, wiring: Wiring, place: string
   if (plan.length === 0 || passesBy(journey, place)) return carried;
   const out = { ...carried };
   const off = offAtNode(items, journey, place);
+  const here = nodeAdjust(items, journey, place);
   const where = `${routeName(items, place)}`;
   for (const p of plan) {
     if (!p.formulas.arriving) continue;
     const find = (input: ModelInput) => nodeInput(items, journey, place, off, input);
     const inputs = carriedInputs(p, find, where, flags, leg, wiring);
     if (!inputs) continue;
-    const v = carriedFormula(p, "arriving value", workOut(p.formulas.arriving, { ...inputs, ...wiring.env(p.key, carried, { find, t, length: 0 }), t, length: 0 }), where, flags, leg);
+    const v = carriedFormula(p, "arriving value", workOut(p.formulas.arriving, { ...inputs, ...wiring.env(p.key, carried, { find, t, length: 0, ...here }), t, length: 0 }), where, flags, leg);
     if (v !== undefined) out[p.key] = v;
   }
   for (const set of (journey.stops ?? []).find((s) => s.place === place)?.carried ?? []) {
@@ -529,13 +550,14 @@ function arriving(items: Item[], journey: Journey, wiring: Wiring, place: string
 // While waiting at a place: each value's waiting rate, reading the place (`wait`: how long the stop is).
 function changeAtNode(items: Item[], journey: Journey, wiring: Wiring, place: string, wait: number, flags: JourneyFlag[], leg: number): Change {
   const off = offAtNode(items, journey, place);
+  const here = nodeAdjust(items, journey, place);
   const find = (input: ModelInput) => nodeInput(items, journey, place, off, input);
   const parts = wiring.plan.flatMap((p) => {
     if (!p.formulas.waiting) return [];
     const inputs = carriedInputs(p, find, routeName(items, place), flags, leg, wiring);
     return inputs ? [{ p, inputs, formula: p.formulas.waiting }] : [];
   });
-  return (t, carried) => Object.fromEntries(parts.map(({ p, inputs, formula }) => [p.key, workOut(formula, { ...inputs, ...wiring.env(p.key, carried, { find, t, wait, length: 0 }), t, wait, length: 0 })]));
+  return (t, carried) => Object.fromEntries(parts.map(({ p, inputs, formula }) => [p.key, workOut(formula, { ...inputs, ...wiring.env(p.key, carried, { find, t, wait, length: 0, ...here }), t, wait, length: 0 })]));
 }
 
 // While moving along a section: each value's moving rate, reading the stretch as a travel model does.
@@ -544,13 +566,14 @@ function changeOnLeg(items: Item[], journey: Journey, wiring: Wiring, section: S
   const [link, direction] = [leg.link, leg.direction];
   const where = `${routeName(items, leg.from)} to ${routeName(items, leg.to)}`;
   const find = (input: ModelInput) => inputValue(items, journey, link, direction, input, section.skip);
+  const here = legAdjust(items, journey, link, section.skip);
   const parts = wiring.plan.flatMap((p) => {
     if (!p.formulas.rate) return [];
     const inputs = carriedInputs(p, find, where, flags, n, wiring);
     return inputs ? [{ p, inputs, formula: p.formulas.rate }] : [];
   });
   const length = leg.length ?? 0;
-  return (t, carried) => Object.fromEntries(parts.map(({ p, inputs, formula }) => [p.key, workOut(formula, { ...inputs, ...wiring.env(p.key, carried, { find, t, length }), t, length })]));
+  return (t, carried) => Object.fromEntries(parts.map(({ p, inputs, formula }) => [p.key, workOut(formula, { ...inputs, ...wiring.env(p.key, carried, { find, t, length, ...here }), t, length })]));
 }
 
 // The carried values at a time, read from what was worked out: between places as the stretch's track
@@ -626,7 +649,13 @@ function nodeWait(items: Item[], journey: Journey, place: string, first: boolean
   const values = Object.fromEntries(out.inputs.map((v) => [v.input, v.value]));
   out.rateText = readBack(model.rate, values);
   if (arrived === undefined) return out;
-  const wait = workOut(read.formula, { ...values, ...wiring.env(wiring.readerOf(model), carried, { find: (input) => nodeInput(items, journey, place, off, input), t: arrived, length: 0 }), t: arrived, length: 0 });
+  // What the wait model gives, then the modifiers on it where it's ticked to apply them (owner, 13 Dec).
+  const at: ReadAt = { place, off };
+  const adjust = outputAdjuster(items, journey, at, (why) => flags.push({ level: "info", leg: index, why }));
+  const after = outputWords(items, journey, at, model);
+  if (after) out.rateText += ` then ${after}`;
+  const here = { adjust, flat: (input: ModelInput, value: number, fixed?: boolean) => flatWithModifiers(items, at, input, value, fixed).value };
+  const wait = adjust(model, workOut(read.formula, { ...values, ...wiring.env(wiring.readerOf(model), carried, { find: (input) => nodeInput(items, journey, place, off, input), t: arrived, length: 0, ...here }), t: arrived, length: 0 }));
   if (!Number.isFinite(wait) || wait < 0) {
     flags.push({ level: "warn", leg: index, why: `${routeName(items, place)}: ${model.name} gives a wait of ${plain(wait)}: taken as none.` });
     return out;

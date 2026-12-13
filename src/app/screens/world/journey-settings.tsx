@@ -254,17 +254,17 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
           </Sub>
           {crossing && stretchLink && (
             // Owner, 13 Dec: "for a journey, the network first, overridden by item card, overridden by journey item setting".
-            <Sub title="Crossed as" says={kindName(stretchLink.linkKind)} changed={!!own?.crossedAs}>
+            <Sub title="Crossed as" says={stretchLink.linkKind ? kindName(stretchLink.linkKind) : "the journey's own settings"} changed={!!own?.crossedAs}>
               <Locked editing={editing}>
                 <div className="field">
                   <span className="label">{own?.crossedAs ? "◆ " : ""}Crossed as</span>
                   <select value={own?.crossedAs ?? ""} onChange={(e) => setOwn({ crossedAs: e.target.value || undefined })}>
-                    <option value="">{`(as above: ${kindName(crossedAs(data.items, { ...j, stretches: (j.stretches ?? []).filter((s) => s.link !== linkKey) }, crossing, linkOf(data.items, j.links[n] ?? "")!).networkType)})`}</option>
+                    <option value="">{`(as above: ${((x) => (x ? kindName(x) : "the journey's own settings"))(crossedAs(data.items, { ...j, stretches: (j.stretches ?? []).filter((s) => s.link !== linkKey) }, crossing).networkType)})`}</option>
                     {linkKindsIn(data.items, world).filter((k) => k.hierarchy === "none").map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
                   </select>
                 </div>
               </Locked>
-              <p className="sub">Above: the place's own, else what the network it's reached by says, else that network. This network type's journey settings then apply inside it.</p>
+              <p className="sub">Above: the place's own, else its item template's; none: the journey's own settings. How it's reached never carries in. A network type's journey settings then apply inside it.</p>
             </Sub>
           )}
           <Sub title="Transport" says={transportUsed ? nameOf(transportUsed) : "none"} changed={!!own?.transport}>

@@ -674,6 +674,10 @@ export const ThingKind = z.strictObject({
   // groups allowed (sub-groups with them); a feature outside them is refused, or with `warn`, flagged.
   // Absent: anything. A flavour without its own reads its parent's.
   featuresAllowed: z.strictObject({ groups: z.array(z.string()), warn: z.boolean().optional() }).optional(),
+  // Its items with a size are crossed as this network type (owner, 13 Dec: "the template should have the
+  // option in the network settings of 'treat nodes with size like this network type' … with the override at
+  // the node level"); a flavour reads its parent's. crossings.ts.
+  crossedAs: z.string().optional(),
 });
 export type ThingKind = z.infer<typeof ThingKind>;
 
@@ -836,8 +840,9 @@ export const LinkKind = z.strictObject({
   // jetty, a wharf), with the one taken unless a connector chooses (absent: none).
   connectorFeatures: z.array(z.string()).optional(),
   joinsAt: z.strictObject({ features: z.array(z.string()), default: z.string().optional() }).optional(),
-  // Places with a size reached by it are crossed as this network type (owner, 13 Dec: "treat nodes with size
-  // like this network type … with a drop down of possible ones"); absent: as itself. crossings.ts.
+  // Not read (#288 put "crossed as" here by mistake; owner, 13 Dec: "We had a three step waterfall. I wouldn't
+  // want arrival by boat translate into moving across the town by boat"): the item template's, then the item's,
+  // then the journey's. Kept so data saved meanwhile still loads.
   crossedAs: z.string().optional(),
 });
 export type LinkKind = z.infer<typeof LinkKind>;
@@ -873,8 +878,8 @@ export const Thing = z.strictObject({
   kind: z.literal("thing"),
   world: z.string(),
   kinds: z.array(z.string()), // thing-kind keys; several allowed (Nuln: settlement + polity)
-  // With a size, crossed as this network type (owner, 13 Dec: "overridden by item card"); absent: as the
-  // network it's reached by says. crossings.ts.
+  // With a size, crossed as this network type (owner, 13 Dec: "overridden by item card"); absent: as its
+  // item template says. crossings.ts.
   crossedAs: z.string().optional(),
   icon: z.string().optional(), // overrides its kind's icon
   look: IconLook.omit({ symbol: true }).optional(), // overrides its kind's mark

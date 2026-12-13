@@ -193,6 +193,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
           reaching its items and flavours. The kind card is always open for editing. */}
       {!isDraft && <FeaturesSection data={data} nav={nav} holder={kind} editing={editing} save={save} card="thing-kind" />}
       {!isDraft && <TakesFold data={data} kind={kind} change={change} editing={editing} />}
+      {!isDraft && <TemplateNetworksFold data={data} kind={kind} change={change} editing={editing} />}
       <CardFold card="thing-kind" id="items" title={`Items from this template (${used.length})`}>
       <p className="sub">{folds.controls}</p>
       {/* Split: this kind itself, then each flavour (any depth), each folding (owner, 26 Nov). */}
@@ -799,14 +800,27 @@ function ConnectorFeaturesFold({ data, kind, change }: { data: AppData; kind: Li
           </select>
         </div>
       )}
-      {/* Owner, 13 Dec: "treat nodes with size like this network type … with a drop down of possible ones". */}
+    </CardFold>
+  );
+}
+
+// Its items on networks (owner, 13 Dec: "the template should have the option in the network settings of
+// 'treat nodes with size like this network type' … with a drop down of possible ones, with the override at the
+// node level"): a journey passing through one with a size crosses it as this network type, unless the item
+// or the journey says otherwise. A flavour reads its parent's.
+function TemplateNetworksFold({ data, kind, change, editing }: { data: AppData; kind: ThingKind; change: (patch: Partial<ThingKind>) => void; editing: boolean }) {
+  const networks = linkKindsIn(data.items, kind.world).filter((k) => k.hierarchy === "none");
+  const parent = kind.flavourOf ? kindLine(data.items, kind.world, kind.flavourOf).find((k) => k.crossedAs && networks.some((n) => n.key === k.crossedAs)) : undefined;
+  const name = (k: string | undefined) => networks.find((n) => n.key === k)?.name ?? "?";
+  return (
+    <CardFold card="thing-kind" id="networks" title="Networks" locked={!editing}>
       <div className="sub field-group">Places with a size</div>
-      <p className="sub">A journey passing through a place with a size crosses it, edge to edge, as a connector of this network type unless one is chosen here. An item, or the journey, can say otherwise.</p>
+      <p className="sub">An item with a size (its length, distance or miles, or the field the chosen network type measures by) is crossed, edge to edge, by a journey passing through it: as a connector of this network type, with its own features driving it. Nothing chosen: with the journey's own settings. An item, or the journey, can say otherwise; how it's reached never carries in.</p>
       <div className="field">
         <span className="label">Crossed as</span>
         <select value={kind.crossedAs ?? ""} onChange={(e) => change({ crossedAs: e.target.value || undefined })}>
-          <option value="">{above.find((k) => k.crossedAs) ? `as its parent says: ${linkKindsIn(data.items, kind.world).find((k) => k.key === above.find((x) => x.crossedAs)!.crossedAs)?.name ?? "?"}` : "this network type"}</option>
-          {linkKindsIn(data.items, kind.world).filter((k) => k.hierarchy === "none" && k.key !== kind.key).map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
+          <option value="">{parent ? `(as ${parent.name} says: ${name(parent.crossedAs)})` : "(the journey's own settings)"}</option>
+          {networks.map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
         </select>
       </div>
     </CardFold>

@@ -509,31 +509,25 @@ export function WhereItSits({ data, nav, thing, editing, save }: Part) {
 
 // With a size, which network type a journey passing through crosses it as (owner, 13 Dec: "Nodes could also
 // be given a network type option when they get given a size … overridden by item card"). Shown for an item
-// a connector reaches; blank: as the network it's reached by says.
+// a connector reaches; blank: as its item template says.
 function CrossedAsField({ data, thing, editing, save }: Pick<Part, "data" | "thing" | "editing" | "save">) {
   const networks = linkKindsIn(data.items, thing.world).filter((k) => k.hierarchy === "none");
-  const reachedBy = linksIn(data.items, thing.world).filter((l) => (l.from === thing.key || l.to === thing.key) && networks.some((k) => k.key === l.linkKind));
-  if (!reachedBy.length) return null;
-  const sizes = [...new Map(reachedBy.map((l) => [l.linkKind, l])).values()].map((l) => {
-    const as = crossedAs(data.items, undefined, thing.key, l).networkType;
-    const size = sizeOf(data.items, thing.key, as);
-    return { by: l.linkKind, as, size };
-  });
-  const name = (k: string) => networks.find((x) => x.key === k)?.name ?? "?";
-  const sized = sizes.filter((s) => s.size);
+  const reached = linksIn(data.items, thing.world).some((l) => (l.from === thing.key || l.to === thing.key) && networks.some((k) => k.key === l.linkKind));
+  if (!reached) return null;
+  const name = (k: string | undefined) => networks.find((x) => x.key === k)?.name ?? "?";
+  const now = crossedAs(data.items, undefined, thing.key);
+  const above = crossedAs(data.items.map((i) => (i.key === thing.key && i.kind === "thing" ? { ...i, crossedAs: undefined } : i)) as Item[], undefined, thing.key);
+  const size = sizeOf(data.items, thing.key, now.networkType);
+  const as = (x: { networkType?: string }) => (x.networkType ? name(x.networkType) : "the journey's own settings");
   return (
     <div className="holds-block">
       <div className="sub field-group">With a size</div>
-      <p className="sub">
-        {sized.length
-          ? sized.map((s) => `Reached by ${name(s.by)}: ${s.size!.field} ${s.size!.value}, crossed as ${name(s.as)}`).join(" · ")
-          : "No size: a point (give it a length, or the field its networks measure by, and a journey passing through crosses it)."}
-      </p>
+      <p className="sub">{size ? `${size.field} ${size.value}: a journey passing through crosses it, edge to edge, as ${as(now)}.` : "No size: a point (give it a length, distance or miles, and a journey passing through crosses it)."}</p>
       <Locked editing={editing}>
         <div className="field">
           <span className="label">Crossed as</span>
           <select value={thing.crossedAs ?? ""} onChange={(e) => save(data.items.map((i) => (i.key === thing.key && i.kind === "thing" ? (e.target.value ? { ...i, crossedAs: e.target.value } : (({ crossedAs: _, ...rest }) => rest)(i)) : i)) as Item[])}>
-            <option value="">(as the network it's reached by says)</option>
+            <option value="">{`(as its item template says: ${as(above)})`}</option>
             {networks.map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
           </select>
         </div>

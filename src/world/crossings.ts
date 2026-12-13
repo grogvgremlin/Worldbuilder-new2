@@ -10,10 +10,10 @@
 // by its key, as a stretch's are by its connector's.
 
 import type { Item, Journey, Link } from "../items/items";
-import { linkKindAsRead, linkKindLine } from "./kinds";
+import { kindLine, linkKindAsRead } from "./kinds";
 import { valueByName } from "./template-values";
 import { holderOf } from "./generic-items";
-import { linkOf, thingOf } from "./lookups";
+import { thingOf } from "./lookups";
 
 const PREFIX = "@across:";
 
@@ -29,12 +29,12 @@ export function crossingPlace(key: string): string {
   return key.slice(PREFIX.length);
 }
 
-// A place's size as crossed as a network type: its own value (or its template's) of a field that network
-// type measures by, else length, distance or miles; none, or not above 0: a point.
-export function sizeOf(items: Item[], place: string, networkType: string): { field: string; value: number } | undefined {
+// A place's size: its own value (or its template's) of a field the network type it's crossed as measures by,
+// else length, distance or miles; none, or not above 0: a point.
+export function sizeOf(items: Item[], place: string, networkType: string | undefined): { field: string; value: number } | undefined {
   const thing = holderOf(items, place);
   if (!thing) return undefined;
-  const ticked = (linkKindAsRead(items, networkType)?.fields ?? []).filter((f) => f.measures).map((f) => f.name);
+  const ticked = networkType ? (linkKindAsRead(items, networkType)?.fields ?? []).filter((f) => f.measures).map((f) => f.name) : [];
   for (const field of [...ticked, "length", "distance", "miles"]) {
     const text = (valueByName(items, thing, field) ?? "").trim();
     const n = Number(text);
@@ -43,32 +43,35 @@ export function sizeOf(items: Item[], place: string, networkType: string): { fie
   return undefined;
 }
 
-// The network type a place is crossed as (owner, 13 Dec: "for a journey, the network first, overridden by
-// item card, overridden by journey item setting"): the journey's crossing, else the item's, else what the
-// network it's reached by says, else that network itself. Each only when it's a network type still there.
-export function crossedAs(items: Item[], journey: Journey | undefined, place: string, by: Link): { networkType: string; from: "journey" | "item" | "network" | "arrived by" } {
-  const ok = (k: string | undefined) => !!k && !!linkKindAsRead(items, k);
+// The network type a place is crossed as (owner, 13 Dec: "We had a three step waterfall. I wouldn't want
+// arrival by boat translate into moving across the town by boat"): the journey's crossing, else the item's,
+// else its item template's (a flavour reads its parent's). Each only when it's a network type still there.
+// None: crossed with the journey's own settings; how it was reached never carries in.
+export function crossedAs(items: Item[], journey: Journey | undefined, place: string): { networkType?: string; from: "journey" | "item" | "template" | "none" } {
+  const ok = (k: string | undefined): k is string => !!k && !!linkKindAsRead(items, k);
   const own = journey?.stretches?.find((s) => s.link === crossingKey(place))?.crossedAs;
-  if (ok(own)) return { networkType: own!, from: "journey" };
-  const item = thingOf(items, place)?.crossedAs;
-  if (ok(item)) return { networkType: item!, from: "item" };
-  const network = linkKindLine(items, by.linkKind).find((k) => k.crossedAs)?.crossedAs;
-  if (ok(network)) return { networkType: network!, from: "network" };
-  return { networkType: by.linkKind, from: "arrived by" };
+  if (ok(own)) return { networkType: own, from: "journey" };
+  const thing = thingOf(items, place);
+  if (ok(thing?.crossedAs)) return { networkType: thing!.crossedAs, from: "item" };
+  for (const k of thing?.kinds ?? []) {
+    const set = kindLine(items, thing!.world, k).find((x) => ok(x.crossedAs))?.crossedAs;
+    if (set) return { networkType: set, from: "template" };
+  }
+  return { from: "none" };
 }
 
 // Each place the journey passes through that has a size, by its place on the route (1 to n − 2), with the
-// connector it's crossed as.
+// connector it's crossed as (no network type: linkKind "").
 export function crossingsOf(items: Item[], journey: Journey): Map<number, Link> {
   const out = new Map<number, Link>();
   for (let i = 1; i < journey.places.length - 1; i++) {
     const place = journey.places[i];
-    const by = linkOf(items, journey.links[i - 1] ?? "");
-    if (!by) continue;
-    const { networkType } = crossedAs(items, journey, place, by);
+    const thing = thingOf(items, place);
+    if (!thing) continue;
+    const { networkType } = crossedAs(items, journey, place);
     const size = sizeOf(items, place, networkType);
     if (!size) continue;
-    out.set(i, { key: crossingKey(place), kind: "link", world: by.world, from: place, to: place, linkKind: networkType, fields: [{ field: size.field, value: String(size.value) }] } as Link);
+    out.set(i, { key: crossingKey(place), kind: "link", world: thing.world, from: place, to: place, linkKind: networkType ?? "", fields: [{ field: size.field, value: String(size.value) }] } as Link);
   }
   return out;
 }

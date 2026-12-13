@@ -799,6 +799,16 @@ function ConnectorFeaturesFold({ data, kind, change }: { data: AppData; kind: Li
           </select>
         </div>
       )}
+      {/* Owner, 13 Dec: "treat nodes with size like this network type … with a drop down of possible ones". */}
+      <div className="sub field-group">Places with a size</div>
+      <p className="sub">A journey passing through a place with a size crosses it, edge to edge, as a connector of this network type unless one is chosen here. An item, or the journey, can say otherwise.</p>
+      <div className="field">
+        <span className="label">Crossed as</span>
+        <select value={kind.crossedAs ?? ""} onChange={(e) => change({ crossedAs: e.target.value || undefined })}>
+          <option value="">{above.find((k) => k.crossedAs) ? `as its parent says: ${linkKindsIn(data.items, kind.world).find((k) => k.key === above.find((x) => x.crossedAs)!.crossedAs)?.name ?? "?"}` : "this network type"}</option>
+          {linkKindsIn(data.items, kind.world).filter((k) => k.hierarchy === "none" && k.key !== kind.key).map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
+        </select>
+      </div>
     </CardFold>
   );
 }

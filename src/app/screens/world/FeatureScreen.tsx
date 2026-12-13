@@ -73,7 +73,7 @@ export function FeatureList({ data, nav, world, show = "features" }: { data: App
 // Where a feature can go, for its row: "on items", "on items and connectors", "sits along".
 function whereItGoes(items: Item[], f: Feature): string {
   const on = (["items", "connectors"] as const).filter((w) => appliesTo(items, f, w));
-  const words = [on.length ? `on ${on.join(" and ")}` : "", f.sitsOn ? "sits along" : ""].filter(Boolean);
+  const words = [on.length ? `on ${on.join(" and ")}` : "", f.sitsOn ? (f.sitsAs === "range" ? "sits along, a range" : "sits along") : ""].filter(Boolean);
   return words.join(", ") || "nowhere yet";
 }
 
@@ -232,7 +232,17 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
       ))}
       {/* Sits along (owner, 7 Dec): placed along a connector at a distance, before it's an item. */}
       {feature.form === "feature" && (
-        <label className="choice"><input type="checkbox" checked={!!sitsOn} onChange={() => change({ sitsOn: sitsOn ? (parentRead?.sitsOn ? false : undefined) : true })} /> Sits along connectors: placed at a point along a connection or road (a toll house, a shrine, a ford, a bridge), before it's an item</label>
+        <label className="choice"><input type="checkbox" checked={!!sitsOn} onChange={() => change({ sitsOn: sitsOn ? (parentRead?.sitsOn ? false : undefined) : true })} /> Sits along connectors: placed along a connection or road (a toll house, a ford, a marsh), before it's an item</label>
+      )}
+      {/* At a point or over a range (owner, 13 Dec: "let the differentiator be set up on the feature itself"). */}
+      {feature.form === "feature" && sitsOn && (
+        <div className="field">
+          <span className="label">Sits along as</span>
+          <select value={featureAsRead(data.items, feature).sitsAs ?? "point"} onChange={(e) => change({ sitsAs: e.target.value === "range" ? "range" : parentRead?.sitsAs === "range" ? "point" : undefined })}>
+            <option value="point">a point (a toll house, a bridge)</option>
+            <option value="range">a range, from one point to another (a marsh, a paved part)</option>
+          </select>
+        </div>
       )}
       </Locked>
       {parent && <p className="sub">A flavour of <button className="link" onClick={() => nav.open({ name: "feature", key: parent.key })}>{parent.name}</button>: it has the fields of {parent.name} as well as its own, and goes wherever {parent.name} is named (a rule against it, switched off on a journey) unless set here.</p>}

@@ -27,7 +27,7 @@
 import type { Item, Link } from "../items/items";
 import { alongLinks, linkValue, makeLinkAThing, type Run } from "./links";
 import { linksIn } from "./world";
-import { alongHolder, alongKey, alongName, alongOf, isAlongKey } from "./along";
+import { alongHolder, alongKey, alongName, alongOf, endOf, isAlongKey, isRange, NEXT } from "./along";
 import { linkKindAsRead } from "./kinds";
 import { thingOf, linkOf, rememberedFor } from "./lookups";
 
@@ -63,10 +63,10 @@ export type Measure = {
   flags: Flag[];
 };
 
-// Where a span along a whole ends (owner, 13 Dec): an entry with a `to` (or a distance to). `at`: along the
-// whole, from where it reads; `share`: a share of the way from where it's measured from (no lengths known);
-// `kept`: its end was taken away, so it's where it last was.
-export type SpanEnd = { key: string; field: string; to?: string; at?: number; share?: number; toward?: string; kept?: boolean; flag?: Flag };
+// Where a range along a whole ends (owner, 13 Dec). `at`: along the whole, from where it reads; `share`: a
+// share of the way from `ref` towards `toward` (no lengths known); `to`: the anchor it's at, when it's at
+// one; `kept`: an anchor was taken away, so it's where it last was.
+export type SpanEnd = { key: string; field: string; to?: string; ref?: string; at?: number; share?: number; toward?: string; kept?: boolean; flag?: Flag };
 
 // --- Reading values ----------------------------------------------------------------------------------
 
@@ -281,6 +281,17 @@ function sittingAlong(items: Item[], world: string, whole: string, field: string
   };
   const isOn = (key: string) => m.points.has(key) || own.some((l) => l.from === key);
   const order = [...m.points.keys()];
+  // The next point along after one, in the way the whole reads (owner, 13 Dec: "rel to the next node").
+  const nextPoint = (key: string): string | undefined => {
+    const here = positionOf(key);
+    if (here !== undefined) {
+      let best: [string, number] | undefined;
+      for (const [k, v] of m.points) if (v !== undefined && v > here + 1e-9 && (!best || v < best[1])) best = [k, v];
+      if (best) return best[0];
+    }
+    const i = order.indexOf(key);
+    return i >= 0 ? order[i + 1] : undefined;
+  };
   const placeOf = (link: Link): Sitting => {
     const done = out.get(link.key);
     if (done) return done;
@@ -312,6 +323,8 @@ function sittingAlong(items: Item[], world: string, whole: string, field: string
         } else s.flag = { level: "info", link, why: `${who} can't be placed on ${nameOf(items, whole)} by ${field}: lengths are missing between ${nameOf(items, ref)} and ${nameOf(items, toward ?? "")}` };
       } else if (base === undefined) s.flag = { level: "info", link, why: `${who} can't be placed on ${nameOf(items, whole)}: ${field} is missing before it` };
       else s.at = base + (ahead ? s.value! : -s.value!);
+      // Away from it instead (a range's end, owner 13 Dec: "the same distance from the bridge as it is from the node").
+      if ((link as Link & { away?: boolean }).away && s.at !== undefined && base !== undefined) s.at = 2 * base - s.at;
     }
     if (s.at !== undefined) placeOnStretch(items, whole, s, runs, m);
     out.set(link.key, s);
@@ -319,33 +332,41 @@ function sittingAlong(items: Item[], world: string, whole: string, field: string
   };
   for (const l of own) placeOf(l);
 
-  // Where each span ends (owner, 13 Dec): at what it's measured to while that's on the whole (it follows
-  // it); else at the distance kept, measured as its start is. A distance end never moves on its own.
+  // Where each range ends (owner, 13 Dec): placed as a point is, from an anchor (blank: its own start),
+  // towards or away from another (or the next point along), by a distance or a share (blank: at the
+  // anchor). It follows its anchors; one taken away, it's where it last was (kept), flagged.
   for (const e of alongOf(items, whole)) {
-    if (!e.to && !e.toFields?.length) continue;
+    if (!isRange(items, e)) continue;
     const key = alongKey(alongHolder(items, whole), e.id);
     const start = own.find((l) => l.key === key);
     if (!start) continue;
     const who = nameOf(items, key);
     const end: SpanEnd = { key, field };
-    const anchored = !!e.to && (m.points.has(e.to) || own.some((l) => l.from === e.to));
-    if (anchored) {
-      end.to = e.to;
+    const stored = endOf(e, start.measuredFrom);
+    const from = stored.from || key;
+    const towards = stored.towards === NEXT ? nextPoint(from) : stored.towards;
+    const gone = [stored.from, stored.towards === NEXT ? undefined : stored.towards].find((a) => a && !isOn(a));
+    if (gone) {
+      const kept = numberOf(stored.kept?.find((v) => v.field === field)?.value);
+      end.at = kept;
+      end.kept = true;
+      end.flag = { level: "warn", link: start, why: `${who}'s end was measured ${stored.from === gone ? "from" : "towards"} something that isn't on ${nameOf(items, whole)} any more: it ends ${kept === undefined ? "nowhere known" : "where it was"} (choose what it's measured from again)` };
+    } else if (!(stored.fields ?? []).some((v) => v.field === field && !v.direction && v.value.trim())) {
+      // At the anchor itself.
+      end.to = from === key ? undefined : from;
+      end.ref = from;
       busy.add(key);
-      end.at = positionOf(e.to!);
+      end.at = positionOf(from);
       busy.delete(key);
-      if (end.at === undefined) end.flag = { level: "info", link: start, why: `${who} runs to ${nameOf(items, e.to!)}, but where that is isn't known by ${field}` };
+      if (from !== key && end.at === undefined) end.flag = { level: "info", link: start, why: `${who} runs to ${nameOf(items, from)}, but where that is isn't known by ${field}` };
     } else {
-      const at = { ...start, key: `${key}|to`, fields: e.toFields ?? [] } as Link;
+      const at = { ...start, key: `${key}|to`, measuredFrom: from, towards, fields: stored.fields, fraction: stored.fraction, away: stored.away } as Link;
+      if (!towards) delete at.towards;
+      if (!stored.fraction) delete at.fraction;
       const placed = placeOf(at);
       out.delete(at.key);
-      end.at = placed.at;
-      end.share = placed.share;
-      end.toward = placed.toward;
-      if (e.to) {
-        end.kept = true;
-        end.flag = { level: "warn", link: start, why: `${who} ran to ${nameOf(items, e.to)}, which isn't on ${nameOf(items, whole)} any more: it ends where it was` };
-      } else if (placed.flag && linkValue(at, field)) end.flag = { ...placed.flag, link: start, why: `${placed.flag.why} (where it ends)` };
+      Object.assign(end, { at: placed.at, share: placed.share, toward: placed.toward, ref: from });
+      if (placed.flag) end.flag = { ...placed.flag, link: start, why: `${placed.flag.why} (where it ends)` };
     }
     m.spans.push(end);
   }
@@ -507,7 +528,7 @@ export function spanOnStretch(items: Item[], world: string, stretch: Link, key: 
         const ref = start.link.measuredFrom;
         const back = ref === stretch.to && start.toward === stretch.from;
         if (back || (ref === stretch.from && start.toward === stretch.to)) {
-          const e = end.share !== undefined && end.toward === start.toward ? end.share : end.to === start.toward ? 1 : end.to === ref ? 0 : undefined;
+          const e = end.share !== undefined && end.ref === ref && end.toward === start.toward ? end.share : end.to === start.toward ? 1 : end.to === ref ? 0 : undefined;
           if (e !== undefined) shares = back ? [1 - start.share, 1 - e] : [start.share, e];
         }
       }
@@ -528,7 +549,7 @@ export function spansNear(items: Item[], stretch: Link): string[] {
   const out: string[] = [];
   for (const whole of [stretch.asThing ?? stretch.key, ...(stretch.partOf ?? [])]) {
     const holder = alongHolder(items, whole);
-    for (const e of alongOf(items, whole)) if (e.to || e.toFields?.length) out.push(alongKey(holder, e.id));
+    for (const e of alongOf(items, whole)) if (isRange(items, e)) out.push(alongKey(holder, e.id));
   }
   return [...new Set(out)];
 }

@@ -94,44 +94,57 @@ describe("a place with a size", () => {
   });
 });
 
-// Owner, 13 Dec: "treat nodes with size like this network type … with the override at the node level …
-// (for a journey, the network first, overridden by item card, overridden by journey item setting.)"
+// Owner, 13 Dec: "treat nodes with size like this network type … with the override at the node level … (for
+// a journey, the network first, overridden by item card, overridden by journey item setting.)" Then: "We had a
+// three step waterfall. I wouldn't want arrival by boat translate into moving across the town by boat??": the
+// item template's, the item's, the journey's; never how it was reached.
 describe("which network type a place is crossed as", () => {
   const withStreets = () => {
     const w = world();
     const streets: LinkKind = { key: `${W}.link-kind.streets`, kind: "link-kind", world: W, name: "streets", direction: "both ways", hierarchy: "none", strictness: "warn", fields: [{ name: "length", measures: true }] } as LinkKind;
     const lanes: LinkKind = { ...streets, key: `${W}.link-kind.lanes`, name: "lanes" };
-    return { ...w, items: [...w.sized("2"), streets, lanes], streets: streets.key, lanes: lanes.key };
+    const items = [...w.sized("2"), streets, lanes];
+    const town = (items.find((i) => i.key === key("kleindorf")) as Thing).kinds[0];
+    return { ...w, items, streets: streets.key, lanes: lanes.key, town };
   };
-  const by = (w: ReturnType<typeof withStreets>) => linkOf(w.items, w.links[0])!;
-  const road = (w: ReturnType<typeof withStreets>) => by(w).linkKind;
+  const road = (w: ReturnType<typeof withStreets>) => linkOf(w.items, w.links[0])!.linkKind;
+  const as = (items: Item[], j: Journey) => crossedAs(items, j, key("kleindorf"));
 
-  it("as the network it's reached by, unless that says otherwise", () => {
+  it("with nothing set: the journey's own settings, not the network it was reached by", () => {
     const w = withStreets();
-    expect(crossedAs(w.items, w.journey(), key("kleindorf"), by(w))).toEqual({ networkType: road(w), from: "arrived by" });
-    const items = w.items.map((i) => (i.key === road(w) ? { ...i, crossedAs: w.streets } : i)) as Item[];
-    expect(crossedAs(items, w.journey(), key("kleindorf"), by(w))).toEqual({ networkType: w.streets, from: "network" });
-    expect(workOutJourney(items, w.journey()).legs[1].link?.linkKind).toBe(w.streets);
+    expect(as(w.items, w.journey())).toEqual({ from: "none" });
+    const r = workOutJourney(w.items, w.journey({ networks: [{ networkType: road(w), values: [{ input: "length", value: "4" }] }] }));
+    expect(r.legs[1].crossing).toBe(key("kleindorf"));
+    expect(r.legs[1].length).toBe(2); // the road's settings don't reach inside
+    expect(r.legs[0].length).toBe(4);
   });
 
-  it("the item's own over the network's; the journey's over both", () => {
+  it("as its item template says; the item's own over that; the journey's over both", () => {
     const w = withStreets();
-    let items = w.items.map((i) => (i.key === road(w) ? { ...i, crossedAs: w.streets } : i.key === key("kleindorf") ? { ...i, crossedAs: w.lanes } : i)) as Item[];
-    expect(crossedAs(items, w.journey(), key("kleindorf"), linkOf(items, w.links[0])!).from).toBe("item");
-    const j = w.journey({ stretches: [{ link: crossingKey(key("kleindorf")), crossedAs: w.streets }] });
-    expect(crossedAs(items, j, key("kleindorf"), linkOf(items, w.links[0])!)).toEqual({ networkType: w.streets, from: "journey" });
+    let items = w.items.map((i) => (i.key === w.town ? { ...i, crossedAs: w.streets } : i)) as Item[];
+    expect(as(items, w.journey())).toEqual({ networkType: w.streets, from: "template" });
+    expect(workOutJourney(items, w.journey()).legs[1].link?.linkKind).toBe(w.streets);
+    items = items.map((i) => (i.key === key("kleindorf") ? { ...i, crossedAs: w.lanes } : i)) as Item[];
+    expect(as(items, w.journey())).toEqual({ networkType: w.lanes, from: "item" });
+    expect(as(items, w.journey({ stretches: [{ link: crossingKey(key("kleindorf")), crossedAs: w.streets }] }))).toEqual({ networkType: w.streets, from: "journey" });
     // one no longer there is passed over
     items = items.map((i) => (i.key === key("kleindorf") ? { ...i, crossedAs: `${W}.link-kind.gone` } : i)) as Item[];
-    expect(crossedAs(items, w.journey(), key("kleindorf"), linkOf(items, w.links[0])!).from).toBe("network");
+    expect(as(items, w.journey()).from).toBe("template");
+  });
+
+  it("a network type set on a network type isn't read (#288's mistake)", () => {
+    const w = withStreets();
+    const items = w.items.map((i) => (i.key === road(w) ? { ...i, crossedAs: w.streets } : i)) as Item[];
+    expect(as(items, w.journey())).toEqual({ from: "none" });
   });
 
   it("the journey's settings for that network type then apply inside it", () => {
     const w = withStreets();
     const items = w.items.map((i) => (i.key === key("kleindorf") ? { ...i, crossedAs: w.streets } : i)) as Item[];
     const plain = workOutJourney(items, w.journey());
-    const slow = workOutJourney(items, w.journey({ networks: [{ networkType: w.streets, values: [{ input: "length", value: "4" }] }] }));
+    const set = workOutJourney(items, w.journey({ networks: [{ networkType: w.streets, values: [{ input: "length", value: "4" }] }] }));
     expect(plain.legs[1].length).toBe(2);
-    expect(slow.legs[1].length).toBe(4);
-    expect(slow.legs[0].length).toBe(plain.legs[0].length); // the road's own aren't touched
+    expect(set.legs[1].length).toBe(4);
+    expect(set.legs[0].length).toBe(plain.legs[0].length); // the road's own aren't touched
   });
 });

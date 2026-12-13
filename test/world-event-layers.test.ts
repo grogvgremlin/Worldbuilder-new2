@@ -10,7 +10,7 @@ import { join, setLinkValue } from "../src/world/links";
 import { workOutJourney } from "../src/world/journeys";
 import { addReadyMadeModels, modelsIn } from "../src/world/models";
 import { journeyLiveSetup, setSlotInput, setupOfPackage } from "../src/world/model-setup";
-import { applyChoice, copyToTemplate, ownOverTemplate, hasDifferences, differsHere, effectiveJourney, followersOf, linkedToPackage, linkedToTemplate, lowerOf, ownPatch, samePackages, sameTemplates, templateJourneyFrom, topBoxOf } from "../src/world/event-layers";
+import { applyChoice, applyChoices, copyToTemplate, ownOverTemplate, hasDifferences, differsHere, effectiveJourney, followersOf, linkedToPackage, linkedToTemplate, lowerOf, ownPatch, samePackages, sameTemplates, templateJourneyFrom, topBoxOf } from "../src/world/event-layers";
 
 const W = "mine";
 const key = (name: string) => `${W}.thing.${name}`;
@@ -238,6 +238,34 @@ describe("when a package or template changes, each follower as chosen (owner, 12
     const was = applyChoice(w.items, t, pkg.key, "as-it-was") as EventTemplate;
     expect(was.journey.setupFrom).toBeUndefined();
     expect([was.journey.slice, was.journey.what]).toEqual(["1/16", key("bob")]);
+  });
+});
+
+// One pop-up for every followers' question (clean-up, 12 Dec; owner: "converge where possible"): a plain
+// model's followers are the events that use it, with the same three choices.
+describe("when a plain model changes, the events using it as chosen", () => {
+  it("lists the events using it; keeping their differences, dropping them, or kept as it was on a copy", () => {
+    const w = world();
+    const speed = w.model("Speed");
+    const diff = { slot: "m1", name: "base_speed", input: { name: "base_speed", value: "12" } };
+    const mk = (k: string, extra: Partial<Journey>) => ({ key: k, kind: "event" as const, world: W, name: k, journey: w.journey({ setupFrom: speed.key, models: [speed.key], ...extra }) });
+    const e1 = mk("e1", { setupDiffs: [diff] });
+    const e2 = mk("e2", {});
+    w.set([...w.items, e1, e2]);
+    const before = w.items;
+    expect(followersOf(before, speed.key).map((f) => f.key)).toEqual(["e1", "e2"]); // events only: not the package holding it
+    expect([hasDifferences(before, e1, speed.key), hasDifferences(before, e2, speed.key)]).toEqual([true, false]);
+    // The model changes: twice as fast.
+    const after = replace(before, { ...speed, rate: "base_speed * 2" });
+    expect(applyChoices(before, after, speed.key, {})).toEqual(after); // every one keeps its differences: nothing to change
+    const done = applyChoices(before, after, speed.key, { e1: "exact", e2: "as-it-was" });
+    const now = (k: string) => done.find((i) => i.key === k) as typeof e1;
+    expect(now("e1").journey.setupDiffs).toEqual([]);
+    const copy = done.find((i) => i.kind === "model" && i.name === "Speed (as it was)") as Model;
+    expect(copy.rate).toBe("base_speed");
+    expect([now("e2").journey.setupFrom, now("e2").journey.setupFollows]).toEqual([copy.key, false]);
+    expect(workOutJourney(done, now("e2").journey).end).toBeCloseTo(workOutJourney(before, e2.journey).end!, 6);
+    expect(workOutJourney(done, now("e1").journey).end).toBeCloseTo(workOutJourney(before, e2.journey).end! / 2, 6);
   });
 });
 

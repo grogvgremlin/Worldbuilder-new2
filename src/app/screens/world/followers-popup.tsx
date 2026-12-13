@@ -1,11 +1,13 @@
-// When a package or template is saved changed (owner, 12 Dec: "it's either change all or keep all - can we
-// have some configurability", as features and templates do elsewhere): each event, template and package
-// following it, listed, each with a choice: take the change keeping its own differences (the default), take
-// it and drop them, or keep it as it was (detached). Core: applyChoice in src/world/event-layers.ts.
+// When a package, template or model is saved changed (owner, 12 Dec: "it's either change all or keep all -
+// can we have some configurability", as features and templates do elsewhere): each event, template and
+// package following it (a plain model's: the events using it), listed, each with a choice: take the change
+// keeping its own differences (the default), take it and drop them, or keep it as it was (detached; a plain
+// model's events onto a copy of it as it was). One pop-up for all three (clean-up, 12 Dec; owner, "converge
+// where possible"). Core: followersOf and applyChoices in src/world/event-layers.ts.
 import { useState } from "react";
 import type { Item } from "../../../items/items";
 import type { AppData } from "../../app-data";
-import { applyChoice, followersOf, hasDifferences, type Follower, type FollowerChoice } from "../../../world/event-layers";
+import { applyChoices, followersOf, hasDifferences, type Follower, type FollowerChoice } from "../../../world/event-layers";
 
 type Asking = { name: string; key: string; before: Item[]; followers: Follower[]; done: () => void };
 
@@ -40,8 +42,7 @@ function FollowersPopup({ data, asking, close }: { data: AppData; asking: Asking
   const choiceOf = (key: string): FollowerChoice => choices[key] ?? "keep-differences";
   const setAll = (c: FollowerChoice) => setChoices(Object.fromEntries(asking.followers.map((f) => [f.key, c])));
   const apply = async () => {
-    const changed = new Map(asking.followers.map((f) => [f.key, applyChoice(asking.before, f, asking.key, choiceOf(f.key))]));
-    await data.setItems(data.items.map((i) => changed.get(i.key) ?? i));
+    await data.setItems(applyChoices(asking.before, data.items, asking.key, Object.fromEntries(asking.followers.map((f) => [f.key, choiceOf(f.key)]))));
     close();
   };
   const n = asking.followers.length;

@@ -208,6 +208,7 @@ export function PositionFold({ data, link, save }: { data: AppData; link: Link; 
       ))}
       {link.measuredFrom !== undefined && <label className="choice"><input type="checkbox" checked={!!link.fraction} onChange={() => save(changeLink(data.items, link.key, { fraction: link.fraction ? undefined : true }))} /> Fraction of the way (0.5 = half; 50% and 1/2 always are)</label>}
       {/* The marsh as an item (owner, 13 Dec): an item sitting along can be a range, as an entry can. */}
+      {link.measuredFrom !== undefined && <BesideTick on={!!link.beside} set={(on) => save(data.items.map((i) => (i.key === link.key && i.kind === "link" ? (on ? { ...i, beside: true } : (({ beside: _, ...rest }) => rest)(i)) : i)) as Item[])} />}
       {link.measuredFrom !== undefined && <SitsAs range={!!link.range} onChange={(r) => save(setLinkRange(data.items, link.key, r))} />}
       {link.measuredFrom !== undefined && link.range && <WhereItEnds items={data.items} end={link.rangeEnd ?? {}} anchors={points} fields={fieldsAlong(data.items, world, link.to)} setEnd={(end) => save(setLinkRange(data.items, link.key, true, end))} />}
       {link.measuredFrom !== undefined && <p className="link-list"><PositionLines data={data} link={link} /></p>}
@@ -233,7 +234,7 @@ export function AlongIt({ data, nav, whole, editing, save }: { data: AppData; na
       return (
         <div key={key} className="along-sitter">
           <span>· <SitterName data={data} nav={nav} place={place} /></span>
-          <span className="sub">{words}{link.range ? endWords(data.items, link.rangeEnd ?? {}) : ""}</span>
+          <span className="sub">{words}{link.range ? endWords(data.items, link.rangeEnd ?? {}) : ""}{link.beside ? " · beside it" : ""}</span>
         </div>
       );
     }
@@ -332,6 +333,7 @@ function EntryRow({ data, nav, whole, entryKey, words, editing, open, setOpen, s
       <span className="sub">
         {words}
         {spanWords(data.items, entry)}
+        {entry.beside ? " · beside it" : ""}
         {ends.map((x) => <span key={`to|${x.field}`} className="position-line"><FlagIcon level={x.flag!.level} /> {x.flag!.why}</span>)}
       </span>
       {editing && <button className="link" onClick={() => setOpen(!open)}>{open ? "Done" : "Change"}</button>}
@@ -419,6 +421,7 @@ function AlongEditor({ data, nav, whole, entryKey, save }: { data: AppData; nav:
       ))}
       {fields.length > 0 && <label className="choice"><input type="checkbox" checked={!!entry.fraction} onChange={() => save(changeAlong(data.items, entryKey, { fraction: entry.fraction ? undefined : true }))} /> Fraction of the way (0.5 = half; 50% and 1/2 always are)</label>}
       {fields.length === 0 && <p className="sub">No distance: it carries no fields to measure by yet (a distance field on the connector gives one).</p>}
+      <BesideTick on={!!entry.beside} set={(on) => save(changeAlong(data.items, entryKey, { beside: on || undefined }))} />
       <RangeFields data={data} whole={whole} entry={entry} entryKey={entryKey} points={points} fields={fields} save={save} />
       <MakeItAnItem data={data} nav={nav} entryKey={entryKey} feature={!!entry.feature} save={save} />
     </div>
@@ -456,6 +459,12 @@ function RangeFields({ data, entry, entryKey, points, fields, save }: { data: Ap
       {range && <WhereItEnds items={data.items} end={end} anchors={points.filter((k) => k !== entryKey)} fields={fields} setEnd={(next) => save(setAlongEnd(data.items, entryKey, next))} />}
     </>
   );
+}
+
+// Beside it, not on it (owner, 13 Dec: "The marshes may be a point of interest that run for 4 miles along the
+// road, but the main route goes along a causeway").
+function BesideTick({ on, set }: { on: boolean; set: (on: boolean) => void }) {
+  return <label className="choice"><input type="checkbox" checked={on} onChange={() => set(!on)} /> Beside it, not on it (placed here, but its features don't act on the way, and it's never a stop)</label>;
 }
 
 function SitsAs({ range, onChange }: { range: boolean; onChange: (range: boolean) => void }) {

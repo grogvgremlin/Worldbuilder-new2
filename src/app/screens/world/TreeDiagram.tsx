@@ -52,8 +52,8 @@ import { JoinPopup } from "./JoinPopup";
 import { ContainerBands, containerBands, containerRowId, LINK_CONTAINERS_SET, linkContainerSet, linkContainersIn, LinkBar, LinkContainerPopup, LinkLines, takeResume, linkLines, linkRowId, LINKS_SET, linkSet, markPoints, SitterMarks, type Mark, curvesByLink, type Curve } from "./link-lines";
 import { alongLinks, linkStyle, linkTitle, plainLinks } from "../../../world/links";
 import { isLoose, isNetwork } from "../../../world/views";
-import { rangesToDraw, sittersOffStretch, sittersOnStretch, spansNear } from "../../../world/positions";
-import { alongName, alongParts, isAlongKey } from "../../../world/along";
+import { rangesToDraw, sittersOffStretch, sittersOnStretch, sitsBeside, spansNear } from "../../../world/positions";
+import { alongEntryOf, alongName, alongParts, isAlongKey } from "../../../world/along";
 import { selectedLook } from "./selected-look";
 import { DOUBLE_TAP_MS, swallowNextClick, tapSlop } from "./gestures";
 import { DiagramList } from "./diagram-list";
@@ -1253,9 +1253,9 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
     if (isAlongKey(key)) return clip(alongName(data.items, key), 14);
     return thumb && t ? clip(`${iconOf(data.items, t)} ${t.name}`, 15) : clip(nameOfKey(key), 14);
   };
-  const addMark = (link: string, key: string, share: number | undefined, hollow: boolean) => {
+  const addMark = (link: string, key: string, share: number | undefined, hollow: boolean, beside = false) => {
     if (hidden.includes(key)) return void (hiddenHere.includes(key) || hiddenHere.push(key));
-    const m: Mark = { key, label: markLabel(key, isThumb(key)), share, hollow, selected: selected.includes(key) };
+    const m: Mark = { key, label: markLabel(key, isThumb(key)), share, hollow, selected: selected.includes(key), ...(beside ? { beside } : {}) };
     marks.set(link, [...(marks.get(link) ?? []), m]);
   };
   if (sittersShown && anySitters) {
@@ -1270,7 +1270,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
       const placeOf = (k: string) => (isAlongKey(k) ? k : (linkOf(data.items, k)?.from ?? k));
       const rangePlaces = new Set([...ranges].map(placeOf));
       const points = sittersOnStretch(data.items, world, l.link);
-      for (const x of points) if (!rangePlaces.has(x.place)) addMark(l.link.key, x.place, x.share, x.share === undefined);
+      for (const x of points) if (!rangePlaces.has(x.place)) addMark(l.link.key, x.place, x.share, x.share === undefined, sitsBeside(data.items, x.link));
       for (const range of ranges) {
         const span = spans.get(l.link.key)?.get(range);
         if (!span) continue;
@@ -1279,7 +1279,9 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
           if (!hiddenHere.includes(key)) hiddenHere.push(key);
           continue;
         }
-        const m: Mark = { key, label: named.has(key) ? "" : markLabel(key, false), share: span.from, to: span.to, ends: [span.from > 1e-9, span.to < 1 - 1e-9], selected: selected.includes(key) };
+        const sat = isAlongKey(range) ? undefined : linkOf(data.items, range);
+        const beside = sat ? !!sat.beside : !!alongEntryOf(data.items, range)?.beside;
+        const m: Mark = { key, label: named.has(key) ? "" : markLabel(key, false), share: span.from, to: span.to, ends: [span.from > 1e-9, span.to < 1 - 1e-9], selected: selected.includes(key), ...(beside ? { beside } : {}) };
         named.add(key);
         marks.set(l.link.key, [...(marks.get(l.link.key) ?? []), m]);
       }

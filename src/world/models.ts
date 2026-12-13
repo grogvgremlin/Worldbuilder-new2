@@ -184,7 +184,7 @@ export function addReadyMadeModels(items: Item[], world: string): Item[] {
 // length (this stretch's length).
 export const BUILT_IN: { name: string; about: string }[] = [
   { name: "t", about: "time since setting off" },
-  { name: "length", about: "this stretch's length" },
+  { name: "length", about: "this leg's length" },
 ];
 
 // A model saved in a shape no longer read (owner, 13 Dec: "if I can get into it and the erroring

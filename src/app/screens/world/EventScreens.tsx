@@ -249,7 +249,7 @@ function TemplatePick({ data, nav, world, own, set, editing, copyUp }: { data: A
     if (!name) return;
     const t: EventTemplate = { key: newKey(data.items, world, "event-template", name), kind: "event-template", world, name, journey: templateJourneyFrom(data.items, own) };
     await data.setItems([...data.items, t]);
-    if (confirm(`Saved as the template ${name}.\n\nLink to it? This event then follows ${name} as it changes, keeping only its route and its own stretches and places.`)) set(linkedToTemplate(t.key));
+    if (confirm(`Saved as the template ${name}.\n\nLink to it? This event then follows ${name} as it changes, keeping only its route and its own legs and places.`)) set(linkedToTemplate(t.key));
   };
   return (
     <>

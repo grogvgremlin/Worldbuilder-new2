@@ -228,7 +228,7 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
       {leg?.model && <span className="sub"><OpenName nav={nav} screen="model" item={leg.model} />: {leg.rateText}{time !== undefined ? ` · takes ${plain(time)}` : ""}{own ? " · ◆" : ""}</span>}
       {linkKey && (
         <details className="fold stretch-own">
-          <summary>This stretch's own settings{own ? " ◆" : ""}</summary>
+          <summary>This leg's own settings{own ? " ◆" : ""}</summary>
           <Sub title="Model" says={leg?.model?.name} changed={!!(own?.setup || own?.model)}>
             <LevelModel items={data.items} nav={nav} world={world} own={own?.setup} above={networkOwn?.setup ?? (own?.model ? { id: "m1", model: own.model } : topSetup)} aboveWord={networkOwn?.setup ? `its ${kindName(stretchLink?.linkKind ?? "")}` : "the journey"}
               set={(setup) => setOwn({ setup, model: undefined })} editing={editing} hint={(input) => {
@@ -261,7 +261,7 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
               </Locked>
             </Sub>
           )}
-          <FeatureSwitches editing={editing} what="on this stretch" features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => setOwn({ featuresOff })} setAll={(allOff) => setOwn({ allOff })} />
+          <FeatureSwitches editing={editing} what="on this leg" features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => setOwn({ featuresOff })} setAll={(allOff) => setOwn({ allOff })} />
           {charsLine("The connector", chars)}
         </details>
       )}
@@ -432,7 +432,7 @@ export function NetworkSettings({ data, nav, world, journey: j, set, models, edi
   if (shown.length === 0) return <>{add ?? <p className="sub">No connectors on the route yet.</p>}</>;
   return (
     <>
-      <p className="sub">{layering?.standalone ? "For every stretch of each network type an event using this template takes: a model, a transport (boat on rivers), stopping at what sits on them, and features. The event's own settings still win." : "For every stretch of a network type on the route: a model, a transport (boat on rivers), splitting at what sits on them, and features; a stretch's own settings still win."}</p>
+      <p className="sub">{layering?.standalone ? "For every leg on each network type an event using this template takes: a model, a transport (boat on rivers), stopping at what sits on them, and features. The event's own settings still win." : "For every stretch of a network type on the route: a model, a transport (boat on rivers), splitting at what sits on them, and features; a stretch's own settings still win."}</p>
       <NotOnTemplate nav={nav} layering={layering} names={flagged} editing={editing} />
       {shown.map((t) => {
         const own = (j.networks ?? []).find((n) => n.networkType === t.key);

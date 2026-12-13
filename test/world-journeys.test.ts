@@ -177,10 +177,12 @@ describe("flags", () => {
     expect(workOutJourney(w.items, w.journey("Speed")).flags.filter((f) => f.level === "info" && /assumed/.test(f.why))).toHaveLength(3);
   });
 
+  // Long by design: it travels slice by slice to the give-up limit (10,000 units). About 1.3 s here, near
+  // the 5 s default on CI (one of two runs timed out, 13 Dec), so it gets more time.
   it("a rate of 0 never arrives", () => {
     const w = world();
     expect(arrivals(w.items, w.journey("Speed", { values: [{ input: "base_speed", value: "0" }] }))).toEqual([undefined, undefined, undefined]);
-  });
+  }, 20_000);
 });
 
 describe("a model of the owner's own", () => {

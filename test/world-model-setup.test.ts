@@ -263,7 +263,7 @@ describe("a feeder chosen on the journey reaches stretches with a set-up of thei
     const j = w.journey({ setupFrom: slowed.key, models: [slowed.key], stretches: [] });
     const own: ModelSlot = { id: "m1", model: slowed.key, inputs: [{ name: "weariness" }] };
     const r = workOutJourney(w.items, { ...j, stretches: [{ link: j.links[0], setup: own }] });
-    expect(r.flags.some((f) => f.level === "break" && /this stretch has a set-up of its own/.test(f.why))).toBe(true);
+    expect(r.flags.some((f) => f.level === "break" && /this leg has a set-up of its own/.test(f.why))).toBe(true);
   });
 });
 

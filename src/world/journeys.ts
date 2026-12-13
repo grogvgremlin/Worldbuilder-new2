@@ -36,7 +36,7 @@ export type Source = "stretch" | "network" | "setup" | "trip" | "transport" | "m
 export const SOURCE_WORDS: Record<Source, string> = {
   setup: "set flat on the journey's model",
   world: "the world's settings",
-  stretch: "this stretch, on the journey",
+  stretch: "this leg, on the journey",
   network: "this network type, on the journey",
   trip: "the journey",
   transport: "the transport",
@@ -337,7 +337,7 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
   leg.length = length?.value;
   if (model.measure === "length" && !length) {
     const has = characteristicNames(items, link);
-    flags.push({ level: "break", leg: i, why: `${where}: no length. Fill in the connector's length (or tick the field that measures it on its network type), or give one on the journey for this stretch.${has.length ? ` The connector has: ${has.join(", ")}.` : " The connector has no fields filled in."}` });
+    flags.push({ level: "break", leg: i, why: `${where}: no length. Fill in the connector's length (or tick the field that measures it on its network type), or give one on the journey for this leg.${has.length ? ` The connector has: ${has.join(", ")}.` : " The connector has no fields filled in."}` });
     return leg;
   }
   // Where this stretch's values are read, for the features' modifiers (owner, 13 Dec); its part of the
@@ -362,7 +362,7 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
   if (unknown.length) {
     // Say where it's set up (owner, 12 Dec: "even when a model is selected"): a stretch or network type
     // with a set-up of its own doesn't take the journey's.
-    const level = stretchOf(journey, link)?.setup ? " (this stretch has a set-up of its own: choose it there)" : ownSetup ? ` (its ${routeName(items, link.linkKind)} has a set-up of its own: choose it there)` : "";
+    const level = stretchOf(journey, link)?.setup ? " (this leg has a set-up of its own: choose it there)" : ownSetup ? ` (its ${routeName(items, link.linkKind)} has a set-up of its own: choose it there)` : "";
     flags.push({ level: "break", leg: i, why: `${where}: ${model.name} reads ${unknown.join(", ")}, which isn't an input, and no model on the journey gives it${level}.` });
     return leg;
   }

@@ -7,6 +7,7 @@ import type { Item, Model, WorldEvent } from "../items/items";
 import { newKey } from "./world";
 import { namesIn, readFormula } from "./formula";
 import { carriedFormulas } from "./carried";
+import { setupOfPackage } from "./model-setup";
 
 // --- Making and finding ------------------------------------------------------------------------------
 
@@ -129,15 +130,16 @@ READY_MADE.push(
 );
 
 // Ready-made packages (owner, 11 Dec: "models should also be able to come as packages/dependencies so I
-// don't need to load a bunch individually (e.g. vanilla speed, speed with weariness)"). `has` names the
-// ready-made models here; they're turned into the world's keys as they're added.
+// don't need to load a bunch individually (e.g. vanilla speed, speed with weariness)"). Their top box's
+// `models` name the ready-made models here; as they're added, the names become the world's keys and the
+// box gets its set-up, worked out from them (model-setup.ts setupOfPackage).
 READY_MADE.push(
   {
     name: "Speed (vanilla)",
     about: "A set speed, nothing else.",
     measure: "package",
     rate: "",
-    has: ["Speed"],
+    box: { models: ["Speed"] },
     inputs: [],
   },
   {
@@ -145,31 +147,32 @@ READY_MADE.push(
     about: "A speed slowed by weariness carried along: weariness grows on the move and falls away at rest.",
     measure: "package",
     rate: "",
-    has: ["Speed, slowed by weariness", "Weariness, carried"],
+    box: { models: ["Speed, slowed by weariness", "Weariness, carried"] },
     inputs: [],
   },
 );
 
-// The ready-made models not in the world yet (by name), added.
-// Ready-made models added before 11 Dec, under their earlier names: already there, not added again.
-const EARLIER_NAMES: Record<string, string> = { "Places per day": "Places per unit time", "Distance per day": "Distance per unit time" };
-
-// The ready-made models the world hasn't got (earlier names count as having it). The "+ Add the
-// ready-made" buttons show only while this has any, so they go once all are added (owner, 11 Dec).
+// The ready-made models the world hasn't got (by name). The "+ Add the ready-made" buttons show only
+// while this has any, so they go once all are added (owner, 11 Dec).
 export function missingReadyMade(items: Item[], world: string): typeof READY_MADE {
-  const have = new Set(modelsIn(items, world).map((m) => EARLIER_NAMES[m.name] ?? m.name));
+  const have = new Set(modelsIn(items, world).map((m) => m.name));
   return READY_MADE.filter((m) => !have.has(m.name));
 }
 
+// The ready-made models not in the world yet (by name), added.
 export function addReadyMadeModels(items: Item[], world: string): Item[] {
-  const have = new Set(modelsIn(items, world).map((m) => EARLIER_NAMES[m.name] ?? m.name));
+  const have = new Set(modelsIn(items, world).map((m) => m.name));
   const out = [...items];
-  const keyOf = (name: string) => modelsIn(out, world).find((x) => (EARLIER_NAMES[x.name] ?? x.name) === name)?.key ?? name;
+  const keyOf = (name: string) => modelsIn(out, world).find((x) => x.name === name)?.key ?? name;
   for (const m of READY_MADE) {
     if (have.has(m.name)) continue;
-    const copy = structuredClone(m);
-    if (copy.has) copy.has = copy.has.map(keyOf);
-    out.push({ ...copy, key: newKey(out, world, "model", m.name), kind: "model", world });
+    const made: Model = { ...structuredClone(m), key: newKey(out, world, "model", m.name), kind: "model", world };
+    if (made.box?.models) {
+      made.box.models = made.box.models.map(keyOf);
+      const setup = setupOfPackage([...out, made], made);
+      if (setup) made.box = { setup, setupFollows: false, ...made.box };
+    }
+    out.push(made);
   }
   return out;
 }

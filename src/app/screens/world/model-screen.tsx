@@ -127,7 +127,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
     if (modelKey) return undefined;
     const source = modelOf(data.items, copyOf);
     if (source) return { ...structuredClone(source), key: "", name: "" };
-    return newModel(data.items, world ?? "", "", asPackage ? { measure: "package", rate: "", inputs: [], has: [] } : {});
+    return newModel(data.items, world ?? "", "", asPackage ? { measure: "package", rate: "", inputs: [] } : {});
   });
   const { item: model, isDraft, change } = useDraftCard<Model>(data, nav, modelKey, draft, "model", token, holder);
   // A package changed: each follower chosen in a list (owner, 12 Dec); a model: the events asked as before.
@@ -240,7 +240,7 @@ function PackageBox({ data, nav, model, change, editing }: { data: AppData; nav:
     const next: Record<string, unknown> = { ...packageJourney(data.items, model), ...patch };
     const box: Record<string, unknown> = {};
     for (const f of TOP_FIELDS) if (next[f] !== undefined) box[f] = next[f];
-    change({ box: box as Model["box"], has: undefined, setup: undefined, splitAll: undefined });
+    change({ box: box as Model["box"], splitAll: undefined });
   };
   return (
     <CardFold card="model" id="package-box" title="Top box" startOpen>

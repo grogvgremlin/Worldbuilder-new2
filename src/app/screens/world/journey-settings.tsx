@@ -239,7 +239,7 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
           {points.length > 0 && (
             <Sub title={ON_THE_WAY} says={splitHere.length ? `stops at ${splitHere.map(nameOf).join(", ")}` : "goes straight past"} changed={!!(own?.split || own?.noSplitAt?.length || points.some((p) => stopOf(j, p.place)?.interact))}>
               <p className="sub">{ON_THE_WAY_WORDS}</p>
-              <SplitChoice label="This connector" value={own?.split === true ? "yes" : own?.split || undefined} above={splitAbove} set={(v) => setOwn({ split: v })} editing={editing} />
+              <SplitChoice label="This connector" value={own?.split} above={splitAbove} set={(v) => setOwn({ split: v })} editing={editing} />
               <Locked editing={editing}>
                 <p className="sub">Each place on it (tick to stop there; untick to go straight past). Set on the place, so it holds whatever the levels above say:</p>
                 {points.map((p) => (

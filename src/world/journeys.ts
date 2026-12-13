@@ -249,7 +249,7 @@ export function splitsAt(items: Item[], journey: Journey, link: Link, place: str
   if (atNode) return atNode === "yes";
   const own = stretchOf(journey, link);
   if (own?.noSplitAt?.includes(place)) return false;
-  if (own?.split === true || own?.split === "yes") return true;
+  if (own?.split === "yes") return true;
   if (own?.split === "no") return false;
   const sitter = thingOf(items, place);
   const lines = sitter ? sitter.kinds.map((k) => kindLine(items, sitter.world, k).map((x) => x.key)) : [];

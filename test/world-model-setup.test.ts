@@ -130,12 +130,15 @@ describe("a package's set-up", () => {
     expect(setup.inputs?.map((i) => i.name)).toEqual(["weariness"]);
   });
 
-  it("uses its own set-up where it has one, which the event can then change", () => {
+  it("a ready-made package comes with that set-up in its top box; an event taking it gets the box's own", () => {
     const w = world();
     const pkg = w.model("Speed with weariness");
+    expect(pkg.box?.setup).toEqual(setupOfPackage(w.items, pkg));
+    expect(pkg.box?.models).toEqual([w.model("Speed, slowed by weariness").key, w.model("Weariness, carried").key]);
     const own = setSlotInput(setupOfPackage(w.items, pkg)!, "m1", "speed", { value: "20" });
-    const stored = { ...pkg, setup: own };
-    expect(setupOfPackage(w.items, stored)?.inputs?.find((i) => i.name === "speed")?.value).toBe("20");
+    const items = w.items.map((i) => (i.key === pkg.key ? { ...pkg, box: { ...pkg.box, setup: own } } : i));
+    const j: Journey = { places: [], links: [], setupFrom: pkg.key, models: [pkg.key] };
+    expect(journeyLiveSetup(items, j)?.inputs?.find((i) => i.name === "speed")?.value).toBe("20");
   });
 });
 
@@ -213,7 +216,7 @@ describe("a journey follows its model or package, with differences", () => {
     expect(flat(journeyLiveSetup(w.items, j), "slowing")).toBe("3");
     // The package sets lowest: the journey takes it and keeps its slowing.
     const base = setupOfPackage(w.items, pkg)!;
-    const changed = replace(w.items, { ...pkg, setup: setSlotInput(base, "m1", "lowest", { value: "1" }) });
+    const changed = replace(w.items, { ...pkg, box: { ...pkg.box, setup: setSlotInput(base, "m1", "lowest", { value: "1" }) } });
     const live = journeyLiveSetup(changed, j);
     expect([flat(live, "slowing"), flat(live, "lowest")]).toEqual(["3", "1"]);
     // Detached (its own set-up as it was): the package's change doesn't reach it.
@@ -227,7 +230,7 @@ describe("a journey follows its model or package, with differences", () => {
     const stored = setSlotInput(setupOfPackage(w.items, pkg)!, "m1", "slowing", { value: "3" });
     const old = w.journey({ setupFrom: pkg.key, models: [pkg.key], setup: stored });
     expect(diffsBetween(followedSetup(w.items, old)!, stored)).toEqual([{ slot: "m1", name: "slowing", input: { name: "slowing", value: "3" } }]);
-    const changed = replace(w.items, { ...pkg, setup: setSlotInput(setupOfPackage(w.items, pkg)!, "m1", "lowest", { value: "1" }) });
+    const changed = replace(w.items, { ...pkg, box: { ...pkg.box, setup: setSlotInput(setupOfPackage(w.items, pkg)!, "m1", "lowest", { value: "1" }) } });
     const live = journeyLiveSetup(changed, old);
     expect([flat(live, "slowing"), flat(live, "lowest")]).toEqual(["3", "1"]);
   });

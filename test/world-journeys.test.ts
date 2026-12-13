@@ -317,7 +317,7 @@ describe("nodes, splits and switching features off (owner, 10 Dec)", () => {
   it("a connector splits at what sits on it: the Bell becomes a node, the parts share its length", async () => {
     const { w, bell } = await withBell();
     const { routeName } = await import("../src/world/routes");
-    const r = workOutJourney(w.items, w.journey("Speed", { stretches: [{ link: w.links[1], split: true }] }));
+    const r = workOutJourney(w.items, w.journey("Speed", { stretches: [{ link: w.links[1], split: "yes" }] }));
     expect(r.legs.map((l) => [routeName(w.items, l.from), routeName(w.items, l.to), l.route, l.part ?? null, l.length])).toEqual([
       ["Averheim", "Kleindorf", 0, null, 10],
       ["Kleindorf", "The Bell (Rest house)", 1, 0, 2],
@@ -337,7 +337,7 @@ describe("nodes, splits and switching features off (owner, 10 Dec)", () => {
     const { addReadyMadeModels, modelsIn } = await import("../src/world/models");
     w.items = addReadyMadeModels(w.items, W);
     const rest = modelsIn(w.items, W).find((m) => m.name === "Rest at stops")!;
-    const split = { stretches: [{ link: w.links[1], split: true }], waitModel: rest.key };
+    const split = { stretches: [{ link: w.links[1], split: "yes" as const }], waitModel: rest.key };
     const r = workOutJourney(w.items, w.journey("Speed", split));
     const atBell = r.nodes.find((n) => n.place === bell)!;
     expect(atBell).toMatchObject({ wait: 0.5, how: "worked out" });

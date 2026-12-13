@@ -197,6 +197,25 @@ export function newLink(items: Item[], world: string, from: string, linkKind: st
 
 // --- Removing ------------------------------------------------------------------------------------
 
+// An item renamed, or given other templates, in place (owner's parked list: "The Diagram as a main
+// editing tool … still to come: rename and change kind in place"). Its key stays, so its links, fields and
+// places on the Diagram stay too. Every item keeps at least one template (owner, 28 Nov), only the world's
+// own; a template taken off takes the name it was shown by with it (Thing.kindNames). Misfits are
+// flagged where they're shown, never undone here.
+export function changeThing(items: Item[], key: string, change: { name?: string; kinds?: string[] }): { items: Item[]; problem?: string } {
+  const thing = thingOf(items, key);
+  if (!thing) return { items, problem: "That item isn't in the world any more." };
+  const name = change.name === undefined ? thing.name : change.name.trim();
+  if (!name) return { items, problem: "An item needs a name." };
+  const known = new Set(thingKindsIn(items, thing.world).map((k) => k.key));
+  const kinds = change.kinds === undefined ? thing.kinds : [...new Set(change.kinds)].filter((k) => known.has(k));
+  if (kinds.length === 0) return { items, problem: "Every item has an item template: choose one." };
+  const kindNames = (thing.kindNames ?? []).filter((n) => kinds.includes(n.kind));
+  const { kindNames: _, ...rest } = thing;
+  const next: Thing = { ...rest, name, kinds, ...(kindNames.length ? { kindNames } : {}) };
+  return { items: items.map((i) => (i.key === key ? next : i)) };
+}
+
 // A thing goes with its links; what it held is left at the top of that tree, still in its
 // scope (owner, 28 Nov), one level up being a choice the owner makes. Links that were stretches of it,
 // or that it stood for, stay: they're just no longer part of it. It comes off every tree's lists (in

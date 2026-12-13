@@ -14,6 +14,7 @@
 // Design: design/world-structure.md §3 (one parent at a time, no loops: a drop that would make a loop
 // is refused), §5 (abstract views laid out by containment); spec/session-20-notes-3.md §0.1 (a
 // canvas as another view on the same structure). Layout: src/world/diagram.ts.
+import { RenamePopup } from "./rename-popup";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from "react";
 import type { Item, Link, LinkKind, Thing } from "../../../items/items";
 import { bringIntoScope, descendantsOf, differencesOf, holdersOf, isInScope, looseItems, pathOf, removeBranchFromScope, removeFromScope, setParent, setParentWithBranch } from "../../../world/places";
@@ -146,6 +147,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
   // Kept while the app is open, for World → Bulk (owner, 8 Dec: "all could be a selection").
   useEffect(() => remember(`${world}|selected`, [...new Set(selected.map((k) => (k.includes("::") ? k.slice(k.lastIndexOf("::") + 2) : k)))]), [selected, world]);
   const [grouping, setGrouping] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null); // an item renamed in place (rename-popup.tsx)
   const [quick, setQuick] = useState(false);
   const [joining, setJoining] = useState<[string | string[], string] | null>(null); // items to join to one, in order (owner, 27 & 30 Nov)
   // Taking out of a group what a group in it brought: a new group with the rest, or one that holds the
@@ -913,6 +915,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
       {selected.length > 2 && <button onClick={() => setJoining([selected.slice(0, -1).map(itemOf), itemOf(selected[selected.length - 1])])}>Connect to the last…</button>}
       {selected.length > 1 && <button className={selected.length === 2 ? "" : "primary"} onClick={() => setGrouping(true)}>Create Container…</button>}
       {selected.length === 1 && <button onClick={() => createBeside(selected[0])}>+ Create new</button>}
+      {selected.length === 1 && !isRoot(selected[0]) && !isFrame(selected[0]) && <button onClick={() => setRenaming(itemOf(selected[0]))}>Rename…</button>}
       {selected.length === 1 && network && collapsed.includes(selected[0]) && <button onClick={() => (setCollapsed(collapsed.filter((k) => k !== selected[0])), setSelected([]))}>Expand {nameOfKey(selected[0])}</button>}
       {selected.length === 1 && network && !collapsed.includes(selected[0]) && (() => {
         const up = pathOf(data.items, world, itemOf(selected[0])).slice(0, -1).reverse();
@@ -1720,6 +1723,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
           </div>
         </div>
       )}
+      {renaming && <RenamePopup data={data} thingKey={renaming} apply={(items) => undo.apply(items)} onClose={() => setRenaming(null)} />}
       {outAsk && (
         <div className="popup-back" onClick={() => setOutAsk(null)}>
           <div className="popup" onClick={(e) => e.stopPropagation()}>

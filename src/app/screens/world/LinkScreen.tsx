@@ -22,8 +22,8 @@ import { CardFold, useCardFolds } from "./card-fold";
 import { Locked, NavLink, useCardEdit } from "./card-edit";
 import { changeLinkField, linkFieldOwner } from "../../../world/kinds";
 import { FeaturesSection } from "./features-viewer";
-import { AlongEntries, PositionFold } from "./position-parts";
-import { alongOf } from "../../../world/along";
+import { AlongIt, PositionFold } from "./position-parts";
+import { sittingLinks } from "../../../world/positions";
 import { linkOf, itemName } from "../../../world/lookups";
 
 export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; linkKey: string }) {
@@ -86,11 +86,11 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
 
       </CardFold>
       <FeaturesSection data={data} nav={nav} holder={link} editing={editing} save={save} card="link" />
-      {/* What sits along a connection without being an item (owner, 7 Dec). A road's stretch keeps its
-          own; the road's card shows them all in order. */}
+      {/* What sits along a connection, items and entries in one list (owner, 13 Dec). A road's stretch
+          keeps its own; the road's card shows them all in order. */}
       {kind?.hierarchy === "none" && (
-        <CardFold card="link" id="along" title={`Sits along it${alongOf(data.items, link.key).length ? ` · ${alongOf(data.items, link.key).length}` : ""}`}>
-          <AlongEntries data={data} nav={nav} whole={link.key} editing={editing} save={save} />
+        <CardFold card="link" id="along" title={`Along it${sittingLinks(data.items, world, link.key).length ? ` · ${sittingLinks(data.items, world, link.key).length}` : ""}`}>
+          <AlongIt data={data} nav={nav} whole={link.key} editing={editing} save={save} />
         </CardFold>
       )}
       <Locked editing={editing}>

@@ -22,6 +22,7 @@ import { fieldsReadAs } from "./field-variables";
 import { actingHere, applyModifiers, atStart, howWords, modifierWords, readModifier, type Modifier, type Op, type PlainNumber } from "./modifiers";
 import type { CarriedValues } from "./carried";
 import { worldSettings } from "./world-settings";
+import { crossingPlace, isCrossingKey } from "./crossings";
 
 // --- Where each value comes from (§7) -------------------------------------------------------------------
 
@@ -105,6 +106,12 @@ export function featuresOnStretch(items: Item[], link: Link, offHere: FeaturesOf
   const fromHolder = (holder: string, where: string) => {
     for (const r of featuresOf(items, holder)) if (!r.off) add(`${holder}|${r.id}`, r.feature.key, r.name || r.copy || r.feature.name, where, r.values);
   };
+  // A place's crossing (crossings.ts): the place's features drive it (owner, 13 Dec), and nothing else.
+  if (isCrossingKey(link.key)) {
+    const place = crossingPlace(link.key);
+    fromHolder(place, `across ${routeName(items, place)}`);
+    return out;
+  }
   fromHolder(link.key, "on the connector");
   // What sits along it: entries and items on the connector itself, or placed on this stretch of a road.
   const sitters = new Set<string>();

@@ -69,7 +69,7 @@ export function whereAt(run: EventRun, t: number, g: Geometry, nameOf: (key: str
     if (t < leg.start) return { p: along(leg, s0, g), words: t <= 0 && leg === legs[0] ? `setting off from ${nameOf(leg.from)}` : `at ${nameOf(leg.from)}` };
     if (leg.end === undefined || t < leg.end) {
       const done = leg.progressAt?.(t) ?? (leg.end !== undefined ? (t - leg.start) / Math.max(1e-9, leg.end - leg.start) : 0);
-      return { p: along(leg, s0 + (s1 - s0) * done, g), words: `${nameOf(leg.from)} → ${nameOf(leg.to)}` };
+      return { p: along(leg, s0 + (s1 - s0) * done, g), words: leg.crossing ? `crossing ${nameOf(leg.crossing)}` : `${nameOf(leg.from)} → ${nameOf(leg.to)}` };
     }
   }
   const last = legs[legs.length - 1];

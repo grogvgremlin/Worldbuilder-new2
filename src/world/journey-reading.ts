@@ -29,6 +29,8 @@ export function positionAt(items: Item[], result: JourneyResult, time: number): 
     if (t <= leg.start) return { text: `At ${routeName(items, leg.from)}${leg.index === 0 && t <= 0 ? ", setting off" : ", waiting"}.`, at: leg.from, state: leg.index === 0 && t <= 0 ? "before" : "waiting" };
     if (t < leg.end) {
       const share = leg.progressAt!(t);
+      // Crossing a place with a size (owner, 13 Dec): across it, edge to edge.
+      if (leg.crossing) return { text: `Crossing ${routeName(items, leg.crossing)}: ${along(leg, share).toLowerCase()} across.`, leg: leg.index, share, state: "on the way" };
       return { text: `${along(leg, share)} from ${routeName(items, leg.from)} towards ${routeName(items, leg.to)}.`, leg: leg.index, share, state: "on the way" };
     }
   }

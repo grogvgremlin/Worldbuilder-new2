@@ -16,6 +16,7 @@
 import type { Item, Journey, Link, Model, ModelInput } from "../items/items";
 import { kindLine, linkKindAsRead } from "./kinds";
 import { numberIn, numberOf, sittersOnStretch, sitsAsRange, type Level } from "./positions";
+import { crossingsOf, withCrossings } from "./crossings";
 import { namesIn, plain, readBack, readFormula, workOut } from "./formula";
 import { carriedFormulas, levelWiring, wiringFor, type CarriedPlan, type CarriedValues, type Wiring } from "./carried";
 import { neededWires, variablesRead, variableWords, type Wire } from "./journey-models";
@@ -60,6 +61,7 @@ export type Leg = {
   index: number; // its place in the legs
   route: number; // the route's stretch it's (part of): links[route]
   part?: number; // when that stretch is split at what sits on it: which part, from 0
+  crossing?: string; // crossing a place with a size (crossings.ts): the place; it follows links[route]
   share?: [number, number]; // the part of the connector it covers, as shares from where it set off (0 to 1)
   from: string; // place keys
   to: string;
@@ -151,6 +153,8 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
   // The set-up as its models and package are now (owner, 12 Dec: no resetting every event).
   // Every layer merged (event-layers.ts: its template and package, owner 12 Dec), the set-up as it is now.
   journey = effectiveJourney(items, journey);
+  // The places it crosses, read as connectors are (crossings.ts).
+  items = withCrossings(items, journey);
   // The world's variables read as inputs of the models that read them (world-settings.ts).
   items = withWorldVariables(items, journeyWorld(items, journey));
   const flags: JourneyFlag[] = [];
@@ -184,13 +188,21 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
   const sections = sectionsOf(items, journey, flags);
   sections.forEach((section, n) => {
     const leg = workOutLeg(items, journey, section, n, flags, wiring);
-    if (known && n > 0) carried = arriving(items, journey, wiring, section.from, now, carried, flags, n);
-    const arrived = known ? carried : undefined;
-    const node = nodeWait(items, journey, section.from, n === 0, known ? now : undefined, flags, n, carried, wiring);
-    result.nodes.push(node);
-    leg.wait = node.wait;
-    if (known && node.wait > 0) carried = waitWith(carried, changeAtNode(items, journey, wiring, section.from, node.wait, flags, n), now, now + node.wait, waitStep(items, journey));
-    result.carried.at.push({ place: section.from, index: n, ...(arrived ? { arrived, left: carried } : {}) });
+    // Setting off again after crossing a place: it was arrived at, and waited at, before the crossing.
+    const crossed = n > 0 && sections[n - 1].crossing === section.from;
+    if (crossed) {
+      result.nodes.push({ ...result.nodes[n - 1], index: n });
+      if (known) result.carried.at.push({ place: section.from, index: n, left: carried });
+    }
+    else {
+      if (known && n > 0) carried = arriving(items, journey, wiring, section.from, now, carried, flags, n);
+      const arrived = known ? carried : undefined;
+      const node = nodeWait(items, journey, section.from, n === 0, known ? now : undefined, flags, n, carried, wiring);
+      result.nodes.push(node);
+      leg.wait = node.wait;
+      if (known && node.wait > 0) carried = waitWith(carried, changeAtNode(items, journey, wiring, section.from, node.wait, flags, n), now, now + node.wait, waitStep(items, journey));
+      result.carried.at.push({ place: section.from, index: n, ...(arrived ? { arrived, left: carried } : {}) });
+    }
     if (known && leg.rate !== undefined) {
       leg.start = now + leg.wait;
       // What this stretch's features change that persists, on setting off along it (owner, 13 Dec).
@@ -207,7 +219,7 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
       }
     } else known = false;
     result.legs.push(leg);
-    result.arrivals.push({ place: leg.to, time: known ? leg.end : undefined });
+    if (!section.crossing) result.arrivals.push({ place: leg.to, time: known ? leg.end : undefined });
   });
   if (known) {
     result.end = now;
@@ -229,11 +241,15 @@ function journeyWorld(items: Item[], journey: Journey): string {
 
 // One section worked out: from one node to the next along links[route], over the share of the
 // connector from `a` to `b` (0 to 1 in the way travelled); `skip`: what sits on it that's a node here.
-export type Section = { route: number; part?: number; from: string; to: string; linkKey: string; a: number; b: number; skip: string[] };
+export type Section = { route: number; part?: number; crossing?: string; from: string; to: string; linkKey: string; a: number; b: number; skip: string[] };
 
 export function sectionsOf(items: Item[], journey: Journey, flags: JourneyFlag[] = []): Section[] {
   const out: Section[] = [];
+  const crossings = crossingsOf(items, journey);
   for (let i = 0; i < journey.places.length - 1; i++) {
+    // A place with a size passed through (owner, 13 Dec): crossed, edge to edge, before setting off again.
+    const across = crossings.get(i);
+    if (across) out.push({ route: i - 1, crossing: across.from, from: across.from, to: across.from, linkKey: across.key, a: 0, b: 1, skip: [] });
     const from = journey.places[i];
     const to = journey.places[i + 1];
     const linkKey = journey.links[i] ?? "";
@@ -290,8 +306,8 @@ export function splitPoints(items: Item[], link: Link, from: string, flags: Jour
 // One section: its connector, model and inputs, and how its progress goes; flags for what's missing.
 function workOutLeg(items: Item[], journey: Journey, section: Section, i: number, flags: JourneyFlag[], wiring: Wiring): Leg {
   const { from, to, linkKey } = section;
-  const leg: Leg = { index: i, route: section.route, ...(section.part !== undefined ? { part: section.part } : {}), share: [section.a, section.b], from, to, wait: 0, inputs: [], rateText: "" };
-  const where = `${routeName(items, from)} to ${routeName(items, to)}`;
+  const leg: Leg = { index: i, route: section.route, ...(section.part !== undefined ? { part: section.part } : {}), ...(section.crossing ? { crossing: section.crossing } : {}), share: [section.a, section.b], from, to, wait: 0, inputs: [], rateText: "" };
+  const where = section.crossing ? `across ${routeName(items, from)}` : `${routeName(items, from)} to ${routeName(items, to)}`;
   const link = linkOf(items, linkKey);
   if (!link) {
     flags.push({ level: "break", leg: i, why: `${where}: no connector chosen (a gap). He stops at ${routeName(items, from)}.` });
@@ -299,11 +315,11 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
   }
   leg.link = link;
   const ends = [journey.places[section.route], journey.places[section.route + 1]];
-  if (!((link.from === ends[0] && link.to === ends[1]) || (link.from === ends[1] && link.to === ends[0]))) {
+  if (!section.crossing && !((link.from === ends[0] && link.to === ends[1]) || (link.from === ends[1] && link.to === ends[0]))) {
     flags.push({ level: "break", leg: i, why: `${where}: the connector chosen doesn't join them.` });
     return leg;
   }
-  leg.direction = link.from === ends[0] ? "from to" : "to from";
+  leg.direction = section.crossing || link.from === ends[0] ? "from to" : "to from";
   if (leg.direction === "to from" && linkKindAsRead(items, link.linkKind)?.direction === "one-way") {
     flags.push({ level: "warn", leg: i, why: `${where}: goes against the way the ${linkKindAsRead(items, link.linkKind)?.name ?? "connector"} runs.` });
   }

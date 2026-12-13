@@ -17,6 +17,7 @@ import { holderOf } from "./generic-items";
 import { linkOf, thingOf } from "./lookups";
 import type { InputValue, Source } from "./journeys";
 import { routeName } from "./routes";
+import { fieldsReadAs } from "./field-variables";
 import { applyModifiers, modifierWords, readModifier, type Modifier, type Op, type PlainNumber } from "./modifiers";
 import { worldSettings } from "./world-settings";
 
@@ -237,7 +238,7 @@ function connectorNumber(items: Item[], journey: Journey, link: Link, direction:
 // transport (this stretch's), what's moved, the connector's characteristics (this way first), the
 // model's default.
 export function inputValue(items: Item[], journey: Journey, link: Link, direction: "from to" | "to from", input: ModelInput, skip: string[] = []): InputValue | undefined {
-  const fields = readsOf(input);
+  const fields = fieldsReadAs(items, link.world, readsOf(input)); // and every field read as one of them (field-variables.ts)
   const transport = transportFor(items, journey, link);
   let parts: string | undefined;
   let field = fields[0];
@@ -333,7 +334,7 @@ export function offAtNode(items: Item[], journey: Journey, place: string): Featu
 // One input of a wait model at a node: the node, its item type, the trip, the transport, what's moved,
 // the place's characteristics (its own fields and its features'), the model's default.
 export function nodeInput(items: Item[], journey: Journey, place: string, off: FeaturesOff, input: ModelInput): InputValue | undefined {
-  const fields = readsOf(input);
+  const fields = fieldsReadAs(items, worldOfPlace(items, place), readsOf(input));
   const own = (journey.stops ?? []).find((s) => s.place === place);
   const kind = kindSettingsFor(items, journey, place);
   for (const [from, values] of [["node", own?.values], ["kind", kind?.values], ["trip", journey.values]] as const) {

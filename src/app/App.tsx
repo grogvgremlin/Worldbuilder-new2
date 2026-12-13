@@ -36,7 +36,8 @@ import { LinkScreen } from "./screens/world/LinkScreen";
 import { EventScreen } from "./screens/world/EventScreens";
 import { ModelScreen } from "./screens/world/model-screen";
 import { EventTemplateScreen } from "./screens/world/event-template-screen";
-import { ValueSuggestions } from "./screens/world/suggest-box";
+import { ValueSuggestions, VariableSuggestions } from "./screens/world/suggest-box";
+import { variableNames } from "../world/model-lines";
 import { valuesUsed } from "../world/suggestions";
 import { newFeature, worldOf } from "../world/world";
 import { WorldBar } from "./screens/world/Trail";
@@ -198,7 +199,10 @@ export function App({ data }: { data: AppData }) {
             )}
             {/* The values used for each field in the open world, offered in every value box (owner, 12 Dec). */}
             <ValueSuggestions.Provider value={(field) => valuesUsed(data.items, data.openWorld ?? "", field)}>
-              {render(screen, data, nav, draft, setDraft, refresh, openWorld)}
+              {/* And the names models read, for a field's variables (owner, 13 Dec). */}
+              <VariableSuggestions.Provider value={() => variableNames(data.items, data.openWorld ?? "")}>
+                {render(screen, data, nav, draft, setDraft, refresh, openWorld)}
+              </VariableSuggestions.Provider>
             </ValueSuggestions.Provider>
           </>
         )}

@@ -21,14 +21,15 @@ import type { FieldPackage } from "../../../items/items";
 import type { KnownField } from "../../../world/field-lists";
 import { addFields } from "../../../world/field-lists";
 import { ValueBox, asList } from "./text-box";
-import { SuggestInput } from "./suggest-box";
+import { SuggestInput, useVariableSuggestions } from "./suggest-box";
 
 // Everything a field can say; each place uses the parts it has.
-export type FieldShape = { name: string; about?: string; otherNames?: string[]; words?: string[]; choices?: string[]; byDirection?: boolean; measures?: boolean };
+export type FieldShape = { name: string; about?: string; otherNames?: string[]; words?: string[]; choices?: string[]; variables?: string[]; byDirection?: boolean; measures?: boolean };
 // Which extra parts to ask for here.
 type FieldAsks = { names?: boolean; eachWay?: boolean; measures?: boolean; value?: boolean; valueLabel?: string };
 
 const joined = (list?: string[]) => (list ?? []).join(", ");
+const FORMULA_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export function FieldPopup({ title, start, asks, value, valueHint, known, taken, onSave, onRemove, onClose }: {
   title: string;
@@ -47,6 +48,8 @@ export function FieldPopup({ title, start, asks, value, valueHint, known, taken,
   const [otherNames, setOtherNames] = useState(joined(start?.otherNames));
   const [words, setWords] = useState(joined(start?.words));
   const [choices, setChoices] = useState(joined(start?.choices));
+  const [variables, setVariables] = useState(joined(start?.variables));
+  const variableOptions = useVariableSuggestions()();
   const [byDirection, setByDirection] = useState(!!start?.byDirection);
   const [measures, setMeasures] = useState(!!start?.measures);
   const [val, setVal] = useState(value ?? "");
@@ -61,6 +64,7 @@ export function FieldPopup({ title, start, asks, value, valueHint, known, taken,
     setOtherNames(joined(f.otherNames));
     setWords(joined(f.words));
     setChoices(joined(f.choices));
+    setVariables(joined(f.variables));
     setByDirection(!!f.byDirection);
     setMeasures(!!f.measures);
   };
@@ -70,8 +74,13 @@ export function FieldPopup({ title, start, asks, value, valueHint, known, taken,
   const words_ = { otherNames: gather("otherNames"), words: gather("words"), choices: gather("choices") };
 
   const save = async () => {
-    if (!name.trim()) return setProblem("It needs a name.");
-    const field: FieldShape = { name: name.trim() };
+    // A name, a variable or both (owner, 13 Dec): with only a variable, it's shown by its first.
+    const vars = asList(variables);
+    if (!name.trim() && !vars) return setProblem("It needs a name, or a variable a model reads it as.");
+    const bad = (vars ?? []).filter((v) => !FORMULA_NAME.test(v));
+    if (bad.length) return setProblem(`${bad.join(", ")}: a variable is one word a formula can read (letters, digits and _).`);
+    const field: FieldShape = { name: name.trim() || vars![0] };
+    if (vars) field.variables = [...new Set(vars)];
     if (about.trim()) field.about = about.trim();
     if (asks.names !== false) {
       const o = asList(otherNames);
@@ -110,6 +119,8 @@ export function FieldPopup({ title, start, asks, value, valueHint, known, taken,
             <label className="popup-field"><span className="label">Words</span><SuggestInput className="field-box" value={words} setValue={setWords} placeholder="shallow, deep (or a number)" list options={words_.words} /></label>
           </>
         )}
+        {/* What a model reads it as (owner, 13 Dec: "another which is a model input, and autocomplete on that should bring up the model variables"). */}
+        <label className="popup-field"><span className="label">Feeds</span><SuggestInput className="field-box" value={variables} setValue={setVariables} placeholder="a model's variable: weariness, tiredness" list options={variableOptions} /></label>
         <label className="popup-field"><span className="label">Allowed values</span><SuggestInput className="field-box" value={choices} setValue={setChoices} placeholder="a, b, c (blank: anything)" list options={words_.choices} /></label>
         {asks.eachWay && <label className="choice"><input type="checkbox" checked={byDirection} onChange={() => setByDirection(!byDirection)} /> each way: a value for each direction (speed uphill and down)</label>}
         {asks.measures && !byDirection && <label className="choice"><input type="checkbox" checked={measures} onChange={() => setMeasures(!measures)} /> measures position: a place along it is measured by this (length, elevation)</label>}
@@ -142,6 +153,7 @@ export function fieldSummary(f: FieldShape): string {
     f.otherNames?.length ? `also ${f.otherNames.join(", ")}` : "",
     f.words?.length ? `words ${f.words.join(", ")}` : "",
     f.choices?.length ? `${f.choices.length} allowed value${f.choices.length === 1 ? "" : "s"}` : "",
+    f.variables?.length ? `feeds ${f.variables.join(", ")}` : "",
     f.byDirection ? "each way" : "",
     f.measures ? "measures position" : "",
   ].filter(Boolean).join(" · ");
@@ -184,7 +196,7 @@ export function FieldRows<F extends FieldShape>({ fields, set, asks, what, locke
     if (taken(n === "new" ? undefined : n).includes(f.name.toLowerCase())) return `There's a field called ${f.name} already.`;
     // Only the parts this place has are kept (a network type's field has no other names).
     const kept = { ...(n === "new" ? {} : fields[n]), ...f } as F;
-    for (const k of ["about", "otherNames", "words", "choices", "byDirection", "measures"] as const) if (!(k in f)) delete (kept as FieldShape)[k];
+    for (const k of ["about", "otherNames", "words", "choices", "variables", "byDirection", "measures"] as const) if (!(k in f)) delete (kept as FieldShape)[k];
     const next = n === "new" ? [...fields, kept] : fields.map((g, i) => (i === n ? kept : g));
     const from = n !== "new" && fields[n].name !== kept.name ? fields[n].name : undefined;
     if (values && saveWithValue && value !== undefined && value !== (n === "new" ? "" : values.get(fields[n].name).value)) return saveWithValue(next, from, kept.name, value);

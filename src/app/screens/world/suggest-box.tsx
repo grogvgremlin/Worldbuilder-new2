@@ -11,6 +11,9 @@ export type Suggestion = { label: string; note?: string };
 // The values used for a field in the open world (App provides it), for every value box.
 export const ValueSuggestions = createContext<(field: string) => string[]>(() => []);
 export const useValueSuggestions = () => useContext(ValueSuggestions);
+// The names a model can read in the open world (App provides it), for a field's variables (owner, 13 Dec).
+export const VariableSuggestions = createContext<() => Suggestion[]>(() => []);
+export const useVariableSuggestions = () => useContext(VariableSuggestions);
 
 // Where the part being typed starts and ends: the whole box, or (a list) the part between commas.
 function partAt(text: string, cursor: number, list: boolean): { from: number; to: number; typed: string; others: string[] } {

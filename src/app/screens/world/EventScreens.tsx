@@ -15,7 +15,8 @@ import type { Nav } from "../../App";
 import { newKey, thingsIn } from "../../../world/world";
 import { plainLinks } from "../../../world/links";
 import { workOutJourney, type JourneyResult } from "../../../world/journeys";
-import { eventsIn, modelsIn, newEvent } from "../../../world/models";
+import { eventsIn, modelsIn, newEvent, olderModelOf } from "../../../world/models";
+import { FlagIcon } from "./misfit-list";
 import { connectorsBetween, reversedRoute, routeFromRoad, routeName } from "../../../world/routes";
 import { timeWords } from "../../../world/journey-reading";
 import { KindSettings, NetworkSettings, NodeFold, PickField, StretchRow, sourceWords } from "./journey-settings";
@@ -46,7 +47,8 @@ export function EventList({ data, nav, world }: { data: AppData; nav: Nav; world
       <ul className="list kind-rows">
         {events.map((e) => {
           const j = e.journey ? effectiveJourney(data.items, e.journey) : undefined; // with its template's what moves
-          const result = e.journey ? workOutJourney(data.items, e.journey) : undefined;
+          const older = olderModelOf(data.items, world, e.journey); // red: a model in an older shape (13 Dec)
+          const result = e.journey && !older ? workOutJourney(data.items, e.journey) : undefined;
           const route = j && j.places.length ? `${nameOf(j.places[0])} → ${nameOf(j.places[j.places.length - 1])}` : "";
           const arrives = result?.end !== undefined ? `arrives ${timeWords(result, result.end)}` : j && j.places.length > 1 ? "arrival not known" : "";
           return (
@@ -54,7 +56,8 @@ export function EventList({ data, nav, world }: { data: AppData; nav: Nav; world
               <SwipeRow action="Remove" onAction={() => remove(e)}>
                 <button onClick={() => nav.open({ name: "event", key: e.key })}>
                   <span className="title"><span className="kind-lead">🧭</span>{e.name}</span>
-                  <span className="sub">{[j?.what ? nameOf(j.what) : "", route, arrives, e.summary].filter(Boolean).join(" · ") || "no journey yet"}</span>
+                  {older ? <span className="sub"><FlagIcon level="break" /> Uses {older.name}, saved in an older shape: remove the model and make it again (or remove this event)</span>
+                    : <span className="sub">{[j?.what ? nameOf(j.what) : "", route, arrives, e.summary].filter(Boolean).join(" · ") || "no journey yet"}</span>}
                 </button>
               </SwipeRow>
             </li>

@@ -8,6 +8,7 @@ import { newKey } from "./world";
 import { namesIn, readFormula } from "./formula";
 import { carriedFormulas } from "./carried";
 import { setupOfPackage } from "./model-setup";
+import { usesModel } from "./event-layers";
 
 // --- Making and finding ------------------------------------------------------------------------------
 
@@ -185,6 +186,19 @@ export const BUILT_IN: { name: string; about: string }[] = [
   { name: "t", about: "time since setting off" },
   { name: "length", about: "this stretch's length" },
 ];
+
+// A model saved in a shape no longer read (owner, 13 Dec: "if I can get into it and the erroring
+// thumbnails are flagged I'll delete them … Give it a red one"): an input whose `reads` is one name, from
+// before 10 Dec. Not converted (owner, 12 Dec): flagged red, to be removed and made again.
+export function olderShape(model: Model): string | undefined {
+  const old = model.inputs.find((i) => i.reads !== undefined && !Array.isArray(i.reads));
+  return old ? `${model.name} was saved in an older shape (its input ${old.name} reads one name, from before 10 Dec): remove it and make it again` : undefined;
+}
+
+// The first model an event uses that's in an older shape (olderShape), if any.
+export function olderModelOf(items: Item[], world: string, journey: WorldEvent["journey"]): Model | undefined {
+  return modelsIn(items, world).find((m) => olderShape(m) && usesModel(journey, m.key, items));
+}
 
 // What's wrong with a model: a formula that can't be read, a name it reads that isn't an input, an
 // input name that isn't a plain word.

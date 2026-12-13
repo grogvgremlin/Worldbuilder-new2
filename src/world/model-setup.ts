@@ -155,11 +155,13 @@ function mendSames(before: ModelSlot, after: ModelSlot): ModelSlot {
 
 // --- Working it out --------------------------------------------------------------------------------------
 
-type FindInput = (input: Model["inputs"][number]) => { value: number } | undefined;
+type FindInput = (input: Model["inputs"][number]) => { value: number; rework?: (since: number, along: number, state: Record<string, number>) => number | undefined } | undefined;
 // What a formula is worked out with, beyond its inputs: t, and length (moving) or wait (at a place).
 // `adjust`: what a feeder gives, adjusted by the modifiers where it's read (owner, 13 Dec: "a modelled input
 // calcd then adj"); `flat`: a flat value, with them (hand-set values are adjusted too, unless Fixed).
-export type SlotContext = { find: FindInput; t: number; length?: number; wait?: number; adjust?: (model: Model, value: number) => number; flat?: (input: ModelInput, value: number, fixed?: boolean) => number };
+// `since`, `along`, `carried`: how far along a stretch, and the running values, for a value read part way
+// (owner, 13 Dec: changes per time or distance, and what persists).
+export type SlotContext = { find: FindInput; t: number; length?: number; wait?: number; adjust?: (model: Model, value: number) => number; flat?: (input: ModelInput, value: number, fixed?: boolean) => number; since?: number; along?: number; carried?: Record<string, number> };
 
 // What a slot's names come to from its set-up: flat values, and each feeder's value (a carried one's as
 // carried, by its instance id; any other's formula worked out now). Names left to be found as before are
@@ -194,7 +196,7 @@ function slotResult(items: Item[], slots: Map<string, ModelSlot>, slot: ModelSlo
   const values: Record<string, number> = {};
   for (const input of model.inputs) {
     const found = ctx.find(input);
-    if (found) values[input.name] = found.value;
+    if (found) values[input.name] = found.rework?.(ctx.since ?? 0, ctx.along ?? 0, ctx.carried ?? {}) ?? found.value;
   }
   const env = { ...values, ...slotValues(items, slots, slot, state, ctx, depth), t: ctx.t, length: ctx.length ?? 0, wait: ctx.wait ?? 0 };
   const missing = namesIn(read.formula).filter((n) => env[n as keyof typeof env] === undefined);

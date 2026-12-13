@@ -601,6 +601,11 @@ export const KindField = z.strictObject({
   // What a model reads it as, as well as its name (owner, 13 Dec: "'weariness,tiredness' is a valid input and
   // a model which has either would pick it up"). field-variables.ts.
   variables: z.array(z.string()).optional(),
+  // How a feature's value of it changes a number (owner, 13 Dec): flat (absent), per unit of time or of
+  // distance; and whether the change persists after leaving (absent: as the value is: a carried value
+  // persists, any other doesn't). A value can say otherwise ("+1 per hour", "here only"). modifiers.ts.
+  per: z.enum(["time", "distance"]).optional(),
+  persists: z.boolean().optional(),
 });
 export type KindField = z.infer<typeof KindField>;
 

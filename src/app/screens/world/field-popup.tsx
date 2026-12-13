@@ -24,9 +24,11 @@ import { ValueBox, asList } from "./text-box";
 import { SuggestInput, useVariableSuggestions } from "./suggest-box";
 
 // Everything a field can say; each place uses the parts it has.
-export type FieldShape = { name: string; about?: string; otherNames?: string[]; words?: string[]; choices?: string[]; variables?: string[]; byDirection?: boolean; measures?: boolean };
+export type FieldShape = { name: string; about?: string; otherNames?: string[]; words?: string[]; choices?: string[]; variables?: string[]; per?: "time" | "distance"; persists?: boolean; byDirection?: boolean; measures?: boolean };
 // Which extra parts to ask for here.
-type FieldAsks = { names?: boolean; eachWay?: boolean; measures?: boolean; value?: boolean; valueLabel?: string };
+// `changes`: a feature's field, whose values change numbers (owner, 13 Dec): flat or per time or distance, and
+// whether the change persists.
+type FieldAsks = { names?: boolean; eachWay?: boolean; measures?: boolean; value?: boolean; valueLabel?: string; changes?: boolean };
 
 const joined = (list?: string[]) => (list ?? []).join(", ");
 const FORMULA_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -49,6 +51,8 @@ export function FieldPopup({ title, start, asks, value, valueHint, known, taken,
   const [words, setWords] = useState(joined(start?.words));
   const [choices, setChoices] = useState(joined(start?.choices));
   const [variables, setVariables] = useState(joined(start?.variables));
+  const [per, setPer] = useState(start?.per ?? "");
+  const [persists, setPersists] = useState(start?.persists === undefined ? "" : start.persists ? "yes" : "no");
   const variableOptions = useVariableSuggestions()();
   const [byDirection, setByDirection] = useState(!!start?.byDirection);
   const [measures, setMeasures] = useState(!!start?.measures);
@@ -81,6 +85,8 @@ export function FieldPopup({ title, start, asks, value, valueHint, known, taken,
     if (bad.length) return setProblem(`${bad.join(", ")}: a variable is one word a formula can read (letters, digits and _).`);
     const field: FieldShape = { name: name.trim() || vars![0] };
     if (vars) field.variables = [...new Set(vars)];
+    if (asks.changes && per) field.per = per as "time" | "distance";
+    if (asks.changes && persists) field.persists = persists === "yes";
     if (about.trim()) field.about = about.trim();
     if (asks.names !== false) {
       const o = asList(otherNames);
@@ -121,6 +127,26 @@ export function FieldPopup({ title, start, asks, value, valueHint, known, taken,
         )}
         {/* What a model reads it as (owner, 13 Dec: "another which is a model input, and autocomplete on that should bring up the model variables"). */}
         <label className="popup-field"><span className="label">Feeds</span><SuggestInput className="field-box" value={variables} setValue={setVariables} placeholder="a model's variable: weariness, tiredness" list options={variableOptions} /></label>
+        {asks.changes && (
+          <>
+            <label className="popup-field">
+              <span className="label">Changes</span>
+              <select className="field-box" value={per} onChange={(e) => setPer(e.target.value)}>
+                <option value="">once (flat)</option>
+                <option value="time">per unit of time</option>
+                <option value="distance">per unit of distance</option>
+              </select>
+            </label>
+            <label className="popup-field">
+              <span className="label">Lasts</span>
+              <select className="field-box" value={persists} onChange={(e) => setPersists(e.target.value)}>
+                <option value="">as the value does (a carried value persists)</option>
+                <option value="yes">persists after leaving</option>
+                <option value="no">here only</option>
+              </select>
+            </label>
+          </>
+        )}
         <label className="popup-field"><span className="label">Allowed values</span><SuggestInput className="field-box" value={choices} setValue={setChoices} placeholder="a, b, c (blank: anything)" list options={words_.choices} /></label>
         {asks.eachWay && <label className="choice"><input type="checkbox" checked={byDirection} onChange={() => setByDirection(!byDirection)} /> each way: a value for each direction (speed uphill and down)</label>}
         {asks.measures && !byDirection && <label className="choice"><input type="checkbox" checked={measures} onChange={() => setMeasures(!measures)} /> measures position: a place along it is measured by this (length, elevation)</label>}
@@ -154,6 +180,8 @@ export function fieldSummary(f: FieldShape): string {
     f.words?.length ? `words ${f.words.join(", ")}` : "",
     f.choices?.length ? `${f.choices.length} allowed value${f.choices.length === 1 ? "" : "s"}` : "",
     f.variables?.length ? `feeds ${f.variables.join(", ")}` : "",
+    f.per ? `per unit of ${f.per}` : "",
+    f.persists === true ? "persists" : f.persists === false ? "here only" : "",
     f.byDirection ? "each way" : "",
     f.measures ? "measures position" : "",
   ].filter(Boolean).join(" · ");
@@ -196,7 +224,7 @@ export function FieldRows<F extends FieldShape>({ fields, set, asks, what, locke
     if (taken(n === "new" ? undefined : n).includes(f.name.toLowerCase())) return `There's a field called ${f.name} already.`;
     // Only the parts this place has are kept (a network type's field has no other names).
     const kept = { ...(n === "new" ? {} : fields[n]), ...f } as F;
-    for (const k of ["about", "otherNames", "words", "choices", "variables", "byDirection", "measures"] as const) if (!(k in f)) delete (kept as FieldShape)[k];
+    for (const k of ["about", "otherNames", "words", "choices", "variables", "per", "persists", "byDirection", "measures"] as const) if (!(k in f)) delete (kept as FieldShape)[k];
     const next = n === "new" ? [...fields, kept] : fields.map((g, i) => (i === n ? kept : g));
     const from = n !== "new" && fields[n].name !== kept.name ? fields[n].name : undefined;
     if (values && saveWithValue && value !== undefined && value !== (n === "new" ? "" : values.get(fields[n].name).value)) return saveWithValue(next, from, kept.name, value);

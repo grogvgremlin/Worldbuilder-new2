@@ -30,10 +30,9 @@ import { worldSettings } from "../../../world/world-settings";
 import { groupOutlines, treeOutlines, type Outline } from "../../../world/outlines";
 import { colourOf } from "./area-colours";
 import { OverlayList, OverlayMenu, type OverlayRow, type OverlaySet } from "./overlays";
-import { itemsWithMisfits, flagsIn, knownAs, refusal, takesText, tickWithFlavours, withLinkFlavours } from "../../../world/kinds";
+import { itemsWithMisfits, flagsIn, knownAs, refusal, tickWithFlavours, withLinkFlavours } from "../../../world/kinds";
 import { containerOf } from "../../../world/containers";
-import { thingKindsIn, shownAs } from "../../../world/world";
-import type { AppData } from "../../app-data";
+import { shownAs } from "../../../world/world";
 import { FlagButtons, MisfitList, type FlagView } from "./misfit-list";
 import { iconOf, lookOf as iconLookOf } from "../../../world/kinds";
 import { DragThumb } from "./board";
@@ -53,28 +52,6 @@ import { alongLinks, linkStyle, linkTitle, plainLinks } from "../../../world/lin
 import { isLoose, isNetwork } from "../../../world/views";
 import { sittersOffStretch, sittersOnStretch } from "../../../world/positions";
 import { alongName, alongParts, isAlongKey } from "../../../world/along";
-
-const SITTERS_SET = "sitters";
-const THUMBS_SET = "sitter-thumbs";
-// Several trees: a row per tree switches off the layers drawn in it (owner, 6 Dec: "turn layers off by tree").
-const TREE_LAYERS_SET = "tree-layers";
-const treeLayerRowId = (tree: string) => `tree-layers|${tree}`;
-
-// How far Explode spreads a view: enough that each stretch's dots and names fit between its boxes, and
-// never less than half again.
-function explodeFactor(items: Item[], world: string, boxes: Box[], sitters: boolean): number {
-  const at = new Map(boxes.map((b) => [b.key, b]));
-  let factor = 1.6;
-  for (const l of plainLinks(items, world)) {
-    const a = at.get(l.from);
-    const b = at.get(l.to);
-    if (!a || !b) continue;
-    const have = Math.hypot(a.x - b.x, a.y - b.y) || 1;
-    const dots = sitters && (l.partOf?.length || l.asThing || l.along?.length) ? sittersOnStretch(items, world, l).length : 0;
-    factor = Math.max(factor, (NODE_W + 40 + dots * 90) / have);
-  }
-  return Math.min(factor, 5);
-}
 import { selectedLook } from "./selected-look";
 import { DOUBLE_TAP_MS, swallowNextClick, tapSlop } from "./gestures";
 import { DiagramList } from "./diagram-list";
@@ -83,11 +60,17 @@ import { SplitPopup } from "./split-popup";
 import { endRoutePick, keepPicked, routePickFor, startRoutePick, takeRouteToShow } from "./route-pick";
 import { routeFromLinks, routeFromPlaces } from "../../../world/routes";
 import { thingOf, linkOf, itemName } from "../../../world/lookups";
+import { explodeFactor, nearest, outlineId, clip, distance, middle, clamp, FINGER, TAB_H, type Point, type View } from "./diagram-helpers";
+import { frameBorder, FrameInfo, GroupLookMenu } from "./group-frame-parts";
+
+const SITTERS_SET = "sitters";
+const THUMBS_SET = "sitter-thumbs";
+// Several trees: a row per tree switches off the layers drawn in it (owner, 6 Dec: "turn layers off by tree").
+const TREE_LAYERS_SET = "tree-layers";
+const treeLayerRowId = (tree: string) => `tree-layers|${tree}`;
 
 
 type DragMode = "arrange" | "inside" | "join";
-type View = { k: number; tx: number; ty: number };
-type Point = { x: number; y: number };
 type Gesture =
   | { kind: "pan"; start: Point; from: View; moved: boolean }
   | { kind: "box"; key: string; start: Point; moved: boolean; press?: number }
@@ -1872,84 +1855,4 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
       <div className="local-diagram-main">{body}</div>
     </div>
   );
-}
-
-// How groups are drawn here (owner, 30 Nov: "just a diagram view option"): starts from each group's
-// own setting (its card, Diagram settings); changed here, for this view only, until put back.
-// A frame's border from its group kind (owner, 1 Dec: border options in the template).
-function frameBorder(look: GroupLook): { stroke?: string; strokeDasharray: string } {
-  return { stroke: look.borderColour, strokeDasharray: look.borderLine === "solid" ? "none" : look.borderLine === "dotted" ? "2 4" : "6 4" };
-}
-
-// A group's name tab tapped (owner, 1 Dec): what it is and how it's drawn, from its card, with this
-// frame's own switches for the view.
-function FrameInfo({ data, group, look, onChange, onOpen, onClose }: { data: AppData; group: Thing; look: GroupLook; onChange: (patch: Partial<GroupLook>) => void; onOpen: () => void; onClose: () => void }) {
-  const world = group.world;
-  const kind = containerOf(data.items, world, group.key).kinds[0];
-  const kindName = linkKindsOf(data.items, world).find((k) => k.key === kind)?.name;
-  const itemKinds = group.kinds.map((k) => thingKindsIn(data.items, world).find((t) => t.key === k)?.name ?? k).join(", ");
-  return (
-    <div className="frame-info">
-      <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
-      <div className="title">{group.name} <span className="sub">· {itemKinds}{kindName ? ` · group by "${kindName}"` : ""}</span> <button className="link" onClick={onOpen}>Open card</button></div>
-      {kind && <div className="sub">Takes {takesText(data.items, world, kind, "from")}</div>}
-      <div className="frame-switches">
-        <nav className="segments small">
-          <button className={look.trees ? "on" : ""} onClick={() => onChange({ trees: true })}>As trees</button>
-          <button className={!look.trees ? "on" : ""} onClick={() => onChange({ trees: false })}>As items</button>
-        </nav>
-        <label className="choice"><input type="checkbox" checked={look.repeatLines} onChange={() => onChange({ repeatLines: !look.repeatLines })} /> Ring copies</label>
-        <label className="choice"><input type="checkbox" checked={look.nestedLines} onChange={() => onChange({ nestedLines: !look.nestedLines })} /> Highlight groups</label>
-      </div>
-    </div>
-  );
-}
-
-function GroupLookMenu({ look, changed, onChange, onReset, onClose }: { look: GroupLook; changed: boolean; onChange: (patch: Partial<GroupLook>) => void; onReset: () => void; onClose: () => void }) {
-  return (
-    <>
-      <div className="menu-catcher" onClick={onClose} />
-      <div className="filter-panel view-choices">
-        <label className="choice"><input type="checkbox" checked={look.repeatLines} onChange={() => onChange({ repeatLines: !look.repeatLines })} /> Ring an item's copies</label>
-        <label className="choice"><input type="checkbox" checked={look.nestedLines} onChange={() => onChange({ nestedLines: !look.nestedLines })} /> Highlight groups</label>
-        <p className="sub">{changed ? "Changed for this view." : "Each group's own setting (its group kind's Formatting)."}</p>
-        {changed && <button className="link" onClick={onReset}>Back to each group's own setting</button>}
-      </div>
-    </>
-  );
-}
-
-// Within reach of a finger: the nearest box (or tab) whose edge is within `slack` of the point.
-function nearest(rects: { key: string; x: number; y: number; w: number; h: number }[], p: Point, slack: number): { key: string } | undefined {
-  let best: { key: string; d: number } | undefined;
-  for (const r of rects) {
-    const dx = Math.max(r.x - p.x, 0, p.x - (r.x + r.w));
-    const dy = Math.max(r.y - p.y, 0, p.y - (r.y + r.h));
-    const d = Math.hypot(dx, dy);
-    if (d <= slack && (!best || d < best.d)) best = { key: r.key, d };
-  }
-  return best;
-}
-
-const FINGER = 16; // screen px a touch may land off a box and still take it
-const TAB_H = 26; // a group's name tab
-
-function outlineId(o: Outline): string {
-  return `${o.by}|${o.tree ?? ""}|${o.thing.key}`;
-}
-
-function clip(text: string, most: number): string {
-  return [...text].length > most ? [...text].slice(0, most - 1).join("") + "…" : text;
-}
-
-function distance(a: Point, b: Point): number {
-  return Math.hypot(a.x - b.x, a.y - b.y);
-}
-
-function middle(a: Point, b: Point): Point {
-  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
-}
-
-function clamp(n: number, low: number, high: number): number {
-  return Math.min(high, Math.max(low, n));
 }

@@ -12,12 +12,12 @@ import type { Item, Link, LinkKind, Thing } from "../../../items/items";
 import { addLinksTo, containersFitting, containLinksIn, holdsAll, linkKindStyle, linkStyle, linkTitle, removeLink, swapEnds, type LinkStyle } from "../../../world/links";
 import type { Nav } from "../../App";
 import { whenMade } from "./pending";
-import { thingKindsIn } from "../../../world/world";
+import { linksIn, thingKindsIn, thingsIn } from "../../../world/world";
 import { useState } from "react";
 import type { OverlayRow, OverlaySet } from "./overlays";
 import type { AppData } from "../../app-data";
 import { directionOf, hasKind, linkKindTree } from "../../../world/kinds";
-import { linkOf } from "../../../world/lookups";
+import { linkOf, rememberedFor } from "../../../world/lookups";
 
 type Point = { x: number; y: number };
 type LinkLine = { link: Link; a: Point; b: Point; style: LinkStyle; via?: boolean; bow?: Point; curve: number };
@@ -345,13 +345,17 @@ type BandPiece = { a: Point; b: Point; control: Point; offset: number; half: num
 type ContainerBand = { container: Thing; colour: string; links: BandPiece[] };
 
 // The world items that links are part of, in name order.
+// Remembered per list of items (large worlds, 13 Dec), frozen as shared.
 export function linkContainersIn(items: Item[], world: string): Thing[] {
-  const wholes = new Set(items.filter((i): i is Link => i.kind === "link" && i.world === world && !!i.partOf).flatMap((l) => l.partOf!));
-  return items.filter((i): i is Thing => i.kind === "thing" && wholes.has(i.key)).sort((a, b) => a.name.localeCompare(b.name));
+  return rememberedFor(items, `link containers|${world}`, () => {
+    const wholes = new Set(linksIn(items, world).filter((l) => !!l.partOf).flatMap((l) => l.partOf!));
+    return Object.freeze(thingsIn(items, world).filter((t) => wholes.has(t.key)).sort((a, b) => a.name.localeCompare(b.name))) as Thing[];
+  });
 }
 
 function containerColour(items: Item[], world: string, container: Thing): string {
-  return container.colour ?? CONTAINER_COLOURS[Math.max(0, linkContainersIn(items, world).findIndex((r) => r.key === container.key)) % CONTAINER_COLOURS.length];
+  const place = rememberedFor(items, `link container places|${world}`, () => new Map(linkContainersIn(items, world).map((r, n) => [r.key, n])));
+  return container.colour ?? CONTAINER_COLOURS[(place.get(container.key) ?? 0) % CONTAINER_COLOURS.length];
 }
 
 export function linkContainerSet(items: Item[], world: string, on: boolean, isOn: (container: string) => boolean): OverlaySet {

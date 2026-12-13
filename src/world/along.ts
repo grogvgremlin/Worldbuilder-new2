@@ -9,6 +9,7 @@
 
 import { featureAsRead } from "./feature-flavours";
 import type { AlongEntry, Feature, Item, Link, LinkValue, Thing } from "../items/items";
+import { linkOf, rememberedFor, thingOf } from "./lookups";
 
 const PREFIX = "along:";
 
@@ -32,12 +33,17 @@ export function alongParts(key: string): { holder: string; id: string } | undefi
 // Where entries for a connector, road or stretch item are kept: a stretch's item keeps them on the
 // link it stands for; anything else keeps its own.
 export function alongHolder(items: Item[], key: string): string {
-  const stood = items.find((i): i is Link => i.kind === "link" && i.asThing === key);
-  return stood ? stood.key : key;
+  // Links by the item they stand for, once per list of items (large worlds, 13 Dec).
+  const stands = rememberedFor(items, "links by what they stand for", () => {
+    const out = new Map<string, string>();
+    for (const i of items) if (i.kind === "link" && i.asThing && !out.has(i.asThing)) out.set(i.asThing, i.key);
+    return out;
+  });
+  return stands.get(key) ?? key;
 }
 
 function holderOf(items: Item[], key: string): Link | Thing | undefined {
-  return items.find((i): i is Link | Thing => (i.kind === "link" || i.kind === "thing") && i.key === key);
+  return linkOf(items, key) ?? thingOf(items, key);
 }
 
 // The entries along a connector, road or stretch item.

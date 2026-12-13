@@ -17,7 +17,7 @@ import { linkKindsIn, linksIn, thingsIn } from "./world";
 import { effectiveMembers, isOnlyAGroup } from "./groups";
 import { childrenOf, isInScope, looseItems, topPlaces } from "./places";
 import type { Flag } from "./positions";
-import { itemName } from "./lookups";
+import { itemName, rememberedFor } from "./lookups";
 
 // The Loose view (owner, 1 Dec: "a blank sandbox to build items in before I have any connectors or
 // groups"): every loose item (in no tree, group or network, holding no links), and new ones made there.
@@ -79,6 +79,11 @@ export function networkItems(items: Item[], world: string, kind: string | string
 //   - "group" (keys: the groups): items a group kind takes as a member, in none of the groups and not
 //     one of them.
 export function outOfScope(items: Item[], world: string, view: "tree" | "network" | "group", keys: string[], workspace: string[] = []): Thing[] {
+  // Once per list of items and view (large worlds, 13 Dec).
+  return rememberedFor(items, `out of scope|${world}|${view}|${keys.join(",")}|${workspace.join(",")}`, () => Object.freeze(outOfScopeWorkedOut(items, world, view, keys, workspace)) as Thing[]);
+}
+
+function outOfScopeWorkedOut(items: Item[], world: string, view: "tree" | "network" | "group", keys: string[], workspace: string[]): Thing[] {
   const takes = (t: Thing): boolean => {
     // Several trees shown (owner, 6 Dec): one of them would take it, and none of them holds it.
     if (view === "tree") return keys.some((k) => fitsTree(items, world, k, t.key)) && !keys.some((k) => isInScope(items, world, t.key, k));

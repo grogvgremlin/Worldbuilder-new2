@@ -1267,15 +1267,10 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
       const points = sittersOnStretch(data.items, world, l.link);
       for (const x of points) if (!ranges.has(x.place)) addMark(l.link.key, x.place, x.share, x.share === undefined);
       // Ranges (owner, 13 Dec: "two dots, start and end, with a body in the middle"); one whose ends aren't
-      // known is drawn as a point where it starts, hollow when that isn't known either.
+      // known isn't drawn ("If it's over the whole connection then don't draw it").
       for (const key of ranges) {
         const span = spanOnStretch(data.items, world, l.link, key);
-        if (span === null) continue;
-        if (span === undefined) {
-          const at = points.find((x) => x.place === key);
-          if (at) addMark(l.link.key, key, at.share, true);
-          continue;
-        }
+        if (!span) continue;
         if (hidden.includes(key)) {
           if (!hiddenHere.includes(key)) hiddenHere.push(key);
           continue;

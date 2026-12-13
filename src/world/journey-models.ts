@@ -180,6 +180,17 @@ export function boundModel(items: Item[], journey: Journey, reader: string, vari
   return givers.find((m) => m.key === chosen) ?? givers[0];
 }
 
+// What the travel models in a world give, by name (speed, pace): read by a carried value slice by slice.
+export function travelOutputsIn(items: Item[], world: string): string[] {
+  return [...new Set(items.filter((i): i is Model => i.kind === "model" && i.world === world && (i.measure === "length" || i.measure === "places")).map(outputOf).filter(Boolean))];
+}
+
+// The model on the list whose output, by name, a carried value reads slice by slice (a travel model's
+// speed, or whatever it names it).
+function sliceGiver(pool: Model[], name: string): Model | undefined {
+  return pool.find((m) => (m.measure === "length" || m.measure === "places") && outputOf(m) === name);
+}
+
 // One link in the journey's wiring: a reader, a variable it reads, and the model giving it (if any), with
 // the others on the list that could, and those in the world not on the list.
 export type Wire = { reader: string; readerName: string; variable: string; model?: Model; choices: Model[]; potential: Model[]; depth: number };
@@ -192,7 +203,9 @@ export function journeyWiring(items: Item[], world: string, journey: Journey, mo
   const out: Wire[] = [];
   const seen = new Set<string>();
   const wire = (reader: string, readerName: string, variable: string, depth: number) => {
-    const model = boundModel(items, journey, reader, variable, pool);
+    // A carried value may read what the slice gives (owner, 13 Dec: "a carried value can read the slice's
+    // output"): a model on the list giving that name, read slice by slice, not carried.
+    const model = boundModel(items, journey, reader, variable, pool) ?? (modelOf(items, reader)?.measure === "carried" ? sliceGiver(pool, variable) : undefined);
     const choices = pool.filter((m) => variableOf(m) === variable);
     const potential = all.filter((m) => variableOf(m) === variable && !choices.includes(m)).sort((a, b) => a.name.localeCompare(b.name));
     out.push({ reader, readerName, variable, model, choices, potential, depth });

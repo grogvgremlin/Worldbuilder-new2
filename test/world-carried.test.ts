@@ -89,7 +89,52 @@ describe("carried values", () => {
   it("a carried model's own checks", () => {
     const w = world();
     const m: Model = { ...newModel(w.items, W, "X"), measure: "carried", rate: "gold" , inputs: [] };
-    expect(modelProblems(m)).toEqual(["Give the value a name (weariness, money): other models read it by that name.", "A formula reads gold, which isn't an input or a carried value: add it below."]);
+    expect(modelProblems(m)).toEqual(["Give the value a name (weariness, money): other models read it by that name.", "A formula reads gold, which isn't an input, a carried value or what a travel model gives: add it below."]);
     expect(modelProblems({ ...m, carries: "money", rate: "-money / 10 + weariness" }, ["weariness"])).toEqual([]);
+  });
+});
+
+// Owner, 13 Dec: "a carried value can read the slice's output - I don't want to limit this to speed".
+// Each slice: the speed from weariness at its start, then weariness changed over it reading that speed.
+describe("a carried value reads what the slice gives", () => {
+  const tiringWithSpeed = (w: ReturnType<typeof world>, rate: string, extra: Partial<Model> = {}) => {
+    w.items = w.items.map((i) => (i.key === WEARY(w) ? { ...(i as Model), rate, ...extra } : i));
+  };
+
+  it("weariness grows with speed, which weariness slows: w = 10(1 − e^−t/10), 100(1 − e^−t/10) = 40", () => {
+    const w = world();
+    tiringWithSpeed(w, "speed / 10");
+    const result = workOutJourney(w.items, w.journey("Speed, slowed by weariness"));
+    expect(result.flags.filter((f) => f.level !== "info")).toEqual([]);
+    const t = -10 * Math.log(0.6);
+    expect(result.end).toBeCloseTo(t, 1);
+    expect(result.carried.end![WEARY(w)]).toBeCloseTo(4, 1);
+  });
+
+  it("reads the output by its own name, not only speed", () => {
+    const w = world();
+    const speed = w.model("Speed, slowed by weariness");
+    w.items = w.items.map((i) => (i.key === speed ? { ...(i as Model), output: "pace" } : i));
+    tiringWithSpeed(w, "pace / 10");
+    const result = workOutJourney(w.items, w.journey("Speed, slowed by weariness"));
+    expect(result.flags.filter((f) => f.level !== "info")).toEqual([]);
+    expect(result.end).toBeCloseTo(-10 * Math.log(0.6), 1);
+  });
+
+  it("standing still, the speed reads 0 while waiting", () => {
+    const w = world();
+    tiringWithSpeed(w, "speed / 10", { waiting: "1 + speed" });
+    const result = workOutJourney(w.items, w.journey("Speed, slowed by weariness", { stops: [{ place: key("hof"), wait: "2" }] }));
+    const hof = result.carried.at.find((a) => a.place === key("hof"))!;
+    expect(hof.left![WEARY(w)] - hof.arrived![WEARY(w)]).toBeCloseTo(2, 2);
+  });
+});
+
+describe("the model card on a carried value reading the slice", () => {
+  it("speed is known to a carried value when a travel model gives it; not to a travel model", () => {
+    const w = world();
+    const weary = { ...(w.items.find((i) => i.key === WEARY(w)) as Model), rate: "speed / 10" };
+    expect(modelProblems(weary, [], ["speed"])).toEqual([]);
+    expect(modelProblems(weary, [], []).join()).toMatch(/reads speed, which isn't an input, a carried value or what a travel model gives/);
   });
 });

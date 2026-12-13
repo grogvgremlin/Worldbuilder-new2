@@ -33,4 +33,10 @@ describe("dropped from the World", () => {
     expect(ItemSchema.safeParse(event(true)).success).toBe(false);
     expect(ItemSchema.safeParse(event(false)).success).toBe(false);
   });
+
+  it("an input's reads as plain text, from before reads took several (10 Dec): a list only", () => {
+    const model = (reads: unknown) => ({ key: `${W}.model.speed`, kind: "model", world: W, name: "Speed", measure: "length", rate: "pace", inputs: [{ name: "pace", reads }] });
+    expect(ItemSchema.safeParse(model(["speed", "walking pace"])).success).toBe(true);
+    expect(ItemSchema.safeParse(model("speed")).success).toBe(false);
+  });
 });

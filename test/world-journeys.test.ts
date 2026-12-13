@@ -3,7 +3,7 @@
 // Streissen 25 mi (40 in all), setting off at day 0; the arrival table of §5; the input order of §7;
 // sections worked out in route order, carrying time forward (§6).
 import { describe, expect, it } from "vitest";
-import { ModelInput, type Item, type Journey, type Model, type Thing } from "../src/items/items";
+import { type Item, type Journey, type Model, type Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
 import { workOutJourney } from "../src/world/journeys";
@@ -140,11 +140,6 @@ describe("where each value comes from (§7)", () => {
     expect(workOutJourney(w.items, { ...w.journey("Speed"), model: own.key }).legs[0].inputs.find((v) => v.input === "pace")).toMatchObject({ from: "moved", field: "walking pace" });
     w.items = w.items.map((i) => (i.key === key("bob") ? { ...(i as Thing), fields: [{ field: "Walking pace", value: "10" }, { field: "moving pace", value: "5" }] } : i));
     expect(arrivals(w.items, { ...w.journey("Speed"), model: own.key })).toEqual([2, 3, 8]);
-    // As first written, one name: through the schema, and as saved before (not upgraded on loading).
-    expect(ModelInput.parse({ name: "pace", reads: "travel speed" }).reads).toEqual(["travel speed"]);
-    const saved = { ...own, inputs: [{ name: "pace", reads: "walking pace" as unknown as string[] }] };
-    w.items = [...w.items.filter((i) => i.key !== own.key), saved];
-    expect(arrivals(w.items, { ...w.journey("Speed"), model: own.key })).toEqual([1, 1.5, 4]);
   });
 
   it("a stretch can have its own model (horse from Kleindorf), carrying time forward", () => {

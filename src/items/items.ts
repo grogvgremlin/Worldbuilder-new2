@@ -648,11 +648,6 @@ export const ThingKind = z.strictObject({
   presets: z.array(z.strictObject({ name: z.string(), values: z.array(z.lazy(() => ThingField)), rows: z.array(z.string()).optional() })).optional(),
   // Inherited fields hidden here, as "of|field" (owner, 6 Dec: "drop or hide fields that don't apply").
   fieldsHidden: z.array(z.string()).optional(),
-  // For journeys (owner, 10 Dec: "items should have a box which is 'Transport Type' … a 'can move'
-  // option"): what may be chosen to move, and what it is as a transport (cart, barge). Its items and
-  // flavours take it unless they say otherwise. movers.ts.
-  canMove: z.boolean().optional(),
-  transportType: z.string().optional(),
   // Tucked away in Kinds (owner, 11 Dec: "a flag on the template to be able to hide certain ones -
   // mainly … generic parents"): left out of the lists and board unless asked; its flavours still show.
   tucked: z.boolean().optional(),
@@ -872,11 +867,6 @@ export const Thing = z.strictObject({
   // `of` a feature (and `copy` a named second copy): a field added to that feature here only.
   fieldDefs: z.array(z.lazy(() => OwnFieldDef)).optional(),
   fieldsHidden: z.array(z.string()).optional(), // its templates' fields hidden here, as "of|field" (owner, 6 Dec)
-  // For journeys (owner, 10 Dec: "items should have a box which is 'Transport Type' … a 'can move'
-  // option"): what may be chosen to move, and what it is as a transport (cart, barge). An item's own
-  // wins; absent, its templates' (nearest first). movers.ts.
-  canMove: z.boolean().optional(),
-  transportType: z.string().optional(),
   along: z.array(AlongEntry).optional(), // a road's item: what sits along it, not an item (owner, 7 Dec)
   // Stub features (owner, 7 Dec: "'Stub Features' by name also works for items"): a feature by its name
   // only ("Old well"), with no fields or values ("what's the point"); flagged until made an item.

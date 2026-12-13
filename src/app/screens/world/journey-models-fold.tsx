@@ -11,7 +11,6 @@ import { useState } from "react";
 import type { Item, Journey, Model, ModelSlot } from "../../../items/items";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
-import type { Choice } from "../../../world/movers";
 import { type JourneyResult } from "../../../world/journeys";
 import { addReadyMadeModels, missingReadyMade, modelsIn } from "../../../world/models";
 import { bindJourneyModel, groupOrder, HOW_FAST, JOURNEY, journeyModelKeys, modelGroups, PACKAGES, WAIT, type Wire } from "../../../world/journey-models";
@@ -20,7 +19,7 @@ import { differsHere, effectiveJourney, linkedToPackage, ownPatch, samePackages,
 import { newKey } from "../../../world/world";
 import { worldSettings } from "../../../world/world-settings";
 import { SetupBox } from "./setup-box";
-import { PickField, Sub, ValueBoxes } from "./journey-settings";
+import { PickField, Sub, ValueBoxes, type Choice } from "./journey-settings";
 import { Locked } from "./card-edit";
 import { SliceField } from "./slice-field";
 import { sliceWords, slicingFor } from "../../../world/slices";

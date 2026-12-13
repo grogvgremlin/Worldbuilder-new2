@@ -832,6 +832,9 @@ export const LinkKind = z.strictObject({
   // jetty, a wharf), with the one taken unless a connector chooses (absent: none).
   connectorFeatures: z.array(z.string()).optional(),
   joinsAt: z.strictObject({ features: z.array(z.string()), default: z.string().optional() }).optional(),
+  // Places with a size reached by it are crossed as this network type (owner, 13 Dec: "treat nodes with size
+  // like this network type … with a drop down of possible ones"); absent: as itself. crossings.ts.
+  crossedAs: z.string().optional(),
 });
 export type LinkKind = z.infer<typeof LinkKind>;
 
@@ -866,6 +869,9 @@ export const Thing = z.strictObject({
   kind: z.literal("thing"),
   world: z.string(),
   kinds: z.array(z.string()), // thing-kind keys; several allowed (Nuln: settlement + polity)
+  // With a size, crossed as this network type (owner, 13 Dec: "overridden by item card"); absent: as the
+  // network it's reached by says. crossings.ts.
+  crossedAs: z.string().optional(),
   icon: z.string().optional(), // overrides its kind's icon
   look: IconLook.omit({ symbol: true }).optional(), // overrides its kind's mark
   colour: z.string().optional(), // its outline on the Diagram ("#2f6f8f"); blank: by depth
@@ -1136,7 +1142,7 @@ export const Journey = z.strictObject({
   // A stretch's own: a model, a transport, values, and features switched off for this journey (owner,
   // 9 Dec: "switch off features for the purposes of the journey - eg the rest house on the road"), or
   // all of them (10 Dec); `split`: broken at what sits on it (owner, 10 Dec), each becoming a node.
-  stretches: z.array(z.strictObject({ link: z.string(), model: z.string().optional(), setup: ModelSlot.optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), split: z.enum(["yes", "no"]).optional(), noSplitAt: z.array(z.string()).optional() })).optional(),
+  stretches: z.array(z.strictObject({ link: z.string(), model: z.string().optional(), setup: ModelSlot.optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), split: z.enum(["yes", "no"]).optional(), noSplitAt: z.array(z.string()).optional(), crossedAs: z.string().optional() })).optional(), // crossedAs: a crossing's network type (crossings.ts)
   splitAll: z.boolean().optional(), // every connector broken at what sits on it
   // Whether the features' modifiers change what each model gives (owner, 13 Dec: "Models, packages and
   // templates get a tick to apply output modifiers"): set here, it overrides each model's own tick.

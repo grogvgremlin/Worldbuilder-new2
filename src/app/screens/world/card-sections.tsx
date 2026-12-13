@@ -9,9 +9,11 @@
 //     connect it to, several at once).
 // Only the controls for what's chosen show. Long lists are searched, not scrolled (big worlds).
 // Design: design/world-structure.md §3–4. Core: src/world/containers.ts, places.ts, groups.ts, links.ts.
+import { crossedAs, sizeOf } from "../../../world/crossings";
 import { useState, type ReactNode } from "react";
 import type { Item, Link, Thing } from "../../../items/items";
-import { thingsIn } from "../../../world/world";
+import { linkKindsIn, linksIn, thingsIn } from "../../../world/world";
+import { Locked } from "./card-edit";
 import { childrenOf, isInScope, pathOf, removeFromScope, setParent } from "../../../world/places";
 import { containerOf, CONTAINER_WORDS, heldUnder, setContainer, type ContainerType } from "../../../world/containers";
 import { addToGroup, regroup, broughtByGroupIn, broughtNow, broughtOptions, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupsIn, groupsWithMember, membersOf, removeFromGroup, setBrings, type Brings, type Membership } from "../../../world/groups";
@@ -505,6 +507,41 @@ export function WhereItSits({ data, nav, thing, editing, save }: Part) {
   );
 }
 
+// With a size, which network type a journey passing through crosses it as (owner, 13 Dec: "Nodes could also
+// be given a network type option when they get given a size … overridden by item card"). Shown for an item
+// a connector reaches; blank: as the network it's reached by says.
+function CrossedAsField({ data, thing, editing, save }: Pick<Part, "data" | "thing" | "editing" | "save">) {
+  const networks = linkKindsIn(data.items, thing.world).filter((k) => k.hierarchy === "none");
+  const reachedBy = linksIn(data.items, thing.world).filter((l) => (l.from === thing.key || l.to === thing.key) && networks.some((k) => k.key === l.linkKind));
+  if (!reachedBy.length) return null;
+  const sizes = [...new Map(reachedBy.map((l) => [l.linkKind, l])).values()].map((l) => {
+    const as = crossedAs(data.items, undefined, thing.key, l).networkType;
+    const size = sizeOf(data.items, thing.key, as);
+    return { by: l.linkKind, as, size };
+  });
+  const name = (k: string) => networks.find((x) => x.key === k)?.name ?? "?";
+  const sized = sizes.filter((s) => s.size);
+  return (
+    <div className="holds-block">
+      <div className="sub field-group">With a size</div>
+      <p className="sub">
+        {sized.length
+          ? sized.map((s) => `Reached by ${name(s.by)}: ${s.size!.field} ${s.size!.value}, crossed as ${name(s.as)}`).join(" · ")
+          : "No size: a point (give it a length, or the field its networks measure by, and a journey passing through crosses it)."}
+      </p>
+      <Locked editing={editing}>
+        <div className="field">
+          <span className="label">Crossed as</span>
+          <select value={thing.crossedAs ?? ""} onChange={(e) => save(data.items.map((i) => (i.key === thing.key && i.kind === "thing" ? (e.target.value ? { ...i, crossedAs: e.target.value } : (({ crossedAs: _, ...rest }) => rest)(i)) : i)) as Item[])}>
+            <option value="">(as the network it's reached by says)</option>
+            {networks.map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
+          </select>
+        </div>
+      </Locked>
+    </div>
+  );
+}
+
 // Where it is in one tree; editing, Move (then where) or Take out.
 function InTree({ data, nav, thing, editing, save, display, tree }: Part & { display: Display; tree: string }) {
   const [moving, setMoving] = useState(false);
@@ -676,6 +713,7 @@ export function NetworksSection({ data, nav, thing, editing, save }: Part) {
         </div>
       ))}
       {rows.length === 0 && <p className="sub">On no network yet.</p>}
+      <CrossedAsField data={data} thing={thing} editing={editing} save={save} />
       {editing && !type && <SitOnForm data={data} thing={thing} save={save} />}
       {editing && !type && usable.length > 0 && <PickOne choices={usable.map((k) => ({ key: k.key, name: k.name }))} onPick={setType} empty="Add to network…" />}
       {editing && chosen && (

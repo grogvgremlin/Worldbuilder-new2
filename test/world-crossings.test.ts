@@ -3,13 +3,14 @@
 // the field its connectors measure by ("1 is fine"). Journeys end at the edge for now; a place without a
 // size is a point. Build log "13 Dec: size on items and places (agreed)".
 import { describe, expect, it } from "vitest";
-import type { Feature, Item, Journey, Thing } from "../src/items/items";
+import type { Feature, Item, Journey, LinkKind, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
 import { workOutJourney } from "../src/world/journeys";
 import { addReadyMadeModels, modelsIn } from "../src/world/models";
 import { activateFeature, setFeatureValue } from "../src/world/features";
-import { crossingKey } from "../src/world/crossings";
+import { crossedAs, crossingKey } from "../src/world/crossings";
+import { linkOf } from "../src/world/lookups";
 
 const W = "mine";
 const key = (name: string) => `${W}.thing.${name}`;
@@ -90,5 +91,47 @@ describe("a place with a size", () => {
     expect(r.legs.map((l) => l.wait)).toEqual([0, 3, 0]);
     expect(r.legs[1].start! - r.legs[0].end!).toBeCloseTo(3, 9);
     expect(r.legs[2].start!).toBeCloseTo(r.legs[1].end!, 9);
+  });
+});
+
+// Owner, 13 Dec: "treat nodes with size like this network type … with the override at the node level …
+// (for a journey, the network first, overridden by item card, overridden by journey item setting.)"
+describe("which network type a place is crossed as", () => {
+  const withStreets = () => {
+    const w = world();
+    const streets: LinkKind = { key: `${W}.link-kind.streets`, kind: "link-kind", world: W, name: "streets", direction: "both ways", hierarchy: "none", strictness: "warn", fields: [{ name: "length", measures: true }] } as LinkKind;
+    const lanes: LinkKind = { ...streets, key: `${W}.link-kind.lanes`, name: "lanes" };
+    return { ...w, items: [...w.sized("2"), streets, lanes], streets: streets.key, lanes: lanes.key };
+  };
+  const by = (w: ReturnType<typeof withStreets>) => linkOf(w.items, w.links[0])!;
+  const road = (w: ReturnType<typeof withStreets>) => by(w).linkKind;
+
+  it("as the network it's reached by, unless that says otherwise", () => {
+    const w = withStreets();
+    expect(crossedAs(w.items, w.journey(), key("kleindorf"), by(w))).toEqual({ networkType: road(w), from: "arrived by" });
+    const items = w.items.map((i) => (i.key === road(w) ? { ...i, crossedAs: w.streets } : i)) as Item[];
+    expect(crossedAs(items, w.journey(), key("kleindorf"), by(w))).toEqual({ networkType: w.streets, from: "network" });
+    expect(workOutJourney(items, w.journey()).legs[1].link?.linkKind).toBe(w.streets);
+  });
+
+  it("the item's own over the network's; the journey's over both", () => {
+    const w = withStreets();
+    let items = w.items.map((i) => (i.key === road(w) ? { ...i, crossedAs: w.streets } : i.key === key("kleindorf") ? { ...i, crossedAs: w.lanes } : i)) as Item[];
+    expect(crossedAs(items, w.journey(), key("kleindorf"), linkOf(items, w.links[0])!).from).toBe("item");
+    const j = w.journey({ stretches: [{ link: crossingKey(key("kleindorf")), crossedAs: w.streets }] });
+    expect(crossedAs(items, j, key("kleindorf"), linkOf(items, w.links[0])!)).toEqual({ networkType: w.streets, from: "journey" });
+    // one no longer there is passed over
+    items = items.map((i) => (i.key === key("kleindorf") ? { ...i, crossedAs: `${W}.link-kind.gone` } : i)) as Item[];
+    expect(crossedAs(items, w.journey(), key("kleindorf"), linkOf(items, w.links[0])!).from).toBe("network");
+  });
+
+  it("the journey's settings for that network type then apply inside it", () => {
+    const w = withStreets();
+    const items = w.items.map((i) => (i.key === key("kleindorf") ? { ...i, crossedAs: w.streets } : i)) as Item[];
+    const plain = workOutJourney(items, w.journey());
+    const slow = workOutJourney(items, w.journey({ networks: [{ networkType: w.streets, values: [{ input: "length", value: "4" }] }] }));
+    expect(plain.legs[1].length).toBe(2);
+    expect(slow.legs[1].length).toBe(4);
+    expect(slow.legs[0].length).toBe(plain.legs[0].length); // the road's own aren't touched
   });
 });

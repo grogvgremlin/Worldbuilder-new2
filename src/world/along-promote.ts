@@ -9,7 +9,7 @@
 // Build log "7 Dec 2026: World — sits on, along a connector".
 
 import type { Item, Link, Thing } from "../items/items";
-import { alongEntryOf, alongParts } from "./along";
+import { alongEntryOf, alongParts, endOf, isRange } from "./along";
 import { activateFeature, setFeatureName, setFeatureValue } from "./features";
 import { asThingKinds, changeLink, join, makeLinkAThing, setLinkValue } from "./links";
 import { readsFrom } from "./positions";
@@ -57,6 +57,13 @@ export function promoteAlong(items: Item[], world: string, entryKey: string, lin
   if (!sat.link || !sitting || sitting.from !== thing.key) return { items, problem: sat.problem ?? "that link kind doesn't run from it to what it sits on" };
   const from = renamed(entry.measuredFrom, entryKey, thing.key) ?? readsFrom(sat.items, world, whole!);
   out = changeLink(sat.items, sat.link, { measuredFrom: from, towards: entry.towards, fraction: entry.fraction || undefined });
+  // A range stays one (owner, 13 Dec: "size on an item … roll with your suggestion when it comes to the
+  // marsh"): its sitting link takes the entry's end, from or towards itself as the new item.
+  if (isRange(out, entry)) {
+    const end = endOf(entry, entry.measuredFrom);
+    const rangeEnd = Object.fromEntries(Object.entries({ ...end, from: renamed(end.from, entryKey, thing.key), towards: renamed(end.towards, entryKey, thing.key) }).filter(([, v]) => v !== undefined));
+    out = out.map((i) => (i.key === sat.link && i.kind === "link" ? { ...i, range: true, ...(Object.keys(rangeEnd).length ? { rangeEnd } : {}) } : i));
+  }
   for (const f of entry.fields ?? []) if (!f.direction) out = setLinkValue(out, sat.link, f.field, f.value);
   return { items: withoutEntry(out, entryKey, thing.key), thing: thing.key };
 }
@@ -69,7 +76,11 @@ function renamed(key: string | undefined, from: string, to: string): string | un
 function withoutEntry(items: Item[], entryKey: string, thing: string): Item[] {
   const parts = alongParts(entryKey)!;
   return items.map((i) => {
-    if (i.kind === "link" && (i.measuredFrom === entryKey || i.towards === entryKey)) return { ...i, measuredFrom: renamed(i.measuredFrom, entryKey, thing), towards: renamed(i.towards, entryKey, thing) };
+    if (i.kind === "link" && (i.measuredFrom === entryKey || i.towards === entryKey || i.rangeEnd?.from === entryKey || i.rangeEnd?.towards === entryKey)) {
+      const next = { ...i, measuredFrom: renamed(i.measuredFrom, entryKey, thing), towards: renamed(i.towards, entryKey, thing) };
+      if (i.rangeEnd) next.rangeEnd = { ...i.rangeEnd, from: renamed(i.rangeEnd.from, entryKey, thing), towards: renamed(i.rangeEnd.towards, entryKey, thing) };
+      return Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined)) as typeof i;
+    }
     if ((i.kind !== "link" && i.kind !== "thing") || !i.along?.length) return i;
     const along = i.along
       .filter((e) => !(i.key === parts.holder && e.id === parts.id))

@@ -5,7 +5,7 @@
 // measured from where the whole reads instead, at the same place ("keeps its last position"). Build log
 // "13 Dec: things along a connection: points and ranges, one idea".
 
-import type { AlongEntry, Item, LinkValue } from "../items/items";
+import type { AlongEnd, AlongEntry, Item, LinkValue } from "../items/items";
 import { alongHolder, alongKey, endOf, isRange } from "./along";
 import { measuresAlong, readsFrom } from "./positions";
 
@@ -13,7 +13,11 @@ const round = (n: number) => String(Math.round(n * 1000) / 1000);
 
 // Where an entry's end is now, along the whole from where it reads, per field that places it.
 export function endNow(items: Item[], world: string, whole: string, entry: AlongEntry): LinkValue[] {
-  const key = alongKey(alongHolder(items, whole), entry.id);
+  return endAt(items, world, whole, alongKey(alongHolder(items, whole), entry.id));
+}
+
+// Where a range's end is now, by its key (an entry's along key, or an item's sitting link).
+function endAt(items: Item[], world: string, whole: string, key: string): LinkValue[] {
   return measuresAlong(items, world, whole).flatMap((m) => {
     const at = m.spans.find((s) => s.key === key)?.at;
     return at === undefined ? [] : [{ field: m.field, value: round(at) }];
@@ -33,6 +37,12 @@ function startNow(items: Item[], world: string, whole: string, entry: AlongEntry
 export function keepSpansAt(items: Item[], anchor: string): Item[] {
   let changed = false;
   const out = items.map((i) => {
+    // An item sitting as a range (the marsh as an item): its end, the same way.
+    if (i.kind === "link" && i.range && (i.rangeEnd?.from === anchor || i.rangeEnd?.towards === anchor)) {
+      const kept = endAt(items, i.world, i.to, i.key);
+      changed = true;
+      return { ...i, rangeEnd: { ...i.rangeEnd, ...(kept.length ? { kept } : {}) } };
+    }
     if ((i.kind !== "link" && i.kind !== "thing") || !i.along?.length) return i;
     const whole = i.kind === "link" ? (i.asThing ?? i.key) : i.key;
     let touched = false;
@@ -64,4 +74,20 @@ export function keepSpansAt(items: Item[], anchor: string): Item[] {
     return { ...i, along } as typeof i;
   });
   return changed ? out : items;
+}
+
+// An item sitting along, as a point or a range (owner, 13 Dec: the marsh as an item): `range` false makes
+// it a point again and forgets its end; `end` replaces where it ends (empty parts dropped).
+export function setLinkRange(items: Item[], linkKey: string, range: boolean, end?: AlongEnd): Item[] {
+  return items.map((i) => {
+    if (i.kind !== "link" || i.key !== linkKey) return i;
+    const next = { ...i };
+    delete next.range;
+    delete next.rangeEnd;
+    if (!range) return next;
+    next.range = true;
+    const tidy = Object.fromEntries(Object.entries(end ?? i.rangeEnd ?? {}).filter(([, v]) => v !== undefined && v !== "" && v !== false && !(Array.isArray(v) && !v.length))) as AlongEnd;
+    if (Object.keys(tidy).length) next.rangeEnd = tidy;
+    return next;
+  });
 }

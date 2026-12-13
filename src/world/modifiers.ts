@@ -18,7 +18,12 @@
 // at most (min), so where they cross, at most wins. "Closed" is still to be settled.
 
 export type Op = "replace" | "add" | "multiply" | "power" | "min" | "max";
-export type Modifier = { op: Op; n: number; text: string; from: string; field?: string }; // field: the field it was typed in
+// `per`: flat (once), or per unit of time or of distance (owner, 13 Dec: "The feature values also need to
+// have a format of flat or per something else (eg time)"; "Acceleration should be possible"). `persists`:
+// whether the change stays after leaving the stretch or place (owner: "the magic marshes give you a boost
+// inside but then you revert"); absent: as the value is (a carried value persists, any other doesn't).
+export type Per = "time" | "distance";
+export type Modifier = { op: Op; n: number; text: string; from: string; field?: string; per?: Per; persists?: boolean }; // field: the field it was typed in
 export type PlainNumber = "add" | "replace";
 
 const NUMBER = String.raw`(-?\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?)`;
@@ -30,9 +35,17 @@ function readN(text: string): number | undefined {
   return Number.isFinite(n) ? n : undefined;
 }
 
-// One value read as a modifier, or undefined when it isn't one (a word: "paved").
-export function readModifier(text: string, plain: PlainNumber = "add"): { op: Op; n: number } | undefined {
+// One value read as a modifier, or undefined when it isn't one (a word: "paved"). After the number, the
+// value can say how it applies, over the field's own setting: "per time" (per unit, per hour, per day),
+// "per distance" (per mile, per league), "flat"; "persists" or "here only".
+export function readModifier(text: string, plain: PlainNumber = "add"): { op: Op; n: number; per?: Per; persists?: boolean } | undefined {
   const t = text.trim().toLowerCase();
+  const read = readOp(t, plain);
+  if (!read) return undefined;
+  return { ...read, ...howItApplies(t) };
+}
+
+function readOp(t: string, plain: PlainNumber): { op: Op; n: number } | undefined {
   const call = new RegExp(String.raw`^(fix|min|max)\s*\(\s*${NUMBER}\s*\)`).exec(t);
   if (call) {
     const n = readN(call[2]);
@@ -55,6 +68,26 @@ export function readModifier(text: string, plain: PlainNumber = "add"): { op: Op
   return n === undefined ? undefined : { op: plain, n };
 }
 
+// What the words after the number say about how it applies.
+function howItApplies(t: string): { per?: Per; persists?: boolean } {
+  const out: { per?: Per; persists?: boolean } = {};
+  if (/\bper\s+(time|unit|hour|day|turn|week)\b/.test(t)) out.per = "time";
+  else if (/\bper\s+(distance|mile|league|km|length)\b/.test(t)) out.per = "distance";
+  if (/\bpersists?\b|\bstays\b/.test(t)) out.persists = true;
+  else if (/\bhere only\b|\bonly here\b/.test(t)) out.persists = false;
+  return out;
+}
+
+// A modifier's number over `since` units of time and `along` of distance where it's per one of them: an
+// add grows by n each unit, a multiply compounds; anything else applies as it is.
+export function scaled(m: Modifier, since = 0, along = 0): Modifier {
+  if (!m.per) return m;
+  const k = m.per === "time" ? since : along;
+  if (m.op === "add") return { ...m, n: m.n * k };
+  if (m.op === "multiply") return { ...m, n: Math.pow(m.n, k) };
+  return m;
+}
+
 // Whether a value is written as a change (+2, *0.5, fix(3)) rather than a plain number or a word.
 export function isChange(text: string): boolean {
   return /^\s*([+\-*x×/^]\s*\d|(fix|min|max)\s*\()/i.test(text) && readModifier(text) !== undefined;
@@ -63,8 +96,9 @@ export function isChange(text: string): boolean {
 // What a number comes to once modified, step by step, in the fixed order. `mods` nearest source first
 // (for replace). No starting number: a replace sets one, an add starts from 0; a multiply or a limit
 // alone has nothing to work on (undefined). `applied`: the modifiers used, in the order applied.
-export function applyModifiers(base: number | undefined, mods: Modifier[]): { value?: number; applied: Modifier[] } {
+export function applyModifiers(base: number | undefined, given: Modifier[], since = 0, along = 0): { value?: number; applied: Modifier[] } {
   const applied: Modifier[] = [];
+  const mods = given.map((m) => scaled(m, since, along));
   const of = (op: Op) => mods.filter((m) => m.op === op);
   let value = base;
   const replace = of("replace")[0];
@@ -102,4 +136,9 @@ export function modifierWords(m: Modifier): string {
   if (m.op === "multiply") return `× ${n}`;
   if (m.op === "power") return `^ ${n}`;
   return `${m.op === "replace" ? "fix" : m.op}(${n})`;
+}
+
+// How it applies, in words: " per unit of time", " (persists)".
+export function howWords(m: Modifier): string {
+  return `${m.per === "time" ? " per unit of time" : m.per === "distance" ? " per unit of distance" : ""}${m.persists === true ? " (persists)" : m.persists === false ? " (here only)" : ""}`;
 }

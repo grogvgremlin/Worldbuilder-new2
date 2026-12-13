@@ -11,7 +11,7 @@ import { kindLine, linkKindIs, linkKindAsRead } from "./kinds";
 import { measuresAlong, numberOf } from "./positions";
 import { plain } from "./formula";
 import { featuresOf } from "./features";
-import { featureLineKeys } from "./feature-flavours";
+import { featureLine, featureLineKeys } from "./feature-flavours";
 import { alongEntryOf, alongFeatureValues, alongHolder, alongKey, alongName, isAlongKey } from "./along";
 import { valueByName } from "./template-values";
 import { holderOf } from "./generic-items";
@@ -19,7 +19,8 @@ import { linkOf, thingOf } from "./lookups";
 import type { InputValue, Source } from "./journeys";
 import { routeName } from "./routes";
 import { fieldsReadAs } from "./field-variables";
-import { applyModifiers, modifierWords, readModifier, type Modifier, type Op, type PlainNumber } from "./modifiers";
+import { applyModifiers, howWords, modifierWords, readModifier, type Modifier, type Op, type PlainNumber } from "./modifiers";
+import type { CarriedValues } from "./carried";
 import { worldSettings } from "./world-settings";
 
 // --- Where each value comes from (§7) -------------------------------------------------------------------
@@ -260,17 +261,25 @@ export function modifiersFor(items: Item[], at: ReadAt, names: string[]): Modifi
     for (const v of f.values) {
       if (!fields.includes(v.field.trim().toLowerCase())) continue;
       const m = readModifier(v.value, plainOp);
-      if (m) out.push({ ...m, text: v.value, from: f.name, field: v.field });
+      if (m) out.push(withFieldDefaults(items, f.key, { ...m, text: v.value, from: f.name, field: v.field }));
     }
   }
   return out;
+}
+
+// A modifier's per and persists: as its value says, else as the feature's field says (owner, 13 Dec: "It's
+// on the feature I think").
+function withFieldDefaults(items: Item[], feature: string, m: Modifier): Modifier {
+  if (m.per !== undefined && m.persists !== undefined) return m;
+  const def = featureLine(items, feature).flatMap((f) => f.fields ?? []).find((x) => same(x.name, m.field ?? ""));
+  return { ...m, ...(m.per === undefined && def?.per ? { per: def.per } : {}), ...(m.persists === undefined && def?.persists !== undefined ? { persists: def.persists } : {}) };
 }
 
 // With nothing on the connector (or the place) itself, its features make the value (owner, 9 Dec: "if they
 // don't exist they create them"): a fix or an add starts one, and it counts as the connector's (or the
 // place's) own, ahead of the model's default. Their modifiers are then used up.
 function createdBy(mods: Modifier[], from: Source): Found | undefined {
-  const { value, applied } = applyModifiers(undefined, mods);
+  const { value, applied } = applyModifiers(undefined, mods.filter((m) => m.persists !== true && !m.per));
   if (value === undefined) return undefined;
   const parts = applied.map((m) => `${modifierWords(m)} (${m.from})`).join(" ").replace(/^\+ /, "");
   return { value, from, field: applied[0]?.field, parts, done: true };
@@ -284,16 +293,61 @@ const BASE_WORDS: Record<Source, string> = { stretch: "this stretch", network: "
 type Found = { value: number; from: Source; fixed?: boolean; field?: string; holder?: string; parts?: string; done?: boolean };
 
 // The found value with this place's modifiers applied (none to a Fixed one); with no value found, the
-// modifiers alone (a fix or an add starts one). How it was made goes in `parts`.
-export function withModifiers(input: string, found: Found | undefined, mods: Modifier[]): InputValue | undefined {
-  if (found?.fixed || found?.done || mods.length === 0) return found ? { input, ...dropFixed(found), ...(found.fixed ? { fixed: true } : {}) } : undefined;
-  const { value, applied } = applyModifiers(found?.value, mods);
-  if (value === undefined) return found ? { input, ...dropFixed(found) } : undefined;
-  const words = applied.map((m) => `${modifierWords(m)} (${m.from})`);
+// modifiers alone (a fix or an add starts one). How it was made goes in `parts`. `rework` works it out again
+// part way along (owner, 13 Dec: "flat or per something else (eg time)") over the running value so far
+// (what earlier stretches left that persists: persistedValue), the modifiers here on top. `keys`: the
+// fields it's read as, for the running value. A modifier that persists acts through the running value
+// (effectsAt), not here.
+export function withModifiers(input: string, found: Found | undefined, mods: Modifier[], keys: string[] = []): InputValue | undefined {
+  if (found?.fixed) return { input, ...dropFixed(found), fixed: true };
+  const local = mods.filter((m) => m.persists !== true);
+  const base = found?.done ? undefined : found?.value;
+  const rework = (since: number, along: number, state: CarriedValues): number | undefined => {
+    const v = persistedValue(state, keys, base);
+    return applyModifiers(v, local, since, along).value ?? v;
+  };
+  const { value, applied } = applyModifiers(base, local);
+  const entry = value ?? base;
+  if (entry === undefined) {
+    // Nothing yet: only a per change or one that persists might make it later.
+    return undefined;
+  }
+  const varies = local.some((m) => m.per) ? { varies: true } : {};
+  if (found?.done || applied.length === 0) return { input, ...(found ? dropFixed(found) : { from: "connector" as Source }), value: entry, rework, ...varies };
+  const words = applied.map((m) => `${modifierWords(m)}${howWords(m)} (${m.from})`);
   const start = found ? `${found.parts ? `${plain(found.value)} [${found.parts}]` : plain(found.value)} (${BASE_WORDS[found.from]})` : "";
   const parts = [start, ...words].filter(Boolean).join(" ").replace(/^\+ /, "");
-  const base = found ? dropFixed(found) : { from: "connector" as Source };
-  return { input, ...base, value, parts };
+  const from = found ? dropFixed(found) : { from: "connector" as Source };
+  return { input, ...from, value: entry, parts, rework, ...varies };
+}
+
+// Whether any running value persists from a change to a value that isn't carried (checked before working
+// values out again, as it rarely does).
+export function anyPersisted(state: CarriedValues): boolean {
+  for (const k in state) if (k.startsWith("persist")) return true;
+  return false;
+}
+
+// A value with what persists from earlier on the route (owner, 13 Dec: "fix() may need to be treated as a
+// basis not an abs number if we need memory"): a fix that persisted sets the basis, then what was added,
+// then what was multiplied. Kept in the journey's running values under `persist=:`, `persist+:` and
+// `persist*:` (the last as a logarithm, so multiplying adds up) by field.
+export function persistedValue(state: CarriedValues, keys: string[], v: number | undefined): number | undefined {
+  let value = v;
+  let add = 0;
+  let log = 0;
+  for (const k of keys) {
+    if (state[`persist=:${k}`] !== undefined && value === v) value = state[`persist=:${k}`];
+    add += state[`persist+:${k}`] ?? 0;
+    log += state[`persist*:${k}`] ?? 0;
+  }
+  if (add === 0 && log === 0) return value;
+  return ((value ?? 0) + add) * Math.exp(log);
+}
+
+// The fields a value is read as, lower case: the keys of its running value.
+export function keysFor(items: Item[], world: string | undefined, names: string[]): string[] {
+  return fieldsReadAs(items, world, names).map((f) => f.trim().toLowerCase());
 }
 
 function dropFixed(f: Found): Omit<Found, "fixed" | "done"> {
@@ -319,7 +373,7 @@ function modifiedBy(input: ModelInput): string[] {
 export function inputValue(items: Item[], journey: Journey, link: Link, direction: "from to" | "to from", input: ModelInput, skip: string[] = []): InputValue | undefined {
   const off = offOnStretch(items, journey, link, skip);
   const mods = modifiersFor(items, { link, off }, modifiedBy(input));
-  return withModifiers(input.name, baseInputValue(items, journey, link, direction, input, off, mods), mods);
+  return withModifiers(input.name, baseInputValue(items, journey, link, direction, input, off, mods), mods, keysFor(items, link.world, modifiedBy(input)));
 }
 
 // The value before modifiers.
@@ -353,29 +407,45 @@ function baseInputValue(items: Item[], journey: Journey, link: Link, direction: 
 // A value given in a set-up (a flat value), with this place's modifiers (owner, 13 Dec: hand-set values
 // are adjusted too).
 export function flatWithModifiers(items: Item[], at: ReadAt, input: ModelInput, value: number, fixed?: boolean): InputValue {
-  return withModifiers(input.name, { value, from: "setup", ...(fixed ? { fixed: true } : {}) }, modifiersFor(items, at, modifiedBy(input)))!;
+  return withModifiers(input.name, { value, from: "setup", ...(fixed ? { fixed: true } : {}) }, modifiersFor(items, at, modifiedBy(input)), keysFor(items, worldOf(items, at), modifiedBy(input)))!;
 }
 
 // What a model gives, adjusted by this place's modifiers of that name (owner, 13 Dec: "a modelled input
 // calcd then adj, then the top level calcd, then adj") where the model (or the journey: its event,
 // template or package) says to apply them; else unchanged, and an information flag says what was left out
 // (once per model here). A carried model's formulas are changes, not the value: left alone here.
-export function outputAdjuster(items: Item[], journey: Journey, at: ReadAt, flag?: (why: string) => void): (model: Model, value: number) => number {
+export function outputAdjuster(items: Item[], journey: Journey, at: ReadAt, flag?: (why: string) => void): (model: Model, value: number, since?: number, along?: number, state?: CarriedValues) => number {
   const told = new Set<string>();
-  const cache = new Map<string, Modifier[]>();
-  return (model, value) => {
+  const cache = new Map<string, { mods: Modifier[]; local: Modifier[]; keys: string[] }>();
+  return (model, value, since = 0, along = 0, state = {}) => {
     const name = outputOf(model);
     if (!name || model.measure === "carried" || model.measure === "package") return value;
-    let mods = cache.get(model.key);
-    if (!mods) cache.set(model.key, (mods = outputModifiers(items, at, model)));
-    if (mods.length === 0) return value;
+    let got = cache.get(model.key);
+    if (!got) {
+      const mods = outputModifiers(items, at, model);
+      cache.set(model.key, (got = { mods, local: mods.filter((m) => m.persists !== true), keys: outputKeys(items, at, model) }));
+    }
+    const { mods, local, keys } = got;
+    const persisted = anyPersisted(state) ? (persistedValue(state, keys, value) ?? value) : value;
+    if (mods.length === 0 && persisted === value) return value;
     if (!appliesModifiers(journey, model)) {
-      if (flag && !told.has(model.key)) flag(`${model.name} gives ${name} as worked out: ${mods.map((m) => `${modifierWords(m)} (${m.from})`).join(", ")} not applied (tick Apply modifiers on the model, or on the event).`);
+      if (flag && !told.has(model.key) && mods.length) flag(`${model.name} gives ${name} as worked out: ${mods.map((m) => `${modifierWords(m)}${howWords(m)} (${m.from})`).join(", ")} not applied (tick Apply modifiers on the model, or on the event).`);
       told.add(model.key);
       return value;
     }
-    return applyModifiers(value, mods).value ?? value;
+    return applyModifiers(persisted, local, since, along).value ?? persisted;
   };
+}
+
+// The world a place on the route is in.
+function worldOf(items: Item[], at: ReadAt): string | undefined {
+  return "link" in at ? at.link.world : worldOfPlace(items, at.place);
+}
+
+// The fields a model's output is read as (its running value), less those its inputs read.
+function outputKeys(items: Item[], at: ReadAt, model: Model): string[] {
+  const read = new Set(model.inputs.flatMap(modifiedBy).flatMap((n) => keysFor(items, worldOf(items, at), [n])));
+  return keysFor(items, worldOf(items, at), [outputOf(model)]).filter((k) => !read.has(k));
 }
 
 // The modifiers on what a model gives: those of its output's name, less any one already used on its inputs
@@ -397,7 +467,8 @@ export function outputWords(items: Item[], journey: Journey, at: ReadAt, model: 
   const name = outputOf(model);
   if (!name || !appliesModifiers(journey, model) || model.measure === "carried") return "";
   const mods = outputModifiers(items, at, model);
-  return mods.length ? applyModifiers(0, mods).applied.map((m) => `${modifierWords(m)} (${m.from})`).join(" ") : "";
+  const local = mods.filter((m) => m.persists !== true);
+  return local.length ? applyModifiers(0, local).applied.map((m) => `${modifierWords(m)}${howWords(m)} (${m.from})`).join(" ") : "";
 }
 
 // The fields an input reads, in order: those named, else a field of its own name.
@@ -464,7 +535,7 @@ export function offAtNode(items: Item[], journey: Journey, place: string): Featu
 // it's Fixed).
 export function nodeInput(items: Item[], journey: Journey, place: string, off: FeaturesOff, input: ModelInput): InputValue | undefined {
   const mods = modifiersFor(items, { place, off }, modifiedBy(input));
-  return withModifiers(input.name, baseNodeInput(items, journey, place, off, input, mods), mods);
+  return withModifiers(input.name, baseNodeInput(items, journey, place, off, input, mods), mods, keysFor(items, worldOfPlace(items, place), modifiedBy(input)));
 }
 
 function baseNodeInput(items: Item[], journey: Journey, place: string, off: FeaturesOff, input: ModelInput, mods: Modifier[]): Found | undefined {
@@ -490,4 +561,113 @@ function baseNodeInput(items: Item[], journey: Journey, place: string, off: Feat
   if (created) return created;
   const d = input.default === undefined ? undefined : numberOf(input.default);
   return d === undefined ? undefined : { value: d, from: input.fromWorld ? "world" : "default" };
+}
+
+// --- What persists, and what's only here (owner, 13 Dec: "the magic marshes give you a boost inside but
+// then you revert"; "fix() may need to be treated as a basis") ---------------------------------------------
+// A journey keeps a running value for what persists: a carried value's own (weariness), and for any other
+// value what persisting changes have added up to (persistedValue). A change that doesn't persist is a local
+// overlay: on a carried value it's what's read here, not what's carried on.
+//   entry:   the flat changes that persist, made on reaching the stretch or place;
+//   rate:    those per time or per distance, as a change per unit of time (`speed`: distance per unit time);
+//   overlay: a carried value as read here, with the changes here that don't persist.
+export type Effects = {
+  entry: (state: CarriedValues) => CarriedValues;
+  rate: (state: CarriedValues, speed: number) => CarriedValues;
+  overlay: (env: Record<string, number>, since: number, along: number) => Record<string, number>;
+  any: boolean;
+};
+
+type Carried = { key: string; name: string };
+
+// Every modifier of the features here, whatever value it's for.
+function allModifiersAt(items: Item[], at: ReadAt): Modifier[] {
+  const world = worldOf(items, at);
+  const features = "link" in at ? featuresOnStretch(items, at.link, at.off) : featuresAtNode(items, at.place, at.off);
+  const plainOp = plainNumberIn(items, world);
+  const out: Modifier[] = [];
+  for (const f of nearestFirst(features)) {
+    if (f.off) continue;
+    for (const v of f.values) {
+      const m = readModifier(v.value, plainOp);
+      if (m) out.push(withFieldDefaults(items, f.key, { ...m, text: v.value, from: f.name, field: v.field }));
+    }
+  }
+  return out;
+}
+
+export function effectsAt(items: Item[], at: ReadAt, plan: Carried[]): Effects {
+  const world = worldOf(items, at);
+  const mods = allModifiersAt(items, at);
+  const carriedOf = (m: Modifier) => plan.filter((p) => keysFor(items, world, [p.name]).includes((m.field ?? "").trim().toLowerCase()));
+  const entry: { key: string; mods: Modifier[] }[] = [];
+  const perTime: { key: string; m: Modifier; carried: boolean }[] = [];
+  const overlay = new Map<string, Modifier[]>();
+  const addEntry = (key: string, m: Modifier) => {
+    const got = entry.find((e) => e.key === key);
+    if (got) got.mods.push(m);
+    else entry.push({ key, mods: [m] });
+  };
+  for (const m of mods) {
+    const carried = carriedOf(m);
+    if (carried.length) {
+      for (const p of carried) {
+        if (m.persists === false) overlay.set(p.name, [...(overlay.get(p.name) ?? []), m]);
+        else if (m.per) perTime.push({ key: p.key, m, carried: true });
+        else addEntry(p.key, m);
+      }
+    } else if (m.persists === true) {
+      const f = (m.field ?? "").trim().toLowerCase();
+      if (m.per) perTime.push({ key: f, m, carried: false });
+      else addEntry(`ordinary:${f}`, m);
+    }
+  }
+  return {
+    any: entry.length > 0 || perTime.length > 0 || overlay.size > 0,
+    entry: (state) => {
+      if (!entry.length) return state;
+      const out = { ...state };
+      for (const e of entry) {
+        if (!e.key.startsWith("ordinary:")) {
+          const v = applyModifiers(out[e.key], e.mods).value;
+          if (v !== undefined) out[e.key] = v;
+          continue;
+        }
+        const f = e.key.slice("ordinary:".length);
+        const fix = e.mods.find((m) => m.op === "replace");
+        if (fix) {
+          out[`persist=:${f}`] = fix.n; // a new basis: what persisted before starts again from it
+          out[`persist+:${f}`] = 0;
+          out[`persist*:${f}`] = 0;
+        }
+        for (const m of e.mods) {
+          if (m.op === "add") out[`persist+:${f}`] = (out[`persist+:${f}`] ?? 0) + m.n;
+          if (m.op === "multiply" && m.n > 0) out[`persist*:${f}`] = (out[`persist*:${f}`] ?? 0) + Math.log(m.n);
+        }
+      }
+      return out;
+    },
+    rate: (state, speed) => {
+      const out: CarriedValues = {};
+      for (const { key, m, carried } of perTime) {
+        const by = m.per === "distance" ? speed : 1;
+        if (m.op !== "add" && !(m.op === "multiply" && m.n > 0)) continue; // a fix or a limit has no rate
+        if (carried) out[key] = (out[key] ?? 0) + (m.op === "add" ? m.n : (state[key] ?? 0) * Math.log(m.n)) * by;
+        else {
+          const k = m.op === "add" ? `persist+:${key}` : `persist*:${key}`;
+          out[k] = (out[k] ?? 0) + (m.op === "add" ? m.n : Math.log(m.n)) * by;
+        }
+      }
+      return out;
+    },
+    overlay: (env, since, along) => {
+      if (!overlay.size) return env;
+      const out = { ...env };
+      for (const [name, list] of overlay) {
+        if (out[name] === undefined) continue;
+        out[name] = applyModifiers(out[name], list, since, along).value ?? out[name];
+      }
+      return out;
+    },
+  };
 }

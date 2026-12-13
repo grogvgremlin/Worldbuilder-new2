@@ -254,7 +254,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
               </div>
             );
           })}
-          <FieldRows fields={fields} set={(next) => setFields(next)} asks={{}} what={feature.name || "this feature"} locked={!editing}
+          <FieldRows fields={fields} set={(next) => setFields(next)} asks={{ changes: true }} what={feature.name || "this feature"} locked={!editing}
             known={knownFields(data.items, feature.world)} packages={fieldPackagesIn(data.items, feature.world)} />
         </CardFold>
       )}

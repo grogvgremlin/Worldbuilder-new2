@@ -598,6 +598,9 @@ export const KindField = z.strictObject({
   choices: z.array(z.string()).optional(), // allowed values: a dropdown (owner, 27 Nov: "paved vs mud")
   otherNames: z.array(z.string()).optional(), // also called (owner, 6 Dec): Quick add takes any of them
   words: z.array(z.string()).optional(), // words a value can be described by (flat, hilly), as well as or instead of an exact value (owner, 6 Dec)
+  // What a model reads it as, as well as its name (owner, 13 Dec: "'weariness,tiredness' is a valid input and
+  // a model which has either would pick it up"). field-variables.ts.
+  variables: z.array(z.string()).optional(),
 });
 export type KindField = z.infer<typeof KindField>;
 

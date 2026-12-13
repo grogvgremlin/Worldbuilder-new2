@@ -10,6 +10,8 @@ import type { Item, Model } from "../items/items";
 import { BUILT_IN, modelsIn } from "./models";
 import { carriedNamesIn } from "./carried";
 import { outputOf } from "./journey-models";
+import { fieldVariablesIn } from "./field-variables";
+import { rememberedFor } from "./lookups";
 
 const WORD = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -37,7 +39,7 @@ export function writeLine(model: Model): string {
   return out ? `${out} = ${model.rate}` : model.rate;
 }
 
-export type NameToHand = { name: string; note: string; group: "Its inputs" | "Built in" | "World settings" | "Carried values" | "Other models' inputs" | "Other models give" };
+export type NameToHand = { name: string; note: string; group: "Its inputs" | "Built in" | "World settings" | "Carried values" | "Other models' inputs" | "Other models give" | "Fields feed" };
 
 // The names a model's formula can read, and others it might want, in groups: its inputs; t, length (and
 // for a carried model wait and itself); the carried values (any model reads them); the inputs other
@@ -64,7 +66,25 @@ export function namesToHand(items: Item[], world: string, model: Model): NameToH
     const o = outputOf(m);
     if (o) add({ name: o, note: `given by ${m.name} (read by the journey, not by other models)`, group: "Other models give" });
   }
+  // Variables typed on fields (owner, 13 Dec: "added to whatever list is used by formulae").
+  for (const v of fieldVariablesIn(items, world)) add({ name: v.name, note: `on ${v.fields.join(", ")} (${v.where.slice(0, 3).join(", ")}${v.where.length > 3 ? " …" : ""})`, group: "Fields feed" });
   return out;
+}
+
+// The names a field's variable can be (owner, 13 Dec: "autocomplete on that should bring up the model
+// variables"): every model's inputs and what each gives, the carried values, the world's variables and the
+// variables already on fields, each once.
+export function variableNames(items: Item[], world: string): { label: string; note: string }[] {
+  return rememberedFor(items, `variable names|${world}`, () => {
+    const out: { label: string; note: string }[] = [];
+    const add = (label: string, note: string) => label && !out.some((o) => o.label.toLowerCase() === label.toLowerCase()) && out.push({ label, note });
+    const models = modelsIn(items, world).filter((m) => m.measure !== "package");
+    for (const m of models) for (const i of m.inputs) add(i.name, `an input of ${m.name}`);
+    for (const m of models) add(outputOf(m), `given by ${m.name}`);
+    for (const v of worldSettings(items, world).variables) add(v.name, "the world's settings");
+    for (const v of fieldVariablesIn(items, world)) add(v.name, `on ${v.fields.join(", ")}`);
+    return out.sort((a, b) => a.label.localeCompare(b.label));
+  });
 }
 
 // The name being typed at the cursor, if any: where it starts and what's typed.

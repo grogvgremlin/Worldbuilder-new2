@@ -40,7 +40,8 @@ function readN(text: string): number | undefined {
 
 // One value read as a modifier, or undefined when it isn't one (a word: "paved"). After the number, the
 // value can say how it applies, over the field's own setting: "per time" (per unit, per hour, per day),
-// "per distance" (per mile, per league), "flat"; "persists" or "here only".
+// "per distance" (per mile, per league: per unit of what the travel model is a rate of, owner 13 Dec), "flat";
+// "persists" or "here only".
 export function readModifier(text: string, plain: PlainNumber = "add"): { op: Op; n: number; per?: Per; persists?: boolean } | undefined {
   const t = text.trim().toLowerCase();
   const read = readOp(t, plain);
@@ -144,7 +145,7 @@ export function modifierWords(m: Modifier): string {
 // How it applies, in words: " per unit of time", " (persists)".
 export function howWords(m: Modifier): string {
   const span = m.span ? ` (from ${Math.round(m.span.a * 100)}% to ${Math.round(m.span.b * 100)}% of the way)` : "";
-  return `${m.per === "time" ? " per unit of time" : m.per === "distance" ? " per unit of distance" : ""}${m.persists === true ? " (persists)" : m.persists === false ? " (here only)" : ""}${span}`;
+  return `${m.per === "time" ? " per unit of time" : m.per === "distance" ? " per unit covered" : ""}${m.persists === true ? " (persists)" : m.persists === false ? " (here only)" : ""}${span}`;
 }
 
 // --- Spans (owner, 13 Dec) ---------------------------------------------------------------------------------

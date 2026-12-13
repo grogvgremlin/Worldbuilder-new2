@@ -11,7 +11,7 @@ import { routeColour } from "./events-on-diagram";
 import type { ReactNode } from "react";
 import type { Item, Journey, JourneyValue, Link, Model, ModelSlot } from "../../../items/items";
 import type { CarriedPlan } from "../../../world/carried";
-import { boundModel, HOW_FAST, JOURNEY, WAIT } from "../../../world/journey-models";
+import { amountName, boundModel, HOW_FAST, JOURNEY, WAIT } from "../../../world/journey-models";
 import { splitPoints, splitsAt, SOURCE_WORDS, type CarriedResult, type InputValue, type Leg, type NodeWait } from "../../../world/journeys";
 import { featuresAtNode, featuresOnStretch, characteristicsOf, kindSettingsFor, nodeCharacteristics, offAtNode, offOnStretch, partsWords, type Characteristic, type StretchFeature } from "../../../world/journey-inputs";
 import { connectorsBetween, routeName } from "../../../world/routes";
@@ -199,6 +199,8 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
   const linkKey = crossing ? crossingKey(crossing) : (j.links[n] ?? "");
   const own = (j.stretches ?? []).find((s) => s.link === linkKey);
   const leg = legs[0];
+  // The amount a leg covers, by the field its model is a rate of (owner, 13 Dec); blank: length.
+  const amount = amountName(leg?.model) ?? "length";
   const setOwn = (patch: Partial<Stretch>) => set({ stretches: putEntry<Stretch>(j.stretches, (s) => s.link === linkKey, { link: linkKey }, patch) });
   // A place on it: stop or go past, set on the place (the stretch's older "left out" list is cleared for it).
   const setInteract = (place: string, interact: "yes" | "no") => set({
@@ -246,9 +248,9 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
               }} />
             <Locked editing={editing}>
               <div className="field">
-                <span className="label">{own?.values?.some((v) => v.input === "length") ? "◆ " : ""}length</span>
-                <TextBox className="field-box" value={own?.values?.find((v) => v.input === "length")?.value ?? ""} placeholder={legs.length && legs.every((l) => l.length !== undefined) ? `${plain(legs.reduce((sum, l) => sum + l.length!, 0))} from the ${crossing ? "place" : "connector"}` : `from the ${crossing ? "place" : "connector"}`}
-                  onSave={(v) => setOwn({ values: [...(own?.values ?? []).filter((x) => x.input !== "length"), ...(v.trim() ? [{ input: "length", value: v.trim() }] : [])] })} />
+                <span className="label">{own?.values?.some((v) => v.input === amount) ? "◆ " : ""}{amount}</span>
+                <TextBox className="field-box" value={own?.values?.find((v) => v.input === amount)?.value ?? ""} placeholder={legs.length && legs.every((l) => l.length !== undefined) ? `${plain(legs.reduce((sum, l) => sum + l.length!, 0))} from the ${crossing ? "place" : "connector"}` : `from the ${crossing ? "place" : "connector"}`}
+                  onSave={(v) => setOwn({ values: [...(own?.values ?? []).filter((x) => x.input !== amount), ...(v.trim() ? [{ input: amount, value: v.trim() }] : [])] })} />
               </div>
             </Locked>
           </Sub>

@@ -32,6 +32,12 @@ function variableOf(model: Model): string | undefined {
   return undefined;
 }
 
+// What a travel model's output is a rate of (owner, 13 Dec): a field (blank: length); by places, none.
+export function amountName(model: Model | undefined): string | undefined {
+  if (model?.measure !== "length") return undefined;
+  return model.of?.trim() || "length";
+}
+
 // What a model gives, by name (owner, 12 Dec: named before the = of its formula line): its own `output`,
 // a carried model's value, else speed (travel) or wait. model-lines.ts.
 export function outputOf(model: Model): string {

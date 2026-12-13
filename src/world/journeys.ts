@@ -19,7 +19,7 @@ import { numberIn, numberOf, sittersOnStretch, sitsAsRange, sitsBeside, type Lev
 import { crossingsOf, withCrossings } from "./crossings";
 import { namesIn, plain, readBack, readFormula, workOut } from "./formula";
 import { carriedFormulas, levelWiring, wiringFor, type CarriedPlan, type CarriedValues, type Wiring } from "./carried";
-import { neededWires, outputOf, variablesRead, variableWords, type Wire } from "./journey-models";
+import { amountName, neededWires, outputOf, variablesRead, variableWords, type Wire } from "./journey-models";
 import { levelLiveSetup, slotsIn, type SlotContext } from "./model-setup";
 import { effectiveJourney } from "./event-layers";
 import { withWorldVariables, worldSettings } from "./world-settings";
@@ -27,7 +27,7 @@ import { linkOf, thingOf, modelOf } from "./lookups";
 import { BUILT_IN } from "./models";
 import { DEFAULT_SLICE, readSlice, type Slicing, slicingFor } from "./slices";
 import { DONE, SPAN_D, SPAN_T } from "./modifiers";
-import { anyPersisted, spansOn, type Part, characteristicNames, effectsAt, flatWithModifiers, type Effects, inputValue, kindSettingsFor, lengthOf, networkOf, nodeInput, offAtNode, offOnStretch, outputAdjuster, outputWords, stretchOf, type ReadAt } from "./journey-inputs";
+import { amountOf, anyPersisted, spansOn, type Part, characteristicNames, effectsAt, flatWithModifiers, type Effects, inputValue, kindSettingsFor, lengthOf, networkOf, nodeInput, offAtNode, offOnStretch, outputAdjuster, outputWords, stretchOf, type ReadAt } from "./journey-inputs";
 import { routeName } from "./routes";
 
 // --- Working a journey out ---------------------------------------------------------------------------
@@ -354,15 +354,17 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
     return leg;
   }
   // Length: given on the journey, else the connector's measuring field; a part of a split connector,
-  // its share of it.
-  const whole = lengthOf(items, journey, link);
+  // its share of it. A model that's a rate of another field (owner, 13 Dec): that field's amount instead.
+  const of = amountName(model) ?? "length";
+  const whole = of === "length" ? lengthOf(items, journey, link) : amountOf(items, journey, link, of);
   const share = section.b - section.a;
   const length = whole && share < 1 ? { ...whole, value: whole.value * share, parts: `${plain(whole.value)} × ${plain(share)} (this part of it)` } : whole;
   if (length) leg.inputs.push(length);
   leg.length = length?.value;
   if (model.measure === "length" && !length) {
     const has = characteristicNames(items, link);
-    flags.push({ level: "break", leg: i, why: `${where}: no length. Fill in the connector's length (or tick the field that measures it on its network type), or give one on the journey for this leg.${has.length ? ` The connector has: ${has.join(", ")}.` : " The connector has no fields filled in."}` });
+    const fill = of === "length" ? "Fill in the connector's length (or tick the field that measures it on its network type)" : `${model.name} is a rate of ${of}: fill in the connector's ${of}`;
+    flags.push({ level: "break", leg: i, why: `${where}: no ${of}. ${fill}, or give one on the journey for this leg.${has.length ? ` The connector has: ${has.join(", ")}.` : " The connector has no fields filled in."}` });
     return leg;
   }
   // Where this stretch's values are read, for the features' modifiers (owner, 13 Dec); its part of the

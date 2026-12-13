@@ -295,7 +295,7 @@ function RouteEditor({ data, nav, event, journey: j, set, result, editing, model
   const last = j.places[j.places.length - 1];
   // Places to go to next: those a connector joins to the last place first, then any item.
   const near = last ? [...new Set(plainLinks(data.items, world).filter((l) => l.from === last || l.to === last).map((l) => (l.from === last ? l.to : l.from)))] : [];
-  const things = thingsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
+  const things = [...thingsIn(data.items, world)].sort((a, b) => a.name.localeCompare(b.name));
   const roads = things.filter((t) => t.container?.type === "links" || data.items.some((i) => i.kind === "link" && i.partOf?.includes(t.key)));
   const addPlace = (key: string) => {
     if (!key) return;

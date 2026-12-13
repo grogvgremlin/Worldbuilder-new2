@@ -10,7 +10,7 @@ import { copyOfThing, linkKindsIn, newKey, newThingKind, shownAs, thingKindsIn, 
 import { containerOf, containerTypeOf, CONTAINER_WORDS } from "./containers";
 import { positionFlags, type Flag, type Level } from "./positions";
 import { featureMisfits, featuresOf } from "./features";
-import { thingOf, itemName } from "./lookups";
+import { thingOf, itemName, rememberedFor } from "./lookups";
 
 // A kind and the kinds it's a flavour of, from itself up: Free city, City, Place.
 export function kindLine(items: Item[], world: string, kind: string): ThingKind[] {
@@ -319,6 +319,12 @@ const LEVEL_ORDER: Level[] = ["break", "warn", "info"];
 // information; or one level. Design: world-structure §11 (errors only where the structure can't be
 // walked; everything else warnings or notices).
 export function flagsIn(items: Item[], world: string, level?: Level): Flag[] {
+  // Worked out once per list of items (large worlds, 13 Dec: the Diagram asked for them box by box).
+  const all = rememberedFor(items, `flags|${world}`, () => Object.freeze(allFlags(items, world)) as Flag[]);
+  return level ? all.filter((f) => f.level === level) : all;
+}
+
+function allFlags(items: Item[], world: string): Flag[] {
   const links = items.filter((i): i is Link => i.kind === "link" && i.world === world);
   const out: Flag[] = [];
   for (const l of links) {
@@ -336,8 +342,7 @@ export function flagsIn(items: Item[], world: string, level?: Level): Flag[] {
   // template yet. Information, until it has one.
   for (const t of thingsIn(items, world)) if (t.kinds.length === 0) out.push({ level: "info", item: t.key, why: `${t.name} is a stub: give it an item template` });
   for (const t of thingsIn(items, world)) for (const f of t.stubFeatures ?? []) out.push({ level: "info", item: t.key, why: `${t.name}: ${f} is a stub feature (a name only)` });
-  const sorted = out.sort((a, b) => LEVEL_ORDER.indexOf(a.level) - LEVEL_ORDER.indexOf(b.level));
-  return level ? sorted.filter((f) => f.level === level) : sorted;
+  return out.sort((a, b) => LEVEL_ORDER.indexOf(a.level) - LEVEL_ORDER.indexOf(b.level));
 }
 
 // What an item or template has on that it may not take (F2): strict rules broken (a rule added after)
@@ -372,7 +377,7 @@ function identicalItems(items: Item[], world: string): Flag[] {
 
 // A link whose end isn't there any more (from an upload, or an older copy).
 function goneEnd(items: Item[], link: Link): string | null {
-  const there = (k: string) => items.some((i) => i.kind === "thing" && i.key === k);
+  const there = (k: string) => !!thingOf(items, k);
   if (!there(link.from)) return `a link from an item that isn't there (${link.from})`;
   if (!there(link.to)) return `a link to an item that isn't there (${link.to})`;
   return null;

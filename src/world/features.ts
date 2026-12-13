@@ -17,7 +17,8 @@
 import type { Feature, FeatureValue, Item, KindField, Link, Thing, ThingField, ThingKind } from "../items/items";
 import { kindLine, linkKindLine } from "./kinds";
 import { featureAsRead, featureLineKeys } from "./feature-flavours";
-import { thingOf, linkOf, itemName } from "./lookups";
+import { thingOf, linkOf, thingKindOf, itemName, rememberedFor } from "./lookups";
+import { linksIn } from "./world";
 
 // Where a feature can go (owner, 7 Dec: tick boxes, either or both): its `on`, else the earlier `for`
 // (absent: items). A preset follows its feature.
@@ -68,7 +69,7 @@ export function featureOf(items: Item[], key: string): Feature | undefined {
 }
 
 function holderOf(items: Item[], key: string): Holder | undefined {
-  return items.find((i): i is Holder => isHolder(i) && i.key === key);
+  return thingOf(items, key) ?? linkOf(items, key) ?? thingKindOf(items, key); // by key, at once (large worlds, 13 Dec)
 }
 
 // What a feature, preset or package brings, each with its route below it and the preset on the way.
@@ -105,16 +106,34 @@ function activations(items: Item[], holder: Holder): Activation[] {
   if (holder.kind === "thing-kind") return [...fromKinds, ...own];
   // An item also has: the feature each connector joins it at (one wharf for many), and, standing for
   // a connector, that connector's features (rolled across). Each comes by the connector's key.
-  const joins = links(items, holder.world).flatMap((l) => (["from", "to"] as const).filter((end) => l[end] === holder.key).flatMap((end) => {
+  const joins = linksAt(items, holder.world, holder.key).flatMap((l) => (["from", "to"] as const).filter((end) => l[end] === holder.key).flatMap((end) => {
     const at = joinsAt(items, l.key, end);
     return at ? [{ top: l.key, key: at, kindOffs: [] }] : [];
   }));
-  const stood = links(items, holder.world).filter((l) => l.asThing === holder.key).flatMap((l) => (l.features ?? []).map((f) => ({ top: l.key, key: f, kindOffs: l.featuresOff ?? [] })));
+  const stood = standingFor(items, holder.world, holder.key).flatMap((l) => (l.features ?? []).map((f) => ({ top: l.key, key: f, kindOffs: l.featuresOff ?? [] })));
   return [...fromKinds, ...own, ...joins, ...stood];
 }
 
 function links(items: Item[], world: string): Link[] {
-  return items.filter((i): i is Link => i.kind === "link" && i.world === world);
+  return linksIn(items, world);
+}
+
+// The links with an item at one end or the other; the links an item stands for (Link.asThing). Each
+// worked out once per list of items (large worlds, 13 Dec: every item read every link).
+function linksAt(items: Item[], world: string, thing: string): Link[] {
+  return rememberedFor(items, `links at|${world}`, () => {
+    const out = new Map<string, Link[]>();
+    for (const l of linksIn(items, world)) for (const end of new Set([l.from, l.to])) out.set(end, [...(out.get(end) ?? []), l]);
+    return out;
+  }).get(thing) ?? [];
+}
+
+function standingFor(items: Item[], world: string, thing: string): Link[] {
+  return rememberedFor(items, `links standing for|${world}`, () => {
+    const out = new Map<string, Link[]>();
+    for (const l of linksIn(items, world)) if (l.asThing) out.set(l.asThing, [...(out.get(l.asThing) ?? []), l]);
+    return out;
+  }).get(thing) ?? [];
 }
 
 // The viewer's Connectors view (F5; mock-up 5 Dec: "the features the item's links join it at, each
@@ -123,7 +142,7 @@ export function joinsHere(items: Item[], thingKey: string): { feature: string; l
   const thing = thingOf(items, thingKey);
   if (!thing) return [];
   const out: { feature: string; links: string[] }[] = [];
-  for (const l of links(items, thing.world)) {
+  for (const l of linksAt(items, thing.world, thingKey)) {
     for (const end of ["from", "to"] as const) {
       const at = l[end] === thingKey ? joinsAt(items, l.key, end) : undefined;
       if (!at) continue;
@@ -323,7 +342,7 @@ function extrasOf(holder: Holder, feature: Feature, own: ThingField[], copy?: st
 
 // An item standing for a connector reads the connector's own values (rolled across).
 function stoodValues(items: Item[], holder: Holder): ThingField[] {
-  return holder.kind === "thing" ? links(items, holder.world).filter((l) => l.asThing === holder.key).flatMap((l) => l.values ?? []) : [];
+  return holder.kind === "thing" ? standingFor(items, holder.world, holder.key).flatMap((l) => l.values ?? []) : [];
 }
 
 function changed(items: Item[], key: string, change: (h: Holder) => Holder): Item[] {

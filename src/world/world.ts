@@ -8,22 +8,24 @@ import { slug } from "../items/keys";
 import type { Feature, Item, Link, LinkKind, Sandbox, Thing, ThingKind, ThingName } from "../items/items";
 import starter from "./starter-world.json";
 import sample from "./sample-world.json";
-import { thingOf, thingKindOf } from "./lookups";
+import { rememberedFor, thingOf, thingKindOf } from "./lookups";
 
 export type WorldStart = "starter" | "blank" | "sample";
 
 // --- What belongs to a world ---------------------------------------------------------------------
 
 export function worlds(items: Item[]): Sandbox[] {
-  return items.filter((i): i is Sandbox => i.kind === "sandbox" && i.world);
+  return rememberedFor(items, "worlds", () => Object.freeze(items.filter((i): i is Sandbox => i.kind === "sandbox" && i.world)) as Sandbox[]);
 }
 
 export function worldOf(items: Item[], key: string): Sandbox | undefined {
   return worlds(items).find((w) => w.key === key);
 }
 
+// The world's items, templates, link kinds and links: remembered per list of items (lookups.ts), and
+// frozen, as they're shared: copy one before sorting it.
 export function thingsIn(items: Item[], world: string): Thing[] {
-  return items.filter((i): i is Thing => i.kind === "thing" && i.world === world);
+  return rememberedFor(items, `things|${world}`, () => Object.freeze(items.filter((i): i is Thing => i.kind === "thing" && i.world === world)) as Thing[]);
 }
 
 // Items whose name, other names, summary or tags contain the text (any case), by name. Find in the
@@ -36,15 +38,15 @@ export function findItems(items: Item[], world: string, text: string): Thing[] {
 }
 
 export function thingKindsIn(items: Item[], world: string): ThingKind[] {
-  return items.filter((i): i is ThingKind => i.kind === "thing-kind" && i.world === world);
+  return rememberedFor(items, `thing kinds|${world}`, () => Object.freeze(items.filter((i): i is ThingKind => i.kind === "thing-kind" && i.world === world)) as ThingKind[]);
 }
 
 export function linkKindsIn(items: Item[], world: string): LinkKind[] {
-  return items.filter((i): i is LinkKind => i.kind === "link-kind" && i.world === world);
+  return rememberedFor(items, `link kinds|${world}`, () => Object.freeze(items.filter((i): i is LinkKind => i.kind === "link-kind" && i.world === world)) as LinkKind[]);
 }
 
 export function linksIn(items: Item[], world: string): Link[] {
-  return items.filter((i): i is Link => i.kind === "link" && i.world === world);
+  return rememberedFor(items, `links|${world}`, () => Object.freeze(items.filter((i): i is Link => i.kind === "link" && i.world === world)) as Link[]);
 }
 
 // Whether an item is world content (belongs to some world).

@@ -8,6 +8,7 @@
 
 import type { Item, Link, LinkKind, Thing } from "../items/items";
 import { linksIn, newLink, thingsIn } from "./world";
+import { rememberedFor } from "./lookups";
 import { fitsTree, refusal, linkKindsOf } from "./kinds";
 import { holdsAs } from "./containers";
 
@@ -23,14 +24,28 @@ function treeOrMain(items: Item[], world: string, tree?: string): string | undef
 // The links of one tree. A derived tree's are worked out (owner, 2 Dec): its own links (moves), then
 // its base's for every item it doesn't move, take out or put at its top; a link to an item taken out
 // climbs to that item's own container.
-function treeLinks(items: Item[], world: string, tree?: string, seen: Set<string> = new Set()): Link[] {
+function treeLinks(items: Item[], world: string, tree?: string): Link[] {
+  // Once per list of items and tree (large worlds, 13 Dec: worked out again for every box).
+  return rememberedFor(items, `tree links|${world}|${tree ?? ""}`, () => Object.freeze(treeLinksWorkedOut(items, world, tree)) as Link[]);
+}
+
+// An item's children's keys in one tree, by its key.
+function childKeys(items: Item[], world: string, tree?: string): Map<string, string[]> {
+  return rememberedFor(items, `child keys|${world}|${tree ?? ""}`, () => {
+    const out = new Map<string, string[]>();
+    for (const l of treeLinks(items, world, tree)) out.set(l.to, [...(out.get(l.to) ?? []), l.from]);
+    return out;
+  });
+}
+
+function treeLinksWorkedOut(items: Item[], world: string, tree?: string, seen: Set<string> = new Set()): Link[] {
   const kind = treeOrMain(items, world, tree);
   if (!kind) return [];
   const own = linksIn(items, world).filter((l) => l.linkKind === kind);
   const stored = storedTree(items, kind);
   if (!stored?.basedOn || seen.has(kind) || !storedTree(items, stored.basedOn)) return own;
   seen.add(kind);
-  const base = treeLinks(items, world, stored.basedOn, seen);
+  const base = treeLinksWorkedOut(items, world, stored.basedOn, seen);
   const baseParent = new Map(base.map((l) => [l.from, l.to]));
   const inBranch = stored.basedOnBranch ? branchOf(base, stored.basedOnBranch) : null;
   const out = new Set(stored.takenOut ?? []);
@@ -102,8 +117,10 @@ export function parentOf(items: Item[], world: string, thing: string, tree?: str
 }
 
 export function childrenOf(items: Item[], world: string, thing: string, tree?: string): Thing[] {
-  const keys = new Set(treeLinks(items, world, tree).filter((l) => l.to === thing).map((l) => l.from));
-  return byName(thingsIn(items, world).filter((t) => keys.has(t.key)));
+  const keys = childKeys(items, world, tree).get(thing);
+  if (!keys) return [];
+  const set = new Set(keys);
+  return byName(thingsIn(items, world).filter((t) => set.has(t.key)));
 }
 
 // Everything inside an item, at any depth.

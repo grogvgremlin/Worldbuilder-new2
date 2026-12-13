@@ -6,37 +6,70 @@
 
 import type { EventTemplate, Item, Link, Model, Thing, ThingKind, WorldEvent } from "../items/items";
 
+// --- Remembered per list of items (large worlds, 13 Dec) ---------------------------------------------
+// A large world (500 places, 1,000 roads) took seconds to draw on a phone: the same lists and finds
+// were worked out again for every box and every link. The items are never changed in place (each
+// change makes a new list), so what's worked out from one list holds while that list does. Kept beside
+// the list itself, so it goes when the list goes. A list grown in place (push) starts afresh.
+const memory = new WeakMap<Item[], { length: number; values: Map<string, unknown> }>();
+
+export function rememberedFor<T>(items: Item[], id: string, work: () => T): T {
+  let held = memory.get(items);
+  if (!held || held.length !== items.length) {
+    held = { length: items.length, values: new Map() };
+    memory.set(items, held);
+  }
+  if (held.values.has(id)) return held.values.get(id) as T;
+  const value = work();
+  held.values.set(id, value);
+  return value;
+}
+
+// Every item with each key (a key is one item's, but nothing stops two sorts sharing one).
+function byKey(items: Item[]): Map<string, Item[]> {
+  return rememberedFor(items, "by key", () => {
+    const out = new Map<string, Item[]>();
+    for (const i of items) out.set(i.key, [...(out.get(i.key) ?? []), i]);
+    return out;
+  });
+}
+
+// The first item with this key, of this sort.
+function keyed<T extends Item>(items: Item[], key: string | undefined, kind: Item["kind"]): T | undefined {
+  return key ? (byKey(items).get(key)?.find((i) => i.kind === kind) as T | undefined) : undefined;
+}
+
 // A world item (a place, a person, a road).
 export function thingOf(items: Item[], key: string | undefined): Thing | undefined {
-  return key ? items.find((i): i is Thing => i.kind === "thing" && i.key === key) : undefined;
+  return keyed<Thing>(items, key, "thing");
 }
 
 // An item template.
 export function thingKindOf(items: Item[], key: string | undefined): ThingKind | undefined {
-  return key ? items.find((i): i is ThingKind => i.kind === "thing-kind" && i.key === key) : undefined;
+  return keyed<ThingKind>(items, key, "thing-kind");
 }
 
 // A link: a connector, or a link in a tree or group.
 export function linkOf(items: Item[], key: string | undefined): Link | undefined {
-  return key ? items.find((i): i is Link => i.kind === "link" && i.key === key) : undefined;
+  return keyed<Link>(items, key, "link");
 }
 
 // A model, or a model package.
 export function modelOf(items: Item[], key: string | undefined): Model | undefined {
-  return key ? items.find((i): i is Model => i.kind === "model" && i.key === key) : undefined;
+  return keyed<Model>(items, key, "model");
 }
 
 // An event template.
 export function templateOf(items: Item[], key: string | undefined): EventTemplate | undefined {
-  return key ? items.find((i): i is EventTemplate => i.kind === "event-template" && i.key === key) : undefined;
+  return keyed<EventTemplate>(items, key, "event-template");
 }
 
 // An event.
 export function eventOf(items: Item[], key: string | undefined): WorldEvent | undefined {
-  return key ? items.find((i): i is WorldEvent => i.kind === "event" && i.key === key) : undefined;
+  return keyed<WorldEvent>(items, key, "event");
 }
 
 // Any item's name by its key; `fallback` (the key itself, unless given) when there's no such item.
 export function itemName(items: Item[], key: string | undefined, fallback = key ?? ""): string {
-  return items.find((i) => i.key === key)?.name ?? fallback;
+  return (key !== undefined ? byKey(items).get(key)?.[0]?.name : undefined) ?? fallback;
 }

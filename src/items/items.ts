@@ -507,6 +507,8 @@ export const Sandbox = z.strictObject({
     speeds: z.array(z.string()).optional(),
     steps: z.array(z.string()).optional(),
     tick: z.string().optional(),
+    // What a plain number on a feature does (owner, 13 Dec): adds (absent), or sets the value. modifiers.ts.
+    plainNumber: z.enum(["add", "replace"]).optional(),
   }).optional(),
   // Where boxes were dragged in the Diagram (owner, 25 Nov: arrange by hand), per tree and per
   // direction. A box with no position here is laid out automatically. Only how it's drawn.

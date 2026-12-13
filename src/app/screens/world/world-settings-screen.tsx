@@ -55,6 +55,17 @@ export function WorldSettingsScreen({ data, world, save }: { data: AppData; worl
         <span className="label">Give up on a stretch after</span>
         <span><TextBox className="field-box" value={s.giveUp} placeholder="10000" onSave={(v) => put({ giveUp: v.trim() || STARTING_SETTINGS.giveUp })} /> <span className="sub">units of time (a speed that stays at 0 never arrives)</span></span>
       </div>
+      <h2>Features changing values</h2>
+      <p className="sub">A feature's value changes the number of the same name: +2, -1, *0.5 (or x0.5), /2, ^2, fix(3), min(10), max(1). Applied in a fixed order: fix, then adds, then multiplies, then min and max.</p>
+      <div className="field">
+        <span className="label">A plain number</span>
+        <span>
+          <select value={s.plainNumber} aria-label="A plain number" onChange={(e) => put({ plainNumber: e.target.value as "add" | "replace" })}>
+            <option value="add">adds (2 is +2)</option>
+            <option value="replace">sets it (2 is fix(2))</option>
+          </select>
+        </span>
+      </div>
       <h2>Playing events on the Diagram</h2>
       <p className="sub">The buttons under the Diagram's time slider. 1× is always there.</p>
       <div className="field">

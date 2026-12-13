@@ -152,6 +152,21 @@ describe("link kinds: order, copy, remove (owner, 26 Nov)", () => {
     expect(after.indexOf("Person")).toBe(before.indexOf("Person") - 1);
   });
 
+  it("a kind dragged to a place in its list lands there, the others keeping their order", () => {
+    const { items } = withFlavours();
+    const kinds = thingKindsIn(items, W);
+    const before = inOrder(items, W, kinds).map((k) => k.name);
+    const last = before[before.length - 1];
+    const lastKey = kinds.find((k) => k.name === last)!.key;
+    const top = moveInOrder(items, W, kinds, lastKey, { to: 0 });
+    expect(inOrder(top, W, kinds).map((k) => k.name)).toEqual([last, ...before.slice(0, -1)]);
+    const firstKey = kinds.find((k) => k.name === before[0])!.key;
+    const bottom = moveInOrder(items, W, kinds, firstKey, { to: before.length - 1 });
+    expect(inOrder(bottom, W, kinds).map((k) => k.name)).toEqual([...before.slice(1), before[0]]);
+    expect(moveInOrder(items, W, kinds, firstKey, { to: 0 })).toBe(items); // where it is: nothing changes
+    expect(moveInOrder(items, W, kinds, firstKey, { to: 99 })).toBe(items);
+  });
+
   it("a copy takes the settings under a new name, not the links", () => {
     const { items } = withFlavours();
     const tree = items.find((i) => i.kind === "link-kind" && i.name === "in")!;

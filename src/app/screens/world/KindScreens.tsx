@@ -669,7 +669,7 @@ function whatItDoes(kind: LinkKind, way: LinkKind["direction"], isMain: boolean)
   if (kind.hierarchy === "one parent") {
     lines.push("A tree: an item is in at most one at a time, so containers of this kind don't overlap.");
     lines.push("Shown on the Diagram (Show: Tree, then this one), as a line on each item's page (Where it sits), and as outlines on other views (Layers ▾ → the tree).");
-    if (isMain) lines.push("First in the order (Kinds tab, ↑ ↓): shown first, and used wherever no tree is chosen.");
+    if (isMain) lines.push("First in the order (Kinds tab, drag ⠿): shown first, and used wherever no tree is chosen.");
   } else if (kind.hierarchy === "several parents") {
     lines.push("Groups: an item can be in many at once, and groups can overlap.");
     lines.push("Shown on the Diagram (Show: Group) as frames, set below; as Groups and members on each item's page; and as dashed outlines on other views (Layers ▾ → Groups).");

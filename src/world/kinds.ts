@@ -435,13 +435,15 @@ export function inOrder<T extends { key: string; name: string }>(items: Item[], 
   return [...list].sort((a, b) => place(a.key) - place(b.key) || a.name.localeCompare(b.name));
 }
 
-// Moves a kind or link kind up (-1) or down (+1) among its own list.
-export function moveInOrder(items: Item[], world: string, list: { key: string; name: string }[], key: string, by: number): Item[] {
+// Moves a kind or link kind up (-1) or down (+1) among its own list, or, dragged (owner's parked list:
+// "drag-and-drop ordering of kinds and link kinds"), to a place in it: `{ to }`, its index once moved.
+export function moveInOrder(items: Item[], world: string, list: { key: string; name: string }[], key: string, by: number | { to: number }): Item[] {
   const keys = inOrder(items, world, list).map((k) => k.key);
   const at = keys.indexOf(key);
-  const to = at + by;
-  if (at < 0 || to < 0 || to >= keys.length) return items;
-  [keys[at], keys[to]] = [keys[to], keys[at]];
+  const to = typeof by === "number" ? at + by : by.to;
+  if (at < 0 || to < 0 || to >= keys.length || to === at) return items;
+  keys.splice(at, 1);
+  keys.splice(to, 0, key);
   const others = (worldOf(items, world)?.kindOrder ?? []).filter((k) => !keys.includes(k));
   return items.map((i) => (i.kind === "sandbox" && i.key === world ? { ...i, kindOrder: [...others, ...keys] } : i));
 }

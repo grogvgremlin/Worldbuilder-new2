@@ -32,6 +32,7 @@ import { worldTab } from "./Trail";
 import { directionOf, inOrder, linkKindTree, moveInOrder, removeLinkKind } from "../../../world/kinds";
 import { KindLead } from "./icon-look";
 import { itemName } from "../../../world/lookups";
+import { DragHandle, useDragOrder } from "./drag-order";
 
 export function WorldScreen({ data, nav, worldKey }: { data: AppData; nav: Nav; worldKey: string }) {
   // Which section is open: chosen in the World bar (src/app/screens/world/Trail.tsx), read here.
@@ -54,16 +55,6 @@ export function WorldScreen({ data, nav, worldKey }: { data: AppData; nav: Nav; 
 }
 
 export type Part = { data: AppData; nav: Nav; world: string; save: (items: Item[]) => Promise<void> };
-
-// Up and down arrows for a list in the owner's order.
-function OrderArrows({ onMove }: { onMove: (by: number) => void }) {
-  return (
-    <span className="order-arrows">
-      <button className="link" aria-label="Up" onClick={() => onMove(-1)}>↑</button>
-      <button className="link" aria-label="Down" onClick={() => onMove(1)}>↓</button>
-    </span>
-  );
-}
 
 // --- Kinds: item templates, containers, network types and features --------------------------------
 
@@ -119,7 +110,7 @@ function Kinds({ data, nav, world, save }: Part) {
 
   return (
     <>
-      <p className="sub">The world's settings: its own, change them freely. Swipe one left to remove it; ↑ ↓ set the order.</p>
+      <p className="sub">The world's settings: its own, change them freely. Swipe one left to remove it; drag ⠿ to set the order.</p>
       <nav className="segments">
         <button className={side === "items" ? "on" : ""} onClick={() => setTab("templates")}>Items</button>
         <button className={side === "connectors" ? "on" : ""} onClick={() => setTab("networks")}>Connectors</button>
@@ -241,20 +232,21 @@ function ItemKindRows({ data, nav, world, save, parent, depth, onRemove, only, s
   // templates are mid line").
   const open = (list: ThingKind[]): ThingKind[] => list.flatMap((k) => (k.tucked && !showTucked ? open(under(k.key)) : [k]));
   const here = open(under(parent));
+  const drag = useDragOrder((key, to) => save(moveInOrder(data.items, world, here, key, { to })));
   if (here.length === 0) return null;
   return (
     <ul className="list kind-rows">
-      {here.map((k) => <ItemKindRow key={k.key} data={data} nav={nav} world={world} save={save} kind={k} siblings={here} depth={depth} onRemove={onRemove} showTucked={showTucked} />)}
+      {here.map((k) => <ItemKindRow key={k.key} data={data} nav={nav} world={world} save={save} kind={k} depth={depth} onRemove={onRemove} showTucked={showTucked} handle={drag.handle(k.key, here.map((x) => x.key))} look={drag.rowClass(k.key)} />)}
     </ul>
   );
 }
 
-function ItemKindRow({ data, nav, world, save, kind: k, siblings, depth, onRemove, showTucked }: Part & { kind: ThingKind; siblings: ThingKind[]; depth: number; onRemove: (key: string, name: string) => void; showTucked?: boolean }) {
+function ItemKindRow({ data, nav, world, save, kind: k, depth, onRemove, showTucked, handle, look }: Part & { kind: ThingKind; depth: number; onRemove: (key: string, name: string) => void; showTucked?: boolean; handle: Parameters<typeof DragHandle>[0]; look: string }) {
   const [open, setOpen] = useRemembered(`${world}|kind-open|${k.key}`, true);
   const flavours = thingKindsIn(data.items, world).filter((f) => f.flavourOf === k.key);
   return (
     <li className={k.flavourOf ? "derived" : undefined}>
-      <div className="ordered-row" style={{ paddingLeft: depth * 18 }}>
+      <div className={"ordered-row" + look} data-order-key={k.key} style={{ paddingLeft: depth * 18 }}>
         {flavours.length > 0 ? <button className="twisty" aria-label={open ? "Fold" : "Unfold"} onClick={() => setOpen(!open)}>{open ? "▾" : "▸"}</button> : <span className="twisty-space" />}
         <SwipeRow action="Remove" onAction={() => onRemove(k.key, k.name)}>
           <button onClick={() => nav.open({ name: "thing-kind", key: k.key })}>
@@ -264,7 +256,7 @@ function ItemKindRow({ data, nav, world, save, kind: k, siblings, depth, onRemov
         </SwipeRow>
         {/* A new item of this template, straight from the list (owner, 11 Dec). */}
         <button className="link new-of-kind" aria-label={`New ${k.name}`} title={`New ${k.name}`} onClick={() => nav.open({ name: "new-item", world, kind: k.key, title: `A new ${k.name}` })}>+</button>
-        <OrderArrows onMove={(by) => save(moveInOrder(data.items, world, siblings, k.key, by))} />
+        <DragHandle {...handle} />
       </div>
       {open && <ItemKindRows data={data} nav={nav} world={world} save={save} parent={k.key} depth={depth + 1} onRemove={onRemove} showTucked={showTucked} />}
     </li>
@@ -282,8 +274,12 @@ export function NewKindScreen({ data, nav, world, what, token, draft: given }: {
   return <LinkKindScreen data={data} nav={nav} draft={draft} token={token} />;
 }
 
-// One section's link kinds: tap to open, swipe to remove, ↑ ↓ to order within the section.
+// One section's link kinds: tap to open, swipe to remove, drag ⠿ to order within the section.
 function LinkKindList({ data, nav, world, save, kinds, onRemove }: Part & { kinds: LinkKind[]; onRemove: (key: string, name: string) => void }) {
+  const drag = useDragOrder((key, to) => {
+    const k = kinds.find((x) => x.key === key);
+    if (k) save(moveInOrder(data.items, world, siblingsOf(k), key, { to }));
+  });
   if (kinds.length === 0) return <p className="sub">None yet.</p>;
   // The same row as a kind of item's (owner, 29 Nov: "inconsistent and messy"): a mark (its line, in
   // its colour), the name, then one line of detail. Flavours under their type (owner, 1 Dec).
@@ -294,7 +290,7 @@ function LinkKindList({ data, nav, world, save, kinds, onRemove }: Part & { kind
   return (
     <ul className="list kind-rows">
       {ordered.map((k) => (
-        <li key={k.key} className={"ordered-row" + (k.flavourOf || k.basedOn ? " derived" : "")} style={{ paddingLeft: (depthOf.get(k.key) ?? 0) * 18 }}>
+        <li key={k.key} className={"ordered-row" + (k.flavourOf || k.basedOn ? " derived" : "") + drag.rowClass(k.key)} data-order-key={k.key} style={{ paddingLeft: (depthOf.get(k.key) ?? 0) * 18 }}>
           <span className="twisty-space" />
           <SwipeRow action="Remove" onAction={() => onRemove(k.key, k.name)}>
             <button onClick={() => nav.open({ name: "link-kind", key: k.key })}>
@@ -302,7 +298,7 @@ function LinkKindList({ data, nav, world, save, kinds, onRemove }: Part & { kind
               <span className="sub">{[k.flavourOf ? `flavour of ${itemName(data.items, k.flavourOf, "?")}` : "", k.basedOn ? `derived: follows ${itemName(data.items, k.basedOn, "?")}, ${differencesOf(data.items, world, k.key).length} difference(s)` : "", k.hierarchy === "none" ? directionOf(data.items, k.key) : "", k.strictness === "warn" ? "warn only" : "", k.about].filter(Boolean).join(" · ") || "no description yet"}</span>
             </button>
           </SwipeRow>
-          <OrderArrows onMove={(by) => save(moveInOrder(data.items, world, siblingsOf(k), k.key, by))} />
+          <DragHandle {...drag.handle(k.key, siblingsOf(k).map((x) => x.key))} />
         </li>
       ))}
     </ul>

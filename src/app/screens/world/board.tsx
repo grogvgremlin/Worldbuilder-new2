@@ -238,7 +238,7 @@ export function DragThumb({ x, y, touch, icon, name }: { x: number; y: number; t
   );
 }
 
-function scrollParent(el: HTMLElement | null): { scrollBy: (x: number, y: number) => void } {
+export function scrollParent(el: HTMLElement | null): { scrollBy: (x: number, y: number) => void } {
   for (let p = el?.parentElement; p; p = p.parentElement) {
     const o = getComputedStyle(p).overflowY;
     if ((o === "auto" || o === "scroll") && p.scrollHeight > p.clientHeight) return p;

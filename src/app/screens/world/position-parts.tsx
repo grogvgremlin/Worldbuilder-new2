@@ -10,7 +10,7 @@
 //     range, and where a range ends (owner, 13 Dec).
 // Design: design/world-structure.md §4 (measured positions). Core: src/world/positions.ts.
 import { keepSpansAt } from "../../../world/spans";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { AlongEnd, AlongEntry, Item, Link, Thing } from "../../../items/items";
 import { changeLink, joinPairs, linkValue, offersFor, setLinkValue } from "../../../world/links";
 import { addAlong, endOf, isRange, NEXT, setAlongEnd, alongFeatureValues, setAlongFeatureValue, sitsAlongFeatures, alongOf, changeAlong, isAlongKey, alongName, alongKey, alongHolder, removeAlong, setAlongValue } from "../../../world/along";
@@ -215,26 +215,37 @@ export function PositionFold({ data, link, save }: { data: AppData; link: Link; 
   );
 }
 
-// Along it, with values (a road's card, or a stretch's item's): each point and what sits after it, in
-// order, with each field's place along it; the whole's length per field; what sits on it unplaced.
-export function MeasuredAlong({ data, nav, whole }: { data: AppData; nav: Nav; whole: string }) {
+// Along it (owner, 13 Dec: "tidy up 3", one list): everything along a road, a stretch's item or a connection,
+// items and entries alike, in order by position (each point and what sits after it, with each field's
+// place along it); the whole's length per field; what sits on it unplaced. An entry (no card) shows its
+// description in italics and, editing, is changed or removed here (swipe left); an item opens its card.
+export function AlongIt({ data, nav, whole, editing, save }: { data: AppData; nav: Nav; whole: string; editing: boolean; save: Save }) {
+  const [open, setOpen] = useState<string | null>(null);
   const world = worldOfKey(data.items, whole);
   const measures = measuresAlong(data.items, world, whole);
   const name = (k: string | undefined) => nameIn(data.items, k);
+  const sitters = sittingLinks(data.items, world, whole);
+  const row = (place: string, link: Link, words: ReactNode, key = link.key) => {
+    if (!isAlongKey(place)) {
+      return (
+        <div key={key} className="along-sitter">
+          <span>· <SitterName data={data} nav={nav} place={place} /></span>
+          <span className="sub">{words}</span>
+        </div>
+      );
+    }
+    return <EntryRow key={key} data={data} nav={nav} whole={whole} entryKey={place} words={words} editing={editing} open={open === place} setOpen={(o) => setOpen(o ? place : null)} save={save} />;
+  };
+  const adding = editing ? <AddAlong data={data} whole={whole} save={save} opened={setOpen} /> : null;
   if (measures.length === 0) {
-    const sitters = sittingLinks(data.items, world, whole);
-    if (!sitters.length) return null;
+    if (!sitters.length) return adding ?? <p className="sub">Nothing along it yet.</p>;
     return (
       <div className="holds-block measured-along">
-        <div className="sub field-group">On it, not placed (its stretches carry no fields yet)</div>
+        <div className="sub field-group">Along it, not placed (its stretches carry no fields yet)</div>
         <ul className="along-list">
-          {sitters.map((l) => (
-            <li key={l.key} className="along-sitter">
-              <span>· <SitterName data={data} nav={nav} place={l.from} /></span>
-              <SitterWords data={data} nav={nav} link={l} />
-            </li>
-          ))}
+          {sitters.map((l) => <li key={l.key}>{row(l.from, l, <SitterWords data={data} nav={nav} link={l} />)}</li>)}
         </ul>
+        {adding}
       </div>
     );
   }
@@ -251,7 +262,7 @@ export function MeasuredAlong({ data, nav, whole }: { data: AppData; nav: Nav; w
   };
   return (
     <div className="holds-block measured-along">
-      <div className="sub field-group">Along it, measured · {measures.map(lengthWords).join(" · ")}</div>
+      <div className="sub field-group">Along it · {measures.map(lengthWords).join(" · ")}</div>
       <ul className="along-list">
         {points.map((p) => (
           <li key={p}>
@@ -259,15 +270,12 @@ export function MeasuredAlong({ data, nav, whole }: { data: AppData; nav: Nav; w
               <button className="link" onClick={() => nav.open({ name: "place", key: p })}>{name(p)}</button>
               <span className="sub">{measures.map((m) => `${m.field} ${m.points.get(p) !== undefined ? num(m.points.get(p)!) : "?"}`).join(" · ")}</span>
             </div>
-            {after(p).map((s) => (
-              <div key={s.link.key} className="along-sitter">
-                <span>· <SitterName data={data} nav={nav} place={s.place} /></span>
-                <span className="sub">
-                  <SitterWords data={data} nav={nav} link={s.link} field={s.link.to === whole ? undefined : s.field} />
-                  {s.left !== undefined && s.left < 1e-9 ? " (at its end)" : ""}
-                </span>
-              </div>
-            ))}
+            {after(p).map((s) => row(s.place, s.link, (
+              <>
+                <SitterWords data={data} nav={nav} link={s.link} field={s.link.to === whole ? undefined : s.field} />
+                {s.left !== undefined && s.left < 1e-9 ? " (at its end)" : ""}
+              </>
+            )))}
           </li>
         ))}
       </ul>
@@ -275,18 +283,16 @@ export function MeasuredAlong({ data, nav, whole }: { data: AppData; nav: Nav; w
         <>
           <div className="sub field-group">On it, not placed</div>
           <ul className="along-list">
-            {[...unplaced, ...unplacedAll].map((s) => (
-              <li key={s.link.key} className="along-sitter">
-                <span>· <SitterName data={data} nav={nav} place={s.place} /></span>
-                <span className="sub">
-                  <SitterWords data={data} nav={nav} link={s.link} />
-                  {s.flag && <> · <FlagIcon level={s.flag.level} /> {s.flag.why}</>}
-                </span>
-              </li>
-            ))}
+            {[...unplaced, ...unplacedAll].map((s) => <li key={s.link.key}>{row(s.place, s.link, (
+              <>
+                <SitterWords data={data} nav={nav} link={s.link} />
+                {s.flag && <> · <FlagIcon level={s.flag.level} /> {s.flag.why}</>}
+              </>
+            ))}</li>)}
           </ul>
         </>
       )}
+      {adding}
     </div>
   );
 }
@@ -307,57 +313,53 @@ function SitterWords({ data, nav, link, field }: { data: AppData; nav: Nav; link
   return <button className="link sub" onClick={() => nav.open({ name: "link", key: link.key })}>{storedWords(data.items, link, field)}</button>;
 }
 
-// What sits along a connection, a road or a stretch without being an item (owner, 7 Dec): each with its
-// description and position, as stored and derived; editing, add one by its description, then place it
-// (measured from, towards, the fields its stretches carry), change or remove it (swipe left).
-export function AlongEntries({ data, nav, whole, editing, save }: { data: AppData; nav: Nav; whole: string; editing: boolean; save: Save }) {
-  const [open, setOpen] = useState<string | null>(null);
+// An entry along it (owner, 7 Dec: what sits along without being an item): its description and its
+// feature's values, where it sits, a range's end; editing, change it (its description and position) or
+// remove it (swipe left).
+function EntryRow({ data, nav, whole, entryKey, words, editing, open, setOpen, save }: { data: AppData; nav: Nav; whole: string; entryKey: string; words: ReactNode; editing: boolean; open: boolean; setOpen: (open: boolean) => void; save: Save }) {
   const world = worldOfKey(data.items, whole);
   const holder = alongHolder(data.items, whole);
-  const entries = alongOf(data.items, whole);
-  const standIns = new Map(sittingLinks(data.items, world, whole).map((l) => [l.key, l]));
-  const placed = new Map(measuresAlong(data.items, world, whole).flatMap((m) => m.sitting).filter((s) => isAlongKey(s.place)).map((s) => [`${s.place}|${s.field}`, s]));
-  const ends = measuresAlong(data.items, world, whole).flatMap((m) => m.spans);
-  const fields = fieldsAlong(data.items, world, whole);
+  const entry = alongOf(data.items, whole).find((e) => alongKey(holder, e.id) === entryKey);
+  if (!entry) return null;
+  const values = alongFeatureValues(data.items, entry).filter((v) => v.value).map((v) => `${v.field} ${v.value}`).join(", ");
+  const ends = measuresAlong(data.items, world, whole).flatMap((m) => m.spans).filter((x) => x.key === entryKey && x.flag);
+  const row = (
+    <div className="along-sitter">
+      <span>· <em>{alongName(data.items, entryKey)}</em>{values ? <span className="sub"> · {values}</span> : null}</span>
+      <span className="sub">
+        {words}
+        {spanWords(data.items, entry)}
+        {ends.map((x) => <span key={`to|${x.field}`} className="position-line"><FlagIcon level={x.flag!.level} /> {x.flag!.why}</span>)}
+      </span>
+      {editing && <button className="link" onClick={() => setOpen(!open)}>{open ? "Done" : "Change"}</button>}
+    </div>
+  );
+  return (
+    <div className="along-entry">
+      {editing ? <SwipeRow action="Remove" onAction={() => save(removeAlong(keepSpansAt(data.items, entryKey), entryKey))}>{row}</SwipeRow> : row}
+      {editing && open && <AlongEditor data={data} nav={nav} whole={whole} entryKey={entryKey} save={save} />}
+    </div>
+  );
+}
+
+// Add something along it that isn't an item: by its description, or as a feature that sits along; it
+// opens to be placed.
+function AddAlong({ data, whole, save, opened }: { data: AppData; whole: string; save: Save; opened: (key: string) => void }) {
+  const world = worldOfKey(data.items, whole);
+  const sitting = sitsAlongFeatures(data.items, world);
+  const [added, setAdded] = useState(0); // a fresh, empty box once one is added
   const add = async (entry: { text?: string; feature?: string }) => {
     if (!entry.text && !entry.feature) return;
     const made = addAlong(data.items, whole, entry);
     if (made.problem) return alert(made.problem);
     await save(made.items);
-    setOpen(made.key);
+    setAdded((n) => n + 1);
+    opened(made.key);
   };
-  const sitting = sitsAlongFeatures(data.items, world);
-  const valueWords = (e: AlongEntry) => alongFeatureValues(data.items, e).filter((v) => v.value).map((v) => `${v.field} ${v.value}`).join(", ");
-  if (!entries.length && !editing) return <p className="sub">Nothing along it yet that isn't an item.</p>;
   return (
     <div className="holds-block along-entries">
-      <ul className="along-list">
-        {entries.map((e) => {
-          const key = alongKey(holder, e.id);
-          const link = standIns.get(key);
-          const lines = fields.map((f) => placed.get(`${key}|${f}`)).filter((x): x is Sitting => !!x && (!!x.stretch || !!x.flag));
-          const row = (
-            <div className="along-sitter">
-              <span>· <em>{alongName(data.items, key)}</em>{valueWords(e) ? <span className="sub"> · {valueWords(e)}</span> : null}</span>
-              <span className="sub">
-                {link ? storedWords(data.items, link) : ""}
-                {spanWords(data.items, e)}
-                {lines.map((x) => <span key={x.field} className="position-line">{x.flag ? <><FlagIcon level={x.flag.level} /> {x.flag.why}</> : derivedWords(data.items, x)}</span>)}
-                {ends.filter((x) => x.key === key && x.flag).map((x) => <span key={`to|${x.field}`} className="position-line"><FlagIcon level={x.flag!.level} /> {x.flag!.why}</span>)}
-              </span>
-              {editing && <button className="link" onClick={() => setOpen(open === key ? null : key)}>{open === key ? "Done" : "Change"}</button>}
-            </div>
-          );
-          return (
-            <li key={key}>
-              {editing ? <SwipeRow action="Remove" onAction={() => save(removeAlong(keepSpansAt(data.items, key), key))}>{row}</SwipeRow> : row}
-              {editing && open === key && <AlongEditor data={data} nav={nav} whole={whole} entryKey={key} save={save} />}
-            </li>
-          );
-        })}
-      </ul>
-      {editing && <TextBox className="filter" value="" placeholder="+ Something along it (Fergie's toll house)" onSave={(text) => add({ text })} />}
-      {editing && sitting.length > 0 && (
+      <TextBox key={added} className="filter" value="" placeholder="+ Something along it (Fergie's toll house)" onSave={(text) => add({ text })} />
+      {sitting.length > 0 && (
         <select className="tree-select" value="" onChange={(e) => add({ feature: e.target.value })}>
           <option value="">+ A feature along it…</option>
           {sitting.map((f) => <option key={f.key} value={f.key}>{f.name}</option>)}

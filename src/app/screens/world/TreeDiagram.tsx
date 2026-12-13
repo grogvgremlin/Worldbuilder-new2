@@ -52,7 +52,7 @@ import { JoinPopup } from "./JoinPopup";
 import { ContainerBands, containerBands, containerRowId, LINK_CONTAINERS_SET, linkContainerSet, linkContainersIn, LinkBar, LinkContainerPopup, LinkLines, takeResume, linkLines, linkRowId, LINKS_SET, linkSet, markPoints, SitterMarks, type Mark, curvesByLink, type Curve } from "./link-lines";
 import { alongLinks, linkStyle, linkTitle, plainLinks } from "../../../world/links";
 import { isLoose, isNetwork } from "../../../world/views";
-import { sittersOffStretch, sittersOnStretch, spanOnStretch, spansNear } from "../../../world/positions";
+import { rangesToDraw, sittersOffStretch, sittersOnStretch, spansNear } from "../../../world/positions";
 import { alongName, alongParts, isAlongKey } from "../../../world/along";
 import { selectedLook } from "./selected-look";
 import { DOUBLE_TAP_MS, swallowNextClick, tapSlop } from "./gestures";
@@ -1261,15 +1261,15 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
   if (sittersShown && anySitters) {
     const drawn = new Set(lines.map((l) => l.link.key));
     const named = new Set<string>(); // a range's name, once, on the first line it's on
+    // Ranges (owner, 13 Dec: "two dots, start and end, with a body in the middle"), as rangesToDraw says.
+    const spans = rangesToDraw(data.items, world, lines.filter((l) => l.link.partOf?.length || l.link.asThing || l.link.along?.length).map((l) => l.link));
     for (const l of lines) {
       if (!l.link.partOf?.length && !l.link.asThing && !l.link.along?.length) continue;
       const ranges = new Set(spansNear(data.items, l.link));
       const points = sittersOnStretch(data.items, world, l.link);
       for (const x of points) if (!ranges.has(x.place)) addMark(l.link.key, x.place, x.share, x.share === undefined);
-      // Ranges (owner, 13 Dec: "two dots, start and end, with a body in the middle"); one whose ends aren't
-      // known isn't drawn ("If it's over the whole connection then don't draw it").
       for (const key of ranges) {
-        const span = spanOnStretch(data.items, world, l.link, key);
+        const span = spans.get(l.link.key)?.get(key);
         if (!span) continue;
         if (hidden.includes(key)) {
           if (!hiddenHere.includes(key)) hiddenHere.push(key);

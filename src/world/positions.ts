@@ -544,6 +544,26 @@ export function spanOnStretch(items: Item[], world: string, stretch: Link, key: 
   return unknown ? undefined : null;
 }
 
+// The ranges to draw on these connections: by connection, each range's part of it. One
+// whose ends aren't known isn't drawn (owner, 13 Dec: "If it's over the whole connection then don't draw
+// it"), nor one that covers the whole of every connection it's on ("The related case is the same - don't
+// draw"). One with an end somewhere is drawn on every connection it's on, so it shows no gaps.
+export function rangesToDraw(items: Item[], world: string, stretches: Link[]): Map<string, Map<string, { from: number; to: number }>> {
+  const found: { link: string; key: string; span: { from: number; to: number } }[] = [];
+  const withEnds = new Set<string>();
+  for (const l of stretches) {
+    for (const key of spansNear(items, l)) {
+      const span = spanOnStretch(items, world, l, key);
+      if (!span) continue;
+      found.push({ link: l.key, key, span });
+      if (span.from > 1e-9 || span.to < 1 - 1e-9) withEnds.add(key);
+    }
+  }
+  const out = new Map<string, Map<string, { from: number; to: number }>>();
+  for (const f of found) if (withEnds.has(f.key)) out.set(f.link, (out.get(f.link) ?? new Map()).set(f.key, f.span));
+  return out;
+}
+
 // The spans along a stretch, or along a road it's a stretch of (their along keys): what may reach it.
 export function spansNear(items: Item[], stretch: Link): string[] {
   const out: string[] = [];

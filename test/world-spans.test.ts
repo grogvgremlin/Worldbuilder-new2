@@ -12,7 +12,7 @@ import { workOutJourney } from "../src/world/journeys";
 import { addReadyMadeModels, modelsIn } from "../src/world/models";
 import { addAlong, changeAlong, removeAlong } from "../src/world/along";
 import { linkOf } from "../src/world/lookups";
-import { positionFlags, spanOnStretch } from "../src/world/positions";
+import { positionFlags, rangesToDraw, spanOnStretch } from "../src/world/positions";
 import { characteristicsOf, featuresOnStretch } from "../src/world/journey-inputs";
 import { keepSpansAt } from "../src/world/spans";
 import { alongOf } from "../src/world/along";
@@ -288,5 +288,37 @@ describe("point or range", () => {
     const w = world();
     const made = addAlong(w.items, w.links[0], { feature: w.mud, measuredFrom: key("averheim"), fields: [{ field: "length", value: "2" }], toFields: [{ field: "length", value: "6" }] });
     expect(spanOnStretch(made.items, W, linkOf(made.items, w.links[0])!, made.key)).toEqual({ from: 0.2, to: 0.6 });
+  });
+});
+
+// Owner, 13 Dec: "If it's over the whole connection then don't draw it" … "The related case is the same -
+// don't draw." One with an end somewhere is drawn on every connection it's on.
+describe("which ranges are drawn", () => {
+  const onRoad = (end: string) => {
+    const w = world();
+    const road: Thing = { key: key("old road"), kind: "thing", world: W, name: "Old road", kinds: [], fields: [] };
+    w.items = [...w.items.map((i) => (i.kind === "link" && w.links.includes(i.key) ? { ...i, partOf: [road.key] } : i)), road];
+    const made = addAlong(w.items, road.key, { feature: w.mud, measuredFrom: key("averheim"), fields: [{ field: "length", value: "0" }], end: { fields: [{ field: "length", value: end }] } });
+    w.items = made.items;
+    return { w, k: made.key, drawn: rangesToDraw(w.items, W, w.links.map((l) => linkOf(w.items, l)!)) };
+  };
+  it("one over part of the road: on each connection it touches, whole middles too", () => {
+    const { w, k, drawn } = onRoad("20");
+    expect(drawn.get(w.links[0])?.get(k)).toEqual({ from: 0, to: 1 });
+    expect(drawn.get(w.links[1])?.get(k)).toEqual({ from: 0, to: 1 });
+    const last = drawn.get(w.links[2])?.get(k)!;
+    expect(last.from).toBe(0);
+    expect(last.to).toBeCloseTo(0.2, 9);
+  });
+  it("one over the whole of every connection it's on: not drawn", () => {
+    const { w, k, drawn } = onRoad("40");
+    expect(w.links.map((l) => spanOnStretch(w.items, W, linkOf(w.items, l)!, k))).toEqual([{ from: 0, to: 1 }, { from: 0, to: 1 }, { from: 0, to: 1 }]);
+    expect([...drawn.values()].every((m) => m.size === 0)).toBe(true);
+  });
+  it("one whose end isn't known: not drawn", () => {
+    const w = world();
+    const k = w.along({ feature: w.mud });
+    expect(rangesToDraw(w.items, W, [first(w)]).size).toBe(0);
+    expect(spanOnStretch(w.items, W, first(w), k)).not.toBeNull();
   });
 });

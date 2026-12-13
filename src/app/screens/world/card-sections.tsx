@@ -27,7 +27,7 @@ import { SplitPopup } from "./split-popup";
 import { GroupLookFields, type StoredLook } from "./group-look";
 import { whenMade } from "./pending";
 import { useRemembered } from "./remembered";
-import { AlongEntries, hasSitters, MeasuredAlong, PositionLines, SitOnForm } from "./position-parts";
+import { AlongIt, hasSitters, PositionLines, SitOnForm } from "./position-parts";
 import { fieldsAlong } from "../../../world/positions";
 import { itemName } from "../../../world/lookups";
 
@@ -433,13 +433,7 @@ function LinksHolds({ data, nav, thing, editing, save }: Part) {
   return (
     <div className="holds-block">
       {along.pieces.length > 1 && <p className="sub warn">⚠ In {along.pieces.length} pieces: nothing joins them. Add the missing link, or leave it if there really is a break.</p>}
-      {measured && <MeasuredAlong data={data} nav={nav} whole={thing.key} />}
-      {parts.length > 0 && along.pieces.length === 1 && (
-        <>
-          <div className="sub field-group">Sits along it, not items</div>
-          <AlongEntries data={data} nav={nav} whole={thing.key} editing={editing} save={save} />
-        </>
-      )}
+      {measured && <AlongIt data={data} nav={nav} whole={thing.key} editing={editing} save={save} />}
       {parts.length > 0 && !measured && <div className="sub field-group">Along it</div>}
       {!measured && along.pieces.map((piece, n) => (
         <div key={n} className="along-piece">
@@ -458,6 +452,7 @@ function LinksHolds({ data, nav, thing, editing, save }: Part) {
           ))}
         </div>
       ))}
+      {!measured && editing && parts.length > 0 && along.pieces.length === 1 && <AlongIt data={data} nav={nav} whole={thing.key} editing={editing} save={save} />}
       {editing && parts.length > 0 && (
         <label className="stack">
           <span className="sub">Reads from</span>
@@ -500,13 +495,7 @@ export function WhereItSits({ data, nav, thing, editing, save }: Part) {
     <CardFold card="item" id="where" title="Where it sits">
       {displaySwitch}
       {stood && <p className="sub">Stands for the link <button className="link" onClick={() => nav.open({ name: "link", key: stood.key })}>{linkTitle(data.items, stood)}</button>.</p>}
-      {stood && <MeasuredAlong data={data} nav={nav} whole={thing.key} />}
-      {stood && (
-        <>
-          <div className="sub field-group">Sits along it, not items</div>
-          <AlongEntries data={data} nav={nav} whole={thing.key} editing={editing} save={save} />
-        </>
-      )}
+      {stood && <AlongIt data={data} nav={nav} whole={thing.key} editing={editing} save={save} />}
       {inTrees.map((k) => <InTree key={k.key} data={data} nav={nav} thing={thing} editing={editing} save={save} display={display} tree={k.key} />)}
       {inTrees.length === 0 && <p className="sub">In no tree.</p>}
       {editing && more.length > 0 && !tree && <PickOne choices={more.map((k) => ({ key: k.key, name: k.name }))} onPick={setTree} empty="Add to a tree…" />}

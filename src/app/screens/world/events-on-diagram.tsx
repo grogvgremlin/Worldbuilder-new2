@@ -11,7 +11,7 @@ import { effectiveJourney } from "../../../world/event-layers";
 import { useEffect, useRef, useState } from "react";
 import type { Item, Journey, WorldEvent } from "../../../items/items";
 import { workOutJourney, type JourneyResult, type Leg } from "../../../world/journeys";
-import { JourneyDot } from "./EventScreens";
+import { JourneyDot } from "./journey-results";
 import { onCurve, type Curve } from "./link-lines";
 import { IconPreview } from "./icon-look";
 import { playSpeeds, playSteps, playTick, type WorldSettings } from "../../../world/world-settings";

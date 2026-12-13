@@ -16,7 +16,7 @@ import { OpenName, SourceWords } from "./journey-settings";
 import { plain } from "../../../world/formula";
 import { CardFold } from "./card-fold";
 import { FlagIcon } from "./misfit-list";
-import { outputOf } from "../../../world/journey-models";
+import { amountName, outputOf } from "../../../world/journey-models";
 
 // --- What it shows (§9): where he is now, the evolution, how it adds up ---------------------------------
 
@@ -119,7 +119,8 @@ function LegBreakdown({ nav, leg, carriedCols, nameOf }: { nav: Nav; leg: Leg; c
   const extraCarried = carriedCols.filter((c) => !names.includes(c.label));
   const slices = leg.track ? leg.track.length - 1 : 0;
   const n2 = (v: number | undefined) => (v === undefined ? "?" : plain(Math.round(v * 100) / 100));
-  const perWord = leg.model?.measure === "places" ? "places per unit" : "per unit";
+  const of = amountName(leg.model);
+  const perWord = leg.model?.measure === "places" ? "places per unit" : of && of !== "length" ? `${of} per unit` : "per unit";
   return (
     <div className="leg-breakdown">
       {leg.model && <p><b>{leg.model.name}</b>: {leg.rateText}</p>}

@@ -578,6 +578,19 @@ export function lengthOf(items: Item[], journey: Journey, link: Link): InputValu
   return undefined;
 }
 
+// How much of a field a connector has, for a model that's a rate of it (owner, 13 Dec: "a different model
+// may track pathogens instead of length"): given on the journey for the leg or its network type, else the
+// connector's own (its item's, features adding). Length reads as lengthOf.
+export function amountOf(items: Item[], journey: Journey, link: Link, field: string): InputValue | undefined {
+  if (same(field, "length")) return lengthOf(items, journey, link);
+  for (const [from, values] of [["stretch", stretchOf(journey, link)?.values], ["network", networkOf(items, journey, link)?.values]] as const) {
+    const n = given(values, field);
+    if (n !== undefined) return { input: field, value: n, from };
+  }
+  const c = connectorNumber(items, journey, link, "from to", field);
+  return c ? { input: field, value: c.value, from: "connector", field, parts: c.parts } : undefined;
+}
+
 // What a connector has, for a flag saying no length was found.
 export function characteristicNames(items: Item[], link: Link): string[] {
   return characteristicsOf(items, link, "from to").map((c) => c.name);

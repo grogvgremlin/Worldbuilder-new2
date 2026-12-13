@@ -134,7 +134,7 @@ export function FieldPopup({ title, start, asks, value, valueHint, known, taken,
               <select className="field-box" value={per} onChange={(e) => setPer(e.target.value)}>
                 <option value="">once (flat)</option>
                 <option value="time">per unit of time</option>
-                <option value="distance">per unit of distance</option>
+                <option value="distance">per unit covered (of length, or what the travel model is a rate of)</option>
               </select>
             </label>
             <label className="popup-field">

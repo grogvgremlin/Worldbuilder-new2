@@ -23,7 +23,10 @@ export type Op = "replace" | "add" | "multiply" | "power" | "min" | "max";
 // whether the change stays after leaving the stretch or place (owner: "the magic marshes give you a boost
 // inside but then you revert"); absent: as the value is (a carried value persists, any other doesn't).
 export type Per = "time" | "distance";
-export type Modifier = { op: Op; n: number; text: string; from: string; field?: string; per?: Per; persists?: boolean }; // field: the field it was typed in
+// `span`: a span's (owner, 13 Dec: "it can measure to a sat on or a distance point"): it acts only between
+// `a` and `b`, shares of the section in the way travelled; `key` names it in the running values (when it was
+// entered).
+export type Modifier = { op: Op; n: number; text: string; from: string; field?: string; per?: Per; persists?: boolean; span?: { key: string; a: number; b: number } }; // field: the field it was typed in
 export type PlainNumber = "add" | "replace";
 
 const NUMBER = String.raw`(-?\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?)`;
@@ -140,5 +143,44 @@ export function modifierWords(m: Modifier): string {
 
 // How it applies, in words: " per unit of time", " (persists)".
 export function howWords(m: Modifier): string {
-  return `${m.per === "time" ? " per unit of time" : m.per === "distance" ? " per unit of distance" : ""}${m.persists === true ? " (persists)" : m.persists === false ? " (here only)" : ""}`;
+  const span = m.span ? ` (from ${Math.round(m.span.a * 100)}% to ${Math.round(m.span.b * 100)}% of the way)` : "";
+  return `${m.per === "time" ? " per unit of time" : m.per === "distance" ? " per unit of distance" : ""}${m.persists === true ? " (persists)" : m.persists === false ? " (here only)" : ""}${span}`;
+}
+
+// --- Spans (owner, 13 Dec) ---------------------------------------------------------------------------------
+// How far along a section a value is read is passed in with the running values, under DONE (never kept).
+// On entering a span part way along, the time and distance gone then are kept under SPAN_T and SPAN_D with
+// its key, so a change per time or distance in it counts from where it begins.
+export const DONE = "@done";
+export const SPAN_T = "span@t:";
+export const SPAN_D = "span@d:";
+
+// Whether a modifier acts where a section is set off on (a span from part way along doesn't yet).
+export function atStart(m: Modifier): boolean {
+  return !m.span || m.span.a <= 1e-9;
+}
+
+// The modifiers acting this far along (`state[DONE]`, 0 when not given): a span's only within it, its
+// changes per time or distance worked out from where it begins (and so flat here).
+export function actingHere(mods: Modifier[], since: number, along: number, state: Record<string, number> = {}): Modifier[] {
+  if (!mods.some((m) => m.span)) return mods;
+  const done = state[DONE] ?? 0;
+  const out: Modifier[] = [];
+  for (const m of mods) {
+    if (!m.span) out.push(m);
+    else if (done >= m.span.a - 1e-9 && done <= m.span.b + 1e-9) {
+      if (!m.per) out.push(m);
+      else {
+        const { per: _, ...flat } = scaled(m, Math.max(0, since - (state[SPAN_T + m.span.key] ?? 0)), Math.max(0, along - (state[SPAN_D + m.span.key] ?? 0)));
+        out.push(flat);
+      }
+    }
+  }
+  return out;
+}
+
+// The running values that aren't carried values (what persists, where spans were entered): left out where
+// carried values are shown.
+export function isRunningKey(key: string): boolean {
+  return key.startsWith("persist") || key.startsWith("span@") || key === DONE;
 }

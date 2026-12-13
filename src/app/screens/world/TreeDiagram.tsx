@@ -14,6 +14,7 @@
 // Design: design/world-structure.md §3 (one parent at a time, no loops: a drop that would make a loop
 // is refused), §5 (abstract views laid out by containment); spec/session-20-notes-3.md §0.1 (a
 // canvas as another view on the same structure). Layout: src/world/diagram.ts.
+import { keepSpansAt } from "../../../world/spans";
 import { RenamePopup } from "./rename-popup";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from "react";
 import type { Item, Link, LinkKind, Thing } from "../../../items/items";
@@ -1384,6 +1385,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
   };
   const deleteCompletely = async (keys: string[], links: string[]) => {
     let items = data.items;
+    for (const k of new Set(keys.map(itemOf))) if (!isRoot(k)) items = keepSpansAt(items, k); // a span to it stays where it was (13 Dec)
     for (const l of links) items = removeLink(items, l);
     for (const k of new Set(keys.map(itemOf))) if (!isRoot(k)) items = removeThing(items, k);
     await undo.apply(items);

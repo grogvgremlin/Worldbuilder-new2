@@ -5,6 +5,7 @@
 // card-sections.tsx (owner, 30 Nov).
 // The form is worked out from the place's kinds (one definition drives every surface,
 // authoring-v2 §5.2); it will join the shared form when Lists' editor brings one.
+import { keepSpansAt } from "../../../world/spans";
 import { knownFields } from "../../../world/field-lists";
 import { ChildCards } from "./child-cards";
 import { QuickAddPopup } from "./QuickAddPopup";
@@ -173,7 +174,7 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
           <button className="danger" onClick={async () => {
             const held = childrenOf(data.items, world, thing.key).length;
             if (!confirm(`Remove ${thing.name}?${held ? ` The ${held} item${held > 1 ? "s" : ""} inside it move up to sit straight in the world.` : ""}`)) return;
-            await data.setItems(removeThing(data.items, thing.key));
+            await data.setItems(removeThing(keepSpansAt(data.items, thing.key), thing.key)); // a span to it stays where it was (13 Dec)
             nav.back();
           }}>Remove {thing.name}</button>
         </div>

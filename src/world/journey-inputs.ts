@@ -8,7 +8,7 @@
 import type { Item, Journey, JourneyValue, Link, Model, ModelInput } from "../items/items";
 import { outputOf } from "./journey-models";
 import { kindLine, linkKindIs, linkKindAsRead } from "./kinds";
-import { measuresAlong, numberOf } from "./positions";
+import { measuresAlong, numberOf, spanOnStretch, spansNear } from "./positions";
 import { plain } from "./formula";
 import { featuresOf } from "./features";
 import { featureLine, featureLineKeys } from "./feature-flavours";
@@ -19,7 +19,7 @@ import { linkOf, thingOf } from "./lookups";
 import type { InputValue, Source } from "./journeys";
 import { routeName } from "./routes";
 import { fieldsReadAs } from "./field-variables";
-import { applyModifiers, howWords, modifierWords, readModifier, type Modifier, type Op, type PlainNumber } from "./modifiers";
+import { actingHere, applyModifiers, atStart, howWords, modifierWords, readModifier, type Modifier, type Op, type PlainNumber } from "./modifiers";
 import type { CarriedValues } from "./carried";
 import { worldSettings } from "./world-settings";
 
@@ -66,7 +66,9 @@ function transportFor(items: Item[], journey: Journey, link: Link): string | und
 // the connector or on a road it's a stretch of). `id` is what a stretch or node switches off; `key`,
 // the feature, what a network type or item type switches off (owner, 10 Dec). `offBy`: where it was
 // switched off.
-export type StretchFeature = { id: string; key: string; name: string; where: string; values: { field: string; value: string }[]; off: boolean; offBy?: OffBy };
+// `span`: the part of the connector it covers, as shares from its from end, when it's a span that doesn't
+// cover all of it (owner, 13 Dec).
+export type StretchFeature = { id: string; key: string; name: string; where: string; values: { field: string; value: string }[]; off: boolean; offBy?: OffBy; span?: { from: number; to: number } };
 type OffBy = "here" | "all here" | "network type" | "all on the network type" | "item type" | "all on the item type";
 
 // What's switched off for one stretch or node: by id (here), by feature key (its network or item type),
@@ -87,13 +89,18 @@ function asOff(off: FeaturesOff | string[]): FeaturesOff {
   return Array.isArray(off) ? { ids: off } : off;
 }
 
+// A share as a percentage, from the connector's from end ("33%").
+function pct(n: number): string {
+  return `${Math.round(n * 1000) / 10}%`;
+}
+
 export function featuresOnStretch(items: Item[], link: Link, offHere: FeaturesOff | string[] = []): StretchFeature[] {
   const off = asOff(offHere);
   const out: StretchFeature[] = [];
-  const add = (id: string, key: string, name: string, where: string, values: { field: string; value: string }[]) => {
+  const add = (id: string, key: string, name: string, where: string, values: { field: string; value: string }[], span?: { from: number; to: number }) => {
     if (out.some((f) => f.id === id)) return;
     const offBy = offReason(off, id, featureLineKeys(items, key));
-    out.push({ id, key, name, where, values: values.filter((v) => v.value.trim() !== ""), off: !!offBy, ...(offBy ? { offBy } : {}) });
+    out.push({ id, key, name, where, values: values.filter((v) => v.value.trim() !== ""), off: !!offBy, ...(offBy ? { offBy } : {}), ...(span ? { span } : {}) });
   };
   const fromHolder = (holder: string, where: string) => {
     for (const r of featuresOf(items, holder)) if (!r.off) add(`${holder}|${r.id}`, r.feature.key, r.name || r.copy || r.feature.name, where, r.values);
@@ -105,7 +112,19 @@ export function featuresOnStretch(items: Item[], link: Link, offHere: FeaturesOf
   for (const whole of [...(link.partOf ?? []), ...(link.asThing ? [link.asThing] : [])]) {
     for (const m of measuresAlong(items, link.world, whole)) for (const sat of m.sitting) if (!sat.stretch || sat.stretch.key === link.key) if (sat.stretch || whole === link.asThing) sitters.add(sat.place);
   }
+  // A span (owner, 13 Dec): on the part of this stretch it covers, wherever along the road it starts; one
+  // whose ends aren't known acts as what sits on the stretch does, over all of it. Never a node's alone.
+  const spans = spansNear(items, link);
+  for (const key of spans) {
+    const entry = alongEntryOf(items, key);
+    if (!entry?.feature) continue;
+    const span = spanOnStretch(items, link.world, link, key);
+    if (span === null || (span === undefined && !sitters.has(key))) continue;
+    const whole = !span || (span.from <= 1e-9 && span.to >= 1 - 1e-9);
+    add(key, entry.feature, alongName(items, key), whole ? "along it" : `along part of it (${pct(span.from)} to ${pct(span.to)})`, alongFeatureValues(items, entry), whole ? undefined : span);
+  }
   for (const key of sitters) {
+    if (spans.includes(key)) continue;
     if (off.skip?.includes(key)) continue; // a node of its own here
     if (isAlongKey(key)) {
       const entry = alongEntryOf(items, key);
@@ -143,7 +162,8 @@ export function characteristicsOf(items: Item[], link: Link, direction: "from to
   for (const f of fields.filter((x) => !x.direction)) base(f.field, f.value, "the connector");
   const item = link.asThing ? thingOf(items, link.asThing) : undefined;
   for (const f of item?.fields ?? []) if (!f.of && !f.copy) base(f.field, f.value, "the connector's item");
-  if (withFeatures) addFeatures(out, featuresOnStretch(items, link, offHere), plainNumberIn(items, link.world));
+  // A span over part of it acts on that part only, as the journey goes (modifiersFor): not the whole's value.
+  if (withFeatures) addFeatures(out, featuresOnStretch(items, link, offHere).filter((f) => !f.span), plainNumberIn(items, link.world));
   return out;
 }
 
@@ -246,7 +266,35 @@ function connectorNumber(items: Item[], journey: Journey, link: Link, direction:
 // fix tickbox (better) which would make the value invariant"). Build log 13 Dec. -------------------------
 
 // Where on the route a value is read: a stretch (its connector, with what's switched off there), or a node.
-export type ReadAt = { link: Link; off: FeaturesOff } | { place: string; off: FeaturesOff };
+// `part`: on a section, the part of the connector it covers (shares from where it set off) and which way.
+export type ReadAt = { link: Link; off: FeaturesOff; part?: Part } | { place: string; off: FeaturesOff };
+export type Part = { a: number; b: number; forward: boolean };
+
+// A span's part of the section read (owner, 13 Dec), as shares of the section in the way travelled: null
+// when it doesn't reach this section; undefined when it covers it all (or isn't a span).
+function sectionSpan(f: StretchFeature, at: ReadAt): Modifier["span"] | null | undefined {
+  if (!f.span || !("link" in at)) return undefined;
+  const p = at.part ?? { a: 0, b: 1, forward: true };
+  const u = (x: number) => ((p.forward ? x : 1 - x) - p.a) / (p.b - p.a || 1);
+  const [x, y] = [u(f.span.from), u(f.span.to)];
+  const [lo, hi] = [Math.min(x, y), Math.max(x, y)];
+  if (hi <= 1e-9 || lo >= 1 - 1e-9) return null;
+  if (lo <= 1e-9 && hi >= 1 - 1e-9) return undefined;
+  return { key: `${f.id}|${p.a}`, a: Math.max(0, lo), b: Math.min(1, hi) };
+}
+
+// A feature's modifiers here, as read: each with its field's per and persists, and its span.
+function featureModifiers(items: Item[], at: ReadAt, f: StretchFeature, plainOp: PlainNumber, fields?: string[]): Modifier[] {
+  const span = sectionSpan(f, at);
+  if (span === null) return [];
+  const out: Modifier[] = [];
+  for (const v of f.values) {
+    if (fields && !fields.includes(v.field.trim().toLowerCase())) continue;
+    const m = readModifier(v.value, plainOp);
+    if (m) out.push(withFieldDefaults(items, f.key, { ...m, text: v.value, from: f.name, field: v.field, ...(span ? { span } : {}) }));
+  }
+  return out;
+}
 
 // The features' modifiers for a value read here, by its names (and the fields read as them), nearest
 // source first.
@@ -256,14 +304,7 @@ export function modifiersFor(items: Item[], at: ReadAt, names: string[]): Modifi
   const features = "link" in at ? featuresOnStretch(items, at.link, at.off) : featuresAtNode(items, at.place, at.off);
   const plainOp = plainNumberIn(items, world);
   const out: Modifier[] = [];
-  for (const f of nearestFirst(features)) {
-    if (f.off) continue;
-    for (const v of f.values) {
-      if (!fields.includes(v.field.trim().toLowerCase())) continue;
-      const m = readModifier(v.value, plainOp);
-      if (m) out.push(withFieldDefaults(items, f.key, { ...m, text: v.value, from: f.name, field: v.field }));
-    }
-  }
+  for (const f of nearestFirst(features)) if (!f.off) out.push(...featureModifiers(items, at, f, plainOp, fields));
   return out;
 }
 
@@ -279,7 +320,7 @@ function withFieldDefaults(items: Item[], feature: string, m: Modifier): Modifie
 // don't exist they create them"): a fix or an add starts one, and it counts as the connector's (or the
 // place's) own, ahead of the model's default. Their modifiers are then used up.
 function createdBy(mods: Modifier[], from: Source): Found | undefined {
-  const { value, applied } = applyModifiers(undefined, mods.filter((m) => m.persists !== true && !m.per));
+  const { value, applied } = applyModifiers(undefined, mods.filter((m) => m.persists !== true && !m.per && !m.span));
   if (value === undefined) return undefined;
   const parts = applied.map((m) => `${modifierWords(m)} (${m.from})`).join(" ").replace(/^\+ /, "");
   return { value, from, field: applied[0]?.field, parts, done: true };
@@ -304,21 +345,26 @@ export function withModifiers(input: string, found: Found | undefined, mods: Mod
   const base = found?.done ? undefined : found?.value;
   const rework = (since: number, along: number, state: CarriedValues): number | undefined => {
     const v = persistedValue(state, keys, base);
-    return applyModifiers(v, local, since, along).value ?? v;
+    return applyModifiers(v, actingHere(local, since, along, state), since, along).value ?? v;
   };
-  const { value, applied } = applyModifiers(base, local);
+  const { value, applied } = applyModifiers(base, local.filter(atStart));
   const entry = value ?? base;
   if (entry === undefined) {
     // Nothing yet: only a per change or one that persists might make it later.
     return undefined;
   }
-  const varies = local.some((m) => m.per) ? { varies: true } : {};
+  const varies = local.some((m) => m.per || m.span) ? { varies: true } : {};
   if (found?.done || applied.length === 0) return { input, ...(found ? dropFixed(found) : { from: "connector" as Source }), value: entry, rework, ...varies };
   const words = applied.map((m) => `${modifierWords(m)}${howWords(m)} (${m.from})`);
   const start = found ? `${found.parts ? `${plain(found.value)} [${found.parts}]` : plain(found.value)} (${BASE_WORDS[found.from]})` : "";
   const parts = [start, ...words].filter(Boolean).join(" ").replace(/^\+ /, "");
   const from = found ? dropFixed(found) : { from: "connector" as Source };
   return { input, ...from, value: entry, parts, rework, ...varies };
+}
+
+// Whether a span reaches part of this stretch (owner, 13 Dec): then how far along is read with each value.
+export function spansOn(items: Item[], at: ReadAt): boolean {
+  return "link" in at && featuresOnStretch(items, at.link, at.off).some((f) => f.span && !f.off);
 }
 
 // Whether any running value persists from a change to a value that isn't carried (checked before working
@@ -370,9 +416,9 @@ function modifiedBy(input: ModelInput): string[] {
 // One input's value for one stretch: the first found of the stretch, its network type, the trip (set by
 // hand), the transport (this stretch's), what's moved, the connector's own value (this way first), the
 // model's default; then the modifiers of the features here (unless it's Fixed).
-export function inputValue(items: Item[], journey: Journey, link: Link, direction: "from to" | "to from", input: ModelInput, skip: string[] = []): InputValue | undefined {
+export function inputValue(items: Item[], journey: Journey, link: Link, direction: "from to" | "to from", input: ModelInput, skip: string[] = [], part?: Part): InputValue | undefined {
   const off = offOnStretch(items, journey, link, skip);
-  const mods = modifiersFor(items, { link, off }, modifiedBy(input));
+  const mods = modifiersFor(items, { link, off, ...(part ? { part } : {}) }, modifiedBy(input));
   return withModifiers(input.name, baseInputValue(items, journey, link, direction, input, off, mods), mods, keysFor(items, link.world, modifiedBy(input)));
 }
 
@@ -433,7 +479,7 @@ export function outputAdjuster(items: Item[], journey: Journey, at: ReadAt, flag
       told.add(model.key);
       return value;
     }
-    return applyModifiers(persisted, local, since, along).value ?? persisted;
+    return applyModifiers(persisted, actingHere(local, since, along, state), since, along).value ?? persisted;
   };
 }
 
@@ -570,11 +616,15 @@ function baseNodeInput(items: Item[], journey: Journey, place: string, off: Feat
 // overlay: on a carried value it's what's read here, not what's carried on.
 //   entry:   the flat changes that persist, made on reaching the stretch or place;
 //   rate:    those per time or per distance, as a change per unit of time (`speed`: distance per unit time);
-//   overlay: a carried value as read here, with the changes here that don't persist.
+//   overlay: a carried value as read here, with the changes here that don't persist;
+//   crossings: on a stretch, the spans that begin part way along (owner, 13 Dec): where (a share of the
+//            section) and what persists from them, made on crossing in.
+// How far along is in the state under DONE (modifiers.ts): a span's changes act only within it.
 export type Effects = {
   entry: (state: CarriedValues) => CarriedValues;
   rate: (state: CarriedValues, speed: number) => CarriedValues;
-  overlay: (env: Record<string, number>, since: number, along: number) => Record<string, number>;
+  overlay: (env: Record<string, number>, since: number, along: number, state?: CarriedValues) => Record<string, number>;
+  crossings: { at: number; key: string; entry: (state: CarriedValues) => CarriedValues }[];
   any: boolean;
 };
 
@@ -586,19 +636,33 @@ function allModifiersAt(items: Item[], at: ReadAt): Modifier[] {
   const features = "link" in at ? featuresOnStretch(items, at.link, at.off) : featuresAtNode(items, at.place, at.off);
   const plainOp = plainNumberIn(items, world);
   const out: Modifier[] = [];
-  for (const f of nearestFirst(features)) {
-    if (f.off) continue;
-    for (const v of f.values) {
-      const m = readModifier(v.value, plainOp);
-      if (m) out.push(withFieldDefaults(items, f.key, { ...m, text: v.value, from: f.name, field: v.field }));
-    }
-  }
+  for (const f of nearestFirst(features)) if (!f.off) out.push(...featureModifiers(items, at, f, plainOp));
   return out;
 }
 
 export function effectsAt(items: Item[], at: ReadAt, plan: Carried[]): Effects {
-  const world = worldOf(items, at);
   const mods = allModifiersAt(items, at);
+  const later = new Map<string, { at: number; mods: Modifier[] }>();
+  const now: Modifier[] = [];
+  // Every span from part way along is crossed into (when, for its changes per time or distance); what persists
+  // from it is made then.
+  for (const m of mods) {
+    if (atStart(m)) now.push(m);
+    else {
+      const got = later.get(m.span!.key) ?? { at: m.span!.a, mods: [] };
+      later.set(m.span!.key, got);
+      if (m.per || m.persists === false) now.push(m);
+      else got.mods.push(m);
+    }
+  }
+  const made = effectsOf(items, at, plan, now);
+  const crossings = [...later].map(([key, x]) => ({ key, at: x.at, entry: effectsOf(items, at, plan, x.mods).entry })).sort((a, b) => a.at - b.at);
+  return { ...made, crossings, any: made.any || crossings.length > 0 };
+}
+
+// What these modifiers do to the running values.
+function effectsOf(items: Item[], at: ReadAt, plan: Carried[], mods: Modifier[]): Effects {
+  const world = worldOf(items, at);
   const carriedOf = (m: Modifier) => plan.filter((p) => keysFor(items, world, [p.name]).includes((m.field ?? "").trim().toLowerCase()));
   const entry: { key: string; mods: Modifier[] }[] = [];
   const perTime: { key: string; m: Modifier; carried: boolean }[] = [];
@@ -624,6 +688,7 @@ export function effectsAt(items: Item[], at: ReadAt, plan: Carried[]): Effects {
   }
   return {
     any: entry.length > 0 || perTime.length > 0 || overlay.size > 0,
+    crossings: [],
     entry: (state) => {
       if (!entry.length) return state;
       const out = { ...state };
@@ -650,6 +715,7 @@ export function effectsAt(items: Item[], at: ReadAt, plan: Carried[]): Effects {
     rate: (state, speed) => {
       const out: CarriedValues = {};
       for (const { key, m, carried } of perTime) {
+        if (m.span && !actingHere([m], 0, 0, state).length) continue; // outside its span
         const by = m.per === "distance" ? speed : 1;
         if (m.op !== "add" && !(m.op === "multiply" && m.n > 0)) continue; // a fix or a limit has no rate
         if (carried) out[key] = (out[key] ?? 0) + (m.op === "add" ? m.n : (state[key] ?? 0) * Math.log(m.n)) * by;
@@ -660,12 +726,12 @@ export function effectsAt(items: Item[], at: ReadAt, plan: Carried[]): Effects {
       }
       return out;
     },
-    overlay: (env, since, along) => {
+    overlay: (env, since, along, state = {}) => {
       if (!overlay.size) return env;
       const out = { ...env };
       for (const [name, list] of overlay) {
         if (out[name] === undefined) continue;
-        out[name] = applyModifiers(out[name], list, since, along).value ?? out[name];
+        out[name] = applyModifiers(out[name], actingHere(list, since, along, state), since, along).value ?? out[name];
       }
       return out;
     },

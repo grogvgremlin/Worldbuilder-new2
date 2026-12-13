@@ -65,7 +65,7 @@ function renamed(key: string | undefined, from: string, to: string): string | un
   return key === from ? to : key;
 }
 
-// The entry gone; whatever was measured from or towards it, from or towards the new item instead.
+// The entry gone; whatever was measured from or towards it (or ran to it), from or towards the new item instead.
 function withoutEntry(items: Item[], entryKey: string, thing: string): Item[] {
   const parts = alongParts(entryKey)!;
   return items.map((i) => {
@@ -73,7 +73,7 @@ function withoutEntry(items: Item[], entryKey: string, thing: string): Item[] {
     if ((i.kind !== "link" && i.kind !== "thing") || !i.along?.length) return i;
     const along = i.along
       .filter((e) => !(i.key === parts.holder && e.id === parts.id))
-      .map((e) => ({ ...e, measuredFrom: renamed(e.measuredFrom, entryKey, thing), towards: renamed(e.towards, entryKey, thing) }))
+      .map((e) => ({ ...e, measuredFrom: renamed(e.measuredFrom, entryKey, thing), towards: renamed(e.towards, entryKey, thing), to: renamed(e.to, entryKey, thing) })) // a span to it follows it (13 Dec)
       .map((e) => Object.fromEntries(Object.entries(e).filter(([, v]) => v !== undefined)) as typeof e);
     const next = { ...i, along } as typeof i;
     if (!along.length) delete (next as { along?: unknown }).along;

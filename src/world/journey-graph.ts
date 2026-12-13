@@ -2,6 +2,7 @@
 // model/input"): every name the stretches' formulas read, what each worked out, how far along, and the
 // values carried, each against time since setting off. One line per name, in pieces (one per stretch;
 // a wait at a place is a gap). Read from the same rows as the breakdown table (legBreakdown, each slice).
+import { isRunningKey } from "./modifiers";
 import { legBreakdown, type JourneyResult } from "./journeys";
 import { outputOf } from "./journey-models";
 
@@ -33,7 +34,7 @@ export function journeyGraph(result: JourneyResult): GraphSeries[] {
       // Carried values are kept by their model's place in the set-up: drawn by name, unless read by name already.
       for (const [key, v] of Object.entries(r.carried ?? {})) {
         const name = result.carried?.plan.find((p) => p.key === key)?.name ?? key;
-        if (!Number.isFinite(v) || name in (r.env ?? {})) continue;
+        if (!Number.isFinite(v) || name in (r.env ?? {}) || isRunningKey(key)) continue; // not what persists from changes
         piece(`carried:${key}`, `${name} (carried)`, "carried", n).push({ t: r.t, v });
       }
     }

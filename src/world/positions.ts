@@ -59,8 +59,14 @@ export type Measure = {
   length?: number; // the whole, when it follows
   stated?: number; // the whole, as stated on its item
   sitting: Sitting[];
+  spans: SpanEnd[]; // where each span along it ends
   flags: Flag[];
 };
+
+// Where a span along a whole ends (owner, 13 Dec): an entry with a `to` (or a distance to). `at`: along the
+// whole, from where it reads; `share`: a share of the way from where it's measured from (no lengths known);
+// `kept`: its end was taken away, so it's where it last was.
+export type SpanEnd = { key: string; field: string; to?: string; at?: number; share?: number; toward?: string; kept?: boolean; flag?: Flag };
 
 // --- Reading values ----------------------------------------------------------------------------------
 
@@ -213,9 +219,10 @@ function measureOne(items: Item[], world: string, whole: string, field: string):
   if (stated !== undefined && length !== undefined && Math.abs(stated - length) > 1e-9 && !all.some((l) => lengths.get(l.key)?.derived)) {
     flags.push({ level: "warn", item: whole, why: `${wholeName}: ${field} is ${stated}, but its stretches add up to ${length}` });
   }
-  const measure: Measure = { field, points, lengths, length: length ?? stated, stated, sitting: [], flags };
+  const measure: Measure = { field, points, lengths, length: length ?? stated, stated, sitting: [], spans: [], flags };
   measure.sitting = sittingAlong(items, world, whole, field, runs, measure);
   for (const s of measure.sitting) if (s.flag) flags.push(s.flag);
+  for (const s of measure.spans) if (s.flag) flags.push(s.flag);
   return measure;
 }
 
@@ -311,6 +318,37 @@ function sittingAlong(items: Item[], world: string, whole: string, field: string
     return s;
   };
   for (const l of own) placeOf(l);
+
+  // Where each span ends (owner, 13 Dec): at what it's measured to while that's on the whole (it follows
+  // it); else at the distance kept, measured as its start is. A distance end never moves on its own.
+  for (const e of alongOf(items, whole)) {
+    if (!e.to && !e.toFields?.length) continue;
+    const key = alongKey(alongHolder(items, whole), e.id);
+    const start = own.find((l) => l.key === key);
+    if (!start) continue;
+    const who = nameOf(items, key);
+    const end: SpanEnd = { key, field };
+    const anchored = !!e.to && (m.points.has(e.to) || own.some((l) => l.from === e.to));
+    if (anchored) {
+      end.to = e.to;
+      busy.add(key);
+      end.at = positionOf(e.to!);
+      busy.delete(key);
+      if (end.at === undefined) end.flag = { level: "info", link: start, why: `${who} runs to ${nameOf(items, e.to!)}, but where that is isn't known by ${field}` };
+    } else {
+      const at = { ...start, key: `${key}|to`, fields: e.toFields ?? [] } as Link;
+      const placed = placeOf(at);
+      out.delete(at.key);
+      end.at = placed.at;
+      end.share = placed.share;
+      end.toward = placed.toward;
+      if (e.to) {
+        end.kept = true;
+        end.flag = { level: "warn", link: start, why: `${who} ran to ${nameOf(items, e.to)}, which isn't on ${nameOf(items, whole)} any more: it ends where it was` };
+      } else if (placed.flag && linkValue(at, field)) end.flag = { ...placed.flag, link: start, why: `${placed.flag.why} (where it ends)` };
+    }
+    m.spans.push(end);
+  }
 
   // Items sitting on one of a road's stretches (on its own item): placed on the stretch, then along the road.
   const stretchSitters: Sitting[] = [];
@@ -448,6 +486,51 @@ export function sittersOnStretch(items: Item[], world: string, stretch: Link): {
     if (whole === own) for (const l of sittingLinks(items, world, whole)) if (!found.has(l.key)) found.set(l.key, { place: l.from, link: l });
   }
   return [...found.values()];
+}
+
+// The part of one stretch a span covers (owner, 13 Dec), as shares from the stretch's from end (0 to 1):
+// null when it doesn't reach this stretch (or isn't a span); undefined when where it runs isn't known.
+export function spanOnStretch(items: Item[], world: string, stretch: Link, key: string): { from: number; to: number } | null | undefined {
+  let unknown = false;
+  for (const whole of [stretch.asThing ?? stretch.key, ...(stretch.partOf ?? [])]) {
+    if (!canSitOn(items, world, whole)) continue;
+    for (const m of measuresAlong(items, world, whole)) {
+      const end = m.spans.find((x) => x.key === key);
+      const start = end && m.sitting.find((x) => x.link.key === key);
+      if (!end || !start) continue;
+      const [pa, pb] = [m.points.get(stretch.from), m.points.get(stretch.to)];
+      let shares: [number, number] | undefined;
+      if (start.at !== undefined && end.at !== undefined && pa !== undefined && pb !== undefined && pa !== pb) {
+        shares = [(start.at - pa) / (pb - pa), (end.at - pa) / (pb - pa)];
+      } else if (start.share !== undefined) {
+        // No lengths: a share of the way between this stretch's two ends, its end the same way or at an end.
+        const ref = start.link.measuredFrom;
+        const back = ref === stretch.to && start.toward === stretch.from;
+        if (back || (ref === stretch.from && start.toward === stretch.to)) {
+          const e = end.share !== undefined && end.toward === start.toward ? end.share : end.to === start.toward ? 1 : end.to === ref ? 0 : undefined;
+          if (e !== undefined) shares = back ? [1 - start.share, 1 - e] : [start.share, e];
+        }
+      }
+      if (!shares) {
+        unknown = true;
+        continue;
+      }
+      const [lo, hi] = [Math.min(...shares), Math.max(...shares)];
+      if (hi <= 1e-9 || lo >= 1 - 1e-9 || hi - lo < 1e-12) return null;
+      return { from: Math.max(0, lo), to: Math.min(1, hi) };
+    }
+  }
+  return unknown ? undefined : null;
+}
+
+// The spans along a stretch, or along a road it's a stretch of (their along keys): what may reach it.
+export function spansNear(items: Item[], stretch: Link): string[] {
+  const out: string[] = [];
+  for (const whole of [stretch.asThing ?? stretch.key, ...(stretch.partOf ?? [])]) {
+    const holder = alongHolder(items, whole);
+    for (const e of alongOf(items, whole)) if (e.to || e.toFields?.length) out.push(alongKey(holder, e.id));
+  }
+  return [...new Set(out)];
 }
 
 // For the Diagram: items on a road with no stretch derived (shown by the road's name).

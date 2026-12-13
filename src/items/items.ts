@@ -717,6 +717,12 @@ export const AlongEntry = z.strictObject({
   towards: z.string().optional(),
   fraction: z.boolean().optional(),
   fields: z.array(LinkValue).optional(),
+  // A span (owner, 13 Dec: "it can measure to a sat on or a distance point"): it runs from its position
+  // to `to` (something on the road: an end, an item or another entry sitting on it), else to `toFields`,
+  // measured as its start is (from measuredFrom, towards, fraction). With `to`, `toFields` keeps where
+  // that end last was, so a span whose end is taken away stays where it was (flagged).
+  to: z.string().optional(),
+  toFields: z.array(LinkValue).optional(),
 });
 export type AlongEntry = z.infer<typeof AlongEntry>;
 

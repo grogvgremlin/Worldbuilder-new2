@@ -245,7 +245,8 @@ function readsOf(input: ModelInput): string[] {
 
 // The field names typed in an input's reads box.
 export function readsNamed(input: ModelInput): string[] {
-  return (input.reads ?? []).map((r) => r.trim()).filter(Boolean);
+  // A one-name `reads` from before 10 Dec isn't read (a red flag on its model: olderShape, models.ts).
+  return Array.isArray(input.reads) ? input.reads.map((r) => r.trim()).filter(Boolean) : [];
 }
 
 // A stretch's length: given on the journey (this stretch, its network type), else the connector's

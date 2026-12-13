@@ -9,7 +9,8 @@ import { SliceField } from "./slice-field";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { workOutJourney } from "../../../world/journeys";
-import { addReadyMadeModels, missingReadyMade, eventsIn, modelProblems, modelsIn, newModel } from "../../../world/models";
+import { addReadyMadeModels, missingReadyMade, eventsIn, modelProblems, modelsIn, newModel, olderShape } from "../../../world/models";
+import { FlagIcon } from "./misfit-list";
 import { sliceWords, slicingFor } from "../../../world/slices";
 import { readsNamed } from "../../../world/journey-inputs";
 import { plain, readFormula, workOut } from "../../../world/formula";
@@ -49,6 +50,7 @@ export function ModelList({ data, nav, world, show = "models" }: { data: AppData
             <SwipeRow action="Remove" onAction={() => remove(m)}>
               <button onClick={() => nav.open({ name: "model", key: m.key })}>
                 <span className="title"><span className="kind-lead">ƒ</span>{m.name}</span>
+                {olderShape(m) && <span className="sub"><FlagIcon level="break" /> {olderShape(m)}</span>}
                 <span className="sub">{[m.measure === "package" ? packageWords(data.items, m) : m.measure === "carried" ? `carries ${m.carries || "?"}` : `${m.rate} ${m.measure === "wait" ? "long" : m.measure === "places" ? "places per unit time" : "per unit time"}`, m.steps === "whole" ? "read each whole unit" : "", used(m) ? `${used(m)} event${used(m) === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")}</span>
               </button>
             </SwipeRow>

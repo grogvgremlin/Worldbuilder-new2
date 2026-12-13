@@ -80,7 +80,7 @@ export type Wiring = {
   wires: Wire[];
   env: (reader: string, state: CarriedValues, ctx?: SlotContext) => Record<string, number>;
   gives: (reader: string, variable: string) => boolean;
-  flat?: (reader: string, name: string) => number | undefined; // a set-up's flat value for a reader's name
+  flat?: (reader: string, name: string) => { value: number; fixed?: boolean } | undefined; // a set-up's flat value for a reader's name (Fixed: no modifiers)
   readerOf: (model: Model) => string; // a model chosen elsewhere (a stretch's) read as its first instance, or itself
 };
 
@@ -143,11 +143,7 @@ function wiringFromSetup(items: Item[], journey: Journey, setup: ModelSlot, wire
   const gives = (reader: string, variable: string) => (slots.has(reader) ? slotGives(slots, slots.get(reader), variable) : plan.some((p) => p.name === variable));
   const waitTop = wires.find((w) => w.reader === JOURNEY && w.variable === WAIT)?.model;
   const readerOf = (m: Model) => [...slots.values()].find((s) => s.model === m.key)?.id ?? m.key;
-  const flat = (reader: string, name: string) => {
-    const v = slots.get(reader)?.inputs?.find((i) => i.name === name)?.value;
-    const n = v === undefined ? NaN : Number(v);
-    return Number.isFinite(n) ? n : undefined;
-  };
+  const flat = (reader: string, name: string) => flatOf(slots, reader, name);
   return { plan, howFast: modelOf(items, setup.model), topKey: setup.id, wait: waitTop, wires, env, gives, flat, readerOf };
 }
 
@@ -178,11 +174,16 @@ export function levelWiring(items: Item[], journey: Wiring, setup: ModelSlot): W
   const gives = (reader: string, variable: string) => (slots.has(reader) ? slotGives(slots, slots.get(reader), variable) : journey.gives(reader, variable));
   const flat = (reader: string, name: string) => {
     if (!slots.has(reader)) return journey.flat?.(reader, name);
-    const v = slots.get(reader)?.inputs?.find((i) => i.name === name)?.value;
-    const n = v === undefined ? NaN : Number(v);
-    return Number.isFinite(n) ? n : undefined;
+    return flatOf(slots, reader, name);
   };
   return { ...journey, howFast: modelOf(items, setup.model), topKey: setup.id, env, gives, flat };
+}
+
+// A slot's flat value for a name, and whether it's Fixed (owner, 13 Dec).
+function flatOf(slots: Map<string, ModelSlot>, reader: string, name: string): { value: number; fixed?: boolean } | undefined {
+  const input = slots.get(reader)?.inputs?.find((i) => i.name === name);
+  const n = input?.value === undefined ? NaN : Number(input.value);
+  return Number.isFinite(n) ? { value: n, ...(input?.fixed ? { fixed: true } : {}) } : undefined;
 }
 
 // Models chosen for one stretch, network type, node or item type: they read too.

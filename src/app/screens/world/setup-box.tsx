@@ -129,7 +129,9 @@ function SlotRow({ items, top, slot, model, name, set, editing, models, hint, di
         {editing ? (
           <span className="setup-choice">
             <label className="tick"><input type="checkbox" checked={isModel} onChange={(e) => (e.target.checked ? setAsModel(true) : (setAsModel(false), feeder && change(null)))} /> model</label>
-            {!isModel && <input className="setup-value" inputMode="decimal" value={input?.value ?? ""} placeholder={placeholder} aria-label={`${name} (flat)`} onChange={(e) => change({ value: e.target.value })} />}
+            {!isModel && <input className="setup-value" inputMode="decimal" value={input?.value ?? ""} placeholder={placeholder} aria-label={`${name} (flat)`} onChange={(e) => change({ value: e.target.value, fixed: input?.fixed })} />}
+            {/* Fixed (owner, 13 Dec: "a fix tickbox … which would make the value invariant"): no feature's modifier changes it. */}
+            {!isModel && input?.value !== undefined && <label className="tick sub"><input type="checkbox" checked={!!input.fixed} onChange={(e) => change({ value: input.value, fixed: e.target.checked })} /> fixed</label>}
             {isModel && (
               <>
                 <select value={fedBy?.key ?? ""} aria-label={`${name} (model)`} onChange={(e) => (e.target.value === fedBy?.key ? undefined : e.target.value ? change({ model: e.target.value }) : change(null))}>
@@ -146,7 +148,7 @@ function SlotRow({ items, top, slot, model, name, set, editing, models, hint, di
           </span>
         ) : (
           <span className="setup-shown">
-            {fedBy ? <>{fedBy.name}<span className="sub"> · {input?.same ? "the same instance as another" : "below"}</span></> : input?.value !== undefined ? <b>{input.value}</b> : <span className="sub">{placeholder}</span>}
+            {fedBy ? <>{fedBy.name}<span className="sub"> · {input?.same ? "the same instance as another" : "below"}</span></> : input?.value !== undefined ? <><b>{input.value}</b>{input.fixed ? <span className="sub"> · fixed</span> : null}</> : <span className="sub">{placeholder}</span>}
           </span>
         )}
       </div>

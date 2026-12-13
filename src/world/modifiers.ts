@@ -18,7 +18,7 @@
 // at most (min), so where they cross, at most wins. "Closed" is still to be settled.
 
 export type Op = "replace" | "add" | "multiply" | "power" | "min" | "max";
-export type Modifier = { op: Op; n: number; text: string; from: string };
+export type Modifier = { op: Op; n: number; text: string; from: string; field?: string }; // field: the field it was typed in
 export type PlainNumber = "add" | "replace";
 
 const NUMBER = String.raw`(-?\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?)`;

@@ -18,7 +18,7 @@
 // output name for this instance").
 // Build log "12 Dec 2026: World — a journey's models set up as a tree".
 
-import type { Item, Journey, Model, ModelSlot, SlotInput } from "../items/items";
+import type { Item, Journey, Model, ModelInput, ModelSlot, SlotInput } from "../items/items";
 import { namesIn, readFormula, workOut } from "./formula";
 import { openModels, outputOf, variablesRead } from "./journey-models";
 import { topParent } from "./event-layers";
@@ -101,13 +101,14 @@ function changeSlot(top: ModelSlot, id: string, change: (s: ModelSlot) => ModelS
 // Sets what one name of a slot reads: a flat value, a model (a new instance), the same instance as another
 // slot, or nothing (found as before). A slot that the tree no longer reaches takes its `same`s with it:
 // each one pointing at it becomes the instance (the first) or points at that.
-export function setSlotInput(top: ModelSlot, id: string, name: string, to: { value?: string } | { model: string } | { same: string } | null): ModelSlot {
+// `fixed` with a value: no modifier changes it (owner, 13 Dec).
+export function setSlotInput(top: ModelSlot, id: string, name: string, to: { value?: string; fixed?: boolean } | { model: string } | { same: string } | null): ModelSlot {
   const next = changeSlot(top, id, (s) => {
     const rest = (s.inputs ?? []).filter((i) => i.name !== name);
     const keep = (s.inputs ?? []).filter((i) => i.name === name);
     let input: SlotInput | undefined;
     // Nothing: kept as { name }, "found on the way" by choice, so a later model change doesn't wire it.
-    if (to && "value" in to) input = to.value?.trim() ? { name, value: to.value.trim() } : { name };
+    if (to && "value" in to) input = to.value?.trim() ? { name, value: to.value.trim(), ...(to.fixed ? { fixed: true } : {}) } : { name };
     else if (to && "model" in to) input = { name, model: { id: newSlotId(top), model: to.model } };
     else if (to && "same" in to) input = { name, same: to.same };
     else input = { name };
@@ -156,7 +157,9 @@ function mendSames(before: ModelSlot, after: ModelSlot): ModelSlot {
 
 type FindInput = (input: Model["inputs"][number]) => { value: number } | undefined;
 // What a formula is worked out with, beyond its inputs: t, and length (moving) or wait (at a place).
-export type SlotContext = { find: FindInput; t: number; length?: number; wait?: number };
+// `adjust`: what a feeder gives, adjusted by the modifiers where it's read (owner, 13 Dec: "a modelled input
+// calcd then adj"); `flat`: a flat value, with them (hand-set values are adjusted too, unless Fixed).
+export type SlotContext = { find: FindInput; t: number; length?: number; wait?: number; adjust?: (model: Model, value: number) => number; flat?: (input: ModelInput, value: number, fixed?: boolean) => number };
 
 // What a slot's names come to from its set-up: flat values, and each feeder's value (a carried one's as
 // carried, by its instance id; any other's formula worked out now). Names left to be found as before are
@@ -167,7 +170,8 @@ export function slotValues(items: Item[], slots: Map<string, ModelSlot>, slot: M
   for (const input of slot.inputs ?? []) {
     if (input.value !== undefined) {
       const n = Number(input.value);
-      if (Number.isFinite(n)) out[input.name] = n;
+      const read = modelOf(items, slot.model)?.inputs.find((i) => i.name === input.name) ?? { name: input.name };
+      if (Number.isFinite(n)) out[input.name] = ctx.flat ? ctx.flat(read, n, input.fixed) : n;
       continue;
     }
     const feeder = feederOf(slots, input);
@@ -196,7 +200,8 @@ function slotResult(items: Item[], slots: Map<string, ModelSlot>, slot: ModelSlo
   const missing = namesIn(read.formula).filter((n) => env[n as keyof typeof env] === undefined);
   if (missing.length) return undefined;
   const v = workOut(read.formula, env);
-  return Number.isFinite(v) ? v : undefined;
+  if (!Number.isFinite(v)) return undefined;
+  return ctx.adjust ? ctx.adjust(model, v) : v;
 }
 
 // Whether a slot's set-up gives a name (a flat value or a feeder), so it needn't be found elsewhere.

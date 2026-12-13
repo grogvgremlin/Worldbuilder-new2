@@ -80,7 +80,7 @@ export function JourneyResults({ data, nav, result, nameOf, dot }: { data: AppDa
                   <Fragment key={leg.index}>
                   <tr>
                     <td className="journey-how">
-                      <b>{leg.crossing ? `Across ${nameOf(leg.crossing)}` : `${nameOf(leg.from)} – ${nameOf(leg.to)}`}</b>{leg.length !== undefined ? <span className="sub"> · {plain(leg.length)}</span> : null}
+                      <b>{leg.crossing ? <>Across {nameOf(leg.crossing)}</> : <>{nameOf(leg.from)} – {nameOf(leg.to)}</>}</b>{leg.length !== undefined ? <span className="sub"> · {plain(leg.length)}</span> : null}
                       <div>{leg.model ? <OpenName nav={nav} screen="model" item={leg.model} /> : "—"}</div>
                       {leg.track?.length ? <button className="link breakdown-toggle" aria-expanded={openLegs.includes(leg.index)} onClick={() => flipLeg(leg.index)}>{openLegs.includes(leg.index) ? "▾" : "▸"} Breakdown</button> : null}
                     </td>

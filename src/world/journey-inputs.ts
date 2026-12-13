@@ -7,7 +7,7 @@
 
 import type { Item, Journey, JourneyValue, Link, ModelInput } from "../items/items";
 import { kindLine, linkKindIs, linkKindAsRead } from "./kinds";
-import { measuresAlong, numberIn } from "./positions";
+import { measuresAlong, numberOf } from "./positions";
 import { plain } from "./formula";
 import { featuresOf } from "./features";
 import { featureLineKeys } from "./feature-flavours";
@@ -31,8 +31,7 @@ export function networkOf(items: Item[], journey: Journey, link: Link) {
 
 export function given(values: JourneyValue[] | undefined, input: string): number | undefined {
   const v = (values ?? []).find((x) => x.input === input);
-  const n = v ? numberIn(v.value) : undefined;
-  return n === undefined || Number.isNaN(n) ? undefined : n;
+  return numberOf(v?.value);
 }
 
 // A number on an item, by its field's name: its own value, else its preset's or template's
@@ -40,8 +39,7 @@ export function given(values: JourneyValue[] | undefined, input: string): number
 function thingNumber(items: Item[], key: string | undefined, field: string): number | undefined {
   const thing = holderOf(items, key); // an item, or a generic template read as one (generic-items.ts)
   const v = thing ? valueByName(items, thing, field) : undefined;
-  const n = v === undefined ? undefined : numberIn(v);
-  return n === undefined || Number.isNaN(n) ? undefined : n;
+  return numberOf(v);
 }
 
 // Field names match whatever their case or spacing ("Length" is length).
@@ -161,8 +159,8 @@ export function nodeCharacteristics(items: Item[], place: string, offHere: Featu
 function baseAdder(out: Characteristic[]) {
   return (name: string, value: string, from: string) => {
     if (!value.trim() || out.some((c) => same(c.name, name))) return;
-    const n = numberIn(value);
-    out.push({ name, value, ...(n !== undefined && !Number.isNaN(n) ? { number: n } : {}), parts: [{ from, value }] });
+    const n = numberOf(value);
+    out.push({ name, value, ...(n !== undefined ? { number: n } : {}), parts: [{ from, value }] });
   };
 }
 
@@ -172,8 +170,8 @@ function addFeatures(out: Characteristic[], features: StretchFeature[]): void {
     if (feature.off) continue;
     for (const v of feature.values) {
       const there = out.find((c) => same(c.name, v.field));
-      const n = numberIn(v.value);
-      const isNumber = n !== undefined && !Number.isNaN(n);
+      const n = numberOf(v.value);
+      const isNumber = n !== undefined;
       if (!there) out.push({ name: v.field, value: v.value, ...(isNumber ? { number: n } : {}), parts: [{ from: feature.name, value: v.value }] });
       else if (isNumber && there.number !== undefined) {
         there.number += n;
@@ -228,7 +226,7 @@ export function inputValue(items: Item[], journey: Journey, link: Link, directio
       parts = c?.parts;
       return c?.value;
     })],
-    [input.fromWorld ? "world" : "default", () => (input.default === undefined ? undefined : numberOrUndefined(input.default))],
+    [input.fromWorld ? "world" : "default", () => (input.default === undefined ? undefined : numberOf(input.default))],
   ];
   for (const [from, read] of levels) {
     const value = read();
@@ -251,11 +249,6 @@ export function readsNamed(input: ModelInput): string[] {
   const stored: unknown = input.reads;
   const list = typeof stored === "string" ? [stored] : Array.isArray(stored) ? stored : [];
   return list.filter((r): r is string => typeof r === "string").map((r) => r.trim()).filter(Boolean);
-}
-
-function numberOrUndefined(text: string): number | undefined {
-  const n = numberIn(text);
-  return n === undefined || Number.isNaN(n) ? undefined : n;
 }
 
 // A stretch's length: given on the journey (this stretch, its network type), else the connector's
@@ -326,6 +319,6 @@ export function nodeInput(items: Item[], journey: Journey, place: string, off: F
     const c = chars.find((x) => same(x.name, f));
     if (c?.number !== undefined) return { input: input.name, value: c.number, from: "place", field: f, ...(c.parts.length > 1 ? { parts: partsWords(c) } : {}) };
   }
-  const d = input.default === undefined ? undefined : numberOrUndefined(input.default);
+  const d = input.default === undefined ? undefined : numberOf(input.default);
   return d === undefined ? undefined : { input: input.name, value: d, from: input.fromWorld ? "world" : "default" };
 }

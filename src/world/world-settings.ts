@@ -60,8 +60,8 @@ export function playTick(settings: WorldSettings): number {
   return n !== undefined && n > 0 ? n : 1;
 }
 
-// "1/2" or "0.5" as a number.
-function readNumber(text: string): number | undefined {
+// "1/2" or "0.5" as a number (a slice's size too: slices.ts readSlice).
+export function readNumber(text: string): number | undefined {
   const t = text.trim();
   const m = /^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/.exec(t);
   const n = m ? Number(m[1]) / Number(m[2]) : t === "" ? NaN : Number(t);

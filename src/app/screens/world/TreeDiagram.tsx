@@ -1266,11 +1266,15 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
     for (const l of lines) {
       if (!l.link.partOf?.length && !l.link.asThing && !l.link.along?.length) continue;
       const ranges = new Set(spansNear(data.items, l.link));
+      // An item's range is keyed by its sitting link; it's drawn, picked and hidden as the item.
+      const placeOf = (k: string) => (isAlongKey(k) ? k : (linkOf(data.items, k)?.from ?? k));
+      const rangePlaces = new Set([...ranges].map(placeOf));
       const points = sittersOnStretch(data.items, world, l.link);
-      for (const x of points) if (!ranges.has(x.place)) addMark(l.link.key, x.place, x.share, x.share === undefined);
-      for (const key of ranges) {
-        const span = spans.get(l.link.key)?.get(key);
+      for (const x of points) if (!rangePlaces.has(x.place)) addMark(l.link.key, x.place, x.share, x.share === undefined);
+      for (const range of ranges) {
+        const span = spans.get(l.link.key)?.get(range);
         if (!span) continue;
+        const key = placeOf(range);
         if (hidden.includes(key)) {
           if (!hiddenHere.includes(key)) hiddenHere.push(key);
           continue;

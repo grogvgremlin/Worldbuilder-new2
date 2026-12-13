@@ -24,10 +24,10 @@
 // distance). The fair-share rule for missing lengths (order.md §4.5) is a stand-in for calculations,
 // never a derived length (owner, 1 Dec).
 
-import type { Item, Link } from "../items/items";
+import type { AlongEnd, Item, Link } from "../items/items";
 import { alongLinks, linkValue, makeLinkAThing, type Run } from "./links";
 import { linksIn } from "./world";
-import { alongHolder, alongKey, alongName, alongOf, endOf, isAlongKey, isRange, NEXT } from "./along";
+import { alongEntryOf, alongHolder, alongKey, alongName, alongOf, endOf, isAlongKey, isRange, NEXT } from "./along";
 import { linkKindAsRead } from "./kinds";
 import { thingOf, linkOf, rememberedFor } from "./lookups";
 
@@ -335,15 +335,15 @@ function sittingAlong(items: Item[], world: string, whole: string, field: string
   // Where each range ends (owner, 13 Dec): placed as a point is, from an anchor (blank: its own start),
   // towards or away from another (or the next point along), by a distance or a share (blank: at the
   // anchor). It follows its anchors; one taken away, it's where it last was (kept), flagged.
-  for (const e of alongOf(items, whole)) {
-    if (!isRange(items, e)) continue;
-    const key = alongKey(alongHolder(items, whole), e.id);
-    const start = own.find((l) => l.key === key);
-    if (!start) continue;
-    const who = nameOf(items, key);
+  // An item's range is on its sitting link (keyed by it); an entry's on its stand-in.
+  for (const start of own) {
+    const stored = rangeEndOf(items, start);
+    if (!stored) continue;
+    const key = start.key;
+    const self = start.from;
+    const who = nameOf(items, self);
     const end: SpanEnd = { key, field };
-    const stored = endOf(e, start.measuredFrom);
-    const from = stored.from || key;
+    const from = stored.from || self;
     const towards = stored.towards === NEXT ? nextPoint(from) : stored.towards;
     const gone = [stored.from, stored.towards === NEXT ? undefined : stored.towards].find((a) => a && !isOn(a));
     if (gone) {
@@ -353,12 +353,12 @@ function sittingAlong(items: Item[], world: string, whole: string, field: string
       end.flag = { level: "warn", link: start, why: `${who}'s end was measured ${stored.from === gone ? "from" : "towards"} something that isn't on ${nameOf(items, whole)} any more: it ends ${kept === undefined ? "nowhere known" : "where it was"} (choose what it's measured from again)` };
     } else if (!(stored.fields ?? []).some((v) => v.field === field && !v.direction && v.value.trim())) {
       // At the anchor itself.
-      end.to = from === key ? undefined : from;
+      end.to = from === self ? undefined : from;
       end.ref = from;
       busy.add(key);
       end.at = positionOf(from);
       busy.delete(key);
-      if (from !== key && end.at === undefined) end.flag = { level: "info", link: start, why: `${who} runs to ${nameOf(items, from)}, but where that is isn't known by ${field}` };
+      if (from !== self && end.at === undefined) end.flag = { level: "info", link: start, why: `${who} runs to ${nameOf(items, from)}, but where that is isn't known by ${field}` };
     } else {
       const at = { ...start, key: `${key}|to`, measuredFrom: from, towards, fields: stored.fields, fraction: stored.fraction, away: stored.away } as Link;
       if (!towards) delete at.towards;
@@ -570,8 +570,24 @@ export function spansNear(items: Item[], stretch: Link): string[] {
   for (const whole of [stretch.asThing ?? stretch.key, ...(stretch.partOf ?? [])]) {
     const holder = alongHolder(items, whole);
     for (const e of alongOf(items, whole)) if (isRange(items, e)) out.push(alongKey(holder, e.id));
+    for (const l of linksIn(items, stretch.world)) if (l.to === whole && l.range && l.measuredFrom !== undefined) out.push(l.key);
   }
   return [...new Set(out)];
+}
+
+// A range's end as stored, from its sitting link: an item's own (owner, 13 Dec: the marsh as an item), or
+// the entry's it stands in for; undefined when it sits as a point.
+export function rangeEndOf(items: Item[], link: Link): AlongEnd | undefined {
+  if (isAlongKey(link.key)) {
+    const entry = alongEntryOf(items, link.key);
+    return entry && isRange(items, entry) ? endOf(entry, link.measuredFrom) : undefined;
+  }
+  return link.range ? (link.rangeEnd ?? {}) : undefined;
+}
+
+// Whether something sitting along (its sitting link) is a range: never a stop, in the background.
+export function sitsAsRange(items: Item[], link: Link): boolean {
+  return rangeEndOf(items, link) !== undefined;
 }
 
 // For the Diagram: items on a road with no stretch derived (shown by the road's name).

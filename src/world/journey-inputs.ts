@@ -115,16 +115,26 @@ export function featuresOnStretch(items: Item[], link: Link, offHere: FeaturesOf
   // A span (owner, 13 Dec): on the part of this stretch it covers, wherever along the road it starts; one
   // whose ends aren't known acts as what sits on the stretch does, over all of it. Never a node's alone.
   const spans = spansNear(items, link);
+  // An item that sits as a range (the marsh as an item): its features, on its part, the same way.
+  const rangeItems = new Set<string>();
   for (const key of spans) {
+    const span = spanOnStretch(items, link.world, link, key);
+    const sat = isAlongKey(key) ? undefined : linkOf(items, key);
+    const place = sat?.from ?? key;
+    if (span === null || (span === undefined && !sitters.has(place))) continue;
+    const whole = !span || (span.from <= 1e-9 && span.to >= 1 - 1e-9);
+    const where = whole ? "along it" : `along part of it (${pct(span.from)} to ${pct(span.to)})`;
+    if (sat) {
+      rangeItems.add(place);
+      for (const r of featuresOf(items, place)) if (!r.off) add(`${place}|${r.id}`, r.feature.key, r.name || r.copy || r.feature.name, `${where}, ${routeName(items, place)}`, r.values, whole ? undefined : span);
+      continue;
+    }
     const entry = alongEntryOf(items, key);
     if (!entry?.feature) continue;
-    const span = spanOnStretch(items, link.world, link, key);
-    if (span === null || (span === undefined && !sitters.has(key))) continue;
-    const whole = !span || (span.from <= 1e-9 && span.to >= 1 - 1e-9);
-    add(key, entry.feature, alongName(items, key), whole ? "along it" : `along part of it (${pct(span.from)} to ${pct(span.to)})`, alongFeatureValues(items, entry), whole ? undefined : span);
+    add(key, entry.feature, alongName(items, key), where, alongFeatureValues(items, entry), whole ? undefined : span);
   }
   for (const key of sitters) {
-    if (spans.includes(key)) continue;
+    if (spans.includes(key) || rangeItems.has(key)) continue;
     if (off.skip?.includes(key)) continue; // a node of its own here
     if (isAlongKey(key)) {
       const entry = alongEntryOf(items, key);

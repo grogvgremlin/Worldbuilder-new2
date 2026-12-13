@@ -9,7 +9,7 @@
 //     and, if given, a position (along.ts), added and changed on the card it sits along; a point or a
 //     range, and where a range ends (owner, 13 Dec).
 // Design: design/world-structure.md §4 (measured positions). Core: src/world/positions.ts.
-import { keepSpansAt } from "../../../world/spans";
+import { keepSpansAt, setLinkRange } from "../../../world/spans";
 import { useState, type ReactNode } from "react";
 import type { AlongEnd, AlongEntry, Item, Link, Thing } from "../../../items/items";
 import { changeLink, joinPairs, linkValue, offersFor, setLinkValue } from "../../../world/links";
@@ -207,6 +207,9 @@ export function PositionFold({ data, link, save }: { data: AppData; link: Link; 
         </div>
       ))}
       {link.measuredFrom !== undefined && <label className="choice"><input type="checkbox" checked={!!link.fraction} onChange={() => save(changeLink(data.items, link.key, { fraction: link.fraction ? undefined : true }))} /> Fraction of the way (0.5 = half; 50% and 1/2 always are)</label>}
+      {/* The marsh as an item (owner, 13 Dec): an item sitting along can be a range, as an entry can. */}
+      {link.measuredFrom !== undefined && <SitsAs range={!!link.range} onChange={(r) => save(setLinkRange(data.items, link.key, r))} />}
+      {link.measuredFrom !== undefined && link.range && <WhereItEnds items={data.items} end={link.rangeEnd ?? {}} anchors={points} fields={fieldsAlong(data.items, world, link.to)} setEnd={(end) => save(setLinkRange(data.items, link.key, true, end))} />}
       {link.measuredFrom !== undefined && <p className="link-list"><PositionLines data={data} link={link} /></p>}
       {link.measuredFrom !== undefined && stretchFor(data.items, world, link) && (
         <button className="link" onClick={() => offerStretch(data.items, world, link, save)}>Put it on the stretch it falls on…</button>
@@ -230,7 +233,7 @@ export function AlongIt({ data, nav, whole, editing, save }: { data: AppData; na
       return (
         <div key={key} className="along-sitter">
           <span>· <SitterName data={data} nav={nav} place={place} /></span>
-          <span className="sub">{words}</span>
+          <span className="sub">{words}{link.range ? endWords(data.items, link.rangeEnd ?? {}) : ""}</span>
         </div>
       );
     }
@@ -424,8 +427,10 @@ function AlongEditor({ data, nav, whole, entryKey, save }: { data: AppData; nav:
 
 // A range's end in words: " · runs to The Bell", " · runs from its start, length 10, away from Averheim".
 function spanWords(items: Item[], e: AlongEntry): string {
-  if (!isRange(items, e)) return "";
-  const end = endOf(e, e.measuredFrom);
+  return isRange(items, e) ? endWords(items, endOf(e, e.measuredFrom)) : "";
+}
+
+function endWords(items: Item[], end: AlongEnd): string {
   const from = end.from ? nameIn(items, end.from) : "its start";
   const amount = (end.fields ?? []).filter((f) => !f.direction && f.value.trim()).map((f) => `${f.field} ${f.value}`).join(", ");
   if (!amount) return end.from ? ` · runs to ${from}` : " · a range (where it ends not set)";
@@ -437,37 +442,50 @@ function spanWords(items: Item[], e: AlongEntry): string {
 // here whether it's one; a feature entry, as its feature says. Its end is placed as a point is: from an
 // anchor (blank: its own start), towards or away from another (or the next point along), by a distance or
 // a share (blank: at the anchor). It follows its anchors; one taken away, it stays where it was (flagged).
-function RangeFields({ data, whole, entry, entryKey, points, fields, save }: { data: AppData; whole: string; entry: AlongEntry; entryKey: string; points: string[]; fields: string[]; save: Save }) {
+function RangeFields({ data, entry, entryKey, points, fields, save }: { data: AppData; whole: string; entry: AlongEntry; entryKey: string; points: string[]; fields: string[]; save: Save }) {
   const range = isRange(data.items, entry);
   const end = endOf(entry, entry.measuredFrom);
-  const setEnd = (patch: Partial<AlongEnd>) => save(setAlongEnd(data.items, entryKey, { ...end, ...patch, kept: undefined }));
-  const value = (f: string) => end.fields?.find((v) => v.field === f && !v.direction)?.value ?? "";
-  const setValue = (f: string, v: string) => {
-    const kept = (end.fields ?? []).filter((x) => x.field !== f || x.direction);
-    return setEnd({ fields: v.trim() ? [...kept, { field: f, value: v.trim() }] : kept });
-  };
   const choice = entry.feature ? (
     <p className="sub">{range ? "A range" : "At a point"}, as its feature sits along (set on the feature).</p>
   ) : (
+    <SitsAs range={range} onChange={(r) => save(changeAlong(data.items, entryKey, { range: r || undefined, to: undefined, toFields: undefined, ...(r ? {} : { end: undefined }) }))} />
+  );
+  return (
+    <>
+      {choice}
+      {range && <WhereItEnds items={data.items} end={end} anchors={points.filter((k) => k !== entryKey)} fields={fields} setEnd={(next) => save(setAlongEnd(data.items, entryKey, next))} />}
+    </>
+  );
+}
+
+function SitsAs({ range, onChange }: { range: boolean; onChange: (range: boolean) => void }) {
+  return (
     <div className="field">
       <span className="label">Sits as</span>
-      <select value={range ? "range" : "point"} onChange={(e) => save(changeAlong(data.items, entryKey, { range: e.target.value === "range" ? true : undefined, to: undefined, toFields: undefined, ...(e.target.value === "range" ? {} : { end: undefined }) }))}>
+      <select value={range ? "range" : "point"} onChange={(e) => onChange(e.target.value === "range")}>
         <option value="point">A point</option>
         <option value="range">A range</option>
       </select>
     </div>
   );
-  if (!range) return choice;
-  const anchors = points.filter((k) => k !== entryKey);
+}
+
+// Where a range ends, an entry's or an item's.
+function WhereItEnds({ items, end, anchors, fields, setEnd: save }: { items: Item[]; end: AlongEnd; anchors: string[]; fields: string[]; setEnd: (end: AlongEnd) => void }) {
+  const setEnd = (patch: Partial<AlongEnd>) => save({ ...end, ...patch, kept: undefined });
+  const value = (f: string) => end.fields?.find((v) => v.field === f && !v.direction)?.value ?? "";
+  const setValue = (f: string, v: string) => {
+    const kept = (end.fields ?? []).filter((x) => x.field !== f || x.direction);
+    return setEnd({ fields: v.trim() ? [...kept, { field: f, value: v.trim() }] : kept });
+  };
   return (
     <>
-      {choice}
       <div className="sub field-group">Where it ends</div>
       <div className="field">
         <span className="label">From</span>
         <select value={end.from ?? ""} onChange={(e) => setEnd({ from: e.target.value || undefined })}>
           <option value="">its start</option>
-          {anchors.map((k) => <option key={k} value={k}>{nameIn(data.items, k)}</option>)}
+          {anchors.map((k) => <option key={k} value={k}>{nameIn(items, k)}</option>)}
         </select>
       </div>
       <div className="field">
@@ -475,7 +493,7 @@ function RangeFields({ data, whole, entry, entryKey, points, fields, save }: { d
         <select value={end.towards ?? ""} onChange={(e) => setEnd({ towards: e.target.value || undefined })}>
           <option value="">(blank: the way it reads)</option>
           <option value={NEXT}>the next point along</option>
-          {anchors.filter((k) => k !== end.from).map((k) => <option key={k} value={k}>{nameIn(data.items, k)}</option>)}
+          {anchors.filter((k) => k !== end.from).map((k) => <option key={k} value={k}>{nameIn(items, k)}</option>)}
         </select>
       </div>
       <label className="choice"><input type="checkbox" checked={!!end.away} onChange={() => setEnd({ away: end.away ? undefined : true })} /> Away from it (the other way)</label>

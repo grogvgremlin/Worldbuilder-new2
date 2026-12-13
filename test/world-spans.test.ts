@@ -4,7 +4,7 @@
 // level, variables on features, persistence, spans".
 // The map: Averheim → Kleindorf 10 → Hof 5 → Streissen 25; Speed's default 10.
 import { describe, expect, it } from "vitest";
-import type { AlongEntry, Feature, Item, Journey, Thing } from "../src/items/items";
+import type { AlongEntry, Feature, Item, Journey, Link, LinkKind, Thing } from "../src/items/items";
 import { Item as ItemSchema } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
@@ -15,6 +15,8 @@ import { linkOf } from "../src/world/lookups";
 import { positionFlags, rangesToDraw, spanOnStretch } from "../src/world/positions";
 import { characteristicsOf, featuresOnStretch } from "../src/world/journey-inputs";
 import { keepSpansAt } from "../src/world/spans";
+import { promoteAlong } from "../src/world/along-promote";
+import { sitsOn } from "../src/world/positions";
 import { alongOf } from "../src/world/along";
 
 const W = "mine";
@@ -320,5 +322,46 @@ describe("which ranges are drawn", () => {
     const k = w.along({ feature: w.mud });
     expect(rangesToDraw(w.items, W, [first(w)]).size).toBe(0);
     expect(spanOnStretch(w.items, W, first(w), k)).not.toBeNull();
+  });
+});
+
+// Owner, 13 Dec: "size on an item... fine, let's roll with your suggestion when it comes to the marsh": an
+// item sitting along can be a range; promoting a range entry keeps it one.
+describe("the marsh as an item", () => {
+  const marsh = () => {
+    const w = world();
+    const road: Thing = { key: key("old road"), kind: "thing", world: W, name: "Old road", kinds: [], fields: [] };
+    const sits: LinkKind = { key: `${W}.link-kind.sits`, kind: "link-kind", world: W, name: "sits on", direction: "one-way", hierarchy: "none", strictness: "warn" };
+    w.items = [...w.items.map((i) => (i.kind === "link" && w.links.includes(i.key) ? { ...i, partOf: [road.key] } : i)), road, sits];
+    const bridge = addAlong(w.items, road.key, { text: "Bridge", measuredFrom: key("averheim"), fields: [{ field: "length", value: "6" }] });
+    const made = addAlong(bridge.items, road.key, { feature: w.mud, text: "Black Fen", measuredFrom: key("averheim"), fields: [{ field: "length", value: "2" }], end: { from: bridge.key }, values: [{ field: "speed", value: "*0.5" }] });
+    w.items = made.items;
+    return { w, road: road.key, sits: sits.key, bridge: bridge.key, entry: made.key };
+  };
+  const fen = (items: Item[]) => items.find((i): i is Thing => i.kind === "thing" && i.name === "Black Fen")!;
+
+  it("promoted, it's still a range: the same part of the road, the same journey, no split", () => {
+    const m = marsh();
+    const before = workOutJourney(m.w.items, m.w.journey({ splitAll: true }));
+    const done = promoteAlong(m.w.items, W, m.entry, m.sits);
+    expect(done.problem).toBeUndefined();
+    const sat = sitsOn(done.items, W, fen(done.items).key)[0] as Link;
+    expect([sat.range, sat.rangeEnd]).toEqual([true, { from: m.bridge }]);
+    expect(spanOnStretch(done.items, W, linkOf(done.items, m.w.links[0])!, sat.key)).toEqual({ from: 0.2, to: 0.6 });
+    const after = workOutJourney(done.items, m.w.journey({ splitAll: true }));
+    expect(after.legs.map((l) => l.share)).toEqual(before.legs.map((l) => l.share)); // split at the bridge only
+    expect(after.legs.map((l) => l.end! - l.start!).reduce((a, b) => a + b)).toBeCloseTo(before.legs.map((l) => l.end! - l.start!).reduce((a, b) => a + b), 6);
+    expect(featuresOnStretch(done.items, linkOf(done.items, m.w.links[0])!).find((f) => f.name === "Black Fen")?.span).toEqual({ from: 0.2, to: 0.6 });
+    for (const i of done.items) expect(ItemSchema.safeParse(i).success).toBe(true);
+  });
+
+  it("its anchor taken away: it ends where it was, flagged", () => {
+    const m = marsh();
+    const done = promoteAlong(m.w.items, W, m.entry, m.sits).items;
+    const gone = removeAlong(keepSpansAt(done, m.bridge), m.bridge);
+    const sat = sitsOn(gone, W, fen(gone).key)[0] as Link;
+    expect(sat.rangeEnd?.kept).toEqual([{ field: "length", value: "6" }]);
+    expect(spanOnStretch(gone, W, linkOf(gone, m.w.links[0])!, sat.key)).toEqual({ from: 0.2, to: 0.6 });
+    expect(positionFlags(gone, W).some((f) => /Black Fen's end was measured from something that isn't on/.test(f.why))).toBe(true);
   });
 });

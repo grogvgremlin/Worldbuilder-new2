@@ -706,6 +706,16 @@ export type LinkValue = z.infer<typeof LinkValue>;
 // its values. Its position is as a sitting link's: measured from a point or another thing on it, towards
 // another, with distances or shares in `fields` matched by name to the stretches' fields; none: no
 // distance. Build log "7 Dec 2026: World — sits on, along a connector".
+// Where a range ends (owner, 13 Dec), on an entry along a connection or on an item's sitting link.
+export const RangeEnd = z.strictObject({
+  from: z.string().optional(),
+  towards: z.string().optional(),
+  away: z.boolean().optional(),
+  fields: z.array(LinkValue).optional(),
+  fraction: z.boolean().optional(),
+  kept: z.array(LinkValue).optional(),
+});
+
 export const AlongEntry = z.strictObject({
   id: z.string(), // unique on its holder
   text: z.string().optional(), // a description; with a feature, its name ("Fergie's")
@@ -725,14 +735,7 @@ export const AlongEntry = z.strictObject({
   // reads, per field, for when an anchor is taken away ("keeps its last position"). Build log "13 Dec:
   // things along a connection: points and ranges, one idea".
   range: z.boolean().optional(),
-  end: z.strictObject({
-    from: z.string().optional(),
-    towards: z.string().optional(),
-    away: z.boolean().optional(),
-    fields: z.array(LinkValue).optional(),
-    fraction: z.boolean().optional(),
-    kept: z.array(LinkValue).optional(),
-  }).optional(),
+  end: RangeEnd.optional(),
   // As first built (#280), read as an end: `to` an anchor; `toFields` a distance from where the start is
   // measured from. Not written any more.
   to: z.string().optional(),
@@ -967,6 +970,11 @@ export const Link = z.strictObject({
   // Where it joins each end (F4): an item feature key; "" for none; absent: its network type's default.
   fromAt: z.string().optional(),
   toAt: z.string().optional(),
+  // An item sitting along as a range (owner, 13 Dec: "size on an item … roll with your suggestion when it
+  // comes to the marsh"): its sitting link starts where it's placed and ends at `rangeEnd`, as a range
+  // entry's `end` does (`end` here is when the link stops being so).
+  range: z.boolean().optional(),
+  rangeEnd: RangeEnd.optional(),
   along: z.array(AlongEntry).optional(), // what sits along it, not an item (owner, 7 Dec)
 });
 export type Link = z.infer<typeof Link>;

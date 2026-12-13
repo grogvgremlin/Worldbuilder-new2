@@ -117,10 +117,16 @@ export function parentOf(items: Item[], world: string, thing: string, tree?: str
 }
 
 export function childrenOf(items: Item[], world: string, thing: string, tree?: string): Thing[] {
-  const keys = childKeys(items, world, tree).get(thing);
-  if (!keys) return [];
-  const set = new Set(keys);
-  return byName(thingsIn(items, world).filter((t) => set.has(t.key)));
+  // Every item's children, by name, worked out together once per list of items (large worlds, 13 Dec).
+  const all = rememberedFor(items, `children|${world}|${tree ?? ""}`, () => {
+    const keys = childKeys(items, world, tree);
+    const parentsOf = new Map<string, Set<string>>();
+    for (const [parent, children] of keys) for (const c of children) parentsOf.set(c, (parentsOf.get(c) ?? new Set()).add(parent));
+    const out = new Map<string, Thing[]>();
+    for (const t of thingsIn(items, world)) for (const parent of parentsOf.get(t.key) ?? []) out.set(parent, [...(out.get(parent) ?? []), t]);
+    return new Map([...out].map(([parent, children]) => [parent, Object.freeze(byName(children)) as Thing[]]));
+  });
+  return all.get(thing) ?? [];
 }
 
 // Everything inside an item, at any depth.

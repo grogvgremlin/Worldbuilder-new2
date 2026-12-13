@@ -11,12 +11,14 @@ import { measuresAlong, numberOf } from "./positions";
 import { plain } from "./formula";
 import { featuresOf } from "./features";
 import { featureLineKeys } from "./feature-flavours";
-import { alongEntryOf, alongFeatureValues, alongKey, alongName, isAlongKey } from "./along";
+import { alongEntryOf, alongFeatureValues, alongHolder, alongKey, alongName, isAlongKey } from "./along";
 import { valueByName } from "./template-values";
 import { holderOf } from "./generic-items";
-import { thingOf } from "./lookups";
+import { linkOf, thingOf } from "./lookups";
 import type { InputValue, Source } from "./journeys";
 import { routeName } from "./routes";
+import { applyModifiers, modifierWords, readModifier, type Modifier, type Op, type PlainNumber } from "./modifiers";
+import { worldSettings } from "./world-settings";
 
 // --- Where each value comes from (§7) -------------------------------------------------------------------
 
@@ -127,7 +129,7 @@ export function featuresAtNode(items: Item[], place: string, offHere: FeaturesOf
 
 // One characteristic of a connector, as the journey reads it: its own value (or its item's), with what
 // each feature feeding it adds (or the value it creates).
-export type Characteristic = { name: string; value: string; number?: number; parts: { from: string; value: string }[] };
+export type Characteristic = { name: string; value: string; number?: number; parts: { from: string; value: string; op?: Op }[] };
 
 export function characteristicsOf(items: Item[], link: Link, direction: "from to" | "to from", offHere: FeaturesOff | string[] = []): Characteristic[] {
   const out: Characteristic[] = [];
@@ -137,7 +139,7 @@ export function characteristicsOf(items: Item[], link: Link, direction: "from to
   for (const f of fields.filter((x) => !x.direction)) base(f.field, f.value, "the connector");
   const item = link.asThing ? thingOf(items, link.asThing) : undefined;
   for (const f of item?.fields ?? []) if (!f.of && !f.copy) base(f.field, f.value, "the connector's item");
-  addFeatures(out, featuresOnStretch(items, link, offHere));
+  addFeatures(out, featuresOnStretch(items, link, offHere), plainNumberIn(items, link.world));
   return out;
 }
 
@@ -152,8 +154,18 @@ export function nodeCharacteristics(items: Item[], place: string, offHere: Featu
     for (const f of thing.fields) if (!f.copy && !(f.of && features.has(f.of))) base(f.field, f.value, "the place");
     for (const k of thing.kinds.flatMap((k) => kindLine(items, thing.world, k))) for (const f of k.fields) base(f.name, valueByName(items, thing, f.name) ?? "", "the place");
   }
-  addFeatures(out, featuresAtNode(items, place, offHere));
+  addFeatures(out, featuresAtNode(items, place, offHere), plainNumberIn(items, worldOfPlace(items, place)));
   return out;
+}
+
+// What a plain number on a feature does in this world (World → Settings; absent: adds).
+function plainNumberIn(items: Item[], world: string | undefined): PlainNumber {
+  return world ? worldSettings(items, world).plainNumber : "add";
+}
+
+function worldOfPlace(items: Item[], place: string): string | undefined {
+  const key = isAlongKey(place) ? alongHolder(items, place) : place;
+  return thingOf(items, key)?.world ?? linkOf(items, key)?.world;
 }
 
 function baseAdder(out: Characteristic[]) {
@@ -164,27 +176,49 @@ function baseAdder(out: Characteristic[]) {
   };
 }
 
-// Features feed characteristics: a field not there yet is made; a number adds to a number.
-function addFeatures(out: Characteristic[], features: StretchFeature[]): void {
-  for (const feature of features) {
+// Features feed characteristics: a field not there yet is made; a number changes a number by its
+// modifier (modifiers.ts: replace → add → multiply → limits; a plain number adds unless World → Settings
+// says it sets). Nearest first for replace: what's along the connector, then the connector's own.
+function addFeatures(out: Characteristic[], features: StretchFeature[], plainOp: PlainNumber): void {
+  const changes = new Map<string, { name: string; mods: Modifier[] }>();
+  const nearestFirst = [...features.filter((f) => !f.where.startsWith("on the connector")), ...features.filter((f) => f.where.startsWith("on the connector"))];
+  for (const feature of nearestFirst) {
     if (feature.off) continue;
     for (const v of feature.values) {
-      const there = out.find((c) => same(c.name, v.field));
-      const n = numberOf(v.value);
-      const isNumber = n !== undefined;
-      if (!there) out.push({ name: v.field, value: v.value, ...(isNumber ? { number: n } : {}), parts: [{ from: feature.name, value: v.value }] });
-      else if (isNumber && there.number !== undefined) {
-        there.number += n;
-        there.value = plain(there.number);
-        there.parts.push({ from: feature.name, value: v.value });
+      const m = readModifier(v.value, plainOp);
+      if (!m) {
+        if (!out.some((c) => same(c.name, v.field))) out.push({ name: v.field, value: v.value, parts: [{ from: feature.name, value: v.value }] });
+        continue;
       }
+      const key = v.field.trim().toLowerCase();
+      const entry = changes.get(key) ?? { name: v.field, mods: [] };
+      entry.mods.push({ ...m, text: v.value, from: feature.name });
+      changes.set(key, entry);
     }
+  }
+  for (const { name, mods } of changes.values()) {
+    const there = out.find((c) => same(c.name, name));
+    if (there && there.number === undefined) continue; // a word stays a word
+    const { value, applied } = applyModifiers(there?.number, mods);
+    if (value === undefined) continue;
+    const parts = applied.map((m) => ({ from: m.from, value: m.text, op: m.op }));
+    if (there) {
+      there.number = value;
+      there.value = plain(value);
+      there.parts.push(...parts);
+    } else out.push({ name, value: plain(value), number: value, parts });
   }
 }
 
-// How a characteristic was made, in words: "10 (the connector) + 2 (Rest house)".
+// How a characteristic was made, in words: "10 (the connector) + 2 (Rest house) × 0.5 (Mud)". A plain
+// number added reads "+ 2"; a fix starts afresh.
 export function partsWords(c: Characteristic): string {
-  return c.parts.map((p) => `${p.value} (${p.from})`).join(" + ");
+  return c.parts.map((p, i) => {
+    if (i === 0 && !p.op) return `${p.value} (${p.from})`;
+    const m = p.op ? readModifier(p.value, p.op === "replace" ? "replace" : "add") : undefined;
+    const words = m && p.op ? modifierWords({ ...m, op: p.op, text: p.value, from: p.from }) : `+ ${p.value}`;
+    return `${i === 0 ? words.replace(/^\+ /, "") : words} (${p.from})`;
+  }).join(" ");
 }
 
 // What's switched off on one stretch for this journey: its own, and its network type's (owner, 10 Dec).

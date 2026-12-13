@@ -1,0 +1,105 @@
+// Modifiers: how a feature's value changes a number (owner, 13 Dec: "replace → add → multiply → limits",
+// "Min, max are fine"). Build log "13 Dec: inputs and output modifiers on connectors and nodes" and
+// "13 Dec: modifiers at every level, variables on features, persistence, spans".
+//
+// The value box understands:
+//   +n, -n            add (or take away)
+//   *n, xn, ×n, /n    multiply (or divide)
+//   ^n                raise to a power
+//   fix(n)            set it (the basis the rest build on)
+//   min(n), max(n)    at most n, at least n (as the formula functions: min(value, n), max(value, n))
+//   n                 a plain number: what World → Settings says a plain number does (add, unless set)
+// Anything after the number ("12 miles") is ignored, as for any number typed in a field.
+//
+// The order is fixed by the type of operation (owner, 13 Dec: "for now just take your replace → add →
+// multiply → limits → closed"): within one type order doesn't matter (adds and multiplies give the same in
+// any order, powers multiply together, the tightest limit wins); for replace, the nearest source wins.
+// Within the multiply step, powers come after multiplying. Of the limits, at least (max) is applied before
+// at most (min), so where they cross, at most wins. "Closed" is still to be settled.
+
+export type Op = "replace" | "add" | "multiply" | "power" | "min" | "max";
+export type Modifier = { op: Op; n: number; text: string; from: string };
+export type PlainNumber = "add" | "replace";
+
+const NUMBER = String.raw`(-?\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?)`;
+
+// A number as typed: "2", "-0.5", "1/2".
+function readN(text: string): number | undefined {
+  const [top, bottom] = text.split("/").map((x) => Number(x.trim()));
+  const n = bottom === undefined ? top : top / bottom;
+  return Number.isFinite(n) ? n : undefined;
+}
+
+// One value read as a modifier, or undefined when it isn't one (a word: "paved").
+export function readModifier(text: string, plain: PlainNumber = "add"): { op: Op; n: number } | undefined {
+  const t = text.trim().toLowerCase();
+  const call = new RegExp(String.raw`^(fix|min|max)\s*\(\s*${NUMBER}\s*\)`).exec(t);
+  if (call) {
+    const n = readN(call[2]);
+    return n === undefined ? undefined : { op: call[1] === "fix" ? "replace" : (call[1] as "min" | "max"), n };
+  }
+  const sign = new RegExp(String.raw`^([+\-*x×/^])\s*${NUMBER}`).exec(t);
+  if (sign) {
+    const n = readN(sign[2]);
+    if (n === undefined) return undefined;
+    if (sign[1] === "+") return { op: "add", n };
+    if (sign[1] === "-") return { op: "add", n: -n };
+    if (sign[1] === "/") return n === 0 ? undefined : { op: "multiply", n: 1 / n };
+    if (sign[1] === "^") return { op: "power", n };
+    return { op: "multiply", n };
+  }
+  // A plain number (with anything after it, "12 miles"); a fraction only on its own ("1/2").
+  const whole = new RegExp(String.raw`^${NUMBER}\s*$`).exec(t);
+  const lead = /^(-?\d+(?:\.\d+)?)/.exec(t);
+  const n = whole ? readN(whole[1]) : lead ? Number(lead[1]) : undefined;
+  return n === undefined ? undefined : { op: plain, n };
+}
+
+// Whether a value is written as a change (+2, *0.5, fix(3)) rather than a plain number or a word.
+export function isChange(text: string): boolean {
+  return /^\s*([+\-*x×/^]\s*\d|(fix|min|max)\s*\()/i.test(text) && readModifier(text) !== undefined;
+}
+
+// What a number comes to once modified, step by step, in the fixed order. `mods` nearest source first
+// (for replace). No starting number: a replace sets one, an add starts from 0; a multiply or a limit
+// alone has nothing to work on (undefined). `applied`: the modifiers used, in the order applied.
+export function applyModifiers(base: number | undefined, mods: Modifier[]): { value?: number; applied: Modifier[] } {
+  const applied: Modifier[] = [];
+  const of = (op: Op) => mods.filter((m) => m.op === op);
+  let value = base;
+  const replace = of("replace")[0];
+  if (replace) {
+    value = replace.n;
+    applied.push(replace);
+  }
+  const adds = of("add");
+  if (adds.length) {
+    value = (value ?? 0) + adds.reduce((sum, m) => sum + m.n, 0);
+    applied.push(...adds);
+  }
+  if (value === undefined) return { applied };
+  for (const m of [...of("multiply"), ...of("power")]) {
+    value = m.op === "multiply" ? value * m.n : Math.pow(value, m.n);
+    applied.push(m);
+  }
+  const floors = of("max");
+  if (floors.length) {
+    value = Math.max(value, ...floors.map((m) => m.n));
+    applied.push(...floors);
+  }
+  const caps = of("min");
+  if (caps.length) {
+    value = Math.min(value, ...caps.map((m) => m.n));
+    applied.push(...caps);
+  }
+  return { value, applied };
+}
+
+// A modifier as written in a breakdown: "+2", "×0.5", "fix(3)".
+export function modifierWords(m: Modifier): string {
+  const n = String(Math.round(m.n * 1e6) / 1e6);
+  if (m.op === "add") return m.n < 0 ? `- ${String(Math.round(-m.n * 1e6) / 1e6)}` : `+ ${n}`;
+  if (m.op === "multiply") return `× ${n}`;
+  if (m.op === "power") return `^ ${n}`;
+  return `${m.op === "replace" ? "fix" : m.op}(${n})`;
+}

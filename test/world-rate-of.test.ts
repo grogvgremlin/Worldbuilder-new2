@@ -6,7 +6,8 @@ import type { Item, Journey, Model, Thing } from "../src/items/items";
 import { linkKindsIn, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
 import { workOutJourney } from "../src/world/journeys";
-import { addReadyMadeModels, modelsIn, newModel } from "../src/world/models";
+import { addReadyMadeModels, modelProblems, modelsIn, newModel } from "../src/world/models";
+import { namesToHand } from "../src/world/model-lines";
 
 const W = "mine";
 const key = (name: string) => `${W}.thing.${name}`;
@@ -77,5 +78,54 @@ describe("a travel model is a rate of a field", () => {
     const result = workOutJourney(w.items, w.journey("Spread"));
     expect(result.legs.some((l) => l.crossing === key("kleindorf"))).toBe(true);
     expect(result.end).toBeCloseTo(7, 6); // 4 + 2 (across) + 2 + 6
+  });
+});
+
+// Owner, 14 Dec, on `length` reading the amount: "how would one know this?" `length` means length; the
+// amount is read by the field's own name.
+describe("length means length; the amount by its own name", () => {
+  it("the amount is read by the field's name, without an input: 4/2 + 2/2 + 6/2 = 6", () => {
+    const w = world();
+    spread(w, { rate: "infection_load / 2", inputs: [] });
+    const result = workOutJourney(w.items, w.journey("Spread"));
+    expect(result.flags.filter((f) => f.level !== "info")).toEqual([]);
+    expect(result.end).toBeCloseTo(6, 6);
+  });
+
+  it("length is still the connector's length: 4/10 + 2/5 + 6/25", () => {
+    const w = world();
+    spread(w, { rate: "length", inputs: [] });
+    expect(workOutJourney(w.items, w.journey("Spread")).end).toBeCloseTo(0.4 + 0.4 + 0.24, 6);
+  });
+
+  it("read where the connector has no length: flagged", () => {
+    const w = world();
+    spread(w, { rate: "length", inputs: [] });
+    const j = w.journey("Spread");
+    w.items = w.items.map((i) => (i.key === j.links[1] && i.kind === "link" ? { ...i, fields: (i.fields ?? []).filter((f) => f.field !== "length") } : i));
+    const result = workOutJourney(w.items, j);
+    expect(result.end).toBeUndefined();
+    expect(result.flags.find((f) => f.level === "break")?.why).toMatch(/reads length, which this connector hasn't got \(it's a rate of infection_load: read that as infection_load\)/);
+  });
+
+  it("the model card knows the name, and lists it among the names to hand", () => {
+    const w = world();
+    const m = spread(w, { rate: "infection_load / 2", inputs: [] });
+    expect(modelProblems(m)).toEqual([]);
+    expect(namesToHand(w.items, W, m).find((n) => n.name === "infection_load")?.note).toMatch(/the amount this leg covers/);
+    expect(namesToHand(w.items, W, m).find((n) => n.name === "length")?.note).toBe("this leg's length");
+  });
+});
+
+// Owner, 14 Dec: "Also by places == by nodes?" Yes: each node reached counts once; a node's size is ignored.
+describe("by nodes", () => {
+  it("a node with a size passed through still counts once (3 legs, 1.5 at 2 a unit)", () => {
+    const w = world();
+    const before = workOutJourney(w.items, w.journey("Nodes per unit time"));
+    w.items = w.items.map((i) => (i.key === key("kleindorf") ? { ...(i as Thing), fields: [{ field: "length", value: "2" }] } : i));
+    const after = workOutJourney(w.items, w.journey("Nodes per unit time"));
+    expect(after.legs.length).toBe(3);
+    expect(after.end).toBeCloseTo(before.end!, 6);
+    expect(after.end).toBeCloseTo(1.5, 6);
   });
 });

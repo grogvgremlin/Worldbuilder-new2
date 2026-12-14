@@ -177,8 +177,8 @@ describe("Ready-made models: what's missing", () => {
     const fresh = world().items.filter((i) => i.kind !== "model"); // the test world comes with them
     expect(missingReadyMade(fresh, W).length).toBeGreaterThan(0);
     expect(missingReadyMade(addReadyMadeModels(fresh, W), W)).toEqual([]);
-    const earlier = addReadyMadeModels(fresh, W).map((i) => (i.kind === "model" && i.name === "Places per unit time" ? { ...i, name: "Places per day" } : i));
-    expect(missingReadyMade(earlier, W).map((m) => m.name)).toEqual(["Places per unit time"]);
+    const earlier = addReadyMadeModels(fresh, W).map((i) => (i.kind === "model" && i.name === "Nodes per unit time" ? { ...i, name: "Places per day" } : i));
+    expect(missingReadyMade(earlier, W).map((m) => m.name)).toEqual(["Nodes per unit time"]);
   });
 });
 

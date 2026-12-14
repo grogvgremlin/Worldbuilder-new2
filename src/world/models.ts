@@ -9,6 +9,7 @@ import { namesIn, readFormula } from "./formula";
 import { carriedFormulas } from "./carried";
 import { setupOfPackage } from "./model-setup";
 import { usesModel } from "./event-layers";
+import { amountName } from "./journey-models";
 
 // --- Making and finding ------------------------------------------------------------------------------
 
@@ -35,11 +36,12 @@ export function newEvent(items: Item[], world: string, name: string, extra: Part
 // the owner's own, to change freely or copy as a start for another.
 const READY_MADE: Omit<Model, "key" | "kind" | "world">[] = [
   {
-    name: "Places per unit time",
-    about: "A set number of places reached each unit of time, however far apart they are.",
+    // Owner, 14 Dec: "by places == by nodes?" … "By nodes".
+    name: "Nodes per unit time",
+    about: "A set number of nodes reached each unit of time, however far apart they are.",
     measure: "places",
-    rate: "places",
-    inputs: [{ name: "places", about: "places reached per unit time", default: "2" }],
+    rate: "nodes",
+    inputs: [{ name: "nodes", about: "nodes reached per unit time", default: "2" }],
   },
   {
     name: "Distance per unit time",
@@ -207,7 +209,7 @@ export function olderModelOf(items: Item[], world: string, journey: WorldEvent["
 // (owner, 13 Dec).
 export function modelProblems(model: Model, carried: string[] = [], slice: string[] = []): string[] {
   const out: string[] = [];
-  const known = new Set([...BUILT_IN.map((b) => b.name), ...model.inputs.map((i) => i.name), ...carried]);
+  const known = new Set([...BUILT_IN.map((b) => b.name), ...model.inputs.map((i) => i.name), ...carried, ...(amountName(model) ? [amountName(model)!] : [])]);
   if (model.measure === "package") return out; // a list of models: no formula of its own
   if (model.measure === "carried") {
     const name = model.carries?.trim() ?? "";

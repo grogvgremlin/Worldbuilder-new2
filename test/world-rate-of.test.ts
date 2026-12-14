@@ -129,3 +129,23 @@ describe("by nodes", () => {
     expect(after.end).toBeCloseTo(1.5, 6);
   });
 });
+
+// Owner, 14 Dec: "make nodes the blank default then there aren't any preconceived notions about what things
+// are labelled"; "'nodes' would pick up … from the stated inputs on the connectors". Blank (stored as by
+// nodes): each leg one. "nodes" typed: a field like any other.
+describe("nodes, typed, is a field like any other", () => {
+  it("read from the connectors; flagged where one hasn't got it", () => {
+    const w = world();
+    spread(w, { of: "nodes" });
+    const j = w.journey("Spread");
+    expect(workOutJourney(w.items, j).flags.find((f) => f.level === "break")?.why).toMatch(/no nodes\. Spread is a rate of nodes/);
+    w.items = w.items.map((i) => (i.kind === "link" && j.links.includes(i.key) ? { ...i, fields: [...(i.fields ?? []), { field: "nodes", value: "3" }] } : i));
+    expect(workOutJourney(w.items, j).end).toBeCloseTo(4.5, 6); // 3 + 3 + 3 at 2
+  });
+
+  it("blank: each leg counts one, whatever the connectors say", () => {
+    const w = world();
+    spread(w, { measure: "places", of: undefined });
+    expect(workOutJourney(w.items, w.journey("Spread")).end).toBeCloseTo(1.5, 6);
+  });
+});

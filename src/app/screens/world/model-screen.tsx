@@ -42,7 +42,7 @@ export function ModelList({ data, nav, world, show = "models" }: { data: AppData
   };
   return (
     <>
-      {show === "packages" ? <p className="sub">Several models that go together (a speed and the weariness it reads), added to a journey in one go.</p> : <p className="sub">How a journey is worked out: how fast (a formula over its inputs and t, the time since setting off) and how far (along each connector's length or another field, or by nodes); how long a stop takes; and values carried along (weariness, money) that the others can read. Your own, to change and play with; copy one as a start for another.</p>}
+      {show === "packages" ? <p className="sub">Several models that go together (a speed and the weariness it reads), added to a journey in one go.</p> : <p className="sub">How a journey is worked out: how fast (a formula over its inputs and t, the time since setting off) and how far (each leg counting one, or along a field you name on the connectors: length, say); how long a stop takes; and values carried along (weariness, money) that the others can read. Your own, to change and play with; copy one as a start for another.</p>}
       {models.length === 0 && <p className="sub">None yet.</p>}
       <ul className="list kind-rows">
         {models.map((m) => (
@@ -51,7 +51,7 @@ export function ModelList({ data, nav, world, show = "models" }: { data: AppData
               <button onClick={() => nav.open({ name: "model", key: m.key })}>
                 <span className="title"><span className="kind-lead">ƒ</span>{m.name}</span>
                 {olderShape(m) && <span className="sub"><FlagIcon level="break" /> {olderShape(m)}</span>}
-                <span className="sub">{[m.measure === "package" ? packageWords(data.items, m) : m.measure === "carried" ? `carries ${m.carries || "?"}` : `${m.rate} ${m.measure === "wait" ? "long" : m.measure === "places" ? "nodes per unit time" : m.of ? `${m.of} per unit time` : "per unit time"}`, m.steps === "whole" ? "read each whole unit" : "", used(m) ? `${used(m)} event${used(m) === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")}</span>
+                <span className="sub">{[m.measure === "package" ? packageWords(data.items, m) : m.measure === "carried" ? `carries ${m.carries || "?"}` : `${m.rate} ${m.measure === "wait" ? "long" : m.measure === "places" ? "per unit time, each leg one" : m.of ? `${m.of} per unit time` : "per unit time"}`, m.steps === "whole" ? "read each whole unit" : "", used(m) ? `${used(m)} event${used(m) === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")}</span>
               </button>
             </SwipeRow>
           </li>
@@ -79,8 +79,7 @@ function packageWords(items: Item[], m: Model): string {
 // 'rest' - how does that model work?").
 function measureWords(model: Model): string {
   if (model.measure === "wait") return "How long a stop takes, in units of time: its inputs are read from the place (its fields, then its features' fields added up: a rest house's rest), so Rest at stops waits as long as the place's rest comes to.";
-  // Owner, 14 Dec: "by places == by nodes?" Yes; "By nodes".
-  if (model.measure === "places") return "Nodes reached per unit time: every node reached counts as one, however far (no connector's length is read, and a node's size is ignored).";
+  if (model.measure === "places") return "Per unit time, each leg counting one, however far: no connector's field is read, and a node's size is ignored. Name a field in A rate of (length, say) to read it from the connectors instead.";
   const of = amountName(model) ?? "length";
   if (of !== "length") return `${of} per unit time: each leg is done when its connector's ${of} is covered (its own field, its item's, its features adding; or one given on the journey). A place passed through is crossed by its own ${of}. The formula reads the leg's amount as ${of}; length is still the connector's length (flagged where it has none).`;
   return "Length per unit time: each leg is as long as its connector's length field.";
@@ -91,7 +90,8 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
     if (modelKey) return undefined;
     const source = modelOf(data.items, copyOf);
     if (source) return { ...structuredClone(source), key: "", name: "" };
-    return newModel(data.items, world ?? "", "", asPackage ? { measure: "package", rate: "", inputs: [] } : {});
+    // A new travel model starts blank: each leg counts one (owner, 14 Dec).
+    return newModel(data.items, world ?? "", "", asPackage ? { measure: "package", rate: "", inputs: [] } : { measure: "places" });
   });
   const { item: model, isDraft, change } = useDraftCard<Model>(data, nav, modelKey, draft, "model", token, holder);
   // Saved changed: each follower chosen in one pop-up (owner, 12 Dec), a plain model's events as a package's.
@@ -108,6 +108,9 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
   };
   const users = eventsIn(data.items, model.world).filter((e) => usesModel(e.journey, model.key, data.items));
   const names = namesToHand(data.items, model.world, model);
+  // Travel: a rate of an amount; what of (blank: each leg counts one), as the box shows it.
+  const travel = model.measure === "length" || model.measure === "places";
+  const rateOf = model.measure === "length" ? model.of ?? "length" : undefined;
 
   return (
     <article className="card">
@@ -122,20 +125,27 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
         <TextBox className="filter" value={model.about ?? ""} placeholder="What it does (one line)" onSave={(v) => change({ about: v || undefined })} />
         <div className="field">
           <span className="label">What it works out</span>
-          <select value={model.measure} onChange={(e) => change({ measure: e.target.value as Model["measure"] })}>
-            <option value="length">Travel: a rate of an amount (length, or a field you name)</option>
-            <option value="places">Travel, by nodes: each node reached counts as one</option>
+          {/* One Travel (owner, 14 Dec: "Nodes is effectively a pseudo distance model"): what it's a rate of below. */}
+          <select value={travel ? "travel" : model.measure} onChange={(e) => change(e.target.value === "travel" ? (travel ? {} : { measure: "places", of: undefined }) : { measure: e.target.value as Model["measure"] })}>
+            <option value="travel">Travel: a rate of an amount per unit time</option>
             <option value="wait">A wait at a stop: how long, from the place and its features</option>
             <option value="carried">A carried value: a number carried from place to place (weariness, money)</option>
             <option value="package">A package: several models added to a journey together</option>
           </select>
         </div>
-        {model.measure === "length" && (
+        {travel && (
           // Owner, 13 Dec: "the model has to know that speed is defined as len/time … where as a different
           // model may track pathogens instead of length".
           <div className="field">
             <span className="label">A rate of</span>
-            {editing ? <TextBox className="field-box" value={model.of ?? ""} placeholder="length (or a field: infection_load)" onSave={(v) => change({ of: v.trim() && v.trim() !== "length" ? v.trim() : undefined })} /> : <span>{model.of ?? "length"}</span>}
+            {/* Owner, 14 Dec: "make nodes the blank default then there aren't any preconceived notions about what
+                things are labelled"; "'nodes' would pick up … from the stated inputs on the connectors": blank, each
+                leg counts one; anything named, length included, is read from the connectors. Stored: blank is
+                measure "places"; a name is measure "length" with `of` (absent: length, as saved before). */}
+            {editing ? <TextBox className="field-box" value={rateOf ?? ""} placeholder="blank: each leg counts one" onSave={(v) => {
+              const name = v.trim();
+              change(!name ? { measure: "places", of: undefined } : { measure: "length", of: name === "length" ? undefined : name });
+            }} /> : <span>{rateOf ?? <span className="sub">each leg counts one</span>}</span>}
           </div>
         )}
         {model.measure === "package" ? null : model.measure === "carried" ? <CarriedParts model={model} change={change} carried={carriedNamesIn(data.items, model.world)} slice={travelOutputsIn(data.items, model.world)} names={names} /> : <>
@@ -290,7 +300,7 @@ function ModelTry({ model }: { model: Model }) {
     <div className="grid-wrap">
       <table className="grid">
         <thead><tr><th>t</th>{times.map((t) => <th key={t}>{t}</th>)}</tr></thead>
-        <tbody><tr><td>{model.measure === "wait" ? "time waiting" : `${model.measure === "places" ? "nodes" : amountName(model) ?? "length"} per unit time`}</td>{times.map((t) => <td key={t}>{plain(workOut(read.formula!, { ...values, t }))}</td>)}</tr></tbody>
+        <tbody><tr><td>{model.measure === "wait" ? "time waiting" : model.measure === "places" ? "per unit time, each leg one" : `${amountName(model) ?? "length"} per unit time`}</td>{times.map((t) => <td key={t}>{plain(workOut(read.formula!, { ...values, t }))}</td>)}</tr></tbody>
       </table>
     </div>
   );

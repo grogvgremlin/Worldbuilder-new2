@@ -53,7 +53,7 @@ describe("the formula", () => {
 describe("the simple models (§5's table)", () => {
   it("1. two places a day", () => {
     const w = world();
-    expect(arrivals(w.items, w.journey("Places per unit time"))).toEqual([0.5, 1, 1.5]);
+    expect(arrivals(w.items, w.journey("Nodes per unit time"))).toEqual([0.5, 1, 1.5]);
   });
 
   it("2. ten miles a day, read at whole days", () => {
@@ -160,7 +160,7 @@ describe("flags", () => {
     const w = world([10, undefined, 25]);
     expect(arrivals(w.items, w.journey("Speed"))).toEqual([1, undefined, undefined]);
     expect(workOutJourney(w.items, w.journey("Speed")).flags.some((f) => f.level === "break" && /no length/.test(f.why))).toBe(true);
-    expect(arrivals(w.items, w.journey("Places per unit time"))).toEqual([0.5, 1, 1.5]);
+    expect(arrivals(w.items, w.journey("Nodes per unit time"))).toEqual([0.5, 1, 1.5]);
   });
 
   it("a gap in the route is flagged and he stops", () => {

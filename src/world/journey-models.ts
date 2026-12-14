@@ -32,7 +32,7 @@ function variableOf(model: Model): string | undefined {
   return undefined;
 }
 
-// What a travel model's output is a rate of (owner, 13 Dec): a field (blank: length); by places, none.
+// What a travel model's output is a rate of (owner, 13 Dec): a field (blank: length); by nodes, none.
 export function amountName(model: Model | undefined): string | undefined {
   if (model?.measure !== "length") return undefined;
   return model.of?.trim() || "length";
@@ -175,7 +175,8 @@ export function variablesRead(model: Model): string[] {
     return read.formula ? namesIn(read.formula) : [];
   });
   const own = model.measure === "carried" ? model.carries?.trim() : undefined;
-  return [...new Set(names)].filter((n) => !BUILT_IN.includes(n) && n !== own && !model.inputs.some((i) => i.name === n));
+  const amount = amountName(model); // read as the leg's amount (owner, 14 Dec)
+  return [...new Set(names)].filter((n) => !BUILT_IN.includes(n) && n !== own && n !== amount && !model.inputs.some((i) => i.name === n));
 }
 
 // The model giving `variable` to `reader` (a model key, or JOURNEY): the one chosen for it, else the first

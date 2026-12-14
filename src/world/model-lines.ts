@@ -9,7 +9,7 @@ import { worldSettings } from "./world-settings";
 import type { Item, Model } from "../items/items";
 import { BUILT_IN, modelsIn } from "./models";
 import { carriedNamesIn } from "./carried";
-import { outputOf } from "./journey-models";
+import { amountName, outputOf } from "./journey-models";
 import { fieldVariablesIn } from "./field-variables";
 import { rememberedFor } from "./lookups";
 
@@ -49,6 +49,9 @@ export function namesToHand(items: Item[], world: string, model: Model): NameToH
   const out: NameToHand[] = [];
   const add = (n: NameToHand) => n.name && !out.some((o) => o.name === n.name) && out.push(n);
   for (const i of model.inputs) add({ name: i.name, note: i.about ?? (i.default ? `default ${i.default}` : "an input"), group: "Its inputs" });
+  // A rate of another field (owner, 14 Dec: "how would one know this?"): the leg's amount, by its own name.
+  const amount = amountName(model);
+  if (amount && amount !== "length") add({ name: amount, note: "the amount this leg covers (what it's a rate of)", group: "Built in" });
   for (const b of BUILT_IN) add({ name: b.name, note: b.about, group: "Built in" });
   // The world's variables (World → Settings): read without an input.
   for (const v of worldSettings(items, world).variables) add({ name: v.name, note: `${v.value}${v.about ? `: ${v.about}` : ""} (the world's settings)`, group: "World settings" });

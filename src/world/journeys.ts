@@ -68,7 +68,10 @@ export type Leg = {
   link?: Link;
   direction?: "from to" | "to from"; // travelling along the link's way, or against it
   model?: Model;
-  length?: number; // in the connector's measure, if known
+  length?: number; // the amount it covers, if known: its length, or the field its model is a rate of
+  // Owner, 14 Dec ("how would one know this?"): `length` always means length. For a model that's a rate of
+  // another field, its own length (if the connector has one), and that field's name, read as the amount.
+  measures?: Record<string, number>;
   wait: number; // time spent at `from` before setting off on it
   start?: number; // time set off on it
   end?: number; // time it's reached; absent: unknown
@@ -361,6 +364,10 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
   const length = whole && share < 1 ? { ...whole, value: whole.value * share, parts: `${plain(whole.value)} × ${plain(share)} (this part of it)` } : whole;
   if (length) leg.inputs.push(length);
   leg.length = length?.value;
+  // What a formula reads as length, and as the field's own name (owner, 14 Dec).
+  const realLength = of === "length" ? length : lengthOf(items, journey, link);
+  const ownLength = realLength && of !== "length" && share < 1 ? realLength.value * share : realLength?.value;
+  leg.measures = { length: ownLength ?? NaN, ...(of !== "length" && length ? { [of]: length.value } : {}) };
   if (model.measure === "length" && !length) {
     const has = characteristicNames(items, link);
     const fill = of === "length" ? "Fill in the connector's length (or tick the field that measures it on its network type)" : `${model.name} is a rate of ${of}: fill in the connector's ${of}`;
@@ -385,12 +392,19 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
     } else flags.push({ level: "info", leg: i, why: `${where}: no value for ${input.name} (not read by the formula).` });
   }
   for (const v of leg.inputs) if (v.from === "default") flags.push({ level: "info", leg: i, why: `${where}: ${v.input} ${plain(v.value)} assumed (${model.name}'s default).` });
-  const unknown = namesIn(read.formula).filter((name) => !BUILT_IN.some((b) => b.name === name) && !model.inputs.some((x) => x.name === name) && !wiring.gives(reader, name));
+  const unknown = namesIn(read.formula).filter((name) => !BUILT_IN.some((b) => b.name === name) && name !== of && !model.inputs.some((x) => x.name === name) && !wiring.gives(reader, name));
   if (unknown.length) {
     // Say where it's set up (owner, 12 Dec: "even when a model is selected"): a stretch or network type
     // with a set-up of its own doesn't take the journey's.
     const level = stretchOf(journey, link)?.setup ? " (this leg has a set-up of its own: choose it there)" : ownSetup ? ` (its ${routeName(items, link.linkKind)} has a set-up of its own: choose it there)` : "";
     flags.push({ level: "break", leg: i, why: `${where}: ${model.name} reads ${unknown.join(", ")}, which isn't an input, and no model on the journey gives it${level}.` });
+    return leg;
+  }
+  // `length` means length (owner, 14 Dec): a model that's a rate of another field reads it only where the
+  // connector has one.
+  const measures = leg.measures!;
+  if (!Number.isFinite(measures.length) && namesIn(read.formula).includes("length")) {
+    flags.push({ level: "break", leg: i, why: `${where}: ${model.name} reads length, which this connector hasn't got (it's a rate of ${of}: read that as ${of}). Fill in the connector's length, or give one on the journey for this leg.` });
     return leg;
   }
   const values = Object.fromEntries(leg.inputs.map((v) => [v.input, v.value]));
@@ -415,8 +429,8 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
     const st = withDone(carried, done);
     const own: Record<string, number> = { ...values };
     for (const v of persisting ? leg.inputs : varying) own[v.input] = v.rework?.(since, gone, st) ?? v.value;
-    const ctx: SlotContext = { find, t, length: total, since, along: gone, carried: st, adjust: (m, v) => adjust(m, v, since, gone, st), flat: (input, n, fixed) => reworked(flatWithModifiers(items, at, input, n, fixed), since, gone, st) };
-    return { ...own, ...effects.overlay(wiring.env(reader, carried, ctx), since, gone, st), t, length: total };
+    const ctx: SlotContext = { find, t, length: measures.length, since, along: gone, carried: st, adjust: (m, v) => adjust(m, v, since, gone, st), flat: (input, n, fixed) => reworked(flatWithModifiers(items, at, input, n, fixed), since, gone, st) };
+    return { ...own, ...effects.overlay(wiring.env(reader, carried, ctx), since, gone, st), t, ...measures };
   };
   // What the model gives, then the modifiers on it where it's ticked to apply them (owner, 13 Dec).
   leg.rate = (t: number, carried: CarriedValues, done = 0) => {
@@ -425,7 +439,7 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
   };
   // What the slice gives, for the carried values to read: the values the model reads that aren't its own
   // inputs (or t, length), then what it gives, by its name, in its own measure (not a share of the stretch).
-  const own = new Set([...model.inputs.map((i) => i.name), "t", "length"]);
+  const own = new Set([...model.inputs.map((i) => i.name), ...Object.keys(measures), "t"]);
   const gives = outputOf(model);
   leg.outputsAt = (t: number, carried: CarriedValues, done = 0) => {
     const out: Record<string, number> = {};
@@ -691,9 +705,12 @@ function changeOnLeg(items: Item[], journey: Journey, wiring: Wiring, section: S
     return inputs ? [{ p, inputs, formula: p.formulas.rate }] : [];
   });
   const length = leg.length ?? 0;
+  const measures = leg.measures ?? { length };
+  // A connector with no length of its own, read as length by a carried value (owner, 14 Dec): said so.
+  for (const { p, formula } of parts) if (!Number.isFinite(measures.length) && namesIn(formula).includes("length")) flags.push({ level: "warn", leg: n, why: `${where}: ${p.model.name} reads length, which this connector hasn't got (the journey's model is a rate of something else): ${p.name} left as it is there.` });
   // With what the stretch's features change per unit of time or distance (owner, 13 Dec).
   // Names a formula reads that aren't its inputs or built in: looked for in what the slice gives.
-  const asks = parts.some(({ inputs, formula }) => namesIn(formula).some((name) => !(name in inputs) && name !== "t" && name !== "length"));
+  const asks = parts.some(({ inputs, formula }) => namesIn(formula).some((name) => !(name in inputs) && name !== "t" && !(name in measures)));
   return (t, carried, speed = 0, done = 0, outputs) => {
     const slice = asks ? outputs?.() ?? {} : {};
     const since = t - (leg.start ?? t);
@@ -701,7 +718,7 @@ function changeOnLeg(items: Item[], journey: Journey, wiring: Wiring, section: S
     const st = spanned ? { ...carried, [DONE]: done } : carried;
     const here: SlotContext = { find, t, length, since, along: gone, carried: st, adjust: (m, v) => adjust(m, v, since, gone, st), flat: (input, n, fixed) => reworked(flatWithModifiers(items, at, input, n, fixed), since, gone, st) };
     const out = effects.rate(st, speed);
-    for (const { p, inputs, formula } of parts) out[p.key] = (out[p.key] ?? 0) + workOut(formula, { ...slice, ...inputs, ...effects.overlay(wiring.env(p.key, carried, here), since, gone, st), t, length });
+    for (const { p, inputs, formula } of parts) out[p.key] = (out[p.key] ?? 0) + workOut(formula, { ...slice, ...inputs, ...effects.overlay(wiring.env(p.key, carried, here), since, gone, st), t, ...measures });
     return out;
   };
 }

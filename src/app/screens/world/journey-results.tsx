@@ -120,7 +120,7 @@ function LegBreakdown({ nav, leg, carriedCols, nameOf }: { nav: Nav; leg: Leg; c
   const slices = leg.track ? leg.track.length - 1 : 0;
   const n2 = (v: number | undefined) => (v === undefined ? "?" : plain(Math.round(v * 100) / 100));
   const of = amountName(leg.model);
-  const perWord = leg.model?.measure === "places" ? "places per unit" : of && of !== "length" ? `${of} per unit` : "per unit";
+  const perWord = leg.model?.measure === "places" ? "nodes per unit" : of && of !== "length" ? `${of} per unit` : "per unit";
   return (
     <div className="leg-breakdown">
       {leg.model && <p><b>{leg.model.name}</b>: {leg.rateText}</p>}

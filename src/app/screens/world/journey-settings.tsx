@@ -247,11 +247,18 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
                 return v ? `${plain(v.value)} from ${sourceWords(v, nameOf)}` : undefined;
               }} />
             <Locked editing={editing}>
-              <div className="field">
-                <span className="label">{own?.values?.some((v) => v.input === amount) ? "◆ " : ""}{amount}</span>
-                <TextBox className="field-box" value={own?.values?.find((v) => v.input === amount)?.value ?? ""} placeholder={legs.length && legs.every((l) => l.length !== undefined) ? `${plain(legs.reduce((sum, l) => sum + l.length!, 0))} from the ${crossing ? "place" : "connector"}` : `from the ${crossing ? "place" : "connector"}`}
-                  onSave={(v) => setOwn({ values: [...(own?.values ?? []).filter((x) => x.input !== amount), ...(v.trim() ? [{ input: amount, value: v.trim() }] : [])] })} />
-              </div>
+              {/* The amount it covers by the field's name, and (a rate of another field) its length too: owner, 14 Dec. */}
+              {[amount, ...(amount === "length" ? [] : ["length"])].map((name) => {
+                const known = legs.length > 0 && legs.every((l) => Number.isFinite(name === amount ? l.length : l.measures?.length));
+                const sum = legs.reduce((s, l) => s + ((name === amount ? l.length : l.measures?.length) ?? 0), 0);
+                return (
+                  <div className="field" key={name}>
+                    <span className="label">{own?.values?.some((v) => v.input === name) ? "◆ " : ""}{name}</span>
+                    <TextBox className="field-box" value={own?.values?.find((v) => v.input === name)?.value ?? ""} placeholder={known ? `${plain(sum)} from the ${crossing ? "place" : "connector"}` : `from the ${crossing ? "place" : "connector"}`}
+                      onSave={(v) => setOwn({ values: [...(own?.values ?? []).filter((x) => x.input !== name), ...(v.trim() ? [{ input: name, value: v.trim() }] : [])] })} />
+                  </div>
+                );
+              })}
             </Locked>
           </Sub>
           {crossing && stretchLink && (

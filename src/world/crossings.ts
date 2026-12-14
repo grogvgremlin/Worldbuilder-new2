@@ -74,7 +74,10 @@ export function crossedAs(items: Item[], journey: Journey | undefined, place: st
 export function crossingsOf(items: Item[], journey: Journey): Map<number, Link> {
   const out = new Map<number, Link>();
   // The journey's travel model a rate of another field (owner, 13 Dec): a place is crossed by its amount of it.
-  const of = amountName(journey.setup ? modelOf(items, journey.setup.model) : boundModel(items, journey, JOURNEY, HOW_FAST));
+  // By nodes, a node's size is ignored: each counts once (owner, 14 Dec: "fold the size fix").
+  const top = journey.setup ? modelOf(items, journey.setup.model) : boundModel(items, journey, JOURNEY, HOW_FAST);
+  if (top?.measure === "places") return out;
+  const of = amountName(top);
   for (let i = 1; i < journey.places.length - 1; i++) {
     const place = journey.places[i];
     const thing = thingOf(items, place);

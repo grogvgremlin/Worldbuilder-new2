@@ -122,7 +122,10 @@ function standIns(items: Item[], world: string, whole: string): Link[] {
   const start = runsOf(items, world, whole).runs[0]?.points[0];
   return entries.map((e) => {
     const key = alongKey(holder, e.id);
-    const link = { key, kind: "link", world, linkKind: "", from: key, to: whole, measuredFrom: e.measuredFrom ?? start ?? "" } as Link;
+    // A range with nothing at its start (no anchor, no distance) is centred on the middle (sittingAlong);
+    // anything else blank is measured from the first end.
+    const free = !e.measuredFrom && isRange(items, e) && !(e.fields ?? []).some((v) => v.value.trim());
+    const link = { key, kind: "link", world, linkKind: "", from: key, to: whole, ...(free ? {} : { measuredFrom: e.measuredFrom ?? start ?? "" }) } as Link;
     if (e.towards) link.towards = e.towards;
     if (e.fraction) link.fraction = true;
     if (e.fields?.length) link.fields = e.fields;
@@ -296,10 +299,35 @@ function sittingAlong(items: Item[], world: string, whole: string, field: string
   // (owner, 15 Dec: "Agreed, yellow flag, whole connection"). A point that can't be placed is information.
   const unplaced = (link: Link, why: string): Flag =>
     sitsAsRange(items, link) ? { level: "warn", link, why: `${why}: it acts over the whole connection it starts on` } : { level: "info", link, why };
+  // A range whose start has no anchor sits centred on the middle of the whole (owner, 15 Dec: "If there's no
+  // anchor then arrange around the middle of the connection"): 4 miles on a 10-mile road runs 3 to 7, a
+  // share likewise of the whole. Its length is its end's, measured from its own start; with its end
+  // anchored elsewhere, it starts at the middle. Undefined when the whole's length isn't known.
+  const centred = (link: Link): { start: number; length: number } | undefined => {
+    const stored = rangeEndOf(items, link);
+    if (!stored || !ends) return undefined;
+    const [a, b] = [positionOf(ends.first), positionOf(ends.last)];
+    if (a === undefined || b === undefined) return undefined;
+    const mid = (a + b) / 2;
+    if (stored.from && stored.from !== link.from) return { start: mid, length: 0 };
+    const v = positionValue((stored.fields ?? []).find((x) => x.field === field && !x.direction)?.value ?? "", !!stored.fraction);
+    const length = v?.distance !== undefined ? v.distance : v?.share !== undefined ? v.share * Math.abs(b - a) : 0;
+    if (!Number.isFinite(length)) return undefined;
+    return { start: mid - length / 2, length };
+  };
   const placeOf = (link: Link): Sitting => {
     const done = out.get(link.key);
     if (done) return done;
     const s: Sitting = { link, place: link.from, field };
+    if (!link.measuredFrom && sitsAsRange(items, link)) {
+      const c = centred(link);
+      if (c) {
+        s.at = c.start;
+        placeOnStretch(items, whole, s, runs, m);
+      } else s.flag = unplaced(link, `${nameOf(items, link.from)} has no anchor, and where the middle of ${nameOf(items, whole)} is isn't known by ${field}`);
+      out.set(link.key, s);
+      return s;
+    }
     const parsed = positionValue(linkValue(link, field), !!link.fraction);
     const ref = link.measuredFrom ?? "";
     const back = !!ends && ref === ends.last && ref !== ends.first;
@@ -355,6 +383,12 @@ function sittingAlong(items: Item[], world: string, whole: string, field: string
       end.at = kept;
       end.kept = true;
       end.flag = { level: "warn", link: start, why: `${who}'s end was measured ${stored.from === gone ? "from" : "towards"} something that isn't on ${nameOf(items, whole)} any more: it ends ${kept === undefined ? "nowhere known" : "where it was"} (choose what it's measured from again)` };
+    } else if (!start.measuredFrom && (!stored.from || stored.from === self)) {
+      // Centred on the middle (no anchor at its start): it ends its length on from its start.
+      const c = centred(start);
+      const at = c ? c.start + c.length : undefined;
+      if (at !== undefined) end.at = at;
+      end.ref = self;
     } else if (!(stored.fields ?? []).some((v) => v.field === field && !v.direction && v.value.trim())) {
       // At the anchor itself.
       end.to = from === self ? undefined : from;
@@ -515,7 +549,8 @@ export function sittersOnStretch(items: Item[], world: string, stretch: Link): {
 
 // The part of one stretch a span covers (owner, 13 Dec), as shares from the stretch's from end (0 to 1):
 // null when it doesn't reach this stretch (or isn't a span); undefined when where it runs isn't known.
-export function spanOnStretch(items: Item[], world: string, stretch: Link, key: string): { from: number; to: number } | null | undefined {
+// `back`: it runs from the stretch's far end towards its near one (to the Diagram: which side "beside" is).
+export function spanOnStretch(items: Item[], world: string, stretch: Link, key: string): { from: number; to: number; back?: true } | null | undefined {
   let unknown = false;
   for (const whole of [stretch.asThing ?? stretch.key, ...(stretch.partOf ?? [])]) {
     if (!canSitOn(items, world, whole)) continue;
@@ -542,7 +577,7 @@ export function spanOnStretch(items: Item[], world: string, stretch: Link, key: 
       }
       const [lo, hi] = [Math.min(...shares), Math.max(...shares)];
       if (hi <= 1e-9 || lo >= 1 - 1e-9 || hi - lo < 1e-12) return null;
-      return { from: Math.max(0, lo), to: Math.min(1, hi) };
+      return { from: Math.max(0, lo), to: Math.min(1, hi), ...(shares[0] > shares[1] ? { back: true as const } : {}) };
     }
   }
   return unknown ? undefined : null;
@@ -552,8 +587,8 @@ export function spanOnStretch(items: Item[], world: string, stretch: Link, key: 
 // whose ends aren't known isn't drawn (owner, 13 Dec: "If it's over the whole connection then don't draw
 // it"), nor one that covers the whole of every connection it's on ("The related case is the same - don't
 // draw"). One with an end somewhere is drawn on every connection it's on, so it shows no gaps.
-export function rangesToDraw(items: Item[], world: string, stretches: Link[]): Map<string, Map<string, { from: number; to: number }>> {
-  const found: { link: string; key: string; span: { from: number; to: number } }[] = [];
+export function rangesToDraw(items: Item[], world: string, stretches: Link[]): Map<string, Map<string, { from: number; to: number; back?: true }>> {
+  const found: { link: string; key: string; span: { from: number; to: number; back?: true } }[] = [];
   const withEnds = new Set<string>();
   for (const l of stretches) {
     for (const key of spansNear(items, l)) {
@@ -563,7 +598,7 @@ export function rangesToDraw(items: Item[], world: string, stretches: Link[]): M
       if (span.from > 1e-9 || span.to < 1 - 1e-9) withEnds.add(key);
     }
   }
-  const out = new Map<string, Map<string, { from: number; to: number }>>();
+  const out = new Map<string, Map<string, { from: number; to: number; back?: true }>>();
   for (const f of found) if (withEnds.has(f.key)) out.set(f.link, (out.get(f.link) ?? new Map()).set(f.key, f.span));
   return out;
 }

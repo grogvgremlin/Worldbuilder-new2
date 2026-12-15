@@ -102,7 +102,7 @@ function lineShapes(lines: LinkLine[], k: number, gap = 10, bulge?: Point): Map<
 // to a small box at `thumb` (an offset from the dot; tap, double-tap, and drag in Arrange).
 // `to`: a range's (owner, 13 Dec: "two dots, start and end, with a body in the middle"), from `share` to `to`
 // on this line; `ends`: whether it starts and ends on this line (a dot there), else it runs on past its end.
-export type Mark = { key: string; label: string; share?: number; to?: number; ends?: [boolean, boolean]; hollow?: boolean; selected: boolean; thumb?: { x: number; y: number }; beside?: boolean };
+export type Mark = { key: string; label: string; share?: number; to?: number; ends?: [boolean, boolean]; hollow?: boolean; selected: boolean; thumb?: { x: number; y: number }; beside?: boolean; back?: boolean }; // back: a range running against the line
 const THUMB_W = 120;
 const THUMB_H = 30;
 
@@ -116,8 +116,14 @@ export function markPoints(lines: LinkLine[], marks: Map<string, Mark[]>, k: num
     const loose = all.filter((x) => x.share === undefined);
     const length = Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y) || 1;
     const normal = { x: -(l.b.y - l.a.y) / length, y: (l.b.x - l.a.x) / length };
-    // Beside it, not on it (owner, 13 Dec): drawn just off the line.
-    const off = (q: Point, m: Mark): Point => (m.beside ? { x: q.x + (normal.x * 9) / k, y: q.y + (normal.y * 9) / k } : q);
+    // Beside it, not on it (owner, 13 Dec): drawn just off the line; a range on the same side for its whole
+    // length, from where it starts (owner, 15 Dec: "include the beside fix"), so on a line drawn against
+    // its way, the other side of the line.
+    const off = (q: Point, m: Mark): Point => {
+      if (!m.beside) return q;
+      const s = m.back ? -9 : 9;
+      return { x: q.x + (normal.x * s) / k, y: q.y + (normal.y * s) / k };
+    };
     return all.map((m) => {
       const p = off(onCurve(l.a, mid.control, l.b, m.share ?? (loose.indexOf(m) + 1) / (loose.length + 1)), m);
       if (m.to === undefined || m.share === undefined) return { line: l, mark: m, normal, p };

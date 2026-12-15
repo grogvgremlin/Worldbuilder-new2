@@ -16,7 +16,7 @@ import { changeLink, joinPairs, linkValue, offersFor, setLinkValue } from "../..
 import { addAlong, endOf, isRange, NEXT, setAlongEnd, alongFeatureValues, setAlongFeatureValue, sitsAlongFeatures, alongOf, changeAlong, isAlongKey, alongName, alongKey, alongHolder, removeAlong, setAlongValue } from "../../../world/along";
 import { SwipeRow } from "../../swipe";
 import { TextBox } from "./text-box";
-import { sittingLinks, canSitOn, fieldsAlong, measuresAlong, measuringPoints, moveToStretch, defaultTowards, placedLink, readsFrom, stretchFor, type Measure, type Sitting } from "../../../world/positions";
+import { sittingLinks, canSitOn, fieldsAlong, measuresAlong, measuringPoints, moveToStretch, defaultTowards, placedLink, readsFrom, sitsAsRange, stretchFor, type Measure, type Sitting } from "../../../world/positions";
 import { linkKindsIn, thingsIn } from "../../../world/world";
 import { placeKindOf, promoteAlong, promotedWhole } from "../../../world/along-promote";
 import type { AppData } from "../../app-data";
@@ -38,6 +38,8 @@ function nameIn(items: Item[], key: string | undefined): string {
 
 // "distance 11 from Kleindorf towards Heideck", "distance 0.5 of the way …", or "from Kleindorf, no distance".
 function storedWords(items: Item[], link: Link, field?: string): string {
+  // A range with no anchor at its start (owner, 15 Dec): centred on the middle.
+  if (link.measuredFrom === undefined && sitsAsRange(items, link)) return "centred on the middle";
   const from = nameIn(items, link.measuredFrom);
   const towards = link.towards ? ` towards ${nameIn(items, link.towards)}` : "";
   const values = (field ? [field] : fieldsAlong(items, link.world, link.to)).map((f) => (linkValue(link, f) ? `${f} ${linkValue(link, f)}${link.fraction ? " of the way" : ""}` : "")).filter(Boolean);
@@ -381,7 +383,9 @@ function AlongEditor({ data, nav, whole, entryKey, save }: { data: AppData; nav:
   const entry = alongOf(data.items, whole).find((e) => alongKey(holder, e.id) === entryKey);
   if (!entry) return null;
   const points = measuringPoints(data.items, world, whole).filter((k) => k !== entryKey);
-  const from = entry.measuredFrom ?? points[0] ?? "";
+  // A range with nothing at its start sits centred on the middle (owner, 15 Dec): offered as "none".
+  const free = isRange(data.items, entry) && !entry.measuredFrom && !(entry.fields ?? []).some((v) => v.value.trim());
+  const from = entry.measuredFrom ?? (free ? "" : points[0] ?? "");
   const fields = fieldsAlong(data.items, world, whole);
   const sitting = sitsAlongFeatures(data.items, world);
   const value = (f: string) => entry.fields?.find((v) => v.field === f && !v.direction)?.value ?? "";
@@ -409,6 +413,7 @@ function AlongEditor({ data, nav, whole, entryKey, save }: { data: AppData; nav:
       <div className="field">
         <span className="label">Measured from</span>
         <select value={from} onChange={(e) => save(changeAlong(data.items, entryKey, { measuredFrom: e.target.value || undefined }))}>
+          {isRange(data.items, entry) && <option value="">(none: centred on the middle)</option>}
           {points.map((k) => <option key={k} value={k}>{nameIn(data.items, k)}</option>)}
         </select>
       </div>

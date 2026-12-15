@@ -21,7 +21,7 @@ function world() {
   items = addReadyMadeModels(made.items, W);
   const climb = newFeature(items, W, "Hill", "feature", { on: ["connectors"], fields: [{ name: "Steep climb", variables: ["slowing", "drag"] }, { name: "view" }] });
   items = activateFeature([...items, climb], made.link!, climb.key).items;
-  items = setFeatureValue(items, made.link!, climb.key, "Steep climb", "3");
+  items = setFeatureValue(items, made.link!, climb.key, "Steep climb", "fix(3)"); // a fix makes the value (owner, 15 Dec)
   items = setFeatureValue(items, made.link!, climb.key, "view", "2");
   const link = items.find((i) => i.key === made.link) as Link;
   const journey: Journey = { places: [`${W}.thing.a`, `${W}.thing.b`], links: [made.link!] };

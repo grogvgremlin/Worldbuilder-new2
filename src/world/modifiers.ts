@@ -55,6 +55,13 @@ function readOp(t: string, plain: PlainNumber): { op: Op; n: number } | undefine
     const n = readN(call[2]);
     return n === undefined ? undefined : { op: call[1] === "fix" ? "replace" : (call[1] as "min" | "max"), n };
   }
+  // "at most 6" is min(6), "at least 2" is max(2): the formula meaning kept (owner, 15 Dec: "keep formula
+  // meaning with at most/at least").
+  const bound = new RegExp(String.raw`^at\s+(most|least)\s+${NUMBER}`).exec(t);
+  if (bound) {
+    const n = readN(bound[2]);
+    return n === undefined ? undefined : { op: bound[1] === "most" ? "min" : "max", n };
+  }
   const sign = new RegExp(String.raw`^([+\-*x×/^])\s*${NUMBER}`).exec(t);
   if (sign) {
     const n = readN(sign[2]);
@@ -89,7 +96,9 @@ export function scaled(m: Modifier, since = 0, along = 0): Modifier {
   const k = m.per === "time" ? since : along;
   if (m.op === "add") return { ...m, n: m.n * k };
   if (m.op === "multiply") return { ...m, n: Math.pow(m.n, k) };
-  return m;
+  // A power builds up too (owner, 15 Dec: "^0.5 per hour is valid"): over k, raised to n^k.
+  if (m.op === "power") return { ...m, n: Math.pow(m.n, k) };
+  return m; // fix, min and max are absolute: a "per" does nothing (flagged, kinds.ts)
 }
 
 // Whether a value is written as a change (+2, *0.5, fix(3)) rather than a plain number or a word.
@@ -133,13 +142,15 @@ export function applyModifiers(base: number | undefined, given: Modifier[], sinc
   return { value, applied };
 }
 
-// A modifier as written in a breakdown: "+2", "×0.5", "fix(3)".
+// A modifier as written in a breakdown: "+2", "×0.5", "fix(3)", "at most 6" (min), "at least 2" (max).
 export function modifierWords(m: Modifier): string {
   const n = String(Math.round(m.n * 1e6) / 1e6);
   if (m.op === "add") return m.n < 0 ? `- ${String(Math.round(-m.n * 1e6) / 1e6)}` : `+ ${n}`;
   if (m.op === "multiply") return `× ${n}`;
   if (m.op === "power") return `^ ${n}`;
-  return `${m.op === "replace" ? "fix" : m.op}(${n})`;
+  if (m.op === "min") return `at most ${n}`;
+  if (m.op === "max") return `at least ${n}`;
+  return `fix(${n})`;
 }
 
 // How it applies, in words: " per unit of time", " (persists)".

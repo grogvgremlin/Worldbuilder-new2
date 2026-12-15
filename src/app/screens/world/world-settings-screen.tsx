@@ -56,7 +56,7 @@ export function WorldSettingsScreen({ data, world, save }: { data: AppData; worl
         <span><TextBox className="field-box" value={s.giveUp} placeholder="10000" onSave={(v) => put({ giveUp: v.trim() || STARTING_SETTINGS.giveUp })} /> <span className="sub">units of time (a speed that stays at 0 never arrives)</span></span>
       </div>
       <h2>Features changing values</h2>
-      <p className="sub">A feature's value changes the number of the same name: +2, -1, *0.5 (or x0.5), /2, ^2, fix(3), min(10), max(1). Applied in a fixed order: fix, then adds, then multiplies, then min and max. After the number a value can say how it applies, over its field's setting: "per time" or "per mile" (it builds up while there: +1 per hour speeds up), "persists" (it stays after leaving) or "here only".</p>
+      <p className="sub">A feature's value changes the number of the same name: +2, -1, *0.5 (or x0.5), /2, ^2, fix(3), at most 10 (or min(10)), at least 1 (or max(1)). Applied in a fixed order: fix, then adds, then multiplies and powers, then at least and at most. With nothing set where it's read, only a fix makes the value; anything else changes the default. After the number a value can say how it applies, over its field's setting: "per time" or "per mile" (it builds up while there: +1 per hour speeds up; a fix, at most or at least isn't changed by it), "persists" (it stays after leaving) or "here only".</p>
       <div className="field">
         <span className="label">A plain number</span>
         <span>

@@ -62,9 +62,11 @@ describe("hand-set values are adjusted too", () => {
     expect(first(workOutJourney(w.items, w.journey({ setup: fixed })), "base_speed")).toMatchObject({ value: 5 });
   });
 
-  it("with nothing on the connector, the feature still makes the value (owner, 9 Dec), ahead of the default", () => {
-    const w = world([{ field: "speed", value: "3" }]);
+  it("with nothing on the connector, a feature's fix makes the value, ahead of the default; an add adjusts the default (owner, 15 Dec)", () => {
+    const w = world([{ field: "speed", value: "fix(3)" }]);
     expect(first(workOutJourney(w.items, w.journey({ model: w.model("Speed").key })), "base_speed")).toMatchObject({ value: 3, from: "connector" });
+    const plus = world([{ field: "speed", value: "3" }]);
+    expect(first(workOutJourney(plus.items, plus.journey({ model: plus.model("Speed").key })), "base_speed")).toMatchObject({ value: 13, from: "default" });
     const times = world([{ field: "speed", value: "*0.5" }]);
     expect(first(workOutJourney(times.items, times.journey({ model: times.model("Speed").key })), "base_speed")).toMatchObject({ value: 5, from: "default" }); // × alone makes nothing: the default, halved
   });

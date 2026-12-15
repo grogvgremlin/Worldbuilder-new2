@@ -343,10 +343,13 @@ function withFieldDefaults(items: Item[], feature: string, m: Modifier): Modifie
   return { ...m, ...(m.per === undefined && def?.per ? { per: def.per } : {}), ...(m.persists === undefined && def?.persists !== undefined ? { persists: def.persists } : {}) };
 }
 
-// With nothing on the connector (or the place) itself, its features make the value (owner, 9 Dec: "if they
-// don't exist they create them"): a fix or an add starts one, and it counts as the connector's (or the
-// place's) own, ahead of the model's default. Their modifiers are then used up.
+// With nothing on the connector (or the place) itself, a feature's fix makes the value (owner, 15 Dec: "drop
+// it, fix makes the value"; the 9 Dec rule, where an add started one too, is gone): it counts as the
+// connector's (or the place's) own, ahead of the model's default. An add or any other change adjusts what's
+// found, the default included.
 function createdBy(mods: Modifier[], from: Source): Found | undefined {
+  const fixes = mods.filter((m) => m.op === "replace" && m.persists !== true && !m.per && !m.span);
+  if (fixes.length === 0) return undefined;
   const { value, applied } = applyModifiers(undefined, mods.filter((m) => m.persists !== true && !m.per && !m.span));
   if (value === undefined) return undefined;
   const parts = applied.map((m) => `${modifierWords(m)} (${m.from})`).join(" ").replace(/^\+ /, "");
@@ -500,6 +503,13 @@ export function outputAdjuster(items: Item[], journey: Journey, at: ReadAt, flag
     }
     const { mods, local, keys } = got;
     const persisted = anyPersisted(state) ? (persistedValue(state, keys, value) ?? value) : value;
+    // The guard (owner, 15 Dec: "Keep the guard for now then - flag the usage of it"): a modifier that
+    // already changed what the model reads isn't applied again to what it gives; said once per model here.
+    if (flag && !told.has(`guard|${model.key}`) && appliesModifiers(journey, model)) {
+      told.add(`guard|${model.key}`);
+      const skipped = modifiersFor(items, at, [name]).filter((m) => m.persists !== true && !mods.some((x) => x.text === m.text && x.from === m.from && x.field === m.field));
+      if (skipped.length) flag(`${skipped.map((m) => `${m.from}'s ${m.field ?? name} ${modifierWords(m)}`).join(", ")} not applied again to ${model.name}'s ${name}: it already changed what ${model.name} reads.`);
+    }
     if (mods.length === 0 && persisted === value) return value;
     if (!appliesModifiers(journey, model)) {
       if (flag && !told.has(model.key) && mods.length) flag(`${model.name} gives ${name} as worked out: ${mods.map((m) => `${modifierWords(m)}${howWords(m)} (${m.from})`).join(", ")} not applied (tick Apply modifiers on the model, or on the event).`);

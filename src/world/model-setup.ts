@@ -160,8 +160,9 @@ type FindInput = (input: Model["inputs"][number]) => { value: number; rework?: (
 // `adjust`: what a feeder gives, adjusted by the modifiers where it's read (owner, 13 Dec: "a modelled input
 // calcd then adj"); `flat`: a flat value, with them (hand-set values are adjusted too, unless Fixed).
 // `since`, `along`, `carried`: how far along a stretch, and the running values, for a value read part way
-// (owner, 13 Dec: changes per time or distance, and what persists).
-export type SlotContext = { find: FindInput; t: number; length?: number; wait?: number; adjust?: (model: Model, value: number) => number; flat?: (input: ModelInput, value: number, fixed?: boolean) => number; since?: number; along?: number; carried?: Record<string, number> };
+// (owner, 13 Dec: changes per time or distance, and what persists). `gave`: where each feeder's value is
+// kept by its own output name too, for a running total to read (owner, 15 Dec: "any output by its own name").
+export type SlotContext = { find: FindInput; t: number; length?: number; wait?: number; adjust?: (model: Model, value: number) => number; flat?: (input: ModelInput, value: number, fixed?: boolean) => number; since?: number; along?: number; carried?: Record<string, number>; gave?: Record<string, number> };
 
 // What a slot's names come to from its set-up: flat values, and each feeder's value (a carried one's as
 // carried, by its instance id; any other's formula worked out now). Names left to be found as before are
@@ -185,6 +186,8 @@ export function slotValues(items: Item[], slots: Map<string, ModelSlot>, slot: M
     }
     const v = slotResult(items, slots, feeder, model, state, ctx, depth + 1);
     if (v !== undefined) out[input.name] = v;
+    const gives = outputOf(model);
+    if (v !== undefined && ctx.gave && gives) ctx.gave[gives] = v;
   }
   return out;
 }

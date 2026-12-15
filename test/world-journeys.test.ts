@@ -245,7 +245,7 @@ describe("a connector's characteristics, fed by its features (owner, 9 Dec)", ()
   it("the model reads the characteristic; switched off for the journey, the feature's part goes", async () => {
     const { w } = await withRestHouse();
     const speed = (j: Journey) => workOutJourney(w.items, j).legs[0].inputs.find((v) => v.input === "base_speed");
-    expect(speed(w.journey("Speed"))).toMatchObject({ value: 2, from: "connector" }); // created by the rest house alone
+    expect(speed(w.journey("Speed"))).toMatchObject({ value: 12, from: "default" }); // the rest house's + 2 on the default: only a fix makes the value (owner, 15 Dec)
     const id = `${w.links[0]}|${w.items.find((i) => i.kind === "feature")!.key}`;
     expect(speed(w.journey("Speed", { stretches: [{ link: w.links[0], featuresOff: [id] }] }))).toMatchObject({ value: 10, from: "default" });
   });
@@ -284,8 +284,8 @@ describe("nodes, splits and switching features off (owner, 10 Dec)", () => {
     const paved = newFeature([...w.items, rest], W, "Paved", "feature", { on: ["connectors"], fields: [{ name: "speed" }] });
     let items = [...w.items, rest, paved];
     items = activateFeature(items, w.links[0], paved.key).items;
-    items = setFeatureValue(items, w.links[0], paved.key, "speed", "2");
-    const made = addAlong(items, w.links[1], { feature: rest.key, text: "The Bell", measuredFrom: key("kleindorf"), towards: key("hof"), fields: [{ field: "length", value: "2" }], values: [{ field: "rest", value: "0.5" }, { field: "speed", value: "2" }] });
+    items = setFeatureValue(items, w.links[0], paved.key, "speed", "fix(2)"); // a fix makes the value (owner, 15 Dec)
+    const made = addAlong(items, w.links[1], { feature: rest.key, text: "The Bell", measuredFrom: key("kleindorf"), towards: key("hof"), fields: [{ field: "length", value: "2" }], values: [{ field: "rest", value: "fix(0.5)" }, { field: "speed", value: "fix(2)" }] });
     expect(made.problem).toBeUndefined();
     w.items = made.items;
     return { w, rest, paved, bell: made.key };

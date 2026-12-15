@@ -35,14 +35,14 @@ describe("a model's formula line", () => {
 });
 
 describe("names to hand", () => {
-  it("gives its inputs, the built-ins, the carried values, others' inputs and what others give", () => {
+  it("gives its inputs, the built-ins, the running totals, others' inputs and what others give", () => {
     const items: Item[] = addReadyMadeModels(newWorld([], "Mine", "blank"), W);
     const slowed = modelsIn(items, W).find((m) => m.name === "Speed, slowed by weariness")!;
     const names = namesToHand(items, W, slowed);
     const group = (g: string) => names.filter((n) => n.group === g).map((n) => n.name);
     expect(group("Its inputs")).toEqual(["base_speed", "slowing", "lowest"]);
     expect(group("Built in")).toEqual(["t", "length"]);
-    expect(group("Carried values")).toEqual(["weariness"]);
+    expect(group("Running totals")).toEqual(["weariness"]);
     expect(group("Other models' inputs")).toContain("tiring");
     expect(names.filter((n) => n.name === "base_speed")).toHaveLength(1); // each name once
   });

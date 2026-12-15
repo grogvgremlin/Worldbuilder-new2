@@ -177,12 +177,12 @@ describe("spans on the journey", () => {
     expect(first.reduce((n, l) => n + l.end! - l.start!, 0)).toBeCloseTo(1.4, 2);
   });
 
-  it("a change that persists is made on crossing into it", () => {
+  it("a change to speed is only in it, persists or not (owner, 15 Dec)", () => {
     const w = world();
     w.along({ feature: w.mud, at: "5", toAt: "10", speed: "+5 persists" });
     const r = workOutJourney(w.items, w.journey());
     expect(took(r, 0)).toBeCloseTo(0.5 + 5 / 15, 2);
-    expect(took(r, 1)).toBeCloseTo(5 / 15, 2); // and goes on with it
+    expect(took(r, 1)).toBeCloseTo(0.5, 2); // not carried on
   });
 
   it("a change per time counts from entering it", () => {

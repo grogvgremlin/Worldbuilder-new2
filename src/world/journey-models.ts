@@ -96,7 +96,7 @@ export function modelGroups(items: Item[], model: Model): string[] {
   return [...new Set(gives.map(variableWords)), PACKAGES];
 }
 
-// Groups in the order they're offered: How fast, Wait at places, carried values A–Z, Not named yet,
+// Groups in the order they're offered: How fast, Wait at places, running totals A–Z, Not named yet,
 // Packages.
 export function groupOrder(a: string, b: string): number {
   const rank = (g: string) => (g === "Travel" ? 0 : g === "Wait at places" ? 1 : g === NOT_NAMED ? 3 : g === PACKAGES ? 4 : 2);
@@ -140,7 +140,7 @@ export function journeyModelKeys(journey: Journey, items?: Item[]): string[] {
   return items ? [...earlier, ...carriedFoundBefore(items, journey, earlier)] : earlier;
 }
 
-// A journey saved before it had a list (11 Dec) found its carried values in the world: a value a model
+// A journey saved before it had a list (11 Dec) found its running totals in the world: a value a model
 // on it read was carried by the first model in the world carrying it. Kept for those, until a model is
 // added to it (its list then holds them).
 function carriedFoundBefore(items: Item[], journey: Journey, keys: string[]): string[] {
@@ -187,12 +187,12 @@ export function boundModel(items: Item[], journey: Journey, reader: string, vari
   return givers.find((m) => m.key === chosen) ?? givers[0];
 }
 
-// What the travel models in a world give, by name (speed, pace): read by a carried value slice by slice.
+// What the travel models in a world give, by name (speed, pace): read by a running total slice by slice.
 export function travelOutputsIn(items: Item[], world: string): string[] {
   return [...new Set(items.filter((i): i is Model => i.kind === "model" && i.world === world && gives(i)).map(outputOf).filter(Boolean))];
 }
 
-// The model on the list whose output, by name, a carried value reads slice by slice (a travel model's
+// The model on the list whose output, by name, a running total reads slice by slice (a travel model's
 // speed, or whatever it names it, or a feeder's).
 function sliceGiver(pool: Model[], name: string): Model | undefined {
   return pool.find((m) => gives(m) && outputOf(m) === name);
@@ -216,7 +216,7 @@ export function journeyWiring(items: Item[], world: string, journey: Journey, mo
   const out: Wire[] = [];
   const seen = new Set<string>();
   const wire = (reader: string, readerName: string, variable: string, depth: number) => {
-    // A carried value may read what the slice gives (owner, 13 Dec: "a carried value can read the slice's
+    // A running total may read what the slice gives (owner, 13 Dec: "a running total can read the slice's
     // output"): a model on the list giving that name, read slice by slice, not carried.
     const model = boundModel(items, journey, reader, variable, pool) ?? (modelOf(items, reader)?.measure === "carried" ? sliceGiver(pool, variable) : undefined);
     const choices = pool.filter((m) => variableOf(m) === variable);

@@ -21,6 +21,7 @@ import { settle } from "./pending";
 import { SwipeRow } from "../../swipe";
 import { Locked, NavLink, OpenParent, rememberBeforeMade, useCardEdit } from "./card-edit";
 import { itemName } from "../../../world/lookups";
+import { carriedNamesIn } from "../../../world/carried";
 
 const FORM_WORDS: Record<Feature["form"], string> = { group: "type of feature", feature: "feature", preset: "preset", package: "package" };
 
@@ -264,7 +265,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
               </div>
             );
           })}
-          <FieldRows fields={fields} set={(next) => setFields(next)} asks={{ changes: true }} what={feature.name || "this feature"} locked={!editing}
+          <FieldRows fields={fields} set={(next) => setFields(next)} asks={{ changes: true, totals: carriedNamesIn(data.items, feature.world) }} what={feature.name || "this feature"} locked={!editing}
             known={knownFields(data.items, feature.world)} packages={fieldPackagesIn(data.items, feature.world)} />
         </CardFold>
       )}

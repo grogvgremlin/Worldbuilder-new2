@@ -103,7 +103,7 @@ READY_MADE.push({
   inputs: [{ name: "rest", about: "time spent there", default: "0" }],
 });
 
-// Ready-made carried values (owner, 11 Dec): weariness carried from place to place, gained while moving
+// Ready-made running totals (owner, 11 Dec): weariness carried from place to place, gained while moving
 // and lost while resting; and a speed it slows. Starting points to change or copy, nothing built in.
 READY_MADE.push(
   {
@@ -205,7 +205,7 @@ export function olderModelOf(items: Item[], world: string, journey: WorldEvent["
 // What's wrong with a model: a formula that can't be read, a name it reads that isn't an input, an
 // input name that isn't a plain word.
 // `carried`: the names carried in the world, which any formula may read (carried.ts).
-// `slice`: what the world's travel models give (speed), which a carried value may read slice by slice
+// `slice`: what the world's travel models give (speed), which a running total may read slice by slice
 // (owner, 13 Dec).
 export function modelProblems(model: Model, carried: string[] = [], slice: string[] = []): string[] {
   const out: string[] = [];
@@ -220,11 +220,11 @@ export function modelProblems(model: Model, carried: string[] = [], slice: strin
     for (const s of slice) known.add(s);
     const { formulas, problems } = carriedFormulas(model);
     out.push(...problems);
-    for (const f of Object.values(formulas)) for (const n of f ? namesIn(f) : []) if (!known.has(n)) out.push(`A formula reads ${n}, which isn't an input, a carried value or what a travel model gives: add it below.`);
+    for (const f of Object.values(formulas)) for (const n of f ? namesIn(f) : []) if (!known.has(n)) out.push(`A formula reads ${n}, which isn't an input, a running total or what a travel model gives: add it below.`);
   } else {
     const read = readFormula(model.rate);
     if (read.problem) out.push(`The formula: ${read.problem}.`);
-    for (const name of read.formula ? namesIn(read.formula) : []) if (!known.has(name)) out.push(`The formula reads ${name}, which isn't an input or a carried value: add it below.`);
+    for (const name of read.formula ? namesIn(read.formula) : []) if (!known.has(name)) out.push(`The formula reads ${name}, which isn't an input or a running total: add it below.`);
   }
   for (const i of model.inputs) if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(i.name)) out.push(`"${i.name}" can't be used in a formula: one word, letters, digits and _.`);
   return out;

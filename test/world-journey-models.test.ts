@@ -144,7 +144,7 @@ describe("a journey's models", () => {
     expect(journeyModelKeys(j)).toEqual([w.model("Speed, slowed by weariness"), w.model("Weariness, carried")]);
   });
 
-  it("a journey saved before the list: its model and wait model, and the carried values it read", () => {
+  it("a journey saved before the list: its model and wait model, and the running totals it read", () => {
     const w = world();
     const earlier: Journey = { places: w.journey([]).places, links: w.journey([]).links, model: w.model("Speed, slowed by weariness") };
     expect(journeyPool(w.items, earlier).map((m) => m.name)).toEqual(["Speed, slowed by weariness", "Weariness, carried"]);

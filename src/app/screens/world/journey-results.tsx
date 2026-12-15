@@ -35,8 +35,8 @@ export function JourneyResults({ data, nav, result, nameOf, dot }: { data: AppDa
   const t = Math.min(time, top);
   const at = positionAt(data.items, result, t);
   const flags = result.flags;
-  // Carried values (owner, 11 Dec): as left from each stretch's start and as reached at its end.
-  // A column per carried value, by its model (named by its model too where two carry the same name).
+  // Running totals (owner, 11 Dec): as left from each stretch's start and as reached at its end.
+  // A column per running total, by its model (named by its model too where two carry the same name).
   const carriedCols = result.carried.plan.map((p) => ({ key: p.key, label: result.carried.plan.filter((x) => x.name === p.name).length > 1 ? `${p.name} (${p.model.name})` : p.name }));
   const nowCarried = carriedAtTime(result, t);
   const num = (v: number | undefined) => (v === undefined ? "?" : plain(Math.round(v * 100) / 100));

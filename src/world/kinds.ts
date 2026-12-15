@@ -5,12 +5,12 @@
 // blocks; link kinds declare what they expect at each end). Flavours are the owner's addition: see
 // the build log, 26 Nov, "Questions for design".
 
-import type { Item, KindField, Link, LinkKind, Thing, ThingField, ThingKind } from "../items/items";
-import { copyOfThing, linkKindsIn, newKey, newThingKind, shownAs, thingKindsIn, thingsIn, worldOf } from "./world";
+import type { Feature, Item, KindField, Link, LinkKind, Thing, ThingField, ThingKind } from "../items/items";
+import { copyOfThing, linkKindsIn, linksIn, newKey, newThingKind, shownAs, thingKindsIn, thingsIn, worldOf } from "./world";
 import { containerOf, containerTypeOf, CONTAINER_WORDS } from "./containers";
 import { positionFlags, type Flag, type Level } from "./positions";
 import { featureMisfits, featuresOf } from "./features";
-import { readModifier } from "./modifiers";
+import { lastingWord, readModifier } from "./modifiers";
 import { thingOf, itemName, rememberedFor } from "./lookups";
 
 // A kind and the kinds it's a flavour of, from itself up: Free city, City, Place.
@@ -346,6 +346,11 @@ function allFlags(items: Item[], world: string): Flag[] {
   return out.sort((a, b) => LEVEL_ORDER.indexOf(a.level) - LEVEL_ORDER.indexOf(b.level));
 }
 
+// A connector's name in a flag: its two ends.
+function nameOfLink(items: Item[], l: Link): string {
+  return `${itemName(items, l.from)} – ${itemName(items, l.to)}`;
+}
+
 // What an item or template has on that it may not take (F2): strict rules broken (a rule added after)
 // are breaks; warn ones are warnings.
 function featureFlags(items: Item[], world: string): Flag[] {
@@ -353,12 +358,21 @@ function featureFlags(items: Item[], world: string): Flag[] {
   const misfits = holders.flatMap((h) => featureMisfits(items, h.key).map((m) => ({ level: m.strict ? ("break" as const) : ("warn" as const), item: h.key, why: `${h.name}: ${m.why}` })));
   // A second copy still to be named (owner, 6 Dec: "one of which needs to be named").
   const unnamed = thingsIn(items, world).flatMap((h) => featuresOf(items, h.key).filter((r) => r.needsName).map((r) => ({ level: "warn" as const, item: h.key, why: `${h.name}: a second ${r.feature.name} needs a name` })));
+  // What's on an item or a connector, with where to point the flag.
+  const onRoute = [...thingsIn(items, world).map((h) => ({ key: h.key, name: h.name, at: { item: h.key } })), ...linksIn(items, world).map((l) => ({ key: l.key, name: nameOfLink(items, l), at: { link: l } }))];
+  const valuesOn = (test: (value: string) => boolean, why: (v: { field: string; value: string }, feature: string) => string): Flag[] =>
+    onRoute.flatMap((h) => featuresOf(items, h.key).filter((r) => !r.off).flatMap((r) => r.values.filter((v) => test(v.value)).map((v) => ({ level: "info" as const, ...h.at, why: `${h.name}: ${why(v, r.feature.name)}` }))));
   // A fix, "at most" or "at least" per time or distance does nothing: they're absolute (owner, 15 Dec:
   // "Fix/min/max fine, but ^0.5 per hour is valid so unless it's an absolute measure, leave it").
-  const perless = thingsIn(items, world).flatMap((h) => featuresOf(items, h.key).filter((r) => !r.off).flatMap((r) =>
-    r.values.filter((v) => { const m = readModifier(v.value); return !!m?.per && (m.op === "replace" || m.op === "min" || m.op === "max"); })
-      .map((v) => ({ level: "info" as const, item: h.key, why: `${h.name}: ${r.feature.name}'s ${v.field} "${v.value.trim()}" — a per has no effect on a fixed value, at most or at least` }))));
-  return [...misfits, ...unnamed, ...perless];
+  const perless = valuesOn((value) => { const m = readModifier(value); return !!m?.per && (m.op === "replace" || m.op === "min" || m.op === "max"); },
+    (v, f) => `${f}'s ${v.field} "${v.value.trim()}" — a per has no effect on a fixed value, at most or at least`);
+  // "persists" or "here only" written in a value, or set on a feature's field, no longer read (owner, 15 Dec:
+  // a change to a running total changes the total, any other change is where it's read; "whilst here" is a
+  // tick on the feature's field).
+  const lasting = valuesOn((value) => !!lastingWord(value),
+    (v, f) => `${f}'s ${v.field} "${v.value.trim()}" — "${lastingWord(v.value)}" is no longer read: a change to a running total lasts, any other is only where it's read (tick Whilst here on the feature's field to undo one on leaving)`);
+  const oldFields = items.filter((i): i is Feature => i.kind === "feature" && i.world === world).flatMap((f) => (f.fields ?? []).filter((x) => x.persists !== undefined).map((x) => ({ level: "info" as const, item: f.key, why: `${f.name}: its field ${x.name} says "${x.persists ? "persists" : "here only"}", which is no longer read (tick Whilst here instead, for a change to a running total)` })));
+  return [...misfits, ...unnamed, ...perless, ...lasting, ...oldFields];
 }
 
 // Items alike in every way (owner, 6 Dec: "two John Smiths with exactly the same values need some way

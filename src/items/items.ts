@@ -591,6 +591,9 @@ export type Roster = z.infer<typeof Roster>;
 // A world is a sandbox with `world: true`. Everything below belongs to one world (`world` = the
 // sandbox's key) and is world content: kinds and link kinds are the world's own, not code (§2).
 
+// How a whilst-here change to a running total is undone on leaving (owner, 15 Dec).
+const UNWIND = z.enum(["left", "given"]);
+
 // A kind of thing: what a thing of this kind is expected to have. Offered, never enforced (§2).
 export const KindField = z.strictObject({
   name: z.string(), // "population"
@@ -602,10 +605,16 @@ export const KindField = z.strictObject({
   // a model which has either would pick it up"). field-variables.ts.
   variables: z.array(z.string()).optional(),
   // How a feature's value of it changes a number (owner, 13 Dec): flat (absent), per unit of time or of
-  // distance; and whether the change persists after leaving (absent: as the value is: a carried value
-  // persists, any other doesn't). A value can say otherwise ("+1 per hour", "here only"). modifiers.ts.
+  // distance. A value can say otherwise ("+1 per hour"). modifiers.ts.
   per: z.enum(["time", "distance"]).optional(),
+  // No longer read (owner, 15 Dec: whether a change lasts follows the value); kept so older worlds load,
+  // with an information flag.
   persists: z.boolean().optional(),
+  // A change to a running total undone on leaving (owner, 15 Dec: "boost of three whilst in, drop the
+  // boost after exiting"), and how (shown only when ticked): "left", what's left of it (as if it never
+  // happened), or "given", the amount it gave. Absent: as the levels down from the model say.
+  whilstHere: z.boolean().optional(),
+  unwind: UNWIND.optional(),
 });
 export type KindField = z.infer<typeof KindField>;
 
@@ -1118,6 +1127,10 @@ export const Model = z.strictObject({
   // Apply the features' modifiers to what it gives (owner, 13 Dec: "effectively it just becomes a two stage
   // calc"); absent: as worked out, the modifiers flagged. An event, template or package can override it.
   applyModifiers: z.boolean().optional(),
+  // A running total's: how a whilst-here change to it is undone on leaving (owner, 15 Dec: "I think it's a
+  // model flag … can it operate on the base"): "left" (absent), what's left of it; "given", the amount
+  // given. A package, template, event, network type, item type or leg can change it; a feature's field last.
+  unwind: UNWIND.optional(),
   rate: z.string(), // how fast, per unit of time: "speed", "max(lowest, start - drop * floor(t))"; carried: its change per unit time while moving
   carries: z.string().optional(), // carried: the value's name, read by other models' formulas (weariness)
   start: z.string().optional(), // carried: its value setting off (a formula; blank: 0)
@@ -1152,34 +1165,37 @@ export const Journey = z.strictObject({
   // A network type's own: a model, a transport (owner, 9 Dec: "per mode of transport"), values, and
   // features switched off on all its stretches (owner, 10 Dec: "allow a disable for features, including
   // for all"): `featuresOff` by feature key, `allOff` every feature.
-  networks: z.array(z.strictObject({ networkType: z.string(), model: z.string().optional(), setup: ModelSlot.optional(), split: z.enum(["yes", "no"]).optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional() })).optional(),
+  networks: z.array(z.strictObject({ networkType: z.string(), model: z.string().optional(), setup: ModelSlot.optional(), split: z.enum(["yes", "no"]).optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), unwind: UNWIND.optional() })).optional(),
   // A stretch's own: a model, a transport, values, and features switched off for this journey (owner,
   // 9 Dec: "switch off features for the purposes of the journey - eg the rest house on the road"), or
   // all of them (10 Dec); `split`: broken at what sits on it (owner, 10 Dec), each becoming a node.
-  stretches: z.array(z.strictObject({ link: z.string(), model: z.string().optional(), setup: ModelSlot.optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), split: z.enum(["yes", "no"]).optional(), noSplitAt: z.array(z.string()).optional(), crossedAs: z.string().optional() })).optional(), // crossedAs: a crossing's network type (crossings.ts)
+  stretches: z.array(z.strictObject({ link: z.string(), model: z.string().optional(), setup: ModelSlot.optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), split: z.enum(["yes", "no"]).optional(), noSplitAt: z.array(z.string()).optional(), crossedAs: z.string().optional(), unwind: UNWIND.optional() })).optional(), // crossedAs: a crossing's network type (crossings.ts)
   splitAll: z.boolean().optional(), // every connector broken at what sits on it
   // Whether the features' modifiers change what each model gives (owner, 13 Dec: "Models, packages and
   // templates get a tick to apply output modifiers"): set here, it overrides each model's own tick.
   applyModifiers: z.enum(["yes", "no"]).optional(),
+  // How whilst-here changes to running totals are undone on leaving, over each model's own (owner, 15 Dec);
+  // a network type, item type or leg can change it below.
+  unwind: UNWIND.optional(),
   // The event template it follows (owner, 12 Dec: "this is the templates"): its lower part (what moves,
   // transport, by network type, by item type) and, unless the event picks its own, its top box.
   template: z.string().optional(),
   // A node's own (owner, 10 Dec: "each node should have the same treatment as each connection"): a wait
   // (overriding), else a wait model reading the node's characteristics, with values; its features
   // switched off, or all. `place` is a thing key, or an entry along a connector (along:…).
-  // `carried`: a carried value set on arriving there (weariness 0 after a night at an inn), by its name.
+  // `carried`: a running total set on arriving there (weariness 0 after a night at an inn), by its name.
   // `interact` (owner, 12 Dec: "interact with nodes … at each node (represents a traveller bypassing the
-  // town)"): "no" goes straight past it (no wait, no carried values set, its features not read); "yes"
+  // town)"): "no" goes straight past it (no wait, no running totals set, its features not read); "yes"
   // stops there even where the levels above go past. A place on a connector is a stop only if it interacts.
   stops: z.array(z.strictObject({ place: z.string(), interact: z.enum(["yes", "no"]).optional(), wait: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), carried: z.array(JourneyValue).optional() })).optional(),
   // An item type's own (owner, 10 Dec: "each item type a setting in a section like network settings"):
   // for every node of that template (or its flavours).
-  kinds: z.array(z.strictObject({ kind: z.string(), split: z.enum(["yes", "no"]).optional(), wait: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional() })).optional(),
+  kinds: z.array(z.strictObject({ kind: z.string(), split: z.enum(["yes", "no"]).optional(), wait: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), unwind: UNWIND.optional() })).optional(),
   // The wait model at places (owner, 12 Dec: one choice in the top box, so a package or template can set
   // it and an event change it); "" for none. It goes first among the models, so it's the one used.
   waitModel: z.string().optional(),
   // The journey's models and model packages (owner, 11 Dec: "it should just be 'add another model' (so you
-  // can add as many as you want)"): one model per variable (how fast, wait, each carried value), the
+  // can add as many as you want)"): one model per variable (how fast, wait, each running total), the
   // first given wins. Absent: read from the earlier `model`, `waitModel` and `carried`.
   models: z.array(z.string()).optional(),
   // Which model gives a variable to which reader (owner, 11 Dec: "a model which is an input to a top model
@@ -1211,7 +1227,7 @@ export const Journey = z.strictObject({
 export type Journey = z.infer<typeof Journey>;
 
 // The top box of an event card, as a package holds it (owner, 12 Dec): the journey's own top fields.
-export const TopBox = Journey.pick({ setupFrom: true, setup: true, setupFollows: true, setupDiffs: true, models: true, bindings: true, waitModel: true, values: true, splitAll: true, slice: true, sliceBy: true, applyModifiers: true });
+export const TopBox = Journey.pick({ setupFrom: true, setup: true, setupFollows: true, setupDiffs: true, models: true, bindings: true, waitModel: true, values: true, splitAll: true, slice: true, sliceBy: true, applyModifiers: true, unwind: true });
 export type TopBox = z.infer<typeof TopBox>;
 
 // An event (§6.2): something that happens in the world whether or not anything is worked out from it

@@ -19,7 +19,7 @@ import { linkOf, thingOf } from "./lookups";
 import type { InputValue, Source } from "./journeys";
 import { routeName } from "./routes";
 import { fieldsReadAs } from "./field-variables";
-import { actingHere, applyModifiers, atStart, howWords, modifierWords, readModifier, type Modifier, type Op, type PlainNumber } from "./modifiers";
+import { actingHere, applyModifiers, atStart, givenKey, howWords, modifierWords, readModifier, shadowKey, type Modifier, type Op, type PlainNumber, type Unwind } from "./modifiers";
 import type { CarriedValues } from "./carried";
 import { worldSettings } from "./world-settings";
 import { crossingPlace, isCrossingKey } from "./crossings";
@@ -310,7 +310,8 @@ function sectionSpan(f: StretchFeature, at: ReadAt): Modifier["span"] | null | u
   return { key: `${f.id}|${p.a}`, a: Math.max(0, lo), b: Math.min(1, hi) };
 }
 
-// A feature's modifiers here, as read: each with its field's per and persists, and its span.
+// A feature's modifiers here, as read: each with its field's per, whilst here and unwind, and its span; `id`
+// names it (the feature where it is, the field, the span) for a whilst-here change in the running values.
 function featureModifiers(items: Item[], at: ReadAt, f: StretchFeature, plainOp: PlainNumber, fields?: string[]): Modifier[] {
   const span = sectionSpan(f, at);
   if (span === null) return [];
@@ -318,7 +319,7 @@ function featureModifiers(items: Item[], at: ReadAt, f: StretchFeature, plainOp:
   for (const v of f.values) {
     if (fields && !fields.includes(v.field.trim().toLowerCase())) continue;
     const m = readModifier(v.value, plainOp);
-    if (m) out.push(withFieldDefaults(items, f.key, { ...m, text: v.value, from: f.name, field: v.field, ...(span ? { span } : {}) }));
+    if (m) out.push(withFieldDefaults(items, f.key, { ...m, text: v.value, from: f.name, field: v.field, id: `${f.id}|${v.field}|${span?.key ?? ""}`.replace(/#/g, "_"), ...(span ? { span } : {}) }));
   }
   return out;
 }
@@ -335,12 +336,13 @@ export function modifiersFor(items: Item[], at: ReadAt, names: string[]): Modifi
   return out;
 }
 
-// A modifier's per and persists: as its value says, else as the feature's field says (owner, 13 Dec: "It's
-// on the feature I think").
+// A modifier's per: as its value says, else as the feature's field says (owner, 13 Dec: "It's on the
+// feature I think"); whilst here, and how it's undone, as the field says (owner, 15 Dec: "add it on the
+// feature as well, only shown if the 'whilst here' button is ticked").
 function withFieldDefaults(items: Item[], feature: string, m: Modifier): Modifier {
-  if (m.per !== undefined && m.persists !== undefined) return m;
   const def = featureLine(items, feature).flatMap((f) => f.fields ?? []).find((x) => same(x.name, m.field ?? ""));
-  return { ...m, ...(m.per === undefined && def?.per ? { per: def.per } : {}), ...(m.persists === undefined && def?.persists !== undefined ? { persists: def.persists } : {}) };
+  if (!def) return m;
+  return { ...m, ...(m.per === undefined && def.per ? { per: def.per } : {}), ...(def.whilstHere ? { whilst: true, ...(def.unwind ? { unwind: def.unwind } : {}) } : {}) };
 }
 
 // With nothing on the connector (or the place) itself, a feature's fix makes the value (owner, 15 Dec: "drop
@@ -348,9 +350,9 @@ function withFieldDefaults(items: Item[], feature: string, m: Modifier): Modifie
 // connector's (or the place's) own, ahead of the model's default. An add or any other change adjusts what's
 // found, the default included.
 function createdBy(mods: Modifier[], from: Source): Found | undefined {
-  const fixes = mods.filter((m) => m.op === "replace" && m.persists !== true && !m.per && !m.span);
-  if (fixes.length === 0) return undefined;
-  const { value, applied } = applyModifiers(undefined, mods.filter((m) => m.persists !== true && !m.per && !m.span));
+  const flat = mods.filter((m) => !m.per && !m.span);
+  if (!flat.some((m) => m.op === "replace")) return undefined;
+  const { value, applied } = applyModifiers(undefined, flat);
   if (value === undefined) return undefined;
   const parts = applied.map((m) => `${modifierWords(m)} (${m.from})`).join(" ").replace(/^\+ /, "");
   return { value, from, field: applied[0]?.field, parts, done: true };
@@ -364,23 +366,18 @@ const BASE_WORDS: Record<Source, string> = { stretch: "this leg", network: "the 
 type Found = { value: number; from: Source; fixed?: boolean; field?: string; holder?: string; parts?: string; done?: boolean };
 
 // The found value with this place's modifiers applied (none to a Fixed one); with no value found, the
-// modifiers alone (a fix or an add starts one). How it was made goes in `parts`. `rework` works it out again
-// part way along (owner, 13 Dec: "flat or per something else (eg time)") over the running value so far
-// (what earlier stretches left that persists: persistedValue), the modifiers here on top. `keys`: the
-// fields it's read as, for the running value. A modifier that persists acts through the running value
-// (effectsAt), not here.
-export function withModifiers(input: string, found: Found | undefined, mods: Modifier[], keys: string[] = []): InputValue | undefined {
+// modifiers alone (a fix starts one). How it was made goes in `parts`. `rework` works it out again part way
+// along (owner, 13 Dec: "flat or per something else (eg time)"), the modifiers here acting as far as they
+// reach. A change here is only here (owner, 15 Dec): nothing is carried on but running totals.
+export function withModifiers(input: string, found: Found | undefined, mods: Modifier[]): InputValue | undefined {
   if (found?.fixed) return { input, ...dropFixed(found), fixed: true };
-  const local = mods.filter((m) => m.persists !== true);
+  const local = mods;
   const base = found?.done ? undefined : found?.value;
-  const rework = (since: number, along: number, state: CarriedValues): number | undefined => {
-    const v = persistedValue(state, keys, base);
-    return applyModifiers(v, actingHere(local, since, along, state), since, along).value ?? v;
-  };
+  const rework = (since: number, along: number, state: CarriedValues): number | undefined => applyModifiers(base, actingHere(local, since, along, state), since, along).value ?? base;
   const { value, applied } = applyModifiers(base, local.filter(atStart));
   const entry = value ?? base;
   if (entry === undefined) {
-    // Nothing yet: only a per change or one that persists might make it later.
+    // Nothing yet: only a per change might make it later.
     return undefined;
   }
   const varies = local.some((m) => m.per || m.span) ? { varies: true } : {};
@@ -395,30 +392,6 @@ export function withModifiers(input: string, found: Found | undefined, mods: Mod
 // Whether a span reaches part of this stretch (owner, 13 Dec): then how far along is read with each value.
 export function spansOn(items: Item[], at: ReadAt): boolean {
   return "link" in at && featuresOnStretch(items, at.link, at.off).some((f) => f.span && !f.off);
-}
-
-// Whether any running value persists from a change to a value that isn't carried (checked before working
-// values out again, as it rarely does).
-export function anyPersisted(state: CarriedValues): boolean {
-  for (const k in state) if (k.startsWith("persist")) return true;
-  return false;
-}
-
-// A value with what persists from earlier on the route (owner, 13 Dec: "fix() may need to be treated as a
-// basis not an abs number if we need memory"): a fix that persisted sets the basis, then what was added,
-// then what was multiplied. Kept in the journey's running values under `persist=:`, `persist+:` and
-// `persist*:` (the last as a logarithm, so multiplying adds up) by field.
-export function persistedValue(state: CarriedValues, keys: string[], v: number | undefined): number | undefined {
-  let value = v;
-  let add = 0;
-  let log = 0;
-  for (const k of keys) {
-    if (state[`persist=:${k}`] !== undefined && value === v) value = state[`persist=:${k}`];
-    add += state[`persist+:${k}`] ?? 0;
-    log += state[`persist*:${k}`] ?? 0;
-  }
-  if (add === 0 && log === 0) return value;
-  return ((value ?? 0) + add) * Math.exp(log);
 }
 
 // The fields a value is read as, lower case: the keys of its running value.
@@ -449,7 +422,7 @@ function modifiedBy(input: ModelInput): string[] {
 export function inputValue(items: Item[], journey: Journey, link: Link, direction: "from to" | "to from", input: ModelInput, skip: string[] = [], part?: Part): InputValue | undefined {
   const off = offOnStretch(items, journey, link, skip);
   const mods = modifiersFor(items, { link, off, ...(part ? { part } : {}) }, modifiedBy(input));
-  return withModifiers(input.name, baseInputValue(items, journey, link, direction, input, off, mods), mods, keysFor(items, link.world, modifiedBy(input)));
+  return withModifiers(input.name, baseInputValue(items, journey, link, direction, input, off, mods), mods);
 }
 
 // The value before modifiers.
@@ -483,7 +456,7 @@ function baseInputValue(items: Item[], journey: Journey, link: Link, direction: 
 // A value given in a set-up (a flat value), with this place's modifiers (owner, 13 Dec: hand-set values
 // are adjusted too).
 export function flatWithModifiers(items: Item[], at: ReadAt, input: ModelInput, value: number, fixed?: boolean): InputValue {
-  return withModifiers(input.name, { value, from: "setup", ...(fixed ? { fixed: true } : {}) }, modifiersFor(items, at, modifiedBy(input)), keysFor(items, worldOf(items, at), modifiedBy(input)))!;
+  return withModifiers(input.name, { value, from: "setup", ...(fixed ? { fixed: true } : {}) }, modifiersFor(items, at, modifiedBy(input)))!;
 }
 
 // What a model gives, adjusted by this place's modifiers of that name (owner, 13 Dec: "a modelled input
@@ -492,43 +465,32 @@ export function flatWithModifiers(items: Item[], at: ReadAt, input: ModelInput, 
 // (once per model here). A carried model's formulas are changes, not the value: left alone here.
 export function outputAdjuster(items: Item[], journey: Journey, at: ReadAt, flag?: (why: string) => void): (model: Model, value: number, since?: number, along?: number, state?: CarriedValues) => number {
   const told = new Set<string>();
-  const cache = new Map<string, { mods: Modifier[]; local: Modifier[]; keys: string[] }>();
+  const cache = new Map<string, Modifier[]>();
   return (model, value, since = 0, along = 0, state = {}) => {
     const name = outputOf(model);
     if (!name || model.measure === "carried" || model.measure === "package") return value;
-    let got = cache.get(model.key);
-    if (!got) {
-      const mods = outputModifiers(items, at, model);
-      cache.set(model.key, (got = { mods, local: mods.filter((m) => m.persists !== true), keys: outputKeys(items, at, model) }));
-    }
-    const { mods, local, keys } = got;
-    const persisted = anyPersisted(state) ? (persistedValue(state, keys, value) ?? value) : value;
+    let mods = cache.get(model.key);
+    if (!mods) cache.set(model.key, (mods = outputModifiers(items, at, model)));
     // The guard (owner, 15 Dec: "Keep the guard for now then - flag the usage of it"): a modifier that
     // already changed what the model reads isn't applied again to what it gives; said once per model here.
     if (flag && !told.has(`guard|${model.key}`) && appliesModifiers(journey, model)) {
       told.add(`guard|${model.key}`);
-      const skipped = modifiersFor(items, at, [name]).filter((m) => m.persists !== true && !mods.some((x) => x.text === m.text && x.from === m.from && x.field === m.field));
+      const skipped = modifiersFor(items, at, [name]).filter((m) => !mods!.some((x) => x.text === m.text && x.from === m.from && x.field === m.field));
       if (skipped.length) flag(`${skipped.map((m) => `${m.from}'s ${m.field ?? name} ${modifierWords(m)}`).join(", ")} not applied again to ${model.name}'s ${name}: it already changed what ${model.name} reads.`);
     }
-    if (mods.length === 0 && persisted === value) return value;
+    if (mods.length === 0) return value;
     if (!appliesModifiers(journey, model)) {
       if (flag && !told.has(model.key) && mods.length) flag(`${model.name} gives ${name} as worked out: ${mods.map((m) => `${modifierWords(m)}${howWords(m)} (${m.from})`).join(", ")} not applied (tick Apply modifiers on the model, or on the event).`);
       told.add(model.key);
       return value;
     }
-    return applyModifiers(persisted, actingHere(local, since, along, state), since, along).value ?? persisted;
+    return applyModifiers(value, actingHere(mods, since, along, state), since, along).value ?? value;
   };
 }
 
 // The world a place on the route is in.
 function worldOf(items: Item[], at: ReadAt): string | undefined {
   return "link" in at ? at.link.world : worldOfPlace(items, at.place);
-}
-
-// The fields a model's output is read as (its running value), less those its inputs read.
-function outputKeys(items: Item[], at: ReadAt, model: Model): string[] {
-  const read = new Set(model.inputs.flatMap(modifiedBy).flatMap((n) => keysFor(items, worldOf(items, at), [n])));
-  return keysFor(items, worldOf(items, at), [outputOf(model)]).filter((k) => !read.has(k));
 }
 
 // The modifiers on what a model gives: those of its output's name, less any one already used on its inputs
@@ -550,8 +512,7 @@ export function outputWords(items: Item[], journey: Journey, at: ReadAt, model: 
   const name = outputOf(model);
   if (!name || !appliesModifiers(journey, model) || model.measure === "carried") return "";
   const mods = outputModifiers(items, at, model);
-  const local = mods.filter((m) => m.persists !== true);
-  return local.length ? applyModifiers(0, local).applied.map((m) => `${modifierWords(m)}${howWords(m)} (${m.from})`).join(" ") : "";
+  return mods.length ? applyModifiers(0, mods).applied.map((m) => `${modifierWords(m)}${howWords(m)} (${m.from})`).join(" ") : "";
 }
 
 // The fields an input reads, in order: those named, else a field of its own name.
@@ -631,7 +592,7 @@ export function offAtNode(items: Item[], journey: Journey, place: string): Featu
 // it's Fixed).
 export function nodeInput(items: Item[], journey: Journey, place: string, off: FeaturesOff, input: ModelInput): InputValue | undefined {
   const mods = modifiersFor(items, { place, off }, modifiedBy(input));
-  return withModifiers(input.name, baseNodeInput(items, journey, place, off, input, mods), mods, keysFor(items, worldOfPlace(items, place), modifiedBy(input)));
+  return withModifiers(input.name, baseNodeInput(items, journey, place, off, input, mods), mods);
 }
 
 function baseNodeInput(items: Item[], journey: Journey, place: string, off: FeaturesOff, input: ModelInput, mods: Modifier[]): Found | undefined {
@@ -659,26 +620,33 @@ function baseNodeInput(items: Item[], journey: Journey, place: string, off: Feat
   return d === undefined ? undefined : { value: d, from: input.fromWorld ? "world" : "default" };
 }
 
-// --- What persists, and what's only here (owner, 13 Dec: "the magic marshes give you a boost inside but
-// then you revert"; "fix() may need to be treated as a basis") ---------------------------------------------
-// A journey keeps a running value for what persists: a carried value's own (weariness), and for any other
-// value what persisting changes have added up to (persistedValue). A change that doesn't persist is a local
-// overlay: on a carried value it's what's read here, not what's carried on.
-//   entry:   the flat changes that persist, made on reaching the stretch or place;
-//   rate:    those per time or per distance, as a change per unit of time (`speed`: distance per unit time);
-//   overlay: a carried value as read here, with the changes here that don't persist;
+// --- Running totals, and what's only here (owner, 15 Dec: "either it can be read from the input or it's a
+// base value"; "the marsh does need to know whether to reverse at the other end") ---------------------------
+// A change to a running total (weariness, money) changes the total: a toll, an inn. A change to anything
+// else is where it's read (mud on speed), never carried on. A change to a running total ticked "whilst
+// here" on its feature's field is undone on leaving, by what's left of it (the total goes back to a shadow
+// total worked out alongside, as if it had never happened) or by the amount it gave (taken off again).
+//   entry:     the flat changes to running totals, made on reaching the stretch or place;
+//   rate:      those per time or per distance, as a change per unit of time (`speed`: distance per unit
+//              time); `whilst: false` leaves out the whilst-here ones (for a shadow total);
+//   exit:      the whilst-here changes undone, on leaving;
 //   crossings: on a stretch, the spans that begin part way along (owner, 13 Dec): where (a share of the
-//            section) and what persists from them, made on crossing in.
+//              section), and the changes made on crossing in;
+//   exits:     where spans that end part way along are left, and their whilst-here changes undone.
 // How far along is in the state under DONE (modifiers.ts): a span's changes act only within it.
+type Change = (state: CarriedValues) => CarriedValues;
 export type Effects = {
-  entry: (state: CarriedValues) => CarriedValues;
-  rate: (state: CarriedValues, speed: number) => CarriedValues;
-  overlay: (env: Record<string, number>, since: number, along: number, state?: CarriedValues) => Record<string, number>;
-  crossings: { at: number; key: string; entry: (state: CarriedValues) => CarriedValues }[];
+  entry: Change;
+  rate: (state: CarriedValues, speed: number, whilst?: boolean) => CarriedValues;
+  exit: Change;
+  crossings: { at: number; key: string; entry: Change }[];
+  exits: { at: number; exit: Change }[];
   any: boolean;
 };
 
-type Carried = { key: string; name: string };
+// A running total on the journey: its key in the running values, its name, and its model (for how a
+// whilst-here change to it is undone, owner 15 Dec: "I think it's a model flag").
+type Carried = { key: string; name: string; model?: { unwind?: Unwind } };
 
 // Every modifier of the features here, whatever value it's for.
 function allModifiersAt(items: Item[], at: ReadAt): Modifier[] {
@@ -690,100 +658,104 @@ function allModifiersAt(items: Item[], at: ReadAt): Modifier[] {
   return out;
 }
 
-export function effectsAt(items: Item[], at: ReadAt, plan: Carried[]): Effects {
+// How a whilst-here change is undone, as the journey's levels say where it's read (owner, 15 Dec: "run the
+// normal edit cascade down to the connector"): the leg's, else its network type's (a place: its item
+// type's), else the event's (or its template's or package's); undefined: as the model says.
+export function unwindAt(items: Item[], journey: Journey | undefined, at: ReadAt): Unwind | undefined {
+  if (!journey) return undefined;
+  if ("link" in at) return stretchOf(journey, at.link)?.unwind ?? networkOf(items, journey, at.link)?.unwind ?? journey.unwind;
+  return kindSettingsFor(items, journey, at.place)?.unwind ?? journey.unwind;
+}
+
+export function effectsAt(items: Item[], at: ReadAt, plan: Carried[], journey?: Journey): Effects {
   const mods = allModifiersAt(items, at);
+  const level = unwindAt(items, journey, at);
   const later = new Map<string, { at: number; mods: Modifier[] }>();
+  const ends = new Map<number, Modifier[]>();
   const now: Modifier[] = [];
-  // Every span from part way along is crossed into (when, for its changes per time or distance); what persists
-  // from it is made then.
+  // Every span from part way along is crossed into (when, for its changes per time or distance); its flat
+  // changes are made then. One ending part way along is left there.
   for (const m of mods) {
     if (atStart(m)) now.push(m);
     else {
       const got = later.get(m.span!.key) ?? { at: m.span!.a, mods: [] };
       later.set(m.span!.key, got);
-      if (m.per || m.persists === false) now.push(m);
+      if (m.per) now.push(m);
       else got.mods.push(m);
     }
+    if (m.whilst && m.span && m.span.b < 1 - 1e-9) ends.set(m.span.b, [...(ends.get(m.span.b) ?? []), m]);
   }
-  const made = effectsOf(items, at, plan, now);
-  const crossings = [...later].map(([key, x]) => ({ key, at: x.at, entry: effectsOf(items, at, plan, x.mods).entry })).sort((a, b) => a.at - b.at);
-  return { ...made, crossings, any: made.any || crossings.length > 0 };
+  const made = effectsOf(items, at, plan, now, level);
+  const crossings = [...later].map(([key, x]) => ({ key, at: x.at, entry: effectsOf(items, at, plan, x.mods, level).entry })).sort((a, b) => a.at - b.at);
+  const exits = [...ends].map(([b, list]) => ({ at: b, exit: effectsOf(items, at, plan, list, level).exit })).sort((a, b) => a.at - b.at);
+  const all = effectsOf(items, at, plan, mods, level).exit; // on leaving: whatever is still in force
+  return { ...made, exit: all, crossings, exits, any: made.any || crossings.length > 0 };
 }
 
-// What these modifiers do to the running values.
-function effectsOf(items: Item[], at: ReadAt, plan: Carried[], mods: Modifier[]): Effects {
+// What these modifiers do to the running totals.
+function effectsOf(items: Item[], at: ReadAt, plan: Carried[], mods: Modifier[], level: Unwind | undefined): Effects {
   const world = worldOf(items, at);
   const carriedOf = (m: Modifier) => plan.filter((p) => keysFor(items, world, [p.name]).includes((m.field ?? "").trim().toLowerCase()));
-  const entry: { key: string; mods: Modifier[] }[] = [];
-  const perTime: { key: string; m: Modifier; carried: boolean }[] = [];
-  const overlay = new Map<string, Modifier[]>();
-  const addEntry = (key: string, m: Modifier) => {
-    const got = entry.find((e) => e.key === key);
-    if (got) got.mods.push(m);
-    else entry.push({ key, mods: [m] });
-  };
+  const entry: { p: Carried; m: Modifier }[] = [];
+  const perTime: { p: Carried; m: Modifier }[] = [];
+  const undo: { p: Carried; id: string; unwind: Unwind }[] = [];
   for (const m of mods) {
-    const carried = carriedOf(m);
-    if (carried.length) {
-      for (const p of carried) {
-        if (m.persists === false) overlay.set(p.name, [...(overlay.get(p.name) ?? []), m]);
-        else if (m.per) perTime.push({ key: p.key, m, carried: true });
-        else addEntry(p.key, m);
-      }
-    } else if (m.persists === true) {
-      const f = (m.field ?? "").trim().toLowerCase();
-      if (m.per) perTime.push({ key: f, m, carried: false });
-      else addEntry(`ordinary:${f}`, m);
+    for (const p of carriedOf(m)) {
+      if (m.per) perTime.push({ p, m });
+      else entry.push({ p, m });
+      if (m.whilst && m.id) undo.push({ p, id: m.id, unwind: m.unwind ?? level ?? p.model?.unwind ?? "left" });
     }
   }
+  const undoOf = (p: Carried, m: Modifier) => (m.whilst && m.id ? undo.find((u) => u.p === p && u.id === m.id) : undefined);
   return {
-    any: entry.length > 0 || perTime.length > 0 || overlay.size > 0,
+    any: entry.length > 0 || perTime.length > 0,
     crossings: [],
+    exits: [],
     entry: (state) => {
-      if (!entry.length) return state;
+      if (!entry.length && !undo.length) return state;
       const out = { ...state };
-      for (const e of entry) {
-        if (!e.key.startsWith("ordinary:")) {
-          const v = applyModifiers(out[e.key], e.mods).value;
-          if (v !== undefined) out[e.key] = v;
-          continue;
-        }
-        const f = e.key.slice("ordinary:".length);
-        const fix = e.mods.find((m) => m.op === "replace");
-        if (fix) {
-          out[`persist=:${f}`] = fix.n; // a new basis: what persisted before starts again from it
-          out[`persist+:${f}`] = 0;
-          out[`persist*:${f}`] = 0;
-        }
-        for (const m of e.mods) {
-          if (m.op === "add") out[`persist+:${f}`] = (out[`persist+:${f}`] ?? 0) + m.n;
-          if (m.op === "multiply" && m.n > 0) out[`persist*:${f}`] = (out[`persist*:${f}`] ?? 0) + Math.log(m.n);
-        }
+      // Kept before anything changes: the total as if it never happened, or the amount given from 0.
+      for (const u of undo) {
+        if (u.unwind === "left") out[shadowKey(u.id, u.p.key)] = state[u.p.key] ?? 0;
+        else out[givenKey(u.id, u.p.key)] = 0;
+      }
+      for (const { p, m } of entry) {
+        const before = out[p.key];
+        const v = applyModifiers(before, [m]).value;
+        if (v === undefined) continue;
+        out[p.key] = v;
+        const u = undoOf(p, m);
+        if (u?.unwind === "given") out[givenKey(u.id, p.key)] += v - (before ?? 0);
       }
       return out;
     },
-    rate: (state, speed) => {
+    rate: (state, speed, whilst = true) => {
       const out: CarriedValues = {};
-      for (const { key, m, carried } of perTime) {
+      for (const { p, m } of perTime) {
+        if (!whilst && m.whilst) continue;
         if (m.span && !actingHere([m], 0, 0, state).length) continue; // outside its span
         const by = m.per === "distance" ? speed : 1;
         if (m.op !== "add" && !(m.op === "multiply" && m.n > 0)) continue; // a fix or a limit has no rate
-        if (carried) out[key] = (out[key] ?? 0) + (m.op === "add" ? m.n : (state[key] ?? 0) * Math.log(m.n)) * by;
-        else {
-          const k = m.op === "add" ? `persist+:${key}` : `persist*:${key}`;
-          out[k] = (out[k] ?? 0) + (m.op === "add" ? m.n : Math.log(m.n)) * by;
-        }
+        const d = (m.op === "add" ? m.n : (state[p.key] ?? 0) * Math.log(m.n)) * by;
+        out[p.key] = (out[p.key] ?? 0) + d;
+        const u = undoOf(p, m);
+        if (u?.unwind === "given" && state[givenKey(u.id, p.key)] !== undefined) out[givenKey(u.id, p.key)] = (out[givenKey(u.id, p.key)] ?? 0) + d;
       }
       return out;
     },
-    overlay: (env, since, along, state = {}) => {
-      if (!overlay.size) return env;
-      const out = { ...env };
-      for (const [name, list] of overlay) {
-        if (out[name] === undefined) continue;
-        out[name] = applyModifiers(out[name], actingHere(list, since, along, state), since, along).value ?? out[name];
+    exit: (state) => {
+      if (!undo.length) return state;
+      let out: CarriedValues | undefined;
+      for (const u of undo) {
+        const [g, s] = [givenKey(u.id, u.p.key), shadowKey(u.id, u.p.key)];
+        if (state[g] === undefined && state[s] === undefined) continue; // not in force (never entered, or undone)
+        out ??= { ...state };
+        if (out[g] !== undefined) out[u.p.key] = (out[u.p.key] ?? 0) - out[g];
+        if (out[s] !== undefined) out[u.p.key] = out[s];
+        delete out[g];
+        delete out[s];
       }
-      return out;
+      return out ?? state;
     },
   };
 }

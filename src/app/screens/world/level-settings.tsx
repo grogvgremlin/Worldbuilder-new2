@@ -60,7 +60,7 @@ export type Split = "yes" | "no" | undefined;
 // the journey stops at a place sitting on a connector (a town on a road: its wait, features and carried
 // values count) or goes straight past it. As the level above, stop, or go past. Stored as split yes / no.
 export const ON_THE_WAY = "Places on the way";
-export const ON_THE_WAY_WORDS = "A place sitting on a connector (a town on a road) is a node: stopping there, the journey takes its wait, reads its features and sets its carried values; going straight past, it does none of that.";
+export const ON_THE_WAY_WORDS = "A place sitting on a connector (a town on a road) is a node: stopping there, the journey takes its wait, reads its features and sets its running totals; going straight past, it does none of that.";
 export const stopWords = (v: boolean) => (v ? "stop at them" : "go straight past");
 export function SplitChoice({ label, value, above, set, editing }: { label: string; value: Split; above: boolean; set: (v: Split) => void; editing: boolean }) {
   return (

@@ -19,14 +19,18 @@
 
 export type Op = "replace" | "add" | "multiply" | "power" | "min" | "max";
 // `per`: flat (once), or per unit of time or of distance (owner, 13 Dec: "The feature values also need to
-// have a format of flat or per something else (eg time)"; "Acceleration should be possible"). `persists`:
-// whether the change stays after leaving the stretch or place (owner: "the magic marshes give you a boost
-// inside but then you revert"); absent: as the value is (a carried value persists, any other doesn't).
+// have a format of flat or per something else (eg time)"; "Acceleration should be possible"). Whether a
+// change lasts follows the value (owner, 15 Dec): a change to a running total changes the total; any other
+// change is where it's read.
 export type Per = "time" | "distance";
 // `span`: a span's (owner, 13 Dec: "it can measure to a sat on or a distance point"): it acts only between
 // `a` and `b`, shares of the section in the way travelled; `key` names it in the running values (when it was
 // entered).
-export type Modifier = { op: Op; n: number; text: string; from: string; field?: string; per?: Per; persists?: boolean; span?: { key: string; a: number; b: number } }; // field: the field it was typed in
+// `whilst` (owner, 15 Dec: "a whilst here thing … boost of three whilst in, drop the boost after exiting"): a
+// change to a running total undone on leaving, by `unwind` (as found: the feature's field, else the levels
+// down from the model); `id` names it in the running values while it's in force.
+export type Unwind = "left" | "given";
+export type Modifier = { op: Op; n: number; text: string; from: string; field?: string; per?: Per; whilst?: boolean; unwind?: Unwind; id?: string; span?: { key: string; a: number; b: number } }; // field: the field it was typed in
 export type PlainNumber = "add" | "replace";
 
 const NUMBER = String.raw`(-?\d+(?:\.\d+)?(?:\s*\/\s*\d+(?:\.\d+)?)?)`;
@@ -40,9 +44,8 @@ function readN(text: string): number | undefined {
 
 // One value read as a modifier, or undefined when it isn't one (a word: "paved"). After the number, the
 // value can say how it applies, over the field's own setting: "per time" (per unit, per hour, per day),
-// "per distance" (per mile, per league: per unit of what the travel model is a rate of, owner 13 Dec), "flat";
-// "persists" or "here only".
-export function readModifier(text: string, plain: PlainNumber = "add"): { op: Op; n: number; per?: Per; persists?: boolean } | undefined {
+// "per distance" (per mile, per league: per unit of what the travel model is a rate of, owner 13 Dec), "flat".
+export function readModifier(text: string, plain: PlainNumber = "add"): { op: Op; n: number; per?: Per } | undefined {
   const t = text.trim().toLowerCase();
   const read = readOp(t, plain);
   if (!read) return undefined;
@@ -80,13 +83,19 @@ function readOp(t: string, plain: PlainNumber): { op: Op; n: number } | undefine
 }
 
 // What the words after the number say about how it applies.
-function howItApplies(t: string): { per?: Per; persists?: boolean } {
-  const out: { per?: Per; persists?: boolean } = {};
+function howItApplies(t: string): { per?: Per } {
+  const out: { per?: Per } = {};
   if (/\bper\s+(time|unit|hour|day|turn|week)\b/.test(t)) out.per = "time";
   else if (/\bper\s+(distance|mile|league|km|length)\b/.test(t)) out.per = "distance";
-  if (/\bpersists?\b|\bstays\b/.test(t)) out.persists = true;
-  else if (/\bhere only\b|\bonly here\b/.test(t)) out.persists = false;
   return out;
+}
+
+// "persists" or "here only" written in a value (owner, 13 Dec), no longer read (owner, 15 Dec: whether a
+// change lasts follows the value: a change to a running total changes the total, anything else is where
+// it's read; "whilst here" is a tick on the feature): the word, for an information flag.
+export function lastingWord(text: string): string | undefined {
+  const t = text.toLowerCase();
+  return /\bpersists?\b/.exec(t)?.[0] ?? /\bstays\b/.exec(t)?.[0] ?? /\bhere only\b|\bonly here\b/.exec(t)?.[0];
 }
 
 // A modifier's number over `since` units of time and `along` of distance where it's per one of them: an
@@ -153,10 +162,10 @@ export function modifierWords(m: Modifier): string {
   return `fix(${n})`;
 }
 
-// How it applies, in words: " per unit of time", " (persists)".
+// How it applies, in words: " per unit of time", " (whilst here)".
 export function howWords(m: Modifier): string {
   const span = m.span ? ` (from ${Math.round(m.span.a * 100)}% to ${Math.round(m.span.b * 100)}% of the way)` : "";
-  return `${m.per === "time" ? " per unit of time" : m.per === "distance" ? " per unit covered" : ""}${m.persists === true ? " (persists)" : m.persists === false ? " (here only)" : ""}${span}`;
+  return `${m.per === "time" ? " per unit of time" : m.per === "distance" ? " per unit covered" : ""}${m.whilst ? " (whilst here)" : ""}${span}`;
 }
 
 // --- Spans (owner, 13 Dec) ---------------------------------------------------------------------------------
@@ -191,8 +200,26 @@ export function actingHere(mods: Modifier[], since: number, along: number, state
   return out;
 }
 
-// The running values that aren't carried values (what persists, where spans were entered): left out where
-// carried values are shown.
+// The running values that aren't running totals (where spans were entered, what a whilst-here change is
+// undone by): left out where running totals are shown.
 export function isRunningKey(key: string): boolean {
-  return key.startsWith("persist") || key.startsWith("span@") || key === DONE;
+  return key.startsWith("span@") || key.startsWith(WHILST) || key === DONE;
+}
+
+// --- Whilst here (owner, 15 Dec) -------------------------------------------------------------------------
+// While a whilst-here change to a running total is in force, the running values keep, under its id: the
+// amount it gave (WHILST + "=" …, for "the amount given"), or the total as if it had never happened
+// (WHILST + "~" …, a shadow total worked out alongside, for "what's left of it"). On leaving, the total
+// takes off the amount, or goes back to the shadow, and the key goes.
+export const WHILST = "whilst@";
+export function givenKey(id: string, total: string): string {
+  return `${WHILST}=${id}#${total}`;
+}
+export function shadowKey(id: string, total: string): string {
+  return `${WHILST}~${id}#${total}`;
+}
+// The running total a shadow key follows, or undefined.
+export function shadowOf(key: string): string | undefined {
+  if (!key.startsWith(`${WHILST}~`)) return undefined;
+  return key.slice(key.lastIndexOf("#") + 1);
 }

@@ -1,4 +1,4 @@
-// Carried values (owner, 11 Dec): "Wait isn't the only thing a place should do - it might remove
+// Running totals (owner, 11 Dec): "Wait isn't the only thing a place should do - it might remove
 // weariness (linked to wait) or cost money …"; asked how: "numbers and ringfence - i.e. only things that
 // affect the model(s) in question (bearing in mind that we said there may be interactions with prior
 // step). e.g. for our decays, instead of having it embedded in the speed model, speed could take
@@ -6,16 +6,16 @@
 // time"; "the important thing is that models aren't hardcoded … freedom to do what's wanted from
 // simple to complex"; "keep it generic … everything relative to time is per unit time".
 //
-// A carried value is a model (measure "carried") with a name (`carries`: weariness), a value setting
+// A running total is a model (measure "carried") with a name (`carries`: weariness), a value setting
 // off (`start`), how it changes per unit time while moving (`rate`) and while waiting at a place
 // (`waiting`), and its new value on reaching a place (`arriving`). Its formulas read its inputs (found as
-// any model's are), t, length (moving) or wait (at a place), its own value and other carried values.
-// Other models (travel, wait) read a carried value by its name.
+// any model's are), t, length (moving) or wait (at a place), its own value and other running totals.
+// Other models (travel, wait) read a running total by its name.
 //
 // Ringfenced: a value is carried on a journey only if the journey's wiring reaches it (journey-models.ts):
 // a model the journey uses reads it, through the model chosen for that reader. Each slice of time reads the values as they stood at the end of the
 // previous slice, so nothing goes round in a circle. journeys.ts runs it.
-// Build log "11 Dec 2026: World — carried values".
+// Build log "11 Dec 2026: World — running totals".
 
 import type { Item, Journey, Model, ModelSlot } from "../items/items";
 import { slotGives, slotsIn, slotValues, type SlotContext } from "./model-setup";
@@ -128,7 +128,7 @@ function wiringFromSetup(items: Item[], journey: Journey, setup: ModelSlot, wire
   });
   const env = (reader: string, state: CarriedValues, ctx?: SlotContext) => {
     const slot = slots.get(reader);
-    // A reader outside the set-up (the wait model, a stretch's model): the carried values by name, the
+    // A reader outside the set-up (the wait model, a stretch's model): the running totals by name, the
     // first instance of each.
     if (!slot) {
       const out: Record<string, number> = {};

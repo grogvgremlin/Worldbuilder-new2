@@ -1,4 +1,4 @@
-// Carried values on a journey (owner, 11 Dec): "speed could take weariness at the previous time slice as
+// Running totals on a journey (owner, 11 Dec): "speed could take weariness at the previous time slice as
 // a factor which is in itself calculated based on prior moving time"; ringfenced to what the journey's
 // models read. src/world/carried.ts, worked by src/world/journeys.ts.
 // The map: Averheim → Kleindorf 10 → Hof 5 → Streissen 25 (40 in all).
@@ -34,7 +34,7 @@ function world() {
 // Values are kept by the model carrying them.
 const WEARY = (w: ReturnType<typeof world>) => w.model("Weariness, carried");
 
-describe("carried values", () => {
+describe("running totals", () => {
   it("weariness grows while moving and the speed reads it: 10t − t²/2 = 40, t = 10 − √20", () => {
     const w = world();
     const result = workOutJourney(w.items, w.journey("Speed, slowed by weariness"));
@@ -89,14 +89,14 @@ describe("carried values", () => {
   it("a carried model's own checks", () => {
     const w = world();
     const m: Model = { ...newModel(w.items, W, "X"), measure: "carried", rate: "gold" , inputs: [] };
-    expect(modelProblems(m)).toEqual(["Give the value a name (weariness, money): other models read it by that name.", "A formula reads gold, which isn't an input, a carried value or what a travel model gives: add it below."]);
+    expect(modelProblems(m)).toEqual(["Give the value a name (weariness, money): other models read it by that name.", "A formula reads gold, which isn't an input, a running total or what a travel model gives: add it below."]);
     expect(modelProblems({ ...m, carries: "money", rate: "-money / 10 + weariness" }, ["weariness"])).toEqual([]);
   });
 });
 
-// Owner, 13 Dec: "a carried value can read the slice's output - I don't want to limit this to speed".
+// Owner, 13 Dec: "a running total can read the slice's output - I don't want to limit this to speed".
 // Each slice: the speed from weariness at its start, then weariness changed over it reading that speed.
-describe("a carried value reads what the slice gives", () => {
+describe("a running total reads what the slice gives", () => {
   const tiringWithSpeed = (w: ReturnType<typeof world>, rate: string, extra: Partial<Model> = {}) => {
     w.items = w.items.map((i) => (i.key === WEARY(w) ? { ...(i as Model), rate, ...extra } : i));
   };
@@ -130,11 +130,11 @@ describe("a carried value reads what the slice gives", () => {
   });
 });
 
-describe("the model card on a carried value reading the slice", () => {
-  it("speed is known to a carried value when a travel model gives it; not to a travel model", () => {
+describe("the model card on a running total reading the slice", () => {
+  it("speed is known to a running total when a travel model gives it; not to a travel model", () => {
     const w = world();
     const weary = { ...(w.items.find((i) => i.key === WEARY(w)) as Model), rate: "speed / 10" };
     expect(modelProblems(weary, [], ["speed"])).toEqual([]);
-    expect(modelProblems(weary, [], []).join()).toMatch(/reads speed, which isn't an input, a carried value or what a travel model gives/);
+    expect(modelProblems(weary, [], []).join()).toMatch(/reads speed, which isn't an input, a running total or what a travel model gives/);
   });
 });

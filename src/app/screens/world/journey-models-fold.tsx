@@ -24,6 +24,8 @@ import { Locked } from "./card-edit";
 import { SliceField } from "./slice-field";
 import { sliceWords, slicingFor } from "../../../world/slices";
 import { modelOf, itemName } from "../../../world/lookups";
+import { carriedNamesIn } from "../../../world/carried";
+import { UnwindField } from "./unwind-field";
 
 const ALL = "All";
 
@@ -174,7 +176,7 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
       <Locked editing={editing}>
         <label className="choice">
           <input type="checkbox" checked={!!eff.splitAll} onChange={() => setOwn({ splitAll: !eff.splitAll })} />
-          <span>{differs_("splitAll") ? "◆ " : ""}Stop at places on the way (interact with nodes) <span className="sub">· a place sitting on a connector (a town on a road) becomes a stop: its wait, features and carried values count; unticked, the journey goes straight past. A network type, item type, connector or the place itself can change this; places you put on the route are always stops unless set at the place</span></span>
+          <span>{differs_("splitAll") ? "◆ " : ""}Stop at places on the way (interact with nodes) <span className="sub">· a place sitting on a connector (a town on a road) becomes a stop: its wait, features and running totals count; unticked, the journey goes straight past. A network type, item type, connector or the place itself can change this; places you put on the route are always stops unless set at the place</span></span>
           {differs_("splitAll") && <button className="link" onClick={() => revert("splitAll")}>Revert</button>}
         </label>
       </Locked>
@@ -193,6 +195,12 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
           </span>
         </div>
       </Locked>
+      {/* How whilst-here changes to running totals are undone (owner, 15 Dec), over each running total's own. */}
+      {carriedNamesIn(data.items, world).length > 0 && (
+        <Locked editing={editing}>
+          <UnwindField value={eff.unwind} set={(unwind) => setOwn({ unwind })} above="as each running total says" changed={differs_("unwind")} revert={() => revert("unwind")} />
+        </Locked>
+      )}
       <PickField nav={nav} label={`${differs_("waitModel") ? "◆ " : ""}Wait at places`} editing={editing} value={wait?.key} none="(no wait model: only the waits set on places)" options={waits.map((m) => ({ key: m.key, name: m.name }))} screen="model" set={chooseWait} />
       {differs_("waitModel") && editing && <p className="sub">Its own, not {followsName}'s. <button className="link" onClick={() => revert("waitModel")}>Revert</button></p>}
       {wait && wait.inputs.length > 0 && (

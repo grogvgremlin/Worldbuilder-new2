@@ -31,7 +31,7 @@ export function journeyGraph(result: JourneyResult): GraphSeries[] {
       }
       if (r.speed !== undefined) piece(`out:${out}`, `= ${out}`, "result", n).push({ t: r.t, v: r.speed });
       if (r.along !== undefined) piece("along", "along", "along", n).push({ t: r.t, v: r.along });
-      // Carried values are kept by their model's place in the set-up: drawn by name, unless read by name already.
+      // Running totals are kept by their model's place in the set-up: drawn by name, unless read by name already.
       for (const [key, v] of Object.entries(r.carried ?? {})) {
         const name = result.carried?.plan.find((p) => p.key === key)?.name ?? key;
         if (!Number.isFinite(v) || name in (r.env ?? {}) || isRunningKey(key)) continue; // not what persists from changes

@@ -24,11 +24,12 @@ import { ValueBox, asList } from "./text-box";
 import { SuggestInput, useVariableSuggestions } from "./suggest-box";
 
 // Everything a field can say; each place uses the parts it has.
-export type FieldShape = { name: string; about?: string; otherNames?: string[]; words?: string[]; choices?: string[]; variables?: string[]; per?: "time" | "distance"; persists?: boolean; byDirection?: boolean; measures?: boolean };
+export type FieldShape = { name: string; about?: string; otherNames?: string[]; words?: string[]; choices?: string[]; variables?: string[]; per?: "time" | "distance"; persists?: boolean; whilstHere?: boolean; unwind?: "left" | "given"; byDirection?: boolean; measures?: boolean };
 // Which extra parts to ask for here.
-// `changes`: a feature's field, whose values change numbers (owner, 13 Dec): flat or per time or distance, and
-// whether the change persists.
-type FieldAsks = { names?: boolean; eachWay?: boolean; measures?: boolean; value?: boolean; valueLabel?: string; changes?: boolean };
+// `changes`: a feature's field, whose values change numbers (owner, 13 Dec): flat or per time or distance;
+// and, where it changes a running total (`totals`: their names), whether only whilst here, and how it's
+// undone on leaving (owner, 15 Dec: "only shown if the 'whilst here' button is ticked").
+type FieldAsks = { names?: boolean; eachWay?: boolean; measures?: boolean; value?: boolean; valueLabel?: string; changes?: boolean; totals?: string[] };
 
 const joined = (list?: string[]) => (list ?? []).join(", ");
 const FORMULA_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
@@ -52,13 +53,17 @@ export function FieldPopup({ title, start, asks, value, valueHint, known, taken,
   const [choices, setChoices] = useState(joined(start?.choices));
   const [variables, setVariables] = useState(joined(start?.variables));
   const [per, setPer] = useState(start?.per ?? "");
-  const [persists, setPersists] = useState(start?.persists === undefined ? "" : start.persists ? "yes" : "no");
+  const [whilst, setWhilst] = useState(!!start?.whilstHere);
+  const [unwind, setUnwind] = useState(start?.unwind ?? "");
   const variableOptions = useVariableSuggestions()();
   const [byDirection, setByDirection] = useState(!!start?.byDirection);
   const [measures, setMeasures] = useState(!!start?.measures);
   const [val, setVal] = useState(value ?? "");
   const [problem, setProblem] = useState("");
   const allowed = asList(choices);
+  // Whether it changes a running total: its name, or a variable it feeds, is one's.
+  const totals = new Set((asks.totals ?? []).map((n) => n.toLowerCase()));
+  const isTotal = [name, ...(asList(variables) ?? [])].some((n) => totals.has(n.trim().toLowerCase()));
   // Starting from one of the world's fields: its parts filled in, to keep or change.
   const fromKnown = (name: string) => {
     const f = known?.find((k) => k.field.name === name)?.field;
@@ -86,7 +91,10 @@ export function FieldPopup({ title, start, asks, value, valueHint, known, taken,
     const field: FieldShape = { name: name.trim() || vars![0] };
     if (vars) field.variables = [...new Set(vars)];
     if (asks.changes && per) field.per = per as "time" | "distance";
-    if (asks.changes && persists) field.persists = persists === "yes";
+    if (asks.changes && whilst && isTotal) {
+      field.whilstHere = true;
+      if (unwind) field.unwind = unwind as "left" | "given";
+    }
     if (about.trim()) field.about = about.trim();
     if (asks.names !== false) {
       const o = asList(otherNames);
@@ -137,14 +145,22 @@ export function FieldPopup({ title, start, asks, value, valueHint, known, taken,
                 <option value="distance">per unit covered (of length, or what the travel model is a rate of)</option>
               </select>
             </label>
-            <label className="popup-field">
-              <span className="label">Lasts</span>
-              <select className="field-box" value={persists} onChange={(e) => setPersists(e.target.value)}>
-                <option value="">as the value does (a carried value persists)</option>
-                <option value="yes">persists after leaving</option>
-                <option value="no">here only</option>
-              </select>
-            </label>
+            {isTotal && (
+              <label className="choice">
+                <input type="checkbox" checked={whilst} onChange={() => setWhilst(!whilst)} /> whilst here <span className="sub">· it changes a running total: undone on leaving (unticked, the change lasts)</span>
+              </label>
+            )}
+            {isTotal && whilst && (
+              <label className="popup-field">
+                <span className="label">Undone by</span>
+                <select className="field-box" value={unwind} onChange={(e) => setUnwind(e.target.value)}>
+                  <option value="">as the journey and the running total say</option>
+                  <option value="left">what's left of it (as if it never happened)</option>
+                  <option value="given">the amount it gave</option>
+                </select>
+              </label>
+            )}
+            {start?.persists !== undefined && <p className="sub">⚠ Set to "{start.persists ? "persists" : "here only"}" before: no longer read. Saving clears it.</p>}
           </>
         )}
         <label className="popup-field"><span className="label">Allowed values</span><SuggestInput className="field-box" value={choices} setValue={setChoices} placeholder="a, b, c (blank: anything)" list options={words_.choices} /></label>
@@ -181,7 +197,7 @@ export function fieldSummary(f: FieldShape): string {
     f.choices?.length ? `${f.choices.length} allowed value${f.choices.length === 1 ? "" : "s"}` : "",
     f.variables?.length ? `feeds ${f.variables.join(", ")}` : "",
     f.per ? `per unit of ${f.per}` : "",
-    f.persists === true ? "persists" : f.persists === false ? "here only" : "",
+    f.whilstHere ? `whilst here${f.unwind === "given" ? ", undone by the amount given" : f.unwind === "left" ? ", undone by what's left" : ""}` : "",
     f.byDirection ? "each way" : "",
     f.measures ? "measures position" : "",
   ].filter(Boolean).join(" · ");
@@ -224,7 +240,7 @@ export function FieldRows<F extends FieldShape>({ fields, set, asks, what, locke
     if (taken(n === "new" ? undefined : n).includes(f.name.toLowerCase())) return `There's a field called ${f.name} already.`;
     // Only the parts this place has are kept (a network type's field has no other names).
     const kept = { ...(n === "new" ? {} : fields[n]), ...f } as F;
-    for (const k of ["about", "otherNames", "words", "choices", "variables", "per", "persists", "byDirection", "measures"] as const) if (!(k in f)) delete (kept as FieldShape)[k];
+    for (const k of ["about", "otherNames", "words", "choices", "variables", "per", "persists", "whilstHere", "unwind", "byDirection", "measures"] as const) if (!(k in f)) delete (kept as FieldShape)[k];
     const next = n === "new" ? [...fields, kept] : fields.map((g, i) => (i === n ? kept : g));
     const from = n !== "new" && fields[n].name !== kept.name ? fields[n].name : undefined;
     if (values && saveWithValue && value !== undefined && value !== (n === "new" ? "" : values.get(fields[n].name).value)) return saveWithValue(next, from, kept.name, value);

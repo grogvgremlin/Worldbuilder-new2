@@ -79,7 +79,7 @@ describe("a model set up on a journey", () => {
     expect(tree.carried.plan.map((p) => p.name)).toEqual(["weariness"]);
   });
 
-  it("with a set-up, the carried value reads the slice's speed too (owner, 13 Dec)", () => {
+  it("with a set-up, the running total reads the slice's speed too (owner, 13 Dec)", () => {
     const w = world();
     const slowed = w.model("Speed, slowed by weariness");
     const weary = { ...w.model("Weariness, carried"), rate: "speed / 10" };

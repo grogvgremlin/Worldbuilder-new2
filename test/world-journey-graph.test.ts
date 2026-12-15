@@ -1,4 +1,4 @@
-// The graph on "How it adds up" (owner, 12 Dec): a line per name read, the result, along and carried values.
+// The graph on "How it adds up" (owner, 12 Dec): a line per name read, the result, along and running totals.
 // src/world/journey-graph.ts.
 import { describe, expect, it } from "vitest";
 import type { JourneyResult, Leg } from "../src/world/journeys";
@@ -25,7 +25,7 @@ describe("the graph of how it adds up", () => {
     expect(w.pieces.length).toBe(2);
     expect(w.pieces[1][0]).toEqual({ t: 3, v: 3 });
   });
-  it("a carried value already read by name isn't drawn twice", () => {
+  it("a running total already read by name isn't drawn twice", () => {
     expect(series.some((s) => s.what === "carried")).toBe(false);
   });
   it("its range starts at 0 and covers every point", () => {

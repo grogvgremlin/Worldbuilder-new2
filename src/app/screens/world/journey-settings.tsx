@@ -10,7 +10,8 @@ import { crossedAs, crossingKey, withCrossings } from "../../../world/crossings"
 import { routeColour } from "./events-on-diagram";
 import type { ReactNode } from "react";
 import type { Item, Journey, JourneyValue, Link, Model, ModelSlot } from "../../../items/items";
-import type { CarriedPlan } from "../../../world/carried";
+import { carriedNamesIn, type CarriedPlan } from "../../../world/carried";
+import { UnwindField } from "./unwind-field";
 import { amountName, boundModel, HOW_FAST, JOURNEY, WAIT } from "../../../world/journey-models";
 import { splitPoints, splitsAt, SOURCE_WORDS, type CarriedResult, type InputValue, type Leg, type NodeWait } from "../../../world/journeys";
 import { featuresAtNode, featuresOnStretch, characteristicsOf, kindSettingsFor, nodeCharacteristics, offAtNode, offOnStretch, partsWords, type Characteristic, type StretchFeature } from "../../../world/journey-inputs";
@@ -294,6 +295,7 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
               </Locked>
             </Sub>
           )}
+          {carriedNamesIn(items, world).length > 0 && <Locked editing={editing}><UnwindField value={own?.unwind} set={(unwind) => setOwn({ unwind })} above="(as its network type or the journey)" changed={!!own?.unwind} /></Locked>}
           <FeatureSwitches editing={editing} what="on this leg" features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => setOwn({ featuresOff })} setAll={(allOff) => setOwn({ allOff })} />
           {charsLine(crossing ? "The place" : "The connector", chars)}
         </details>
@@ -354,7 +356,7 @@ export function NodeFold({ data, nav, journey: j, place, node, set, editing, wai
               </select>
             </div>
           </Locked>
-          <p className="sub">Going straight past: no wait here, its features aren't read and no carried value is set on arriving, as if the traveller bypassed it.{sits ? " It sits on a connector: going past, it's no longer a stop at all (tick it again under the connector's places on the way)." : ""}</p>
+          <p className="sub">Going straight past: no wait here, its features aren't read and no running total is set on arriving, as if the traveller bypassed it.{sits ? " It sits on a connector: going past, it's no longer a stop at all (tick it again under the connector's places on the way)." : ""}</p>
         </Sub>
       )}
       {holder && <p className="sub">Sits along {nameOf(holder)}. <button className="link" onClick={() => nav.open({ name: data.items.find((i) => i.key === holder)?.kind === "link" ? "link" : "place", key: holder })}>Open {nameOf(holder)}</button></p>}
@@ -401,7 +403,7 @@ function CarriedHere({ carried, place, index, own, editing, set }: { carried: Ca
     set(next.length ? next : undefined);
   };
   return (
-    <Sub title="Carried values" says={says} changed={!!own?.length}>
+    <Sub title="Running totals" says={says} changed={!!own?.length}>
       <p className="sub">As reached{at?.left ? ", then as left after the wait" : ""}: {says}. Set one here to override it on arriving.</p>
       <Locked editing={editing}>
         {carried.plan.map((p) => (
@@ -486,6 +488,7 @@ export function NetworkSettings({ data, nav, world, journey: j, set, models, edi
               <p className="sub">{ON_THE_WAY_WORDS}</p>
               <SplitChoice label={`Every ${t.name}`} value={own?.split} above={!!j.splitAll} set={(split) => put(t.key, { split })} editing={editing} />
             </Sub>
+            {carriedNamesIn(data.items, world).length > 0 && <Locked editing={editing}><UnwindField value={own?.unwind} set={(unwind) => put(t.key, { unwind })} above="(as the journey)" changed={!!own?.unwind} /></Locked>}
             <FeatureSwitches editing={editing} what={`on every ${t.name}`} byKey features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => put(t.key, { featuresOff })} setAll={(allOff) => put(t.key, { allOff })} />
           </details>
         );
@@ -555,8 +558,9 @@ export function KindSettings({ data, nav, world, journey: j, set, editing, waitM
             </Sub>
             <Sub title={ON_THE_WAY} says={own?.split ? stopWords(own.split === "yes") : "as its network type or the journey"} changed={!!own?.split}>
               <SplitChoice label={`At every ${k.name}`} value={own?.split} above={!!j.splitAll} set={(split) => put(k.key, { split })} editing={editing} />
-              <p className="sub">Where a {k.name} sits on a connector (a town on a road), does the journey stop there (its wait, features and carried values count) or go straight past? A connector's or the place's own setting still wins. A {k.name} you put on the route yourself is always a stop, unless set to go past at the place.</p>
+              <p className="sub">Where a {k.name} sits on a connector (a town on a road), does the journey stop there (its wait, features and running totals count) or go straight past? A connector's or the place's own setting still wins. A {k.name} you put on the route yourself is always a stop, unless set to go past at the place.</p>
             </Sub>
+            {carriedNamesIn(data.items, world).length > 0 && <Locked editing={editing}><UnwindField value={own?.unwind} set={(unwind) => put(k.key, { unwind })} above="(as the journey)" changed={!!own?.unwind} /></Locked>}
             <FeatureSwitches editing={editing} what={`at every ${k.name}`} byKey features={features} off={own?.featuresOff ?? []} allOff={!!own?.allOff} setOff={(featuresOff) => put(k.key, { featuresOff })} setAll={(allOff) => put(k.key, { allOff })} />
           </details>
         );

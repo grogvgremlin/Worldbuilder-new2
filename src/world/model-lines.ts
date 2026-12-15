@@ -39,12 +39,12 @@ export function writeLine(model: Model): string {
   return out ? `${out} = ${model.rate}` : model.rate;
 }
 
-export type NameToHand = { name: string; note: string; group: "Its inputs" | "Built in" | "World settings" | "Carried values" | "Other models' inputs" | "Other models give" | "Fields feed" };
+export type NameToHand = { name: string; note: string; group: "Its inputs" | "Built in" | "World settings" | "Running totals" | "Other models' inputs" | "Other models give" | "Fields feed" };
 
 // The names a model's formula can read, and others it might want, in groups: its inputs; t, length (and
-// for a carried model wait and itself); the carried values (any model reads them); the inputs other
+// for a carried model wait and itself); the running totals (any model reads them); the inputs other
 // models name (to use the same name, so one value on the journey feeds both); what other models give
-// (said so: only a carried value is read by another model).
+// (said so: only a running total is read by another model).
 export function namesToHand(items: Item[], world: string, model: Model): NameToHand[] {
   const out: NameToHand[] = [];
   const add = (n: NameToHand) => n.name && !out.some((o) => o.name === n.name) && out.push(n);
@@ -62,7 +62,7 @@ export function namesToHand(items: Item[], world: string, model: Model): NameToH
   const others = modelsIn(items, world).filter((m) => m.key !== model.key && m.measure !== "package");
   for (const name of carriedNamesIn(items, world)) {
     const by = others.filter((m) => m.measure === "carried" && m.carries?.trim() === name).map((m) => m.name);
-    add({ name, note: `carried${by.length ? `, by ${by.join(", ")}` : ""}`, group: "Carried values" });
+    add({ name, note: `carried${by.length ? `, by ${by.join(", ")}` : ""}`, group: "Running totals" });
   }
   for (const m of others) for (const i of m.inputs) add({ name: i.name, note: `an input of ${m.name}${i.about ? `: ${i.about}` : ""}`, group: "Other models' inputs" });
   for (const m of others) {
@@ -75,7 +75,7 @@ export function namesToHand(items: Item[], world: string, model: Model): NameToH
 }
 
 // The names a field's variable can be (owner, 13 Dec: "autocomplete on that should bring up the model
-// variables"): every model's inputs and what each gives, the carried values, the world's variables and the
+// variables"): every model's inputs and what each gives, the running totals, the world's variables and the
 // variables already on fields, each once.
 export function variableNames(items: Item[], world: string): { label: string; note: string }[] {
   return rememberedFor(items, `variable names|${world}`, () => {

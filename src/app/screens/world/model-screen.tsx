@@ -3,6 +3,7 @@
 // packages in their own tab). Research: spec/research/propagation-first-principles.md §5 (models). Moved out
 // of EventScreens.tsx (clean-up, 12 Dec), word for word.
 
+import { UnwindField, UNWIND_WORDS } from "./unwind-field";
 import { useState } from "react";
 import type { Item, Journey, Model, ModelInput } from "../../../items/items";
 import { SliceField } from "./slice-field";
@@ -129,7 +130,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
           <select value={travel ? "travel" : model.measure} onChange={(e) => change(e.target.value === "travel" ? (travel ? {} : { measure: "places", of: undefined }) : { measure: e.target.value as Model["measure"] })}>
             <option value="travel">Travel: a rate of an amount per unit time</option>
             <option value="wait">A wait at a stop: how long, from the place and its features</option>
-            <option value="carried">A carried value: a number carried from place to place (weariness, money)</option>
+            <option value="carried">A running total: a number carried from place to place (weariness, money)</option>
             <option value="package">A package: several models added to a journey together</option>
           </select>
         </div>
@@ -169,7 +170,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
           <Locked editing={editing}>
             <label className="choice">
               <input type="checkbox" checked={!!model.splitAll} onChange={() => change({ splitAll: !model.splitAll || undefined })} />
-              <span>Stop at places on the way (interact with nodes) <span className="sub">· a town on a road becomes a stop: its wait, features and carried values count; a journey choosing this model starts this way, and can change it</span></span>
+              <span>Stop at places on the way (interact with nodes) <span className="sub">· a town on a road becomes a stop: its wait, features and running totals count; a journey choosing this model starts this way, and can change it</span></span>
             </label>
           </Locked>
         )}
@@ -234,7 +235,7 @@ function PackageBox({ data, nav, model, change, editing }: { data: AppData; nav:
   );
 }
 
-// A carried value's parts (owner, 11 Dec): its name, its value setting off, how it changes per unit
+// A running total's parts (owner, 11 Dec): its name, its value setting off, how it changes per unit
 // time while moving and while waiting, and its value on reaching a place. Each a formula.
 function CarriedParts({ model, change, carried, slice, names }: { model: Model; change: (patch: Partial<Model>) => void; carried: string[]; slice: string[]; names: NameToHand[] }) {
   const others = carried.filter((n) => n !== model.carries);
@@ -255,12 +256,13 @@ function CarriedParts({ model, change, carried, slice, names }: { model: Model; 
       {part("While moving", model.rate, `its change per unit time on the move (blank: none), e.g. tiring`, (v) => change({ rate: v }))}
       {part("While waiting", model.waiting, `its change per unit time at a stop (blank: none), e.g. -${name} / recovery`, (v) => change({ waiting: v || undefined }))}
       {part("On arriving", model.arriving, `its new value on reaching a place (blank: unchanged), e.g. ${name} - toll`, (v) => change({ arriving: v || undefined }))}
+      <UnwindField value={model.unwind} set={(unwind) => change({ unwind })} above={`(${UNWIND_WORDS.left}: the default)`} />
       <p className="sub">Other models read it as <b>{name}</b>, as it stood at the end of the previous slice of time. It's carried on a journey only if a model there reads it. Each formula reads the inputs below (from the stretch or place, as any model's are), {name} itself, t, length (moving), wait (how long the stop is){others.length ? `, the other values carried: ${others.join(", ")}` : ""}{slice.length ? `, and what the travel model gives in the same slice (${slice.join(", ")}: worked out from the values at the slice's start; 0 while waiting)` : ""}.</p>
     </>
   );
 }
 
-// A carried value over the first units of time on the move, with its defaults (others carried: 0).
+// A running total over the first units of time on the move, with its defaults (others carried: 0).
 function CarriedTry({ model }: { model: Model }) {
   const { formulas } = carriedFormulas(model);
   const name = model.carries?.trim() || "it";

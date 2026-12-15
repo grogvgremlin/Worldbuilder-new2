@@ -12,9 +12,9 @@ import { workOutJourney } from "../src/world/journeys";
 import { addReadyMadeModels, modelsIn } from "../src/world/models";
 import { addAlong, changeAlong, removeAlong } from "../src/world/along";
 import { linkOf } from "../src/world/lookups";
-import { positionFlags, rangesToDraw, spanOnStretch } from "../src/world/positions";
+import { measuresAlong, positionFlags, rangesToDraw, spanOnStretch } from "../src/world/positions";
 import { characteristicsOf, featuresOnStretch } from "../src/world/journey-inputs";
-import { keepSpansAt } from "../src/world/spans";
+import { keepPlaceChoices, keepSpansAt } from "../src/world/spans";
 import { promoteAlong } from "../src/world/along-promote";
 import { sitsOn } from "../src/world/positions";
 import { alongOf } from "../src/world/along";
@@ -66,6 +66,8 @@ function world() {
 }
 
 const took = (r: ReturnType<typeof workOutJourney>, n: number) => r.legs[n].end! - r.legs[n].start!;
+// Where an entry is along a whole, by length.
+const placedAt = (items: Item[], whole: string, k: string) => measuresAlong(items, W, whole).find((m) => m.field === "length")?.sitting.find((s) => s.link.key === k)?.at;
 const first = (w: ReturnType<typeof world>) => linkOf(w.items, w.links[0])!;
 
 describe("a span along a connector", () => {
@@ -118,22 +120,25 @@ describe("where a span ends", () => {
     expect(spanOnStretch(w.items, W, first(w), k)).toEqual({ from: 0.5, to: 1 });
   });
 
-  it("its end taken away: it stays where it last was, flagged", () => {
+  // Owner, 15 Dec: "the top options [are] the other things that the now loose item was indirectly anchored
+  // to so it doesn't change position".
+  it("its end taken away: re-anchored to what that was measured from, where it is, unflagged", () => {
     const w = world();
     const bell = w.along({ text: "The Bell", at: "6" });
     const k = w.along({ feature: w.mud, at: "2", to: bell, speed: "*0.5" });
     w.items = removeAlong(keepSpansAt(w.items, bell), bell);
+    expect(alongOf(w.items, w.links[0]).find((e) => e.feature)?.end).toEqual({ from: key("averheim"), towards: key("kleindorf"), fields: [{ field: "length", value: "6" }] });
     expect(spanOnStretch(w.items, W, first(w), k)).toEqual({ from: 0.2, to: 0.6 });
-    expect(positionFlags(w.items, W).map((f) => f.why).join(" | ")).toMatch(/end was measured from something that isn't on .* any more: it ends where it was/);
+    expect(positionFlags(w.items, W).filter((f) => f.level !== "info")).toEqual([]);
   });
 
-  it("taken away after it moved: kept where it was last, not where it was first chosen", () => {
+  it("taken away after it moved: where it was last, not where it was first chosen", () => {
     const w = world();
     const bell = w.along({ text: "The Bell", at: "6" });
     const k = w.along({ feature: w.mud, at: "2", to: bell, speed: "*0.5" });
     const moved = w.items.map((i) => (i.kind === "link" && i.key === w.links[0] ? { ...i, along: i.along!.map((e) => (e.text === "The Bell" ? { ...e, fields: [{ field: "length", value: "8" }] } : e)) } : i));
     const gone = removeAlong(keepSpansAt(moved, bell), bell);
-    expect(alongOf(gone, w.links[0]).find((e) => e.feature)?.end?.kept).toEqual([{ field: "length", value: "8" }]);
+    expect(alongOf(gone, w.links[0]).find((e) => e.feature)?.end?.fields).toEqual([{ field: "length", value: "8" }]);
     expect(spanOnStretch(gone, W, linkOf(gone, w.links[0])!, k)).toEqual({ from: 0.2, to: 0.8 });
   });
 
@@ -263,12 +268,53 @@ describe("where a range ends: the owner's marshes", () => {
     near([spanOnStretch(moved, W, linkOf(moved, r.w.links[0])!, k)], [{ from: 0.8, to: 0.9 }]);
   });
 
-  it("an anchor taken away: the start stays put, the end is kept and flagged", () => {
+  it("its anchors taken away: both ends re-anchored to what they were measured from, where they are", () => {
     const r = road();
     const k = r.put({ feature: r.w.mud, measuredFrom: r.toll, fields: r.len("0"), end: { from: r.bridge } });
     const gone = removeAlong(keepSpansAt(removeAlong(keepSpansAt(r.w.items, r.toll), r.toll), r.bridge), r.bridge);
     near([spanOnStretch(gone, W, linkOf(gone, r.w.links[0])!, k)], [{ from: 0.3, to: 0.6 }]);
-    expect(positionFlags(gone, W).map((f) => f.why).join(" | ")).toMatch(/Mud's end was measured from something that isn't on Old road any more: it ends where it was/);
+    const e = alongOf(gone, r.road.key).find((x) => x.feature)!;
+    expect([e.measuredFrom, e.fields, e.end?.from, e.end?.fields]).toEqual([key("averheim"), r.len("3"), key("averheim"), r.len("6")]);
+    expect(positionFlags(gone, W).filter((f) => f.level !== "info")).toEqual([]);
+  });
+
+  it("through a chain: the ford from the Bell, the Bell from the toll house; the Bell goes, the ford is from the toll house, the distances added", () => {
+    const r = road();
+    const bell = r.put({ text: "The Bell", measuredFrom: r.toll, fields: r.len("2") }); // at 5
+    const ford = r.put({ text: "Ford", measuredFrom: bell, fields: r.len("4") }); // at 9
+    expect(keepPlaceChoices(r.w.items, W, r.road.key, ford).map((c) => c.from)).toEqual([r.toll, key("averheim")]); // the rest of the chain, keeping it in place
+    const gone = removeAlong(keepSpansAt(r.w.items, bell), bell);
+    const e = alongOf(gone, r.road.key).find((x) => x.text === "Ford")!;
+    expect([e.measuredFrom, e.fields]).toEqual([r.toll, r.len("6")]);
+    expect(placedAt(gone, r.road.key, ford)).toBeCloseTo(9, 9);
+  });
+
+  it("nothing left in the chain: from the nearer end, a share as a share (15% from x … 35/65 from one end)", () => {
+    const r = road();
+    const ford = r.put({ text: "Ford", measuredFrom: key("kleindorf"), fields: r.len("15%"), towards: key("streissen") }); // 10 + 0.15 × 30 = 14.5 of 40
+    const ferry = r.put({ text: "Ferry", measuredFrom: key("hof"), fields: r.len("10"), towards: key("streissen") }); // 25 of 40
+    let items = keepSpansAt(r.w.items, key("kleindorf"));
+    items = keepSpansAt(items, key("hof"));
+    const e = alongOf(items, r.road.key);
+    const f = e.find((x) => x.text === "Ford")!;
+    expect([f.measuredFrom, f.towards, f.fields]).toEqual([key("averheim"), key("streissen"), r.len("36.25%")]);
+    const g = e.find((x) => x.text === "Ferry")!;
+    expect([g.measuredFrom, g.towards, g.fields]).toEqual([key("streissen"), key("averheim"), r.len("15")]);
+    expect(placedAt(items, r.road.key, ford)).toBeCloseTo(14.5, 9);
+    expect(placedAt(items, r.road.key, ferry)).toBeCloseTo(25, 9);
+  });
+
+  it("neither (no lengths): measured past where it was, flagged yellow until an anchor is chosen", () => {
+    const r = road();
+    const bell = r.put({ text: "The Bell", measuredFrom: key("kleindorf"), fields: r.len("2") });
+    const ford = r.put({ text: "Ford", measuredFrom: bell, fields: r.len("3") });
+    const bare = r.w.items.map((i) => (i.kind === "link" && r.w.links.includes(i.key) ? { ...i, fields: [] } : i));
+    const gone = removeAlong(keepSpansAt(bare, bell), bell);
+    const e = alongOf(gone, r.road.key).find((x) => x.text === "Ford")!;
+    expect(e.lost).toBe("length 3 past where The Bell was");
+    const flags = positionFlags(gone, W).filter((f) => f.why.includes("past where"));
+    expect(flags.map((f) => f.level)).toEqual(["warn"]);
+    expect(alongOf(changeAlong(gone, ford, { measuredFrom: key("kleindorf") }), r.road.key).find((x) => x.text === "Ford")!.lost).toBeUndefined();
   });
 });
 
@@ -358,14 +404,14 @@ describe("the marsh as an item", () => {
     for (const i of done.items) expect(ItemSchema.safeParse(i).success).toBe(true);
   });
 
-  it("its anchor taken away: it ends where it was, flagged", () => {
+  it("its anchor taken away: it ends where it was, re-anchored to what the bridge was measured from", () => {
     const m = marsh();
     const done = promoteAlong(m.w.items, W, m.entry, m.sits).items;
     const gone = removeAlong(keepSpansAt(done, m.bridge), m.bridge);
     const sat = sitsOn(gone, W, fen(gone).key)[0] as Link;
-    expect(sat.rangeEnd?.kept).toEqual([{ field: "length", value: "6" }]);
+    expect(sat.rangeEnd).toEqual({ from: key("averheim"), towards: key("streissen"), fields: [{ field: "length", value: "6" }] });
     expect(spanOnStretch(gone, W, linkOf(gone, m.w.links[0])!, sat.key)).toEqual({ from: 0.2, to: 0.6 });
-    expect(positionFlags(gone, W).some((f) => /Black Fen's end was measured from something that isn't on/.test(f.why))).toBe(true);
+    expect(positionFlags(gone, W).filter((f) => f.level !== "info")).toEqual([]);
   });
 });
 

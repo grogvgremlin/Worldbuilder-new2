@@ -749,6 +749,10 @@ export const AlongEntry = z.strictObject({
   // things along a connection: points and ranges, one idea".
   range: z.boolean().optional(),
   end: RangeEnd.optional(),
+  // Its anchor taken away with nothing to re-anchor it by (owner, 15 Dec: "3 miles past where the ford was
+  // (35% along)", flagged yellow, never offered as a choice): what it was, in words, until an anchor is
+  // chosen. It's measured meanwhile from where the whole reads. spans.ts.
+  lost: z.string().optional(),
   // Beside it, not on it (owner, 13 Dec: "a tick which is 'sits off' or 'sits alongside' … The marshes may be
   // a point of interest that run for 4 miles along the road, but the main route goes along a causeway"):
   // placed as ever; its features don't act on the way, and it's never a stop.

@@ -9,11 +9,11 @@
 //     and, if given, a position (along.ts), added and changed on the card it sits along; a point or a
 //     range, and where a range ends (owner, 13 Dec).
 // Design: design/world-structure.md §4 (measured positions). Core: src/world/positions.ts.
-import { keepSpansAt, setLinkRange } from "../../../world/spans";
+import { keepPlaceChoices, keepSpansAt, setLinkRange } from "../../../world/spans";
 import { useState, type ReactNode } from "react";
 import type { AlongEnd, AlongEntry, Item, Link, Thing } from "../../../items/items";
 import { changeLink, joinPairs, linkValue, offersFor, setLinkValue } from "../../../world/links";
-import { addAlong, endOf, isRange, NEXT, setAlongEnd, alongFeatureValues, setAlongFeatureValue, sitsAlongFeatures, alongOf, changeAlong, isAlongKey, alongName, alongKey, alongHolder, removeAlong, setAlongValue } from "../../../world/along";
+import { addAlong, endOf, isRange, NEXT, placeAlongAnew, setAlongEnd, alongFeatureValues, setAlongFeatureValue, sitsAlongFeatures, alongOf, changeAlong, isAlongKey, alongName, alongKey, alongHolder, removeAlong, setAlongValue } from "../../../world/along";
 import { SwipeRow } from "../../swipe";
 import { TextBox } from "./text-box";
 import { sittingLinks, canSitOn, fieldsAlong, measuresAlong, measuringPoints, moveToStretch, defaultTowards, placedLink, readsFrom, sitsAsRange, stretchFor, type Measure, type Sitting } from "../../../world/positions";
@@ -40,6 +40,9 @@ function nameIn(items: Item[], key: string | undefined): string {
 function storedWords(items: Item[], link: Link, field?: string): string {
   // A range with no anchor at its start (owner, 15 Dec): centred on the middle.
   if (link.measuredFrom === undefined && sitsAsRange(items, link)) return "centred on the middle";
+  // Its anchor gone with nothing to re-anchor it by (owner, 15 Dec): flagged until one's chosen.
+  const lost = (link as Link & { lost?: string }).lost;
+  if (lost) return `⚠ ${lost}: choose what it's measured from`;
   const from = nameIn(items, link.measuredFrom);
   const towards = link.towards ? ` towards ${nameIn(items, link.towards)}` : "";
   const values = (field ? [field] : fieldsAlong(items, link.world, link.to)).map((f) => (linkValue(link, f) ? `${f} ${linkValue(link, f)}${link.fraction ? " of the way" : ""}` : "")).filter(Boolean);
@@ -386,6 +389,7 @@ function AlongEditor({ data, nav, whole, entryKey, save }: { data: AppData; nav:
   // A range with nothing at its start sits centred on the middle (owner, 15 Dec): offered as "none".
   const free = isRange(data.items, entry) && !entry.measuredFrom && !(entry.fields ?? []).some((v) => v.value.trim());
   const from = entry.measuredFrom ?? (free ? "" : points[0] ?? "");
+  const keeps = keepPlaceChoices(data.items, world, whole, entryKey);
   const fields = fieldsAlong(data.items, world, whole);
   const sitting = sitsAlongFeatures(data.items, world);
   const value = (f: string) => entry.fields?.find((v) => v.field === f && !v.direction)?.value ?? "";
@@ -412,9 +416,21 @@ function AlongEditor({ data, nav, whole, entryKey, save }: { data: AppData; nav:
       ))}
       <div className="field">
         <span className="label">Measured from</span>
-        <select value={from} onChange={(e) => save(changeAlong(data.items, entryKey, { measuredFrom: e.target.value || undefined }))}>
-          {isRange(data.items, entry) && <option value="">(none: centred on the middle)</option>}
-          {points.map((k) => <option key={k} value={k}>{nameIn(data.items, k)}</option>)}
+        <select value={from} onChange={(e) => {
+          const v = e.target.value;
+          const keep = keeps.find((c) => `keep:${c.from}` === v);
+          save(keep ? placeAlongAnew(data.items, entryKey, keep.placed) : changeAlong(data.items, entryKey, { measuredFrom: v || undefined }));
+        }}>
+          {/* The top options (owner, 15 Dec): what its anchor was measured from, and so on up, each keeping it where it is. */}
+          {keeps.length > 0 && (
+            <optgroup label="Keeping it where it is">
+              {keeps.map((c) => <option key={c.from} value={`keep:${c.from}`}>{nameIn(data.items, c.from)} ({c.placed.fields.map((f) => `${f.field} ${f.value}`).join(", ")})</option>)}
+            </optgroup>
+          )}
+          <optgroup label={keeps.length ? "By hand (its distance as typed)" : "Measured from"}>
+            {isRange(data.items, entry) && <option value="">(none: centred on the middle)</option>}
+            {points.map((k) => <option key={k} value={k}>{nameIn(data.items, k)}</option>)}
+          </optgroup>
         </select>
       </div>
       <TowardsField items={data.items} whole={whole} from={from} value={entry.towards ?? ""} defaultEnd={defaultTowards(data.items, world, whole, from)} onChange={(v) => save(changeAlong(data.items, entryKey, { towards: v || undefined }))} exclude={entryKey} />

@@ -128,6 +128,7 @@ function standIns(items: Item[], world: string, whole: string): Link[] {
     const link = { key, kind: "link", world, linkKind: "", from: key, to: whole, ...(free ? {} : { measuredFrom: e.measuredFrom ?? start ?? "" }) } as Link;
     if (e.towards) link.towards = e.towards;
     if (e.fraction) link.fraction = true;
+    if (e.lost) (link as Link & { lost?: string }).lost = e.lost;
     if (e.fields?.length) link.fields = e.fields;
     return link;
   });
@@ -359,6 +360,9 @@ function sittingAlong(items: Item[], world: string, whole: string, field: string
       if ((link as Link & { away?: boolean }).away && s.at !== undefined && base !== undefined) s.at = 2 * base - s.at;
     }
     if (s.at !== undefined) placeOnStretch(items, whole, s, runs, m);
+    // Its anchor gone with nothing to re-anchor it by (owner, 15 Dec: "past where the ford was, flagged").
+    const lost = (link as Link & { lost?: string }).lost;
+    if (lost) s.flag = { level: "warn", link, why: `${nameOf(items, link.from)} is ${lost}: choose what it's measured from (or give the lengths), and it's placed again` };
     out.set(link.key, s);
     return s;
   };

@@ -176,7 +176,19 @@ export function changeAlong(items: Item[], key: string, patch: Partial<Omit<Alon
   if (!parts) return items;
   // Another feature: the old one's values go with it.
   const values = (e: AlongEntry) => ("feature" in patch && patch.feature !== e.feature ? { values: undefined } : {});
-  return withEntries(items, parts.holder, (list) => list.map((e) => (e.id === parts.id ? clean({ ...e, ...patch, ...values(e) }) : e)));
+  // Choosing what it's measured from settles one that was lost (spans.ts).
+  const found = "measuredFrom" in patch ? { lost: undefined } : {};
+  return withEntries(items, parts.holder, (list) => list.map((e) => (e.id === parts.id ? clean({ ...e, ...patch, ...values(e), ...found }) : e)));
+}
+
+// Where an entry is, set anew (owner, 15 Dec: re-anchored, keeping it where it is): what it's measured from,
+// towards, and by; any each-way values kept. Settles one that was lost.
+export function placeAlongAnew(items: Item[], key: string, placed: { measuredFrom: string; towards?: string; fields: LinkValue[] }): Item[] {
+  const parts = alongParts(key);
+  if (!parts) return items;
+  return withEntries(items, parts.holder, (list) =>
+    list.map((e) => (e.id === parts.id ? clean({ ...e, measuredFrom: placed.measuredFrom, towards: placed.towards, fraction: undefined, lost: undefined, fields: [...(e.fields ?? []).filter((f) => f.direction), ...placed.fields] }) : e)),
+  );
 }
 
 // Sets one of an entry's position values ("distance", "10"); blank removes it.

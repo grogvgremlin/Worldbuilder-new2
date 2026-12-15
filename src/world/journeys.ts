@@ -85,7 +85,7 @@ export type Leg = {
   track?: TrackPoint[]; // how it went: at each slice, how much was done and the carried values
   slicing?: Slicing; // how finely it was worked out
   // Every name its formula reads at t (its inputs, what feeds it, t and length), for the breakdown.
-  envAt?: (t: number, carried: CarriedValues, done?: number) => Record<string, number>;
+  envAt?: (t: number, carried: CarriedValues, done?: number, gave?: Record<string, number>) => Record<string, number>;
   // What the features here do to the running values (owner, 13 Dec): journey-inputs.ts effectsAt.
   effects?: Effects;
   // What the slice gives at t, by name (owner, 13 Dec: "a carried value can read the slice's output - I
@@ -422,14 +422,14 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
   const withDone = (carried: CarriedValues, done: number) => (spanned ? { ...carried, [DONE]: done } : carried);
   // Every value read part way along (owner, 13 Dec: changes per time or distance, and what persists from
   // earlier stretches): its inputs worked out again, a carried value read with this stretch's overlay.
-  leg.envAt = (t: number, carried: CarriedValues, done = 0) => {
+  leg.envAt = (t: number, carried: CarriedValues, done = 0, gave?: Record<string, number>) => {
     const since = t - (leg.start ?? t);
     const gone = done * total;
     const persisting = anyPersisted(carried);
     const st = withDone(carried, done);
     const own: Record<string, number> = { ...values };
     for (const v of persisting ? leg.inputs : varying) own[v.input] = v.rework?.(since, gone, st) ?? v.value;
-    const ctx: SlotContext = { find, t, length: measures.length, since, along: gone, carried: st, adjust: (m, v) => adjust(m, v, since, gone, st), flat: (input, n, fixed) => reworked(flatWithModifiers(items, at, input, n, fixed), since, gone, st) };
+    const ctx: SlotContext = { find, t, length: measures.length, since, along: gone, carried: st, gave, adjust: (m, v) => adjust(m, v, since, gone, st), flat: (input, n, fixed) => reworked(flatWithModifiers(items, at, input, n, fixed), since, gone, st) };
     return { ...own, ...effects.overlay(wiring.env(reader, carried, ctx), since, gone, st), t, ...measures };
   };
   // What the model gives, then the modifiers on it where it's ticked to apply them (owner, 13 Dec).
@@ -438,12 +438,15 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
     return adjust(model, workOut(formula, leg.envAt!(t, carried, done)), since, done * total, withDone(carried, done)) / need; // a share of the stretch per unit
   };
   // What the slice gives, for the carried values to read: the values the model reads that aren't its own
-  // inputs (or t, length), then what it gives, by its name, in its own measure (not a share of the stretch).
+  // inputs (or t, length), each feeder's output by its own name (pace, where it feeds base_speed), then what
+  // it gives, by its name, in its own measure (not a share of the stretch).
   const own = new Set([...model.inputs.map((i) => i.name), ...Object.keys(measures), "t"]);
   const gives = outputOf(model);
   leg.outputsAt = (t: number, carried: CarriedValues, done = 0) => {
     const out: Record<string, number> = {};
-    for (const [name, v] of Object.entries(leg.envAt!(t, carried, done))) if (!own.has(name)) out[name] = v;
+    const gave: Record<string, number> = {};
+    for (const [name, v] of Object.entries(leg.envAt!(t, carried, done, gave))) if (!own.has(name)) out[name] = v;
+    for (const [name, v] of Object.entries(gave)) if (!(name in out) && !own.has(name)) out[name] = v;
     if (gives) out[gives] = leg.rate!(t, carried, done) * need;
     return out;
   };

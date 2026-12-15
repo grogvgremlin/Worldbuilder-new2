@@ -292,6 +292,10 @@ function sittingAlong(items: Item[], world: string, whole: string, field: string
     const i = order.indexOf(key);
     return i >= 0 ? order[i + 1] : undefined;
   };
+  // A range that can't be placed acts over the whole connection it starts on: yellow, so it isn't silent
+  // (owner, 15 Dec: "Agreed, yellow flag, whole connection"). A point that can't be placed is information.
+  const unplaced = (link: Link, why: string): Flag =>
+    sitsAsRange(items, link) ? { level: "warn", link, why: `${why}: it acts over the whole connection it starts on` } : { level: "info", link, why };
   const placeOf = (link: Link): Sitting => {
     const done = out.get(link.key);
     if (done) return done;
@@ -320,8 +324,8 @@ function sittingAlong(items: Item[], world: string, whole: string, field: string
         else if (shareOnOneStretch(s, ref, toward, runs)) {
           // between the two ends of one stretch: on it, that share of the way, whatever its length
           // (owner, 1 Dec: "halfway … is halfway, whatever the miles"; 7 Dec: 35% with no length)
-        } else s.flag = { level: "info", link, why: `${who} can't be placed on ${nameOf(items, whole)} by ${field}: lengths are missing between ${nameOf(items, ref)} and ${nameOf(items, toward ?? "")}` };
-      } else if (base === undefined) s.flag = { level: "info", link, why: `${who} can't be placed on ${nameOf(items, whole)}: ${field} is missing before it` };
+        } else s.flag = unplaced(link, `${who} can't be placed on ${nameOf(items, whole)} by ${field}: lengths are missing between ${nameOf(items, ref)} and ${nameOf(items, toward ?? "")}`);
+      } else if (base === undefined) s.flag = unplaced(link, `${who} can't be placed on ${nameOf(items, whole)}: ${field} is missing before it`);
       else s.at = base + (ahead ? s.value! : -s.value!);
       // Away from it instead (a range's end, owner 13 Dec: "the same distance from the bridge as it is from the node").
       if ((link as Link & { away?: boolean }).away && s.at !== undefined && base !== undefined) s.at = 2 * base - s.at;

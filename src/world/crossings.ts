@@ -10,7 +10,7 @@
 // by its key, as a stretch's are by its connector's.
 
 import type { Item, Journey, Link } from "../items/items";
-import { kindLine, linkKindAsRead } from "./kinds";
+import { kindLine, linkKindAsRead, linkKindIs } from "./kinds";
 import { valueByName } from "./template-values";
 import { holderOf } from "./generic-items";
 import { modelOf, thingOf } from "./lookups";
@@ -73,21 +73,33 @@ export function crossedAs(items: Item[], journey: Journey | undefined, place: st
 // connector it's crossed as (no network type: linkKind "").
 export function crossingsOf(items: Item[], journey: Journey): Map<number, Link> {
   const out = new Map<number, Link>();
-  // The journey's travel model a rate of another field (owner, 13 Dec): a place is crossed by its amount of it.
-  // By nodes, a node's size is ignored: each counts once (owner, 14 Dec: "fold the size fix").
   const top = journey.setup ? modelOf(items, journey.setup.model) : boundModel(items, journey, JOURNEY, HOW_FAST);
-  if (top?.measure === "places") return out;
-  const of = amountName(top);
   for (let i = 1; i < journey.places.length - 1; i++) {
     const place = journey.places[i];
     const thing = thingOf(items, place);
     if (!thing) continue;
     const { networkType } = crossedAs(items, journey, place);
+    // The crossing's own model decides whether it's crossed and by what (owner, 15 Dec: legs can mix model
+    // types, "nodes for one stage, paths for another"): its leg's, else its network type's on the journey,
+    // else the journey's. A rate of another field (owner, 13 Dec): crossed by the place's amount of it. By
+    // nodes, a node's size is ignored: each counts once (owner, 14 Dec: "fold the size fix").
+    const model = crossingModel(items, journey, place, networkType) ?? top;
+    if (model?.measure === "places") continue;
+    const of = amountName(model);
     const size = of && of !== "length" ? ownAmount(items, place, of) : sizeOf(items, place, networkType);
     if (!size) continue;
     out.set(i, { key: crossingKey(place), kind: "link", world: thing.world, from: place, to: place, linkKind: networkType ?? "", fields: [{ field: size.field, value: String(size.value) }] } as Link);
   }
   return out;
+}
+
+// The model a crossing's leg is set to, as journeys.ts reads it for any leg: its own set-up or model, else
+// its network type's on the journey; undefined for the journey's own.
+function crossingModel(items: Item[], journey: Journey, place: string, networkType: string | undefined) {
+  const stretch = (journey.stretches ?? []).find((s) => s.link === crossingKey(place));
+  const net = networkType ? (journey.networks ?? []).find((n) => linkKindIs(items, networkType, n.networkType)) : undefined;
+  const stored = stretch?.setup ?? (stretch?.model ? undefined : net?.setup);
+  return modelOf(items, stored ? stored.model : (stretch?.model ?? net?.model));
 }
 
 // The items with the journey's crossings among them, so they're read as connectors are.

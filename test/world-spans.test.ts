@@ -410,3 +410,18 @@ describe("beside it, not on it", () => {
     for (const i of items) expect(ItemSchema.safeParse(i).success).toBe(true);
   });
 });
+
+// Owner, 15 Dec: "Agreed, yellow flag, whole connection": a range that can't be placed acts over the whole
+// connection it starts on, and says so in yellow; a point that can't be placed stays information.
+describe("a range that can't be placed", () => {
+  it("is flagged yellow, saying it acts over the whole connection", () => {
+    const w = world();
+    const road: Thing = { key: key("old road"), kind: "thing", world: W, name: "Old road", kinds: [], fields: [] };
+    w.items = [...w.items.map((i) => (i.kind === "link" && w.links.includes(i.key) ? { ...i, partOf: [road.key], fields: [] } : i)), road];
+    w.items = addAlong(w.items, road.key, { feature: w.mud, measuredFrom: key("kleindorf"), towards: key("streissen"), fields: [{ field: "length", value: "35%" }], end: { fields: [{ field: "length", value: "50%" }] } }).items;
+    const flags = positionFlags(w.items, W).filter((f) => f.why.includes("can't be placed"));
+    expect(flags.length).toBeGreaterThan(0);
+    expect(flags[0].level).toBe("warn");
+    expect(flags[0].why).toContain("acts over the whole connection");
+  });
+});

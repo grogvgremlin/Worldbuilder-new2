@@ -10,6 +10,7 @@ import { copyOfThing, linkKindsIn, newKey, newThingKind, shownAs, thingKindsIn, 
 import { containerOf, containerTypeOf, CONTAINER_WORDS } from "./containers";
 import { positionFlags, type Flag, type Level } from "./positions";
 import { featureMisfits, featuresOf } from "./features";
+import { readModifier } from "./modifiers";
 import { thingOf, itemName, rememberedFor } from "./lookups";
 
 // A kind and the kinds it's a flavour of, from itself up: Free city, City, Place.
@@ -352,7 +353,12 @@ function featureFlags(items: Item[], world: string): Flag[] {
   const misfits = holders.flatMap((h) => featureMisfits(items, h.key).map((m) => ({ level: m.strict ? ("break" as const) : ("warn" as const), item: h.key, why: `${h.name}: ${m.why}` })));
   // A second copy still to be named (owner, 6 Dec: "one of which needs to be named").
   const unnamed = thingsIn(items, world).flatMap((h) => featuresOf(items, h.key).filter((r) => r.needsName).map((r) => ({ level: "warn" as const, item: h.key, why: `${h.name}: a second ${r.feature.name} needs a name` })));
-  return [...misfits, ...unnamed];
+  // A fix, "at most" or "at least" per time or distance does nothing: they're absolute (owner, 15 Dec:
+  // "Fix/min/max fine, but ^0.5 per hour is valid so unless it's an absolute measure, leave it").
+  const perless = thingsIn(items, world).flatMap((h) => featuresOf(items, h.key).filter((r) => !r.off).flatMap((r) =>
+    r.values.filter((v) => { const m = readModifier(v.value); return !!m?.per && (m.op === "replace" || m.op === "min" || m.op === "max"); })
+      .map((v) => ({ level: "info" as const, item: h.key, why: `${h.name}: ${r.feature.name}'s ${v.field} "${v.value.trim()}" — a per has no effect on a fixed value, at most or at least` }))));
+  return [...misfits, ...unnamed, ...perless];
 }
 
 // Items alike in every way (owner, 6 Dec: "two John Smiths with exactly the same values need some way

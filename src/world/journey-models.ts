@@ -189,13 +189,19 @@ export function boundModel(items: Item[], journey: Journey, reader: string, vari
 
 // What the travel models in a world give, by name (speed, pace): read by a carried value slice by slice.
 export function travelOutputsIn(items: Item[], world: string): string[] {
-  return [...new Set(items.filter((i): i is Model => i.kind === "model" && i.world === world && (i.measure === "length" || i.measure === "places")).map(outputOf).filter(Boolean))];
+  return [...new Set(items.filter((i): i is Model => i.kind === "model" && i.world === world && gives(i)).map(outputOf).filter(Boolean))];
 }
 
 // The model on the list whose output, by name, a carried value reads slice by slice (a travel model's
-// speed, or whatever it names it).
+// speed, or whatever it names it, or a feeder's).
 function sliceGiver(pool: Model[], name: string): Model | undefined {
-  return pool.find((m) => (m.measure === "length" || m.measure === "places") && outputOf(m) === name);
+  return pool.find((m) => gives(m) && outputOf(m) === name);
+}
+
+// A model whose output a slice gives: a travel model or a feeder to one, not a wait, running total or
+// package (owner, 15 Dec: "any output by its own name", a feeder's included).
+function gives(m: Model): boolean {
+  return m.measure !== "wait" && m.measure !== "carried" && m.measure !== "package";
 }
 
 // One link in the journey's wiring: a reader, a variable it reads, and the model giving it (if any), with

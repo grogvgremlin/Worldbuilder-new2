@@ -29,6 +29,7 @@ import { DEFAULT_SLICE, readSlice, type Slicing, slicingFor } from "./slices";
 import { DONE, SPAN_D, SPAN_T, shadowOf } from "./modifiers";
 import { amountOf, spansOn, type Part, characteristicNames, effectsAt, flatWithModifiers, type Effects, inputValue, kindSettingsFor, lengthOf, networkOf, nodeInput, offAtNode, offOnStretch, outputAdjuster, outputWords, stretchOf, type ReadAt } from "./journey-inputs";
 import { routeName } from "./routes";
+import { cutAtSpans, spanHasSettings, spanJourney, spanSettingOf, spansShown } from "./span-sections";
 
 // --- Working a journey out ---------------------------------------------------------------------------
 
@@ -61,6 +62,7 @@ export type Leg = {
   index: number; // its place in the legs
   route: number; // the route's stretch it's (part of): links[route]
   part?: number; // when that stretch is split at what sits on it: which part, from 0
+  span?: string; // inside a span with settings of its own: the span (span-sections.ts)
   crossing?: string; // crossing a place with a size (crossings.ts): the place; it follows links[route]
   share?: [number, number]; // the part of the connector it covers, as shares from where it set off (0 to 1)
   from: string; // place keys
@@ -195,13 +197,30 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
   // And what the first place's features change that persists (owner, 13 Dec).
   carried = effectsAt(items, { place: journey.places[0], off: offAtNode(items, journey, journey.places[0]) }, wiring.plan, journey).entry(carried);
   const sections = sectionsOf(items, journey, flags);
+  // Spans with settings of their own, on a leg whose spans aren't shown (owner, 15 Dec: "Unticked settings
+  // do apply, flag a yellow … so things aren't entirely silent").
+  journey.links.forEach((link, route) => {
+    if (!link || spansShown(journey, link)) return;
+    if (!(journey.spans ?? []).some((s) => s.link === link && spanHasSettings(s))) return;
+    const leg = sections.findIndex((s) => s.route === route && !s.crossing);
+    flags.push({ level: "warn", leg, why: `${routeName(items, journey.places[route])} to ${routeName(items, journey.places[route + 1])}: its spans have settings of their own: tick Show spans to see them.` });
+  });
   sections.forEach((section, n) => {
-    const leg = workOutLeg(items, journey, section, n, flags, wiring);
+    // Inside a span with settings of its own: read with them over its leg's (span-sections.ts).
+    const j = section.span ? spanJourney(journey, section.linkKey, section.span) : journey;
+    const leg = workOutLeg(items, j, section, n, flags, wiring);
+    if (section.span) leg.span = section.span;
     // Setting off again after crossing a place: it was arrived at, and waited at, before the crossing.
     const crossed = n > 0 && sections[n - 1].crossing === section.from;
     if (crossed) {
       result.nodes.push({ ...result.nodes[n - 1], index: n });
       if (known) result.carried.at.push({ place: section.from, index: n, left: carried });
+    } else if (section.cutFrom) {
+      // Where a span starts or ends: not a stop, unless the span says so (owner, 15 Dec: "The parts don't
+      // add stops, arrivals or waits - unless set").
+      const node = spanStop(items, journey, section, n, flags);
+      result.nodes.push(node);
+      leg.wait = node.wait;
     }
     else {
       if (known && n > 0) carried = arriving(items, journey, wiring, section.from, now, carried, flags, n);
@@ -218,7 +237,7 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
       leg.start = now + leg.wait;
       // What this stretch's features change that persists, on setting off along it (owner, 13 Dec).
       if (leg.effects) carried = leg.effects.entry(carried);
-      const went = travel(leg, leg.start, carried, changeOnLeg(items, journey, wiring, section, leg, flags, n));
+      const went = travel(leg, leg.start, carried, changeOnLeg(items, j, wiring, section, leg, flags, n));
       leg.track = went.track;
       if (went.end === undefined) {
         flags.push({ level: "break", leg: n, why: `${routeName(items, leg.from)} to ${routeName(items, leg.to)}: never reached (the rate stays at 0 or below).` });
@@ -230,7 +249,7 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
       }
     } else known = false;
     result.legs.push(leg);
-    if (!section.crossing) result.arrivals.push({ place: leg.to, time: known ? leg.end : undefined });
+    if (!section.crossing && (!section.cutTo || section.stopTo)) result.arrivals.push({ place: leg.to, time: known ? leg.end : undefined });
   });
   if (known) {
     result.end = now;
@@ -252,7 +271,9 @@ function journeyWorld(items: Item[], journey: Journey): string {
 
 // One section worked out: from one node to the next along links[route], over the share of the
 // connector from `a` to `b` (0 to 1 in the way travelled); `skip`: what sits on it that's a node here.
-export type Section = { route: number; part?: number; crossing?: string; from: string; to: string; linkKey: string; a: number; b: number; skip: string[] };
+// `span`: the span whose own settings it's read with; `cutFrom`/`cutTo`: an end that's where a span starts or
+// ends rather than a node (no stop there unless `stopFrom`/`stopTo`). span-sections.ts.
+export type Section = { route: number; part?: number; crossing?: string; from: string; to: string; linkKey: string; a: number; b: number; skip: string[]; span?: string; cutFrom?: string; cutTo?: string; stopFrom?: true; stopTo?: true };
 
 export function sectionsOf(items: Item[], journey: Journey, flags: JourneyFlag[] = []): Section[] {
   const out: Section[] = [];
@@ -274,7 +295,8 @@ export function sectionsOf(items: Item[], journey: Journey, flags: JourneyFlag[]
     const marks = [{ place: from, at: 0 }, ...split, { place: to, at: 1 }];
     for (let k = 0; k < marks.length - 1; k++) out.push({ route: i, part: k, from: marks[k].place, to: marks[k + 1].place, linkKey, a: marks[k].at, b: marks[k + 1].at, skip });
   }
-  return out;
+  // Cut again where a span with settings of its own starts and ends (owner, 15 Dec).
+  return cutAtSpans(items, journey, out);
 }
 
 // Whether a stretch is split at one thing sitting on it (owner, 12 Dec: "Split at what sits on it should be
@@ -774,6 +796,19 @@ function nextStep(t: number, step = STEP): number {
 // different features, effectively may be a model of its own), features in general may be read": a
 // wait given on the node (or its item type) wins; else a wait model, reading the node's characteristics.
 // Not at the last place (nothing sets off from it); a wait model not at the first (setting off).
+
+// Where a span starts or ends on a leg: a wait only where the span sets one (its start).
+function spanStop(items: Item[], journey: Journey, section: Section, index: number, flags: JourneyFlag[]): NodeWait {
+  const out: NodeWait = { place: section.from, index, wait: 0, how: "none", inputs: [], rateText: "" };
+  const text = section.stopFrom ? spanSettingOf(journey, section.linkKey, section.cutFrom!)?.wait : undefined;
+  if (!text?.trim()) return out;
+  const n = numberIn(text);
+  if (n === undefined || Number.isNaN(n) || n < 0) {
+    flags.push({ level: "warn", leg: index, why: `${routeName(items, section.from)}: a wait of "${text}" isn't a number: taken as none.` });
+    return out;
+  }
+  return { ...out, wait: n, how: "given here" };
+}
 
 export type NodeWait = {
   place: string;

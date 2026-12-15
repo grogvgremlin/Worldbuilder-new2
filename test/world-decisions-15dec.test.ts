@@ -5,7 +5,8 @@
 // "^0.5 per hour is valid"; 11: "keep formula meaning with at most/at least"; 14: "yellow flag, whole
 // connection".
 import { describe, expect, it } from "vitest";
-import type { Item, Journey, Thing } from "../src/items/items";
+import type { Item, Journey, Link, Thing } from "../src/items/items";
+import { spansAlong } from "../src/world/span-sections";
 import { linkKindsIn, newFeature, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
 import { workOutJourney } from "../src/world/journeys";
@@ -154,5 +155,55 @@ describe("things at the same position combine (decision 4)", () => {
     expect(split.flags.filter((f) => f.level === "break")).toEqual([]);
     expect(split.legs.map((l) => l.share)).toEqual([[0, 0.35], [0.35, 0.35], [0.35, 1], [0, 1]]);
     expect(split.end).toBeCloseTo(whole.end!, 6);
+  });
+});
+
+// Decision 4: spans as sections (owner, 15 Dec: "treat it as any other section please"; "The parts don't add
+// stops, arrivals or waits - unless set"; "The ticks only declutter not deactivate").
+describe("a span with settings of its own is a section", () => {
+  const withBog = () => {
+    const w = world();
+    w.items = addAlong(w.items, w.links[0], { text: "the boggy bit", range: true, measuredFrom: key("averheim"), fields: [{ field: "length", value: "2" }], end: { fields: [{ field: "length", value: "4" }] } }).items;
+    const link = w.items.find((i) => i.key === w.links[0]) as Link;
+    const bog = spansAlong(w.items, link, key("averheim"))[0].key;
+    return { w, bog, speed: w.model("Speed").key };
+  };
+
+  it("a span with no settings cuts nothing", () => {
+    const { w, speed } = withBog();
+    const r = workOutJourney(w.items, w.journey({ model: speed }));
+    expect(r.legs.map((l) => l.share)).toEqual([[0, 1], [0, 1], [0, 1]]); // the second, across kleindorf
+  });
+
+  it("its part is read with its settings; its ends aren't arrivals", () => {
+    const { w, bog, speed } = withBog();
+    const plain = workOutJourney(w.items, w.journey({ model: speed }));
+    const r = workOutJourney(w.items, w.journey({ model: speed, showSpans: true, spans: [{ link: w.links[0], span: bog, values: [{ input: "base_speed", value: "2" }] }] }));
+    expect(r.legs.map((l) => l.share)).toEqual([[0, 0.2], [0.2, 0.6], [0.6, 1], [0, 1], [0, 1]]);
+    expect(r.legs[1].span).toBe(bog);
+    expect(r.arrivals.map((a) => a.place)).toEqual(plain.arrivals.map((a) => a.place));
+    const took = r.legs[1].end! - r.legs[1].start!;
+    expect(took).toBeCloseTo(4 / 2, 6);
+    expect(r.flags.filter((f) => f.level === "warn")).toEqual([]);
+  });
+
+  it("a stop and a wait at its start, when set", () => {
+    const { w, bog, speed } = withBog();
+    const r = workOutJourney(w.items, w.journey({ model: speed, showSpans: true, spans: [{ link: w.links[0], span: bog, stop: true, wait: "1" }] }));
+    expect(r.arrivals.length).toBe(4);
+    expect(r.legs[1].wait).toBe(1);
+    const plain = workOutJourney(w.items, w.journey({ model: speed }));
+    expect(r.end).toBeCloseTo(plain.end! + 1, 6);
+  });
+
+  it("not shown: still applied, with a yellow flag on the leg", () => {
+    const { w, bog, speed } = withBog();
+    const spans = [{ link: w.links[0], span: bog, values: [{ input: "base_speed", value: "2" }] }];
+    const hidden = workOutJourney(w.items, w.journey({ model: speed, spans }));
+    const shown = workOutJourney(w.items, w.journey({ model: speed, spans, showSpans: true }));
+    expect(hidden.end).toBeCloseTo(shown.end!, 6);
+    expect(hidden.flags.filter((f) => f.level === "warn").map((f) => f.why)).toEqual(["averheim to kleindorf: its spans have settings of their own: tick Show spans to see them."]);
+    const perLeg = workOutJourney(w.items, w.journey({ model: speed, spans, stretches: [{ link: w.links[0], showSpans: true }] }));
+    expect(perLeg.flags.filter((f) => f.level === "warn")).toEqual([]);
   });
 });

@@ -180,6 +180,14 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
           {differs_("splitAll") && <button className="link" onClick={() => revert("splitAll")}>Revert</button>}
         </label>
       </Locked>
+      {/* Spans shown on every leg (owner, 15 Dec: "a tick box for all and per connection"); only declutters. */}
+      <Locked editing={editing}>
+        <label className="choice">
+          <input type="checkbox" checked={!!eff.showSpans} onChange={() => setOwn({ showSpans: !eff.showSpans || undefined })} />
+          <span>{differs_("showSpans") ? "◆ " : ""}Show spans <span className="sub">· each leg folds open a Spans box, a section for each span along it with its own settings. Unticked, they're hidden, never switched off: a leg whose spans have settings says so. Each leg can differ</span></span>
+          {differs_("showSpans") && <button className="link" onClick={() => revert("showSpans")}>Revert</button>}
+        </label>
+      </Locked>
       {/* The models' second stage, for the whole event (owner, 13 Dec: "Models, packages and templates get a tick to apply output modifiers"). */}
       <Locked editing={editing}>
         <div className="field">

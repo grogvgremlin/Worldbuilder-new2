@@ -28,6 +28,8 @@ import { Locked } from "./card-edit";
 import { LevelModel, ON_THE_WAY, ON_THE_WAY_WORDS, SplitChoice, stopWords } from "./level-settings";
 import { ItemPickField } from "./item-pick-popup";
 import { linkOf, modelOf } from "../../../world/lookups";
+import { spansAlong } from "../../../world/span-sections";
+import { ShowSpansTick, SpansBox } from "./spans-box";
 
 // --- Small pieces ----------------------------------------------------------------------------------
 
@@ -187,7 +189,7 @@ type KindEntry = NonNullable<Journey["kinds"]>[number];
 
 // One stretch: the connector taken (a choice where several join the two places), what it comes to, and
 // its own settings folding under it; split at what sits on it, each of those a node with its own.
-export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, setLink, editing, waitModels, carried, topSetup, crossing }: {
+export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, setLink, editing, models, waitModels, carried, topSetup, crossing }: {
   topSetup: ModelSlot | undefined; // the journey's set-up, used here unless changed
   // Crossing a place with a size (owner, 13 Dec: "treat an item with size as a network in terms of a journey
   // - the same options, etc. features drive things"): the place; its leg's own settings, as a connector's.
@@ -237,6 +239,7 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
           {linkKey && <span className="sub"><button className="link" onClick={() => nav.open({ name: "link", key: linkKey })}>Open the connector</button></span>}
         </>
       )}
+      {stretchLink && !crossing && spansAlong(items, stretchLink, j.places[n]).length > 0 && <ShowSpansTick journey={j} link={linkKey} set={set} editing={editing} />}
       {leg?.model && <span className="sub"><OpenName nav={nav} screen="model" item={leg.model} />: {leg.rateText}{time !== undefined ? ` · takes ${plain(time)}` : ""}{own ? " · ◆" : ""}</span>}
       {linkKey && (
         <details className="fold stretch-own">
@@ -300,6 +303,7 @@ export function StretchRow({ data, nav, world, journey: j, n, legs, nodes, set, 
           {charsLine(crossing ? "The place" : "The connector", chars)}
         </details>
       )}
+      {stretchLink && !crossing && <SpansBox items={items} nav={nav} world={world} journey={j} link={stretchLink} from={j.places[n]} legs={legs} models={models} set={set} editing={editing} />}
       {split && points.filter((p) => splitHere.includes(p.place)).map((p) => {
         const node = nodes.find((x) => x.place === p.place);
         const reached = legs.find((l) => l.to === p.place);

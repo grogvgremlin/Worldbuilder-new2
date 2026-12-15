@@ -165,7 +165,7 @@ export function EventScreen({ data, nav, eventKey, world, draft: given, startEdi
 
 // A field of the journey in words, for the offer to copy up.
 function fieldWords(f: keyof Journey): string {
-  const words: Partial<Record<keyof Journey, string>> = { what: "what moves", transport: "the transport", networks: "by network type", kinds: "by item type", values: "values", waitModel: "the wait at places", splitAll: "stops on the way", slice: "the slice", sliceBy: "what's sliced", models: "models", setup: "the set-up", setupDiffs: "the set-up", setupFrom: "the package", bindings: "the set-up" };
+  const words: Partial<Record<keyof Journey, string>> = { what: "what moves", transport: "the transport", networks: "by network type", kinds: "by item type", values: "values", waitModel: "the wait at places", splitAll: "stops on the way", showSpans: "show spans", spans: "spans", slice: "the slice", sliceBy: "what's sliced", models: "models", setup: "the set-up", setupDiffs: "the set-up", setupFrom: "the package", bindings: "the set-up" };
   return words[f] ?? String(f);
 }
 

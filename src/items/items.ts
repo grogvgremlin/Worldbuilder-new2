@@ -1173,7 +1173,7 @@ export const Journey = z.strictObject({
   // A stretch's own: a model, a transport, values, and features switched off for this journey (owner,
   // 9 Dec: "switch off features for the purposes of the journey - eg the rest house on the road"), or
   // all of them (10 Dec); `split`: broken at what sits on it (owner, 10 Dec), each becoming a node.
-  stretches: z.array(z.strictObject({ link: z.string(), model: z.string().optional(), setup: ModelSlot.optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), split: z.enum(["yes", "no"]).optional(), noSplitAt: z.array(z.string()).optional(), crossedAs: z.string().optional(), unwind: UNWIND.optional() })).optional(), // crossedAs: a crossing's network type (crossings.ts)
+  stretches: z.array(z.strictObject({ link: z.string(), model: z.string().optional(), setup: ModelSlot.optional(), transport: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), split: z.enum(["yes", "no"]).optional(), noSplitAt: z.array(z.string()).optional(), crossedAs: z.string().optional(), unwind: UNWIND.optional(), showSpans: z.boolean().optional() })).optional(), // crossedAs: a crossing's network type (crossings.ts)
   splitAll: z.boolean().optional(), // every connector broken at what sits on it
   // Whether the features' modifiers change what each model gives (owner, 13 Dec: "Models, packages and
   // templates get a tick to apply output modifiers"): set here, it overrides each model's own tick.
@@ -1191,6 +1191,12 @@ export const Journey = z.strictObject({
   // `interact` (owner, 12 Dec: "interact with nodes … at each node (represents a traveller bypassing the
   // town)"): "no" goes straight past it (no wait, no running totals set, its features not read); "yes"
   // stops there even where the levels above go past. A place on a connector is a stop only if it interacts.
+  // The spans along a leg (owner, 15 Dec: "'Show spans' gives a collapsible box"; "treat it as any other
+  // section please"; "The ticks only declutter not deactivate"): `showSpans` on the journey, and on a
+  // stretch to differ from it, only shows them. A span's own settings, as a stretch's; a span with any
+  // cuts its leg at its ends (no stop there unless `stop` or a `wait` is set). journeys.ts sectionsOf.
+  showSpans: z.boolean().optional(),
+  spans: z.array(z.strictObject({ link: z.string(), span: z.string(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), transport: z.string().optional(), stop: z.boolean().optional(), wait: z.string().optional() })).optional(),
   stops: z.array(z.strictObject({ place: z.string(), interact: z.enum(["yes", "no"]).optional(), wait: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), carried: z.array(JourneyValue).optional() })).optional(),
   // An item type's own (owner, 10 Dec: "each item type a setting in a section like network settings"):
   // for every node of that template (or its flavours).

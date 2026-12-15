@@ -425,3 +425,40 @@ describe("a range that can't be placed", () => {
     expect(flags[0].why).toContain("acts over the whole connection");
   });
 });
+
+// Owner, 15 Dec: "If there's no anchor then arrange around the middle of the connection".
+describe("a range with no anchor at its start", () => {
+  const unanchored = (end: { field: string; value: string }[], fraction?: boolean) => {
+    const w = world();
+    const made = addAlong(w.items, w.links[0], { feature: w.mud, end: { fields: end, ...(fraction ? { fraction: true } : {}) }, values: [{ field: "speed", value: "*0.5" }] });
+    w.items = made.items;
+    return { w, k: made.key };
+  };
+  it("4 miles long on a 10-mile connection: centred, 3 to 7", () => {
+    const { w, k } = unanchored([{ field: "length", value: "4" }]);
+    const span = spanOnStretch(w.items, W, first(w), k)!;
+    expect(span.from).toBeCloseTo(0.3, 9);
+    expect(span.to).toBeCloseTo(0.7, 9);
+    expect(took(workOutJourney(w.items, w.journey()), 0)).toBeCloseTo(0.6 + 4 / 5, 2);
+    expect(positionFlags(w.items, W).filter((f) => f.level !== "info")).toEqual([]);
+  });
+  it("a share likewise: 40% of it, 30% to 70%", () => {
+    const { w, k } = unanchored([{ field: "length", value: "40%" }]);
+    const span = spanOnStretch(w.items, W, first(w), k)!;
+    expect(span.from).toBeCloseTo(0.3, 9);
+    expect(span.to).toBeCloseTo(0.7, 9);
+  });
+});
+
+// Owner, 15 Dec: "include the beside fix": a range drawn beside keeps one side for its whole length, from
+// where it starts; the Diagram is told where a range runs against the connection it's on.
+describe("which way a range runs on a connection", () => {
+  it("from mile 5 back to mile 2: against the connection", () => {
+    const w = world();
+    const k = w.along({ feature: w.mud, at: "5", toAt: "2" });
+    expect(spanOnStretch(w.items, W, first(w), k)).toEqual({ from: 0.2, to: 0.5, back: true });
+    const ahead = world();
+    const j = ahead.along({ feature: ahead.mud, at: "2", toAt: "5" });
+    expect(spanOnStretch(ahead.items, W, first(ahead), j)).toEqual({ from: 0.2, to: 0.5 });
+  });
+});

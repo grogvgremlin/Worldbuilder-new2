@@ -1281,7 +1281,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
         }
         const sat = isAlongKey(range) ? undefined : linkOf(data.items, range);
         const beside = sat ? !!sat.beside : !!alongEntryOf(data.items, range)?.beside;
-        const m: Mark = { key, label: named.has(key) ? "" : markLabel(key, false), share: span.from, to: span.to, ends: [span.from > 1e-9, span.to < 1 - 1e-9], selected: selected.includes(key), ...(beside ? { beside } : {}) };
+        const m: Mark = { key, label: named.has(key) ? "" : markLabel(key, false), share: span.from, to: span.to, ends: [span.from > 1e-9, span.to < 1 - 1e-9], selected: selected.includes(key), ...(beside ? { beside, ...(span.back ? { back: true } : {}) } : {}) };
         named.add(key);
         marks.set(l.link.key, [...(marks.get(l.link.key) ?? []), m]);
       }

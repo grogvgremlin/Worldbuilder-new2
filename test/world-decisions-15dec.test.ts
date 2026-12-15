@@ -12,6 +12,7 @@ import { workOutJourney } from "../src/world/journeys";
 import { addReadyMadeModels, modelsIn, newModel } from "../src/world/models";
 import { activateFeature, setFeatureValue } from "../src/world/features";
 import { crossingKey } from "../src/world/crossings";
+import { addAlong } from "../src/world/along";
 import { applyModifiers, modifierWords, readModifier, scaled, type Modifier } from "../src/world/modifiers";
 import { flagsIn } from "../src/world/kinds";
 
@@ -123,5 +124,35 @@ describe("the guard, flagged (decision 6)", () => {
     expect(told).toHaveLength(1);
     expect(told[0]).toMatchObject({ level: "info", leg: 0 });
     expect(told[0].why).toContain("Mud");
+  });
+});
+
+describe("each leg counts one, in parts (decision 4)", () => {
+  it("a connection split at what sits on it counts 1 in all, each part its share: 0, 0.35, 1", () => {
+    const w = world();
+    const nodes = w.model("Nodes per unit time").key;
+    const whole = workOutJourney(w.items, w.journey({ model: nodes }));
+    w.items = addAlong(w.items, w.links[0], { text: "The Bell", measuredFrom: key("averheim"), fields: [{ field: "length", value: "3.5" }] }).items;
+    const split = workOutJourney(w.items, w.journey({ model: nodes, splitAll: true }));
+    expect(split.legs.map((l) => l.share)).toEqual([[0, 0.35], [0.35, 1], [0, 1]]);
+    const took = (n: number) => split.legs[n].end! - split.legs[n].start!;
+    const one = whole.legs[0].end! - whole.legs[0].start!;
+    expect(took(0)).toBeCloseTo(0.35 * one, 6);
+    expect(took(0) + took(1)).toBeCloseTo(one, 6);
+    expect(split.end).toBeCloseTo(whole.end!, 6);
+  });
+});
+
+describe("things at the same position combine (decision 4)", () => {
+  it("two things at 35% make no extra part of their own: the time is the same", () => {
+    const w = world();
+    const nodes = w.model("Nodes per unit time").key;
+    const whole = workOutJourney(w.items, w.journey({ model: nodes }));
+    w.items = addAlong(w.items, w.links[0], { text: "The Bell", measuredFrom: key("averheim"), fields: [{ field: "length", value: "3.5" }] }).items;
+    w.items = addAlong(w.items, w.links[0], { text: "The Ford", measuredFrom: key("averheim"), fields: [{ field: "length", value: "3.5" }] }).items;
+    const split = workOutJourney(w.items, w.journey({ model: nodes, splitAll: true }));
+    expect(split.flags.filter((f) => f.level === "break")).toEqual([]);
+    expect(split.legs.map((l) => l.share)).toEqual([[0, 0.35], [0.35, 0.35], [0.35, 1], [0, 1]]);
+    expect(split.end).toBeCloseTo(whole.end!, 6);
   });
 });

@@ -412,7 +412,10 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
   const values = Object.fromEntries(leg.inputs.map((v) => [v.input, v.value]));
   leg.rateText = readBack(model.rate, values);
   leg.effects = effectsAt(items, at, wiring.plan, journey);
-  const need = model.measure === "length" ? leg.length! : 1;
+  // Each leg counts one, in parts (owner, 15 Dec: "can we treat them as 1/nth of a node? … things at the same
+  // position combine? So a connection with 3 things at 35% would have 0, 0.35, 1"): a connection split at
+  // what sits on it counts 1 in all, each part its share of it.
+  const need = model.measure === "length" ? leg.length! : section.crossing ? 1 : section.b - section.a;
   const formula = read.formula;
   const dir = leg.direction;
   const find = (input: ModelInput) => inputValue(items, journey, link, dir, input, section.skip, part);

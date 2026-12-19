@@ -4,7 +4,7 @@
 // reads without an input, and how journeys are worked out where nothing else says. Core: world-settings.ts.
 import type { Item } from "../../../items/items";
 import type { AppData } from "../../app-data";
-import { setWorldSettings, STARTING_SETTINGS, worldSettings, type WorldVariable } from "../../../world/world-settings";
+import { setWorldSettings, STARTING_SETTINGS, worldSettings, type TravellerOrder, type WorldVariable } from "../../../world/world-settings";
 import { readSlice } from "../../../world/slices";
 import { TextBox } from "./text-box";
 
@@ -55,6 +55,7 @@ export function WorldSettingsScreen({ data, world, save }: { data: AppData; worl
         <span className="label">Give up on a leg after</span>
         <span><TextBox className="field-box" value={s.giveUp} placeholder="10000" onSave={(v) => put({ giveUp: v.trim() || STARTING_SETTINGS.giveUp })} /> <span className="sub">units of time (a speed that stays at 0 never arrives)</span></span>
       </div>
+      <LevelsOrder order={s.travellerOrder} set={(travellerOrder) => put({ travellerOrder })} />
       <h2>Features changing values</h2>
       <p className="sub">A feature's value changes the number of the same name: +2, -1, *0.5 (or x0.5), /2, ^2, fix(3), at most 10 (or min(10)), at least 1 (or max(1)). Applied in a fixed order: fix, then adds, then multiplies and powers, then at least and at most. With nothing set where it's read, only a fix makes the value; anything else changes the default. After the number a value can say how it applies, over its field's setting: "per time" or "per mile" (it builds up while there: +1 per hour speeds up; a fix, at most or at least isn't changed by it). A change to a running total (weariness, money) changes the total and lasts, unless its feature's field is ticked "whilst here"; any other change is only where it's read.</p>
       <div className="field">
@@ -87,4 +88,32 @@ export function WorldSettingsScreen({ data, world, save }: { data: AppData; worl
 // "0.5, 2, 3" as a list ("1" left out: it's always there).
 function listOf(text: string): string[] {
   return text.split(",").map((x) => x.trim()).filter((x) => x && x !== "1");
+}
+
+// Which model a variable takes on an event, first wins (owner, 15 Dec: "above the package and template, below
+// the event … show that in the settings and allow it to be rearranged so that traveller can come above event").
+// Only the traveller moves; the levels on parts of the route come after, as before. traveller-models.ts.
+const LEVEL_WORDS = {
+  event: ["The event's own choice", "a model it picks, adds or changes itself (◆)"],
+  traveller: ["The traveller's", "what moves: its own models, then its templates' (its race)"],
+  above: ["The package and template", "what the event follows"],
+} as const;
+
+function LevelsOrder({ order, set }: { order: TravellerOrder; set: (o: TravellerOrder) => void }) {
+  const levels: (keyof typeof LEVEL_WORDS)[] = order === "above-event" ? ["traveller", "event", "above"] : ["event", "traveller", "above"];
+  return (
+    <>
+      <h2>Which model a variable takes</h2>
+      <p className="sub">On an event, for each variable (travel, the wait at places, each running total), the first of these that names a model wins.</p>
+      <ol className="levels-order">
+        {levels.map((l) => (
+          <li key={l}>
+            <b>{LEVEL_WORDS[l][0]}</b> <span className="sub">· {LEVEL_WORDS[l][1]}</span>
+            {l === "traveller" && <button className="link" onClick={() => set(order === "above-event" ? "below-event" : "above-event")}>{order === "above-event" ? " ↓ Below the event's" : " ↑ Above the event's"}</button>}
+          </li>
+        ))}
+      </ol>
+      <p className="sub">Then, on parts of the route, as before: a network type's, an item type's or a leg's own model.</p>
+    </>
+  );
 }

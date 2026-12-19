@@ -219,7 +219,7 @@ export function slotGives(slots: Map<string, ModelSlot>, slot: ModelSlot | undef
 // like I have to reset every event"): a name a model reads now that its slot doesn't set (a new input, or a
 // formula that reads another value) is fed by a model in `pool` giving that name, as choosing the model
 // would have done. A name set to be found on the way ({ name } alone) is left so; what's set stays.
-function mendSetup(items: Item[], top: ModelSlot, pool: Model[]): ModelSlot {
+export function mendSetup(items: Item[], top: ModelSlot, pool: Model[]): ModelSlot {
   const byModel = new Map<string, string>(); // model key → its first slot's id
   for (const s of slotsIn(top).values()) if (!byModel.has(s.model)) byModel.set(s.model, s.id);
   let ids = slotsIn(top).size + 1;

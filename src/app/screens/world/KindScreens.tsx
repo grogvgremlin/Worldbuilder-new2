@@ -2,6 +2,8 @@
 // configuration in the app"). Design: design/world-structure.md §2 (kinds are world content; their
 // fields are offered, not exclusive; several kinds per thing), §3 (each link kind declared once:
 // direction, hierarchy, what it expects at each end; the app warns, never blocks).
+import { ModelsFold } from "./named-models";
+import { travellerModels } from "../../../world/traveller-models";
 import { groupsOfKind, kindGroupsOf } from "../../../world/kind-groups";
 import { setGroupsOf } from "../../../world/board-groups";
 import { MultiPick } from "./multi-pick";
@@ -194,6 +196,10 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
       {!isDraft && <FeaturesSection data={data} nav={nav} holder={kind} editing={editing} save={save} card="thing-kind" />}
       {!isDraft && <TakesFold data={data} kind={kind} change={change} editing={editing} />}
       {!isDraft && <TemplateNetworksFold data={data} kind={kind} change={change} editing={editing} />}
+      {/* The models its items bring when they move (owner, 15 Dec: race is a kind). */}
+      {!isDraft && <ModelsFold data={data} world={kind.world} card="thing-kind" holder={kind} editing={editing} change={(next) => change({ models: next.models })} roles={["during", "afterwards"]}
+        about="The models its items bring when they move (a race's weariness, say): on any event one of them moves in, each is used for its variable over the event's package and template (the event's own choice still wins: World → Settings sets the order). An item's own win; then this template's, then those it's a flavour of."
+        inherited={kind.flavourOf ? travellerModels(data.items, kind.flavourOf) : []} />}
       <CardFold card="thing-kind" id="items" title={`Items from this template (${used.length})`}>
       <p className="sub">{folds.controls}</p>
       {/* Split: this kind itself, then each flavour (any depth), each folding (owner, 26 Nov). */}

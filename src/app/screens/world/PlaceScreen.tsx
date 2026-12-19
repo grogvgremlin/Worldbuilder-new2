@@ -5,6 +5,8 @@
 // card-sections.tsx (owner, 30 Nov).
 // The form is worked out from the place's kinds (one definition drives every surface,
 // authoring-v2 §5.2); it will join the shared form when Lists' editor brings one.
+import { ModelsFold } from "./named-models";
+import { travellerModels } from "../../../world/traveller-models";
 import { keepSpansAt } from "../../../world/spans";
 import { knownFields } from "../../../world/field-lists";
 import { ChildCards } from "./child-cards";
@@ -104,6 +106,10 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
       {/* Its own section, out of the wiki (owner, 12 Dec: "these are mainly world interaction fields rather
           than static"). */}
       <Fields data={data} nav={nav} thing={thing} editing={editing} change={change} />
+      {/* The models it brings when it moves (owner, 15 Dec), over its templates'. */}
+      {!isDraft && <ModelsFold data={data} world={world} card="item" holder={thing} editing={editing} change={(next) => change({ models: next.models })} roles={["during", "afterwards"]}
+        about="The models it brings when it moves: on any event it's what moves in, each is used for its variable over the event's package and template (the event's own choice still wins: World → Settings sets the order). Its own win over its templates'."
+        inherited={travellerModels(data.items.map((i) => (i.key === thing.key && i.kind === "thing" ? { ...i, models: undefined } : i)), thing.key)} />}
 
       {/* The owner's layout (26 Nov mock-up): two folding groups, each section folding inside. */}
       <CardFold card="item" id="wiki" title="Wiki entry" big>

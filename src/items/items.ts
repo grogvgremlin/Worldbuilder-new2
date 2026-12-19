@@ -509,6 +509,9 @@ export const Sandbox = z.strictObject({
     tick: z.string().optional(),
     // What a plain number on a feature does (owner, 13 Dec): adds (absent), or sets the value. modifiers.ts.
     plainNumber: z.enum(["add", "replace"]).optional(),
+    // Where the traveller's models sit (owner, 15 Dec): under the event's own choice (absent), or over it.
+    // traveller-models.ts.
+    travellerOrder: z.enum(["below-event", "above-event"]).optional(),
   }).optional(),
   // Where boxes were dragged in the Diagram (owner, 25 Nov: arrange by hand), per tree and per
   // direction. A box with no position here is laid out automatically. Only how it's drawn.
@@ -593,6 +596,13 @@ export type Roster = z.infer<typeof Roster>;
 
 // How a whilst-here change to a running total is undone on leaving (owner, 15 Dec).
 const UNWIND = z.enum(["left", "given"]);
+
+// Models named for a variable (owner, 15 Dec: build log "the traveller's models, and models on features"):
+// on an item or template, the models it brings when it moves; on a feature, those used whilst inside it.
+// Model keys, each giving one variable (the first for a variable wins). `during`: while the event runs;
+// `afterwards`: back to its baseline once it's over (kept, not used yet: it waits for the timeline). A
+// feature carries during models only. traveller-models.ts.
+const NamedModels = z.strictObject({ during: z.array(z.string()).optional(), afterwards: z.array(z.string()).optional() });
 
 // A kind of thing: what a thing of this kind is expected to have. Offered, never enforced (§2).
 export const KindField = z.strictObject({
@@ -687,6 +697,8 @@ export const ThingKind = z.strictObject({
   // option in the network settings of 'treat nodes with size like this network type' … with the override at
   // the node level"); a flavour reads its parent's. crossings.ts.
   crossedAs: z.string().optional(),
+  // The models it brings when it moves (owner, 15 Dec: race is a kind): its items' unless they name their own.
+  models: NamedModels.optional(),
 });
 export type ThingKind = z.infer<typeof ThingKind>;
 
@@ -935,6 +947,8 @@ export const Thing = z.strictObject({
   stubFeatures: z.array(z.string()).optional(),
   kindNames: z.array(z.strictObject({ kind: z.string(), name: z.string() })).optional(), // a template shown by another of its names here
   presets: z.array(z.strictObject({ kind: z.string(), preset: z.string() })).optional(), // the preset picked on a template (owner, 10 Dec)
+  // The models it brings when it moves, over its templates' (owner, 15 Dec). traveller-models.ts.
+  models: NamedModels.optional(),
 });
 export type Thing = z.infer<typeof Thing>;
 

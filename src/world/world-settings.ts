@@ -20,14 +20,17 @@ import type { PlainNumber } from "./modifiers";
 export type WorldVariable = { name: string; value: string; about?: string };
 // `plainNumber`: what a plain number on a feature does to a value of the same name (owner, 13 Dec: "A plain
 // number takes the default set in World → Settings (add, as now)"): adds, or sets it (modifiers.ts).
-export type WorldSettings = { variables: WorldVariable[]; slice: string; sliceBy: "time" | "distance"; giveUp: string; speeds: string[]; steps: string[]; tick: string; plainNumber: PlainNumber };
+// `travellerOrder` (owner, 15 Dec: "show that in the settings and allow it to be rearranged so that traveller
+// can come above event"): where the traveller's models sit, under the event's own choice (absent) or over it.
+export type TravellerOrder = "below-event" | "above-event";
+export type WorldSettings = { variables: WorldVariable[]; slice: string; sliceBy: "time" | "distance"; giveUp: string; speeds: string[]; steps: string[]; tick: string; plainNumber: PlainNumber; travellerOrder: TravellerOrder };
 
 // The starting set (cap and floor, the owner's examples; more to be agreed).
 export const STARTING_VARIABLES: WorldVariable[] = [
   { name: "floor", value: "0", about: "a lowest value: max(floor, …) keeps a formula from going under it" },
   { name: "cap", value: "100", about: "a highest value: min(cap, …) keeps a formula from going over it" },
 ];
-export const STARTING_SETTINGS: WorldSettings = { variables: STARTING_VARIABLES, slice: "1/256", sliceBy: "time", giveUp: "10000", speeds: ["0.5", "1.5", "2", "4", "8"], steps: ["1", "2", "5", "10"], tick: "1", plainNumber: "add" };
+export const STARTING_SETTINGS: WorldSettings = { variables: STARTING_VARIABLES, slice: "1/256", sliceBy: "time", giveUp: "10000", speeds: ["0.5", "1.5", "2", "4", "8"], steps: ["1", "2", "5", "10"], tick: "1", plainNumber: "add", travellerOrder: "below-event" };
 
 function sandboxOf(items: Item[], world: string): Sandbox | undefined {
   return items.find((i): i is Sandbox => i.kind === "sandbox" && i.key === world);
@@ -45,6 +48,7 @@ export function worldSettings(items: Item[], world: string): WorldSettings {
     steps: own?.steps ?? [...STARTING_SETTINGS.steps],
     tick: own?.tick ?? STARTING_SETTINGS.tick,
     plainNumber: own?.plainNumber ?? STARTING_SETTINGS.plainNumber,
+    travellerOrder: own?.travellerOrder ?? STARTING_SETTINGS.travellerOrder,
   };
 }
 

@@ -207,6 +207,8 @@ function readPreset(y: Record<string, any>): GamePreset {
     house: list(y["house"]),
     composition: list(y["composition"]),
     settings: y["settings"] ?? undefined,
+    "faq option": y["faq option"] === "none" || y["faq option"] === "latest" ? y["faq option"] : undefined,
+    "rules as of": y["rules as of"] === undefined ? undefined : String(y["rules as of"]),
   });
 }
 

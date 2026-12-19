@@ -1,8 +1,8 @@
 // Pick-up as a sandbox; presets; FAQs with their book; clashes on upload; backup.
 import { describe, expect, it } from "vitest";
 import { join } from "node:path";
-import type { Context, Equipment, Game, Item, Package, Unit } from "../src/items/items";
-import { copyContext, fromPreset, readContext, switchOn } from "../src/context/context";
+import type { Context, Equipment, Game, Item, Package, Source, Unit } from "../src/items/items";
+import { chooseFaq, copyContext, fromPreset, offered, readContext, switchOn } from "../src/context/context";
 import { planUpload } from "../src/library/library";
 import { AppData } from "../src/app/app-data";
 import { MemoryStore } from "../src/store/store";
@@ -36,19 +36,55 @@ describe("presets", () => {
   });
 });
 
-describe("FAQs", () => {
-  it("a book brings its latest FAQ", () => {
-    const faqs = [pkg("tow.empire-faq-1-1", { layer: "faq", corrects: "tow.the-empire", version: "1.1" }), pkg("tow.empire-faq-1-10", { layer: "faq", corrects: "tow.the-empire", version: "1.10" }), pkg("tow.empire-faq-1-2", { layer: "faq", corrects: "tow.the-empire", version: "1.2" })];
-    const all: Item[] = [...items, ...faqs];
-    const { context } = fromPreset("x", tow, null, all);
-    const on = switchOn(context, "tow.the-empire", all);
-    expect(on.faqs).toEqual([{ package: "tow.empire-faq-1-10", on: true }]);
+describe("FAQs: an option, latest by default (owner, 19 Dec)", () => {
+  // Three FAQs for the Empire, each with its bibliography entry's date; one for Forces of Fantasy.
+  const dated = (p: Package, published: string): Item[] => [p, { key: `tow.source.${p.key}`, kind: "source", name: p.name, homePackage: p.key, published } as Source];
+  const faqs: Item[] = [
+    ...dated(pkg("tow.empire-faq-1-1", { layer: "faq", corrects: "tow.the-empire", version: "1.1" }), "2024-07-23"),
+    ...dated(pkg("tow.empire-faq-1-10", { layer: "faq", corrects: "tow.the-empire", version: "1.10" }), "2026-06-05"),
+    ...dated(pkg("tow.empire-faq-1-2", { layer: "faq", corrects: "tow.the-empire", version: "1.2" }), "2024-12-19"),
+    ...dated(pkg("tow.fof-faq", { layer: "faq", corrects: "tow.forces-of-fantasy", version: "1.5.3" }), "2026-06-05"),
+  ];
+  const all: Item[] = [...items, ...faqs];
+  const empireOn = switchOn(fromPreset("x", tow, null, all).context, "tow.the-empire", all);
+  const faqsIn = (c: Context) => readContext(c, all).packages.filter((p) => p.on && p.key.includes("faq")).map((p) => p.key).sort();
+
+  it("switching a book on brings nothing else; the option gives each book its latest FAQ, an army's book's too", () => {
+    expect(empireOn.faqs).toEqual([]);
+    expect(faqsIn(empireOn)).toEqual(["tow.empire-faq-1-10", "tow.fof-faq"]);
+    const latest = readContext(empireOn, all).packages.find((p) => p.key === "tow.empire-faq-1-10")!;
+    expect(latest).toMatchObject({ how: "faq option", neededBy: ["The Empire of Man"] });
   });
-  it("an army brings its book's FAQ (the Forces of Fantasy FAQ corrects the armies in it)", () => {
-    const faq = pkg("tow.fof-faq", { layer: "faq", corrects: "tow.forces-of-fantasy", version: "1.5.3" });
-    const all: Item[] = [...items, faq];
-    const { context } = fromPreset("x", tow, null, all);
-    expect(switchOn(context, "tow.the-empire", all).faqs).toEqual([{ package: "tow.fof-faq", on: true }]);
+
+  it("gives none when the option says none", () => {
+    expect(faqsIn({ ...empireOn, faqOption: "none" })).toEqual([]);
+  });
+
+  it("lets a book have a version chosen by hand, or none, or go back to the option", () => {
+    const v12 = chooseFaq(empireOn, "tow.the-empire", "tow.empire-faq-1-2", all);
+    expect(faqsIn(v12)).toEqual(["tow.empire-faq-1-2", "tow.fof-faq"]);
+    const none = chooseFaq(v12, "tow.the-empire", "none", all);
+    expect(faqsIn(none)).toEqual(["tow.fof-faq"]);
+    expect(faqsIn(chooseFaq(none, "tow.the-empire", "option", all))).toEqual(["tow.empire-faq-1-10", "tow.fof-faq"]);
+  });
+
+  it("gives the rules as of a date: the latest FAQ published by then, for every book or for one", () => {
+    expect(faqsIn({ ...empireOn, rulesAsOf: "2025-08-02" })).toEqual(["tow.empire-faq-1-2"]);
+    expect(faqsIn({ ...empireOn, rulesAsOf: "2024-01-01" })).toEqual([]);
+    expect(faqsIn({ ...empireOn, rulesAsOfByBook: { "tow.the-empire": "2024-08-01" } })).toEqual(["tow.empire-faq-1-1", "tow.fof-faq"]);
+  });
+
+  it("doesn't offer a book published after the date, and warns of one already on", () => {
+    const later = dated(pkg("tow.later-book", { layer: "book", name: "Later Book" }), "2026-01-01");
+    const withLater: Item[] = [...all, ...later];
+    const asOf = { ...fromPreset("x", tow, null, withLater).context, rulesAsOf: "2025-08-02" };
+    expect([...offered(asOf, withLater).values()].flat().map((p) => p.key)).not.toContain("tow.later-book");
+    expect(readContext(switchOn(asOf, "tow.later-book", withLater), withLater).warnings).toContain("Later Book was published after 2025-08-02 (rules as of 2025-08-02)");
+  });
+
+  it("a preset can say the option and the date", () => {
+    const { context } = fromPreset("x", tow, { name: "Aug 25", "faq option": "latest", "rules as of": "2025-08-02" }, all);
+    expect(context).toMatchObject({ faqOption: "latest", rulesAsOf: "2025-08-02" });
   });
 });
 

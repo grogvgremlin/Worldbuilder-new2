@@ -194,6 +194,8 @@ export const GamePreset = z.strictObject({
   house: z.array(z.string()).optional(),
   composition: z.array(z.string()).optional(),
   settings: z.record(z.string(), z.string()).optional(),
+  "faq option": z.enum(["latest", "none"]).optional(), // as a set-up's (latest unless said)
+  "rules as of": z.string().optional(), // a date: published rules as of then
 });
 export type GamePreset = z.infer<typeof GamePreset>;
 
@@ -635,6 +637,13 @@ export const Context = z.strictObject({
   composition: z.array(ContextPackage), // composition sets: Standard, Grand Melee, a tournament pack …
   settings: z.record(z.string(), z.string()).optional(), // this game's own values: setting name -> value
   off: z.array(z.string()).optional(), // single cards switched off here though their package is on (a patch, a rule …)
+  // FAQs come from an option, not from switching a book on (owner, 19 Dec): "latest" (the default) gives
+  // each book on its latest FAQ; "none" gives none. An FAQ listed in `faqs` (on or off) is that book's own choice.
+  faqOption: z.enum(["latest", "none"]).optional(),
+  // Published rules as of a date (2025-08-02): the latest FAQ published by then; books published later
+  // are not offered. For every book, and for a book on its own (book's package key -> date).
+  rulesAsOf: z.string().optional(),
+  rulesAsOfByBook: z.record(z.string(), z.string()).optional(),
 });
 export type Context = z.infer<typeof Context>;
 

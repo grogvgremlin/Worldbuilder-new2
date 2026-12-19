@@ -1,11 +1,11 @@
-// A context in Pick-up, in the order you set one up (owner, 22 Nov): the game; its books, FAQs (a
-// book brings its latest FAQ) and house rules; settings, folded — Basic (composition) and Advanced
+// A context in Pick-up, in the order you set one up (owner, 22 Nov): the game; its books, FAQs (an
+// option, latest by default, and a choice per book; rules as of a date: owner, 19 Dec) and house rules; settings, folded — Basic (composition) and Advanced
 // (the game's settings); then start a list, and the lists already in it. Under each package, its
 // patches, each switched on or off on its own (owner, 23 Nov).
 import { useState } from "react";
 import type { ArmyList, Context, Item, Package, Patch, Roster } from "../../../items/items";
 import { patchesInPlay } from "../../../rules/patches";
-import { chooseComposition, copyContext, dependentsOn, switchOffWithDependents, groupFor, moveInContext, offered, readContext, removeFromContext, switchOff, switchOn, type Group, type PackageInContext } from "../../../context/context";
+import { asOfFor, chooseComposition, chooseFaq, copyContext, faqsFor, latestFaq, dependentsOn, switchOffWithDependents, groupFor, moveInContext, offered, readContext, removeFromContext, switchOff, switchOn, type Group, type PackageInContext } from "../../../context/context";
 import { isCompositionSet } from "../../../library/package-types";
 import { armyListsIn, newRoster, viewRoster } from "../../../lists/roster";
 import type { AppData } from "../../app-data";
@@ -14,6 +14,7 @@ import { SwipeRow } from "../../swipe";
 import { NumberBox } from "../../number-box";
 import { SettingsPanel } from "./SettingsPanel";
 import { presetFromContext, withPreset } from "../../../context/game-config";
+import { publishedOf } from "../../../library/bibliography";
 
 export function PickupGameScreen({ data, nav, contextKey }: { data: AppData; nav: Nav; contextKey: string }) {
   const [, setChanged] = useState(0);
@@ -130,7 +131,7 @@ export function PickupGameScreen({ data, nav, contextKey }: { data: AppData; nav
       </p>
 
       {section("books", "Books")}
-      {section("faqs", "FAQs")}
+      <FaqSection context={context} items={data.items} view={view} save={save} patchesOf={(pkg) => patchesOf(pkg)} />
       {section("house", "House rules")}
       <details className="list-settings">
         <summary>Applied order</summary>
@@ -138,7 +139,7 @@ export function PickupGameScreen({ data, nav, contextKey }: { data: AppData; nav
         <ol className="applied">
           {view.packages.filter((p) => p.on && !(byKey.get(p.key) as Package | undefined)?.stubsFor).map((p) => (
             <li key={p.key}>
-              {p.name} <span className="sub">{p.how === "core" ? "core" : p.how === "needed" ? `needed by ${p.neededBy.join(", ")}` : groupOf(p)}</span>
+              {p.name} <span className="sub">{p.how === "core" ? "core" : p.how === "needed" ? `needed by ${p.neededBy.join(", ")}` : p.how === "faq option" ? `latest FAQ for ${p.neededBy.join(", ")}` : groupOf(p)}</span>
             </li>
           ))}
         </ol>
@@ -228,6 +229,74 @@ export function PickupGameScreen({ data, nav, contextKey }: { data: AppData; nav
       </div>
     </section>
   );
+}
+
+// FAQs (owner, 19 Dec): an option for the set-up (latest for each book, or none) and the rules as of a
+// date; then each book on that has FAQs, with its own choice: the option's, a version, or none.
+function FaqSection({ context, items, view, save, patchesOf }: { context: Context; items: Item[]; view: ReturnType<typeof readContext>; save: (c: Context) => void; patchesOf: (pkg: Package | undefined) => React.ReactNode }) {
+  const byKey = new Map(items.map((i) => [i.key, i]));
+  const books: Package[] = [];
+  for (const p of view.packages.filter((x) => x.on)) {
+    const pkg = byKey.get(p.key);
+    if (pkg?.kind !== "package" || pkg.layer === "faq") continue;
+    for (const key of [pkg.key, pkg.partOf]) {
+      const book = key ? byKey.get(key) : undefined;
+      if (book?.kind === "package" && !books.includes(book) && faqsFor(book.key, items).length) books.push(book);
+    }
+  }
+  const choiceFor = (book: Package) => {
+    const listed = context.faqs.find((f) => (byKey.get(f.package) as Package | undefined)?.corrects === book.key);
+    return !listed ? "option" : listed.on ? listed.package : "none";
+  };
+  const inPlay = (book: Package) => faqsFor(book.key, items).find((f) => view.on.has(f.key));
+  const label = (f: Package) => `v${f.version ?? "?"}${publishedOf(f, items) ? ` (${publishedOf(f, items)})` : ""}`;
+  return (
+    <div>
+      <h2>FAQs</h2>
+      <div className="field block settings">
+        <span className="label">FAQs and errata</span>
+        <select value={context.faqOption ?? "latest"} onChange={(e) => save({ ...context, faqOption: e.target.value as "latest" | "none" })}>
+          <option value="latest">Latest for each book</option>
+          <option value="none">None</option>
+        </select>
+      </div>
+      <div className="field block settings">
+        <span className="label">Published rules as of</span>
+        <input type="date" value={context.rulesAsOf ?? ""} onChange={(e) => save({ ...context, rulesAsOf: e.target.value || undefined })} />
+      </div>
+      <ul className="plain rules-on">
+        {books.map((book) => {
+          const faq = inPlay(book);
+          const latest = latestFaq(book, context, items);
+          return (
+            <li key={book.key}>
+              <div className="field block settings">
+                <span className="label">{book.name}</span>
+                <select value={choiceFor(book)} onChange={(e) => save(chooseFaq(context, book.key, e.target.value, items))}>
+                  <option value="option">{context.faqOption === "none" ? "None (the option)" : latest ? `Latest: ${label(latest)}` : `Latest: none published${asOfFor(context, book) ? ` by ${asOfFor(context, book)}` : ""}`}</option>
+                  {faqsFor(book.key, items).map((f) => <option key={f.key} value={f.key}>{label(f)}</option>)}
+                  <option value="none">None</option>
+                </select>
+              </div>
+              <div className="field block settings">
+                <span className="label sub">{book.name}: rules as of</span>
+                <input type="date" value={context.rulesAsOfByBook?.[book.key] ?? ""} onChange={(e) => save({ ...context, rulesAsOfByBook: withDate(context.rulesAsOfByBook, book.key, e.target.value) })} />
+              </div>
+              {faq && patchesOf(faq)}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+// A book's own "rules as of" date set, or taken away when blank.
+function withDate(dates: Record<string, string> | undefined, bookKey: string, date: string): Record<string, string> | undefined {
+  const next = { ...(dates ?? {}) };
+  if (date) next[bookKey] = date;
+  else delete next[bookKey];
+  return Object.keys(next).length ? next : undefined;
 }
 
 // "(corrects Forces of Fantasy, 1.2)" for an FAQ; "(part of Forces of Fantasy)" for an army book.

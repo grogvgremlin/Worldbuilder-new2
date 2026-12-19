@@ -39,6 +39,18 @@ export function hasTag(source: Source, tag: string): boolean {
   return tag === "" || (source.tags ?? []).some((t) => t.toLowerCase() === tag.toLowerCase());
 }
 
+// A package's publication date, from its own bibliography entry ("2025-06-19", or a year), or nothing.
+export function publishedOf(pkg: Package, items: Item[]): string | undefined {
+  return items.find((i): i is Source => i.kind === "source" && i.homePackage === pkg.key && i.name === pkg.name)?.published;
+}
+
+// Was something published by this date? A year alone counts as its first day; no date to go by: yes.
+export function publishedBy(published: string | undefined, asOf: string | undefined): boolean {
+  if (!published || !asOf) return true;
+  const start = /^\d{4}$/.test(published) ? `${published}-01-01` : published;
+  return start <= asOf;
+}
+
 // Entries oldest first (undated last), then by name.
 export function byDate(a: Source, b: Source): number {
   const da = a.published ?? "9999";

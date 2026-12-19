@@ -7,7 +7,8 @@
 import type { Context, Game, GamePreset, GameSetting, Item, Package } from "../items/items";
 import { isCompositionSet } from "../library/package-types";
 
-// A preset from a set-up as it stands: its books, FAQs, house rules, composition and settings, by name.
+// A preset from a set-up as it stands: its books, FAQs chosen by hand, house rules, composition,
+// settings, FAQ option and "rules as of" date, by name.
 export function presetFromContext(context: Context, items: Item[], name: string): GamePreset {
   const nameOf = (key: string) => items.find((i) => i.key === key)?.name ?? key;
   const on = (list: { package: string; on: boolean }[]) => list.filter((p) => p.on).map((p) => nameOf(p.package));
@@ -17,6 +18,8 @@ export function presetFromContext(context: Context, items: Item[], name: string)
   if (context.house.some((p) => p.on)) preset.house = on(context.house);
   preset.composition = on(context.composition);
   if (context.settings && Object.keys(context.settings).length) preset.settings = { ...context.settings };
+  if (context.faqOption) preset["faq option"] = context.faqOption;
+  if (context.rulesAsOf) preset["rules as of"] = context.rulesAsOf;
   return preset;
 }
 

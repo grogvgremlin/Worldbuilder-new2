@@ -44,6 +44,24 @@ describe("FAQs", () => {
     const on = switchOn(context, "tow.the-empire", all);
     expect(on.faqs).toEqual([{ package: "tow.empire-faq-1-10", on: true }]);
   });
+  it("an army brings its book's FAQ (the Forces of Fantasy FAQ corrects the armies in it)", () => {
+    const faq = pkg("tow.fof-faq", { layer: "faq", corrects: "tow.forces-of-fantasy", version: "1.5.3" });
+    const all: Item[] = [...items, faq];
+    const { context } = fromPreset("x", tow, null, all);
+    expect(switchOn(context, "tow.the-empire", all).faqs).toEqual([{ package: "tow.fof-faq", on: true }]);
+  });
+});
+
+describe("the core", () => {
+  it("needs only what it states: a name in it that a book defines doesn't draw that book in", () => {
+    const rulebook = items.find((i): i is Package => i.key === "tow.rulebook")!;
+    const empireUnit = items.find((i): i is Unit => i.kind === "unit" && i.homePackage === "tow.the-empire")!;
+    // A rulebook rule naming an Empire unit's key (as the app's Bretonnian horse names Bred for Barding).
+    const naming = { key: "tow.equipment.test-kit", kind: "equipment", name: "Test Kit", homePackage: "tow.rulebook", type: "hand weapon", countsAs: [{ name: empireUnit.name, item: empireUnit.key }], aliases: [], stats: {}, rules: [] } as Equipment;
+    const all: Item[] = [...items.filter((i) => i !== rulebook), { ...rulebook, members: [...rulebook.members, naming.key] }, naming];
+    const { context } = fromPreset("x", tow, null, all);
+    expect(readContext(context, all).on.has("tow.the-empire")).toBe(false);
+  });
 });
 
 describe("clashes on upload", () => {

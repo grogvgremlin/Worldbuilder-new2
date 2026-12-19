@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { join } from "node:path";
 import { loadFolder, saveFolder, cellDifferences } from "./helpers";
-import { importFolder } from "../src/library/upload";
+import { importFolder } from "./helpers";
 import { planUpload } from "../src/library/library";
 import { readFullYaml, writeFullYaml } from "../src/packages/full-yaml";
 import { foundNeeds } from "../src/packages/resolve";

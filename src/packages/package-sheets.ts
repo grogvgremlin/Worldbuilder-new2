@@ -12,6 +12,7 @@ export const TABS = [
   { id: "bibliography", file: "bibliography.csv", title: "Bibliography", columns: COLUMNS.bibliography },
   { id: "settings", file: "settings.csv", title: "Settings", columns: COLUMNS.settings },
   { id: "races", file: "races.csv", title: "Races", columns: COLUMNS.races },
+  { id: "troop types", file: "troop-types.csv", title: "Troop Types", columns: COLUMNS.troopTypes },
   { id: "common links", file: "common-links.csv", title: "Common Links", columns: COLUMNS.commonLinks },
   { id: "rules", file: "rules.csv", title: "Rules", columns: COLUMNS.rules },
   { id: "equipment", file: "equipment.csv", title: "Equipment", columns: COLUMNS.equipment },

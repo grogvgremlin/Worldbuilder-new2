@@ -31,7 +31,7 @@ export class NameIndex {
       if (item.kind === "special-rule") this.add("special-rule", item.name, item);
       if (item.kind === "spell") this.add("spell", item.name, item);
       if (item.kind === "lore") this.add("lore", item.name, item);
-      if (item.kind === "slot-kind") this.add("slot-kind", item.code, item);
+      if (item.kind === "slot-kind" && item.code) this.add("slot-kind", item.code, item); // a role has no code
     }
   }
 

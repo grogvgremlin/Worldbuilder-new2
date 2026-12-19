@@ -163,6 +163,9 @@ const common = {
   status: z.enum(["entered", "stub"]).optional(), // stub: named somewhere, not entered yet
   reference: Reference.optional(),
   notes: z.string().optional(),
+  // Cells of the upload's columns the app doesn't read (the book's words in army-building.csv, a
+  // command row's Kind and Text, a column the owner added), by column: written back on download.
+  otherColumns: z.record(z.string(), z.string()).optional(),
 };
 
 // A setting the game offers: changed for a game or a list without code (owner, 22 Nov).
@@ -199,6 +202,7 @@ export const Game = z.strictObject({
   ...common,
   kind: z.literal("game"),
   shortName: z.string(),
+  publisher: z.string().optional(),
   statlines: z.strictObject({
     model: z.array(z.string()),
     extra: z.record(z.string(), z.record(z.string(), z.union([z.string(), z.number()]))).optional(),
@@ -268,6 +272,8 @@ export const Package = z.strictObject({
   section: z.string().optional(), // a heading it's shown under in the Library ("App specific")
   version: z.string().optional(), // an FAQ's version ("1.2"): the latest is switched on with its book
   bookId: z.string().optional(), // the id its book.yaml gives (tow-forces-of-fantasy): how other books name it
+  bookKind: z.string().optional(), // its book.yaml kind: rulebook, app, army book, supplement, journal, faq, house rules, campaign (an army: absent)
+  setIn: z.string().optional(), // a composition set: the book (package key) whose army-building.csv holds its rows
 });
 export type Package = z.infer<typeof Package>;
 
@@ -415,7 +421,21 @@ export const Lore = z.strictObject({
 });
 export type Lore = z.infer<typeof Lore>;
 
-// A kind of command slot: champion, standard bearer …
+// A troop type, as the rulebook's table gives it (troop-types.csv). `rules` as printed.
+export const TroopType = z.strictObject({
+  ...common,
+  kind: z.literal("troop-type"),
+  alsoCalled: z.array(z.string()), // the name units are given: War Machines -> War Machine
+  category: z.string().optional(), // Infantry, Cavalry …
+  modelsPerRank: z.string().optional(),
+  maximumRankBonus: z.string().optional(),
+  unitStrengthPerModel: z.string().optional(),
+  rules: z.string().optional(),
+});
+export type TroopType = z.infer<typeof TroopType>;
+
+// A kind of command slot: champion, standard bearer … A role (General) is one with no code: no
+// army's Slots name it.
 export const SlotKind = z.strictObject({
   ...common,
   kind: z.literal("slot-kind"),
@@ -1352,6 +1372,6 @@ export type EventTemplate = z.infer<typeof EventTemplate>;
 
 export const WORLD_KINDS = ["thing-kind", "link-kind", "feature", "thing", "link", "model", "event", "event-template", "field-package"] as const;
 
-export const Item = z.discriminatedUnion("kind", [Game, Package, RaceProfile, Unit, Equipment, MagicItem, SpecialRule, Spell, Lore, SlotKind, ArmyList, CompositionRule, Patch, Source, SettingValue, Sandbox, Context, Roster, ThingKind, LinkKind, Feature, Thing, Link, Model, WorldEvent, EventTemplate, FieldPackage]);
+export const Item = z.discriminatedUnion("kind", [Game, Package, RaceProfile, Unit, Equipment, MagicItem, SpecialRule, Spell, Lore, SlotKind, TroopType, ArmyList, CompositionRule, Patch, Source, SettingValue, Sandbox, Context, Roster, ThingKind, LinkKind, Feature, Thing, Link, Model, WorldEvent, EventTemplate, FieldPackage]);
 export type Item = z.infer<typeof Item>;
 export type ItemKind = Item["kind"];

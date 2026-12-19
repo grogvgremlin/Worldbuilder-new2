@@ -1,6 +1,6 @@
 // A package: what it holds (by tab), what it needs (found and stated), what needs it; downloads.
 import type { Package } from "../../items/items";
-import { downloadFullYaml, downloadPackageSheetYaml, downloadPackageWorkbook } from "../../library/upload";
+import { bookFiles, downloadBookFile, downloadBookYaml, downloadBookZip, downloadFullYaml } from "../../library/upload";
 import { foundNeeds } from "../../packages/resolve";
 import type { AppData } from "../app-data";
 import type { Nav } from "../App";
@@ -69,10 +69,15 @@ export function PackageScreen({ data, nav, packageKey }: { data: AppData; nav: N
       {!pkg.stubsFor && (
         <>
           <h2>Download</h2>
+          {/* The upload layout: what's downloaded uploads again as it is (Settings → Library). */}
+          <p className="hint">The book{pkg.partOf ? "" : " with its armies"}, as uploaded: a folder (.zip) or the same in one file (.yaml). One file on its own uploads back into this book.</p>
           <div className="buttons">
-            <button onClick={() => saveFile(downloadPackageWorkbook(data.items, pkg))}>Workbook (Excel, Google Sheets)</button>
-            <button onClick={() => saveFile(downloadPackageSheetYaml(data.items, pkg))}>Sheet YAML</button>
-            <button onClick={() => saveFile(downloadFullYaml([pkg, ...members], `${pkg.key}-stored.yaml`))}>Stored form (YAML)</button>
+            <button onClick={() => saveFile(downloadBookZip(data.items, pkg))}>Folder (.zip)</button>
+            <button onClick={() => saveFile(downloadBookYaml(data.items, pkg))}>One file (.yaml)</button>
+            {bookFiles(data.items, pkg).map((f) => (
+              <button key={f} onClick={() => saveFile(downloadBookFile(data.items, pkg, f))}>{f}</button>
+            ))}
+            <button onClick={() => saveFile(downloadFullYaml([pkg, ...members], `${pkg.key}-stored.yaml`))}>Stored form (backup YAML)</button>
           </div>
         </>
       )}

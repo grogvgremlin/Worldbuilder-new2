@@ -4,7 +4,7 @@
 //
 // Reading only reads cells: names are matched to items afterwards (resolve.ts).
 
-import type { ArmyList, CompositionRule, Equipment, Lore, MagicItem, RaceProfile, Spell, WeaponProfile, SettingValue, SlotKind, Source, SpecialRule, Stats, Unit, UnitRow } from "../items/items";
+import type { ArmyList, CompositionRule, Equipment, Lore, MagicItem, RaceProfile, Spell, WeaponProfile, SettingValue, SlotKind, Source, SpecialRule, Stats, TroopType, Unit, UnitRow } from "../items/items";
 import { itemKey } from "../items/keys";
 import type { Row } from "../sheets/csv";
 import { readOptions, writeOptions } from "../notation/options";
@@ -51,6 +51,7 @@ export const COLUMNS = {
   spells: ["Spell", "Type", "Casting Value", "Range", "Rules", "Rules 2", "Reference"],
   lores: ["Lore", "Spell", "Signature", "Group", "Rules 2", "Reference"],
   commonLinks: ["Link Key", "Name", "Equipment", "Alias", "Reference"],
+  troopTypes: ["Troop Type", "Also Called", "Category", "Models per Rank", "Maximum Rank Bonus", "Unit Strength per Model", "Rules", "Reference", "Notes"],
   armyEntry: [
     "Package", "SubPackage", "Rule Type", "Unit", "Key", "Type", "Link Key", "Name", "Tier", ...STATS,
     "Cost", "Equipment", "Min/Max", "Troop Type", "Base Size", "Slots", "Equipment Options", "Reference",
@@ -85,6 +86,20 @@ export function readStats(row: Row, ctx?: TabContext): Stats {
 // its own gets its columns; see columnsFor).
 export function writeStats(stats: Stats, row: Row): void {
   for (const s of new Set([...STATS, ...Object.keys(stats)])) row[s] = v.writeStat(stats[s]);
+}
+
+// The cells of columns a tab doesn't read (a column the owner added, the book's words the app doesn't
+// use), kept on the item so a download writes them back. Blank cells are left out.
+export function readOtherColumns(row: Row, known: readonly string[], ctx?: TabContext): Record<string, string> | undefined {
+  const skip = new Set([...known, ...(ctx?.stats ?? []), ...(ctx?.dimensions ?? []).map((d) => d.name)]);
+  const out: Record<string, string> = {};
+  for (const [column, cell] of Object.entries(row)) if (!skip.has(column) && (cell ?? "").trim() !== "") out[column] = cell.trim();
+  return Object.keys(out).length ? out : undefined;
+}
+
+export function writeOtherColumns(item: { otherColumns?: Record<string, string> }, row: Row): Row {
+  for (const [column, cell] of Object.entries(item.otherColumns ?? {})) if (!row[column]) row[column] = cell;
+  return row;
 }
 
 // Only fields that have a value: a blank cell is an absent field.
@@ -194,6 +209,7 @@ export function readEquipmentRows(allRows: Row[], ctx: TabContext): Equipment[] 
       reference: v.readReference(row["Reference"]),
       profileName: v.readText(row["Profile"]),
       otherProfiles: profiles.get(name),
+      otherColumns: readOtherColumns(row, COLUMNS.equipment, ctx),
     });
   });
 }
@@ -211,7 +227,7 @@ export function writeEquipmentRow(item: Equipment): Row {
   row["Cost"] = v.writeCost(item.cost);
   row["Reference"] = v.writeReference(item.reference);
   row["Profile"] = item.profileName ?? "";
-  return row;
+  return writeOtherColumns(item, row);
 }
 
 // --- Magic items ------------------------------------------------------------------------------
@@ -245,6 +261,7 @@ export function readMagicItemRows(allRows: Row[], ctx: TabContext): MagicItem[] 
       reference: v.readReference(row["Reference"]),
       profileName: v.readText(row["Profile"]),
       otherProfiles: profiles.get(name),
+      otherColumns: readOtherColumns(row, COLUMNS.magicItems, ctx),
     });
   });
 }
@@ -261,7 +278,7 @@ export function writeMagicItemRow(item: MagicItem): Row {
   row["Cost"] = v.writeCost(item.cost);
   row["Reference"] = v.writeReference(item.reference);
   row["Profile"] = item.profileName ?? "";
-  return row;
+  return writeOtherColumns(item, row);
 }
 
 // --- Weapon profiles (sweep F5) -----------------------------------------------------------------
@@ -315,18 +332,19 @@ export function readRuleRows(rows: Row[], ctx: TabContext): SpecialRule[] {
       ruleType: v.readText(row["Type"]),
       effectsAsWritten: v.readText(row["Rules"]),
       reference: v.readReference(row["Reference"]),
+      otherColumns: readOtherColumns(row, COLUMNS.rules, ctx),
     });
   });
 }
 
 export function writeRuleRow(item: SpecialRule): Row {
-  return {
+  return writeOtherColumns(item, {
     Rule: item.name,
     Type: item.ruleType ?? "",
     Rules: item.effectsAsWritten ?? "",
     "Rules 2": item.status === "stub" && item.text === undefined ? NOT_ENTERED : item.text ?? "",
     Reference: v.writeReference(item.reference),
-  };
+  });
 }
 
 // --- Common links (slot kinds) ----------------------------------------------------------------
@@ -336,7 +354,7 @@ export function readCommonLinkRows(rows: Row[], ctx: TabContext): SlotKind[] {
     const at = cellReader(ctx, i + 2);
     const code = row["Link Key"].trim();
     return compact<SlotKind>({
-      key: itemKey(ctx.game, "slot-kind", code),
+      key: itemKey(ctx.game, "slot-kind", code || row["Name"].trim()), // a role (General) has no code
       kind: "slot-kind",
       name: row["Name"].trim(),
       homePackage: ctx.packageKey,
@@ -344,18 +362,56 @@ export function readCommonLinkRows(rows: Row[], ctx: TabContext): SlotKind[] {
       equipment: at("Equipment", (p) => readTerms(row["Equipment"], p)),
       aliases: v.readNameList(row["Alias"]),
       reference: v.readReference(row["Reference"]),
+      otherColumns: readOtherColumns(row, COLUMNS.commonLinks, ctx),
     });
   });
 }
 
 export function writeCommonLinkRow(item: SlotKind): Row {
-  return {
+  return writeOtherColumns(item, {
     "Link Key": item.code,
     Name: item.name,
     Equipment: writeTerms(item.equipment),
     Alias: v.writeNameList(item.aliases),
     Reference: v.writeReference(item.reference),
-  };
+  });
+}
+
+// --- Troop types ------------------------------------------------------------------------------
+
+export function readTroopTypeRows(rows: Row[], ctx: TabContext): TroopType[] {
+  return rows.map((row) => {
+    const name = row["Troop Type"].trim();
+    return compact<TroopType>({
+      key: itemKey(ctx.game, "troop-type", name),
+      kind: "troop-type",
+      name,
+      homePackage: ctx.packageKey,
+      alsoCalled: v.readNameList(row["Also Called"]),
+      category: v.readText(row["Category"]),
+      modelsPerRank: v.readText(row["Models per Rank"]),
+      maximumRankBonus: v.readText(row["Maximum Rank Bonus"]),
+      unitStrengthPerModel: v.readText(row["Unit Strength per Model"]),
+      rules: v.readText(row["Rules"]),
+      reference: v.readReference(row["Reference"]),
+      notes: v.readText(row["Notes"]),
+      otherColumns: readOtherColumns(row, COLUMNS.troopTypes, ctx),
+    });
+  });
+}
+
+export function writeTroopTypeRow(item: TroopType): Row {
+  return writeOtherColumns(item, {
+    "Troop Type": item.name,
+    "Also Called": v.writeNameList(item.alsoCalled),
+    Category: item.category ?? "",
+    "Models per Rank": item.modelsPerRank ?? "",
+    "Maximum Rank Bonus": item.maximumRankBonus ?? "",
+    "Unit Strength per Model": item.unitStrengthPerModel ?? "",
+    Rules: item.rules ?? "",
+    Reference: v.writeReference(item.reference),
+    Notes: item.notes ?? "",
+  });
 }
 
 // --- Army Entry: units, an army list, composition rules -----------------------------------------
@@ -407,6 +463,7 @@ export function readArmyEntryRows(rows: Row[], ctx: TabContext, categories: stri
           limits: at("Unit Limit", (p) => readLimits(row["Unit Limit"], p)) ?? { limits: [] },
           reference: v.readReference(row["Reference"]),
           notes: v.readText(row["Notes"]),
+          otherColumns: readOtherColumns(row, COLUMNS.armyEntry, ctx),
         }),
       );
       return;
@@ -517,7 +574,7 @@ export function writeUnitRows(unit: Unit, category: string | undefined, columns:
 }
 
 export function writeCompositionRow(rule: CompositionRule, columns: PackageColumns): Row {
-  return {
+  return writeOtherColumns(rule, {
     ...columns,
     "Rule Type": "Composition",
     Type: "Composition",
@@ -526,7 +583,7 @@ export function writeCompositionRow(rule: CompositionRule, columns: PackageColum
     Reference: v.writeReference(rule.reference),
     "Unit Limit": writeLimits(rule.limits),
     Notes: rule.notes ?? "",
-  };
+  });
 }
 
 // A yes / no column: "yes" (or "y", "true", "x") is yes; blank is no.
@@ -551,12 +608,13 @@ export function readSpellRows(rows: Row[], ctx: TabContext): Spell[] {
       rules: at("Rules", (p) => readTerms(row["Rules"], p)),
       text: v.readText(row["Rules 2"]),
       reference: v.readReference(row["Reference"]),
+      otherColumns: readOtherColumns(row, COLUMNS.spells, ctx),
     });
   });
 }
 
 export function writeSpellRow(item: Spell): Row {
-  return {
+  return writeOtherColumns(item, {
     Spell: item.name,
     Type: item.spellType ?? "",
     "Casting Value": item.castingValue ?? "",
@@ -564,7 +622,7 @@ export function writeSpellRow(item: Spell): Row {
     Rules: writeTerms(item.rules),
     "Rules 2": item.text ?? "",
     Reference: v.writeReference(item.reference),
-  };
+  });
 }
 
 // One row per spell in a lore; rows sharing a Lore name are one lore, in order. A row with no Spell

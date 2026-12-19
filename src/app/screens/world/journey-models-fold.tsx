@@ -7,6 +7,7 @@
 // then the wait at places (a wait model, with its values). A journey from before (a list of models) shows
 // its tree as the list wired it; the first change saves the tree.
 // Engine: src/world/model-setup.ts. Build log "12 Dec 2026: World — a journey's models set up as a tree".
+import { TravellerModelsNote } from "./named-models";
 import { useState } from "react";
 import type { Item, Journey, Model, ModelSlot } from "../../../items/items";
 import type { AppData } from "../../app-data";
@@ -217,6 +218,7 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
           {differs_("values") && editing && <p className="sub">◆ set here: {(j.values ?? []).map((v) => `${v.input} ${v.value}`).join(", ")}. <button className="link" onClick={() => revert("values")}>Revert</button></p>}
         </Sub>
       )}
+      <TravellerModelsNote data={data} world={world} own={j} what={eff.what} />
       {(editing || missing.length > 0) && (
         <Locked editing={editing}>
           <div className="buttons">

@@ -18,6 +18,7 @@ import { kindLine, linkKindAsRead } from "./kinds";
 import { numberIn, numberOf, sittersOnStretch, sitsAsRange, sitsBeside, type Level } from "./positions";
 import { crossingsOf, withCrossings } from "./crossings";
 import { namesIn, plain, readBack, readFormula, workOut } from "./formula";
+import { withTravellerModels } from "./traveller-models";
 import { carriedFormulas, levelWiring, wiringFor, type CarriedPlan, type CarriedValues, type Wiring } from "./carried";
 import { amountName, neededWires, outputOf, variablesRead, variableWords, type Wire } from "./journey-models";
 import { levelLiveSetup, slotsIn, type SlotContext } from "./model-setup";
@@ -161,7 +162,10 @@ const LIMIT = 10000; // units: a section not done by then never ends (a rate of 
 export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
   // The set-up as its models and package are now (owner, 12 Dec: no resetting every event).
   // Every layer merged (event-layers.ts: its template and package, owner 12 Dec), the set-up as it is now.
+  const own = journey;
   journey = effectiveJourney(items, journey);
+  // The traveller's models (owner, 15 Dec): over the package and template, under the event's own choice.
+  journey = withTravellerModels(items, journey, own, journeyWorld(items, journey));
   // The places it crosses, read as connectors are (crossings.ts).
   items = withCrossings(items, journey);
   // The world's variables read as inputs of the models that read them (world-settings.ts).

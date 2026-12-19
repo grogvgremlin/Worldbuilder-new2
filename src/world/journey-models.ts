@@ -25,7 +25,7 @@ export const WAIT = "wait";
 const BUILT_IN = ["t", "length", "wait"];
 
 // The variable a model gives.
-function variableOf(model: Model): string | undefined {
+export function variableOf(model: Model): string | undefined {
   if (model.measure === "length" || model.measure === "places") return HOW_FAST;
   if (model.measure === "wait") return WAIT;
   if (model.measure === "carried") return model.carries?.trim() || undefined;

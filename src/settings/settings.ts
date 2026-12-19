@@ -9,6 +9,7 @@
 //   started(target / 1000)         a started thousand counts: 2,100 → 3
 //   nearest(target / 1000)         2,500 → 3, 2,400 → 2
 //   scale(target / 2000, down)     the range itself in proportion, each end rounded (down, up, nearest)
+//   add(target / 1000 - 2)         the most grows by that whole number (Combined Arms: +1 per full 1,000 above 2,000)
 // Inside the brackets: numbers, "target" (the points target), + − × / and brackets.
 //
 // Pure.
@@ -56,8 +57,16 @@ export type Range = { min: number | null; max: number | null };
 
 // Applies a scaling to a limit's range at a points target, or says why it can't.
 export function applyScaling(value: string, target: number, range: Range): Range | { error: string } {
-  const m = /^\s*(full|started|nearest|scale)\s*\((.*)\)\s*$/i.exec(value);
+  const m = /^\s*(full|started|nearest|scale|add)\s*\((.*)\)\s*$/i.exec(value);
   if (!m) return { error: `can't read “${value}” (e.g. full(target / 1000))` };
+  // add(…): the most grows by the whole number worked out, never below 0 ("these numbers increase by
+  // one for every full 1,000 points above 2,000": add(target / 1000 - 2)). The least stays.
+  if (m[1].toLowerCase() === "add") {
+    const x = evaluate(m[2], target);
+    if (typeof x !== "number") return x;
+    const n = Math.max(0, Math.floor(x + 1e-9));
+    return { min: range.min, max: range.max === null ? null : range.max + n };
+  }
   const [exprText, modeText] = splitLastComma(m[2]);
   const x = evaluate(exprText, target);
   if (typeof x !== "number") return x;

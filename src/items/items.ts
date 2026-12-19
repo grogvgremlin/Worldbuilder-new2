@@ -233,6 +233,23 @@ export const Game = z.strictObject({
     .optional(),
   // Equipment types whose stats change the bearer's line (Barding M -1); others (a weapon's S) don't.
   bearerTypes: z.array(z.string()).optional(), // absent: armour
+  // Units that accompany another unit (sweep G12; rulebook pp. 282-283: detachments). Each: the rule
+  // that lets a unit be attached, the rule its parent must have, how many per parent, the attached
+  // unit's least size, its most as a share of the parent's size (rounded down), and whether it may
+  // have command models. Read from game.yaml "attachments"; nothing about detachments is in code.
+  attachments: z
+    .array(
+      z.strictObject({
+        name: z.string(), // Detachment
+        rule: z.string(), // the attached unit has it: Detachment
+        parentRule: z.string(), // the parent has it: Regimental Unit
+        mostPerParent: z.number().int().optional(), // 2
+        leastSize: z.number().int().optional(), // 5
+        mostShareOfParent: z.number().optional(), // 0.5
+        command: z.boolean().optional(), // false: no command models
+      }),
+    )
+    .optional(),
 });
 export type Game = z.infer<typeof Game>;
 
@@ -250,6 +267,7 @@ export const Package = z.strictObject({
   stubsFor: z.string().optional(), // made by the app: stubs for names in this package that match nothing
   section: z.string().optional(), // a heading it's shown under in the Library ("App specific")
   version: z.string().optional(), // an FAQ's version ("1.2"): the latest is switched on with its book
+  bookId: z.string().optional(), // the id its book.yaml gives (tow-forces-of-fantasy): how other books name it
 });
 export type Package = z.infer<typeof Package>;
 
@@ -276,7 +294,7 @@ export const UnitRow = z.strictObject({
   cost: Cost.optional(),
   equipment: z.array(Term),
   size: Range.optional(),
-  troopType: z.strictObject({ type: z.string(), character: z.boolean() }).optional(),
+  troopType: z.strictObject({ type: z.string(), character: z.boolean(), named: z.boolean().optional() }).optional(), // named: "(Named Character)"
   baseSize: z
     .strictObject({ width: z.number().optional(), depth: z.number().optional(), unit: z.string().optional(), text: z.string().optional() })
     .optional(),
@@ -304,6 +322,17 @@ export const Unit = z.strictObject({
 export type Unit = z.infer<typeof Unit>;
 
 // A piece of equipment: mundane, magic, a weapon of a war machine.
+// A weapon's other profile (sweep F5): a brace of pistols in combat, a polearm used double-handed,
+// a stone thrower under the template's centre. The item's own fields are its first profile.
+export const WeaponProfile = z.strictObject({
+  name: z.string(), // Combat, Double-handed, Under the template's centre …
+  range: z.string().optional(),
+  strength: Stat.optional(),
+  armourPiercing: z.string().optional(),
+  rules: z.array(Term),
+});
+export type WeaponProfile = z.infer<typeof WeaponProfile>;
+
 export const Equipment = z.strictObject({
   ...common,
   kind: z.literal("equipment"),
@@ -317,6 +346,8 @@ export const Equipment = z.strictObject({
   rules: z.array(Term),
   text: z.string().optional(),
   cost: Cost.optional(),
+  profileName: z.string().optional(), // the first profile's name, where it has others (Ranged)
+  otherProfiles: z.array(WeaponProfile).optional(),
 });
 export type Equipment = z.infer<typeof Equipment>;
 
@@ -340,6 +371,8 @@ export const MagicItem = z.strictObject({
   rules: z.array(Term), // incl. Only(...) / MayBe(...): who may take it
   text: z.string().optional(),
   cost: Cost.optional(),
+  profileName: z.string().optional(),
+  otherProfiles: z.array(WeaponProfile).optional(),
 });
 export type MagicItem = z.infer<typeof MagicItem>;
 
@@ -396,8 +429,24 @@ export type SlotKind = z.infer<typeof SlotKind>;
 export const ArmyList = z.strictObject({
   ...common,
   kind: z.literal("army-list"),
-  entries: z.array(z.strictObject({ unit: z.string(), category: z.string() })),
+  // Its entries: a unit and the category it's taken in. A unit may be an entry more than once (Rangers
+  // as Rare, and 0–1 as Core), and may be any book's (an Army of Infamy drawing on its army book, or
+  // mercenaries from another army's list). An entry may have limits of its own ("0–1 as Core") and
+  // give rules to units taken through it (mercenaries gain Mercenaries).
+  entries: z.array(
+    z.strictObject({
+      unit: z.string(),
+      category: z.string(),
+      limits: Limits.optional(),
+      rules: z.array(Term).optional(),
+      reference: Reference.optional(),
+      notes: z.string().optional(),
+    }),
+  ),
   composition: z.array(z.string()), // composition-rule keys
+  // Adds its entries to another army list, named (sweep G21): a Regiment of Renown taken as
+  // mercenaries in the Dwarf and Empire lists; an FAQ adding a unit. Not offered as a list itself.
+  extends: z.string().optional(),
 });
 export type ArmyList = z.infer<typeof ArmyList>;
 
@@ -422,7 +471,7 @@ export type CompositionRule = z.infer<typeof CompositionRule>;
 // (an FAQ is one patch per erratum, each takeable or skippable).
 export const PatchChange = z.strictObject({
   target: Term, // the thing changed, by name; `item` is filled in when names are matched
-  targetKind: z.enum(["unit", "equipment", "special-rule", "composition-rule"]),
+  targetKind: z.enum(["unit", "equipment", "special-rule", "composition-rule", "magic-item", "spell"]),
   row: z.string().optional(), // a unit's command row by its code (C, SB); absent = the unit's own line
   unit: UnitRow.partial().optional(), // the cells written, for a unit
   equipment: z
@@ -438,6 +487,23 @@ export const PatchChange = z.strictObject({
     })
     .optional(),
   rule: z.strictObject({ text: z.string().optional(), ruleType: z.string().optional() }).optional(),
+  // A magic item's cells (its own columns; an FAQ changing points, a profile, who may take it).
+  magicItem: z
+    .strictObject({
+      type: z.string().optional(),
+      stats: Stats.optional(),
+      save: Stat.optional(),
+      cost: Cost.optional(),
+      rules: z.array(Term).optional(),
+      text: z.string().optional(),
+      range: z.string().optional(),
+      armourPiercing: z.string().optional(),
+    })
+    .optional(),
+  // A spell's cells (an FAQ changing a casting value or an effect).
+  spell: z
+    .strictObject({ spellType: z.string().optional(), castingValue: z.string().optional(), range: z.string().optional(), rules: z.array(Term).optional(), text: z.string().optional() })
+    .optional(),
   composition: z.strictObject({ category: z.string().optional(), limits: Limits.optional() }).optional(),
 });
 export type PatchChange = z.infer<typeof PatchChange>;
@@ -563,6 +629,8 @@ export const RosterUnit = z.strictObject({
   // models may be upgraded to Giant Slayers"): { "Giant Slayer": 3 }. A slot not listed counts 1.
   slotCounts: z.record(z.string(), z.number().int().min(1)).optional(),
   general: z.boolean(), // holds the General role
+  category: z.string().optional(), // the army list entry it was taken through, when its unit is an entry more than once
+  attachedTo: z.string().optional(), // the id of the unit it accompanies (a detachment: the game's attachments)
   note: z.string().optional(), // the owner's own note, shown in the game view
   battleNote: z.string().optional(), // a note for the battle being played (Show → Battle → Battle notes)
   // The unit as a character of its own (owner, 24 Nov): a name ("Marcus Aurelius"), an icon, a

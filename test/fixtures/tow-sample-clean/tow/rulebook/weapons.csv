@@ -1,0 +1,8 @@
+Weapon,Profile,Type,Range,Strength,AP,Modifiers,Special Rules,Also Called,Counts As,Who may take,Points,Text,Book,Page,Notes
+Hand Weapon,,weapon,,,,,,Sword; Axe,,,,,tow-rulebook,,
+Great Weapon,,weapon,,S+1,,,Two Handed,,,,,owner's value S +1; check against the rulebook (TOW great weapon may be S +2),tow-rulebook,,
+Lance,,weapon,,S+2 (charging),,,,,,Riding,,,tow-rulebook,,
+Handgun,,weapon,,,,,,,,,,rulebook: not entered,tow-rulebook,,
+Crossbow,,weapon,,,,,,,,,,rulebook: not entered,tow-rulebook,,
+Brace of Pistols,,weapon,,,,,,,,,,rulebook: not entered,tow-rulebook,,
+Repeater Handgun,,weapon,,,,,,,,,,rulebook: not entered,tow-rulebook,,

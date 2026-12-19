@@ -1,65 +1,63 @@
-// Uploads and downloads: files in any of the formats -> items, and items -> files.
+// Uploads and downloads: files -> items, and items -> files.
 // Data structure: rebuild/data-structure.md §0 (in / out), §8 (layout), §9 (in the app).
 //
-// Upload:   .zip (a game folder) · .xlsx (one package) · .yaml (sheet YAML for a package or a game,
-//           a game.yaml, or full YAML of stored items).
+// Upload:   a game or its books as a .zip in the upload layout (game.yaml, book.yaml, army.yaml and
+//           the CSVs: src/packages/clean-layout.ts), or a backup (full YAML of stored items).
 // Download: a game as a .zip folder or one sheet-YAML file; a package as a workbook or sheet YAML;
-//           anything as full YAML.
+//           anything as full YAML. (These are the app's own sheet layout, for reading, not uploading.)
 
 import type { Game, Item, Package } from "../items/items";
 import { slug } from "../items/keys";
 import { readFullYaml, writeFullYaml } from "../packages/full-yaml";
 import * as formats from "../packages/formats";
+import { cleanFolderToSheets, isCleanLayout } from "../packages/clean-layout";
 import { exportPackage, exportSheets, importSheets } from "../packages/import-export";
 import type { GameSheets, TabId } from "../packages/package-sheets";
-import { readXlsx } from "../sheets/xlsx";
 
 export type UploadFile = { name: string; bytes: Uint8Array };
 export type UploadResult = { items: Item[]; problems: formats.Problem[] };
 
+const NOT_UPLOAD = "the Library uploads a game or its books as a .zip in the upload layout (game.yaml, book.yaml, army.yaml and their CSVs), or a backup (.yaml)";
+
 export async function readUploads(files: UploadFile[], known: Item[]): Promise<UploadResult> {
   const problems: formats.Problem[] = [];
-  const sheets: GameSheets = { packages: [] };
+  const folder: formats.Files = {}; // every zip's files together: books in one may need books in another
   const fullItems: Item[] = [];
   for (const file of files) {
     const name = file.name.toLowerCase();
     try {
-      if (name.endsWith(".zip")) merge(sheets, formats.folderToSheets(await formats.zipToFolder(file.bytes), problems));
-      else if (name.endsWith(".xlsx")) await readWorkbookUpload(file, sheets, problems);
-      else if (name.endsWith(".yaml") || name.endsWith(".yml")) readYamlUpload(new TextDecoder().decode(file.bytes), file.name, sheets, fullItems, problems);
-      else problems.push({ where: file.name, message: "not a file the app reads (.zip, .xlsx or .yaml)" });
+      if (name.endsWith(".zip")) readZipUpload(await formats.zipToFolder(file.bytes), file.name, folder, problems);
+      else if (name.endsWith(".yaml") || name.endsWith(".yml")) readBackup(new TextDecoder().decode(file.bytes), file.name, fullItems, problems);
+      else problems.push({ where: file.name, message: NOT_UPLOAD });
     } catch (e) {
       problems.push({ where: file.name, message: (e as Error).message });
     }
   }
+  const sheets: GameSheets = Object.keys(folder).length ? cleanFolderToSheets(folder, [...known, ...fullItems], problems) : { packages: [] };
   const imported = importSheets(sheets, [...known, ...fullItems]);
   return { items: [...fullItems, ...imported.items], problems: [...problems, ...imported.problems] };
 }
 
-// A whole-game workbook has a "Packages" tab; otherwise it's one package.
-async function readWorkbookUpload(file: UploadFile, sheets: GameSheets, problems: formats.Problem[]): Promise<void> {
-  const tabs = await readXlsx(file.bytes);
-  if (formats.isGameWorkbook(tabs)) merge(sheets, formats.workbookTabsToGame(tabs, file.name, problems));
-  else sheets.packages.push(await formats.workbookToPackage(file.bytes, file.name, problems));
+function readZipUpload(files: formats.Files, fileName: string, into: formats.Files, problems: formats.Problem[]): void {
+  if (!isCleanLayout(files)) {
+    const old = Object.keys(files).some((p) => p.endsWith("package.yaml"));
+    problems.push({ where: fileName, message: old ? "this is the old layout (package.yaml): the Library now reads the upload layout (book.yaml)" : NOT_UPLOAD });
+    return;
+  }
+  Object.assign(into, files);
 }
 
-function readYamlUpload(text: string, fileName: string, sheets: GameSheets, fullItems: Item[], problems: formats.Problem[]): void {
+// A backup: full YAML of stored items ("items:" at the top).
+function readBackup(text: string, fileName: string, fullItems: Item[], problems: formats.Problem[]): void {
   const doc = formats.parseYaml(text, fileName, problems);
   if (!doc) return;
-  if (Array.isArray(doc.items)) {
-    const full = readFullYaml(text);
-    fullItems.push(...full.items);
-    problems.push(...full.problems.map((message) => ({ where: fileName, message })));
-  } else if (doc.package !== undefined || doc.packages !== undefined) {
-    const found = formats.sheetYamlToSheets(text, fileName, problems);
-    if (found) merge(sheets, found);
-  } else if (doc.game !== undefined) sheets.game = doc;
-  else problems.push({ where: fileName, message: 'expected "game:", "package:", "packages:" or "items:" at the top' });
-}
-
-function merge(into: GameSheets, from: GameSheets): void {
-  if (from.game) into.game = from.game;
-  into.packages.push(...from.packages);
+  if (!Array.isArray(doc.items)) {
+    problems.push({ where: fileName, message: NOT_UPLOAD });
+    return;
+  }
+  const full = readFullYaml(text);
+  fullItems.push(...full.items);
+  problems.push(...full.problems.map((message) => ({ where: fileName, message })));
 }
 
 // Reads a game folder already split into files (tests and scripts).

@@ -62,7 +62,7 @@ export function importSheets(sheets: GameSheets, known: Item[] = []): ImportResu
 }
 
 function readPackageTabs(sheet: PackageSheets, pkg: Package, game: Game, problems: tabs.Problem[]): Item[] {
-  const ctx: tabs.TabContext = { game: game.shortName, packageKey: pkg.key, packageName: pkg.name, file: "", problems, dimensions: dimensionsOf(game) };
+  const ctx: tabs.TabContext = { game: game.shortName, packageKey: pkg.key, packageName: pkg.name, file: "", problems, dimensions: dimensionsOf(game), stats: game.statlines.model.length ? game.statlines.model : undefined };
   const items: Item[] = [];
   const army: { list: ArmyList | null } = { list: null };
   const patches = new Map<string, Patch>(); // by name: rows sharing a name are one patch, across tabs
@@ -105,7 +105,7 @@ function readTab(id: TabId, rows: Row[], ctx: tabs.TabContext, categories: strin
   if (id === "lores") return tabs.readLoreRows(rows, ctx);
   const result = tabs.readArmyEntryRows(rows, ctx, categories);
   if (result.armyList) onArmyList(result.armyList);
-  return [...result.units, ...result.composition];
+  return [...result.units, ...result.composition, ...result.extending];
 }
 
 function mergeArmyList(current: ArmyList | null, next: ArmyList): ArmyList {
@@ -171,6 +171,7 @@ function readGameInfo(y: Record<string, any>): Game {
     headings: y["headings"] && typeof y["headings"] === "object" ? Object.fromEntries(Object.entries(y["headings"]).map(([k, v]) => [k, String(v)])) : undefined,
     summaries: y["summaries"] && typeof y["summaries"] === "object" ? y["summaries"] : undefined,
     bearerTypes: y["bearer types"] === undefined ? undefined : asList(y["bearer types"]),
+    attachments: Array.isArray(y["attachments"]) ? y["attachments"].map(readAttachment) : undefined,
     raceDimensions: Array.isArray(y["race dimensions"]) ? y["race dimensions"].map((d: any) => (d["blank"] ? { name: String(d["name"]), blank: String(d["blank"]) } : { name: String(d["name"]) })) : undefined,
   });
 }
@@ -211,6 +212,7 @@ function readPackageInfo(sheet: PackageSheets, game: Game): Package {
     notes: typeof y["notes"] === "string" ? y["notes"] : undefined,
     section: typeof y["section"] === "string" ? y["section"] : undefined,
     version: y["version"] === undefined ? undefined : String(y["version"]),
+    bookId: typeof y["id"] === "string" ? y["id"] : undefined,
     members: [],
     includes: [],
     needsStated: [],
@@ -235,8 +237,10 @@ export function exportPackage(pkg: Package, byKey: Map<string, Item>): PackageSh
   const ofKind = <K extends Item["kind"]>(kind: K) => members.filter((i): i is Extract<Item, { kind: K }> => i.kind === kind);
   const parent = pkg.partOf ? (byKey.get(pkg.partOf) as Package | undefined) : undefined;
   const columns: tabs.PackageColumns = parent ? { Package: parent.name, SubPackage: pkg.name } : { Package: pkg.name, SubPackage: "Common" };
-  const armyList = ofKind("army-list")[0] as ArmyList | undefined;
-  const categoryOf = new Map((armyList?.entries ?? []).map((e) => [e.unit, e.category]));
+  const armyList = (ofKind("army-list") as ArmyList[]).find((l) => !l.extends);
+  // A unit's Tier is its first entry's category (later entries are Entry rows).
+  const categoryOf = new Map<string, string>();
+  for (const e of [...(armyList?.entries ?? [])].reverse()) if (!e.limits && !e.rules && !e.reference) categoryOf.set(e.unit, e.category);
 
   const sheetTabs: PackageSheets["tabs"] = {};
   const put = (id: TabId, rows: Row[]) => {
@@ -247,14 +251,17 @@ export function exportPackage(pkg: Package, byKey: Map<string, Item>): PackageSh
   put("races", ofKind("race-profile").map((i) => tabs.writeRaceRow(i as RaceProfile)));
   put("common links", ofKind("slot-kind").map((i) => tabs.writeCommonLinkRow(i as SlotKind)));
   put("rules", ofKind("special-rule").map((i) => tabs.writeRuleRow(i as SpecialRule)));
-  put("equipment", ofKind("equipment").map((i) => tabs.writeEquipmentRow(i as Equipment)));
-  put("magic items", ofKind("magic-item").map((i) => tabs.writeMagicItemRow(i as MagicItem)));
+  put("equipment", ofKind("equipment").flatMap((i) => [tabs.writeEquipmentRow(i as Equipment), ...tabs.profileRows(i as Equipment)]));
+  put("magic items", ofKind("magic-item").flatMap((i) => [tabs.writeMagicItemRow(i as MagicItem), ...tabs.profileRows(i as MagicItem)]));
   put("spells", ofKind("spell").map((i) => tabs.writeSpellRow(i as Spell)));
   put("lores", ofKind("lore").flatMap((i) => tabs.writeLoreRows(i as Lore)));
   // Stats back as printed: each unit's race + the difference stored (races-and-units.md §2).
   const all = [...byKey.values()];
   put("units", ofKind("unit").flatMap((u) => tabs.writeUnitRows(unitAsPrinted(u as Unit, all, byKey), categoryOf.get(u.key), columns)));
-  put("composition", ofKind("composition-rule").map((c) => tabs.writeCompositionRow(c as CompositionRule, columns)));
+  const ownUnits = new Set(ofKind("unit").map((u) => u.key));
+  const nameOf = (k: string) => byKey.get(k)?.name ?? k.split(".").pop()!;
+  const entries = (ofKind("army-list") as ArmyList[]).flatMap((list) => tabs.entryRows(list, list.extends ? new Set() : ownUnits, nameOf, columns));
+  put("composition", [...ofKind("composition-rule").map((c) => tabs.writeCompositionRow(c as CompositionRule, columns)), ...entries]);
   for (const [id, kind] of Object.entries(PATCH_TABS)) put(id as TabId, ofKind("patch").flatMap((p) => writePatchRows(p as Patch, kind)));
 
   const info = dropUndefined<Record<string, unknown>>({
@@ -298,6 +305,7 @@ function writeGameInfo(game: Game, byKey: Map<string, Item>): Record<string, unk
     headings: game.headings,
     summaries: game.summaries,
     "bearer types": game.bearerTypes,
+    attachments: game.attachments?.map(writeAttachment),
   });
 }
 
@@ -310,4 +318,22 @@ export function asList(value: unknown): string[] {
 
 function dropUndefined<T>(record: Record<string, unknown>): T {
   return Object.fromEntries(Object.entries(record).filter(([, v]) => v !== undefined)) as T;
+}
+
+// game.yaml "attachments": { name, rule, parent rule, most per parent, least size, most share of parent, command }.
+function readAttachment(y: Record<string, unknown>): NonNullable<Game["attachments"]>[number] {
+  const num = (v: unknown) => (v === undefined || v === null || v === "" ? undefined : Number(v));
+  return dropUndefined({
+    name: String(y["name"] ?? ""),
+    rule: String(y["rule"] ?? ""),
+    parentRule: String(y["parent rule"] ?? ""),
+    mostPerParent: num(y["most per parent"]),
+    leastSize: num(y["least size"]),
+    mostShareOfParent: num(y["most share of parent"]),
+    command: y["command"] === undefined ? undefined : Boolean(y["command"]),
+  });
+}
+
+function writeAttachment(a: NonNullable<Game["attachments"]>[number]): Record<string, unknown> {
+  return dropUndefined({ name: a.name, rule: a.rule, "parent rule": a.parentRule, "most per parent": a.mostPerParent, "least size": a.leastSize, "most share of parent": a.mostShareOfParent, command: a.command });
 }

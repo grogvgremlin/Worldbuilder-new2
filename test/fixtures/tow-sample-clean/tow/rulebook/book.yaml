@@ -1,0 +1,15 @@
+id: tow-rulebook
+title: 'Warhammer: the Old World rulebook'
+game: tow
+kind: rulebook
+publisher: Games Workshop
+published: 2024
+needs: []
+files:
+  troop-types.csv: troop types
+  special-rules.csv: special rules
+  command.csv: command models, crew, steeds and roles
+  weapons.csv: weapons, one row per profile
+  armour.csv: armour, shields and barding
+  allowances.csv: 'allowances: what a ''Magic Items'' or similar budget may buy'
+  army-building.csv: army-building limits (a Set names a composition set chosen for a list)

@@ -1,0 +1,10 @@
+id: tow-forces-of-fantasy
+title: Forces of Fantasy
+game: tow
+kind: army book
+publisher: Games Workshop
+published: 2024
+needs:
+- tow-rulebook
+files:
+  army-building.csv: army-building limits (a Set names a composition set chosen for a list)

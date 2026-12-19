@@ -22,12 +22,14 @@ export const PATCH_COLUMNS = {
   equipment: [...LEAD, "Equipment", ...STATS, "Save", "Rules", "Rules 2", "Type", "R", "AP", "Cost", "Reference", "Notes"],
   "special-rule": [...LEAD, "Rule", "Type", "Rules 2", "Reference", "Notes"],
   "composition-rule": [...LEAD, "Composition", "Tier", "Unit Limit", "Reference", "Notes"],
+  "magic-item": [...LEAD, "Magic Item", "Type", ...STATS, "Save", "Rules", "Rules 2", "R", "AP", "Cost", "Reference", "Notes"],
+  spell: [...LEAD, "Spell", "Type", "Casting Value", "Range", "Rules", "Rules 2", "Reference", "Notes"],
 };
 
 export type PatchKind = PatchChange["targetKind"];
 
 // The column that names what a row changes.
-const TARGET_COLUMN: Record<PatchKind, string> = { unit: "Unit", equipment: "Equipment", "special-rule": "Rule", "composition-rule": "Composition" };
+const TARGET_COLUMN: Record<PatchKind, string> = { unit: "Unit", equipment: "Equipment", "special-rule": "Rule", "composition-rule": "Composition", "magic-item": "Magic Item", spell: "Spell" };
 
 // --- Reading ------------------------------------------------------------------------------------
 
@@ -43,14 +45,18 @@ export function readPatchRows(kind: PatchKind, rows: Row[], ctx: TabContext, pat
     for (const off of v.readNameList(row["Switches off"])) if (!patch.switchesOff.includes(off)) patch.switchesOff.push(off);
     patch.reference ??= v.readReference(row["Reference"]);
     patch.notes ??= v.readText(row["Notes"]);
-    const change: PatchChange = { target: readTerms(target)[0], targetKind: kind };
+    // Magic items and spells take no arguments, so their names are read whole ("Fist of Gork (or Mork)").
+    const plainName = kind === "magic-item" || kind === "spell";
+    const change: PatchChange = { target: plainName ? { name: target } : readTerms(target)[0], targetKind: kind };
     if (kind === "unit") {
       const code = v.readText(row["Link Key"]);
       if (code) change.row = code;
-      change.unit = readUnitCells(row, at);
+      change.unit = readUnitCells(row, at, ctx);
     }
-    if (kind === "equipment") change.equipment = dropEmpty({ stats: nonEmpty(readStats(row)), save: v.readStat(row["Save"]), cost: at("Cost", (p) => readChangeCost(row["Cost"], p)), rules: readList(row["Rules"]), text: v.readText(row["Rules 2"]), type: v.readText(row["Type"]), range: v.readText(row["R"]), armourPiercing: v.readText(row["AP"]) });
+    if (kind === "equipment") change.equipment = dropEmpty({ stats: nonEmpty(readStats(row, ctx)), save: v.readStat(row["Save"]), cost: at("Cost", (p) => readChangeCost(row["Cost"], p)), rules: readList(row["Rules"]), text: v.readText(row["Rules 2"]), type: v.readText(row["Type"]), range: v.readText(row["R"]), armourPiercing: v.readText(row["AP"]) });
     if (kind === "special-rule") change.rule = dropEmpty({ text: v.readText(row["Rules 2"]), ruleType: v.readText(row["Type"]) });
+    if (kind === "magic-item") change.magicItem = dropEmpty({ type: v.readText(row["Type"]), stats: nonEmpty(readStats(row, ctx)), save: v.readStat(row["Save"]), cost: at("Cost", (p) => readChangeCost(row["Cost"], p)), rules: readList(row["Rules"]), text: v.readText(row["Rules 2"]), range: v.readText(row["R"]), armourPiercing: v.readText(row["AP"]) });
+    if (kind === "spell") change.spell = dropEmpty({ spellType: v.readText(row["Type"]), castingValue: v.readText(row["Casting Value"]), range: v.readText(row["Range"]), rules: readList(row["Rules"]), text: v.readText(row["Rules 2"]) });
     if (kind === "composition-rule") change.composition = dropEmpty({ category: v.readText(row["Tier"]), limits: at("Unit Limit", (p) => readLimits(row["Unit Limit"], p)) });
     patch.changes.push(change);
   });
@@ -64,10 +70,10 @@ function patchNamed(name: string, ctx: TabContext, patches: Map<string, Patch>):
   return patch;
 }
 
-function readUnitCells(row: Row, at: ReturnType<typeof cellReader>): Partial<UnitRow> {
+function readUnitCells(row: Row, at: ReturnType<typeof cellReader>, ctx: TabContext): Partial<UnitRow> {
   return dropEmpty<Partial<UnitRow>>({
     name: v.readText(row["Name"]),
-    stats: nonEmpty(readStats(row)),
+    stats: nonEmpty(readStats(row, ctx)),
     save: v.readStat(row["Save"]),
     cost: at("Cost", (p) => readChangeCost(row["Cost"], p)),
     equipment: at("Equipment", (p) => readList(row["Equipment"], p)),
@@ -120,7 +126,7 @@ export function writePatchRows(patch: Patch, kind: PatchKind): Row[] {
         row["Reference"] = v.writeReference(patch.reference);
         row["Notes"] = patch.notes ?? "";
       }
-      row[TARGET_COLUMN[kind]] = writeTerms([change.target]);
+      row[TARGET_COLUMN[kind]] = kind === "magic-item" || kind === "spell" ? change.target.name : writeTerms([change.target]);
       if (change.unit) writeUnitCells(change, row);
       if (change.equipment) {
         const e = change.equipment;
@@ -128,6 +134,15 @@ export function writePatchRows(patch: Patch, kind: PatchKind): Row[] {
         Object.assign(row, { Save: v.writeStat(e.save), Rules: writeList(e.rules), "Rules 2": e.text ?? "", Type: e.type ?? "", R: e.range ?? "", AP: e.armourPiercing ?? "", Cost: v.writeCost(e.cost) });
       }
       if (change.rule) Object.assign(row, { Type: change.rule.ruleType ?? "", "Rules 2": change.rule.text ?? "" });
+      if (change.magicItem) {
+        const m = change.magicItem;
+        if (m.stats) writeStats(m.stats, row);
+        Object.assign(row, { Type: m.type ?? "", Save: v.writeStat(m.save), Rules: writeList(m.rules), "Rules 2": m.text ?? "", R: m.range ?? "", AP: m.armourPiercing ?? "", Cost: v.writeCost(m.cost) });
+      }
+      if (change.spell) {
+        const s = change.spell;
+        Object.assign(row, { Type: s.spellType ?? "", "Casting Value": s.castingValue ?? "", Range: s.range ?? "", Rules: writeList(s.rules), "Rules 2": s.text ?? "" });
+      }
       if (change.composition) Object.assign(row, { Tier: change.composition.category ?? "", "Unit Limit": writeLimits(change.composition.limits) });
       return row;
     });

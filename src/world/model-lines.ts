@@ -17,11 +17,15 @@ const WORD = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export { outputOf } from "./journey-models";
 
-// "pace = speed * 2" → pace, "speed * 2". The first "=" that isn't part of <=, >=, == or != splits it;
-// none: all formula, the output as it was. A name that isn't one plain word is a problem.
+// "pace = speed * 2" → pace, "speed * 2". The first "=" outside brackets that isn't part of <=, >=, ==
+// or != splits it (so "if(w = 3, 1, 2)" is all formula: owner, 15 Dec, conditions); none: all formula, the
+// output as it was. A name that isn't one plain word is a problem.
 export function readLine(text: string): { output?: string; formula: string; problem?: string } {
+  let depth = 0;
   for (let i = 0; i < text.length; i++) {
-    if (text[i] !== "=") continue;
+    if (text[i] === "(") depth++;
+    if (text[i] === ")") depth--;
+    if (text[i] !== "=" || depth > 0) continue;
     const before = text[i - 1];
     const after = text[i + 1];
     if (before === "<" || before === ">" || before === "!" || before === "=" || after === "=") continue;

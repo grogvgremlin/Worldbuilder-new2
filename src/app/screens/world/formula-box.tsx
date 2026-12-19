@@ -4,13 +4,15 @@
 // the cursor. The side bar (NamesToHand) puts a name in the box last typed in, at its cursor.
 // Names: src/world/model-lines.ts.
 import { useEffect, useRef, useState } from "react";
-import { nameAt, nameEnd, type NameToHand } from "../../../world/model-lines";
+import { nameAt, nameEnd, readLine, type NameToHand } from "../../../world/model-lines";
+import { formulaWords, hasConditions } from "../../../world/formula";
 import { useCursorMenu } from "./cursor-menu";
 
 // The box last typed in, so a tap in the side bar can put a name there.
 let lastBox: ((name: string) => void) | null = null;
 
-export function FormulaBox({ value, onSave, names, placeholder, className }: { value: string; onSave: (v: string) => unknown; names: NameToHand[]; placeholder?: string; className?: string }) {
+// `line`: the box holds a formula line, its output named first ("pace = …").
+export function FormulaBox({ value, onSave, names, placeholder, className, line }: { value: string; onSave: (v: string) => unknown; names: NameToHand[]; placeholder?: string; className?: string; line?: boolean }) {
   const [text, setText] = useState(value);
   const [cursor, setCursor] = useState(0);
   const box = useRef<HTMLInputElement>(null);
@@ -64,8 +66,17 @@ export function FormulaBox({ value, onSave, names, placeholder, className }: { v
         }}
       />
       {menu}
+      <InWords text={value} line={line} />
     </div>
   );
+}
+
+// A formula with a condition in it read back in words under its box (owner, 15 Dec: "Read back in words on
+// the cards"): "pace = 0 if weariness is over 8, else speed".
+export function InWords({ text, line }: { text: string; line?: boolean }) {
+  const read = line ? readLine(text) : { formula: text, output: undefined };
+  if (!hasConditions(read.formula)) return null;
+  return <div className="sub in-words">In words: {read.output ? `${read.output} = ` : ""}{formulaWords(read.formula)}</div>;
 }
 
 // The side bar: each name, under its group; a tap puts it in the box last typed in.

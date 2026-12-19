@@ -153,13 +153,13 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
         {/* One line, what it gives named first (owner, 12 Dec: "parsed via an ="). */}
         <div className="field formula-line">
           <span className="label">Formula</span>
-          <FormulaBox value={writeLine(model)} names={names} placeholder="pace = speed * mud" onSave={(v) => {
+          <FormulaBox line value={writeLine(model)} names={names} placeholder="pace = speed * mud" onSave={(v) => {
             const line = readLine(v);
             if (line.problem) return (alert(line.problem), false);
             change({ rate: line.formula, ...(line.output !== undefined ? { output: line.output === (model.measure === "wait" ? "wait" : "speed") ? undefined : line.output } : {}) });
           }} />
         </div>
-        <p className="sub">{measureWords(model)} Time is a plain count of units of time from setting off. Names to hand: {editing ? "beside this (or below on a phone); start typing one and it's offered" : "its inputs, t, length and the values carried"}. Use + − × ÷ ^, brackets, and {"min, max, floor, ceil, round, abs, sqrt, exp, ln"}.</p>
+        <p className="sub">{measureWords(model)} Time is a plain count of units of time from setting off. Names to hand: {editing ? "beside this (or below on a phone); start typing one and it's offered" : "its inputs, t, length and the values carried"}. Use + − × ÷ ^, brackets, and {"min, max, floor, ceil, round, abs, sqrt, exp, ln"}. Conditions: {"if(weariness > 8, 0, speed)"} (no else: 0), {"< > <= >= = !="}, and, or, not; a comparison on its own is 1 or 0, so {"speed * (weariness < 5)"}.</p>
         </>}
         {/* The second stage (owner, 13 Dec: "effectively it just becomes a two stage calc"): what it gives, then the features' modifiers of that name. */}
         {model.measure !== "carried" && model.measure !== "package" && <Locked editing={editing}><label className="choice"><input type="checkbox" checked={!!model.applyModifiers} onChange={() => change({ applyModifiers: model.applyModifiers ? undefined : true })} /> <span>Apply modifiers: what it gives ({outputOf(model) || "its output"}) is changed by the features where it's worked out (Mud: {outputOf(model) || "speed"} *0.5). Unticked, they're only flagged. An event, template or package can say otherwise</span></label></Locked>}

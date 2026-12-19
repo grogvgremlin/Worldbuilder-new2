@@ -20,8 +20,8 @@ A personal app for Warhammer Fantasy armies, battles, campaigns and a shared wor
 ## Layout
 - `src/items/` — the stored item kinds (zod), readable keys, race dimensions.
 - `src/notation/` — the owner's cell notation, read and written (costs, sizes, stats, references, options, slots, limits).
-- `src/sheets/` — CSV, zip and xlsx.
-- `src/packages/` — sheets (game and package settings, rows per tab, patch tabs) to items and back; the formats; the upload layout (`clean-layout.ts`: game.yaml, book.yaml, army.yaml, files named by kind; the only layout the Library uploads); name matching and dependencies.
+- `src/sheets/` — CSV and zip.
+- `src/packages/` — sheets (game and package settings, rows per tab, patch tabs) to items and back; the formats; the upload layout (`clean-layout.ts`: game.yaml, book.yaml, army.yaml, files named by kind; the only layout the Library uploads and downloads; `clean-kinds.ts` the file kinds, `clean-yaml.ts` the one-file YAML form); name matching and dependencies.
 - `src/library/` — the library kept consistent (stubs, uploads planned before they're added); search; package types; the race table.
 - `src/context/` — sandboxes and set-ups (contexts): packages switched on, applied order, presets, game configuration.
 - `src/settings/` — the game's settings and the app's own (the limit mode); the scaling shorthand.

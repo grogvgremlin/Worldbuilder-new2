@@ -98,6 +98,15 @@ describe("the upload layout", () => {
     expect(problems.map((p) => p.where)).toEqual(["rulebook/special-rules.csv row 2", "rulebook/odds-and-ends.csv"]);
   });
 
+  it("tells a composition set from its book when they share a name (Battle March)", () => {
+    const fof = "forces-of-fantasy/army-building.csv";
+    const files = { ...clean, [fof]: clean[fof].trimEnd() + "\nCore,Forces of Fantasy,,,,,each unit[Category(Core)]~0-4~army,,tow-forces-of-fantasy,9,\n" };
+    const { items, problems } = readClean(files);
+    expect(problems).toEqual([]);
+    expect(byKey(items, "tow.forces-of-fantasy-set")).toMatchObject({ name: "Forces of Fantasy", setIn: "tow.forces-of-fantasy" });
+    expect(byKey(items, "tow.the-empire")).toMatchObject({ partOf: "tow.forces-of-fantasy" });
+  });
+
   it("uploads a book on its own once the books it needs are on the device", () => {
     const first = readClean(clean).items;
     const empireOnly = Object.fromEntries(Object.entries(clean).filter(([p]) => p.startsWith("forces-of-fantasy/the-empire/")));

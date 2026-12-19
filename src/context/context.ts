@@ -103,7 +103,10 @@ export function readContext(context: Context, items: Item[]): ContextView {
       return;
     }
     if (path.includes(key)) return; // a loop of needs: stop
-    for (const need of needsOf(pkg, items)) add(need, "needed", pkg.name, [...path, key]);
+    // A core book (loaded with every army) needs only what it states: a name in it that another book
+    // defines (the app's Bretonnian horse naming Bred for Barding) never draws that book in.
+    const needs = how === "core" ? pkg.needsStated : needsOf(pkg, items);
+    for (const need of needs) add(need, "needed", pkg.name, [...path, key]);
     const entry: PackageInContext = { key, name: pkg.name, how, on: true, neededBy: neededBy ? [neededBy] : [] };
     seen.set(key, entry);
     order.push(entry);
@@ -182,7 +185,8 @@ export function switchOn(context: Context, packageKey: string, items: Item[]): C
   if (listed) listed.on = true;
   else next[group].push({ package: packageKey, on: true });
   if (group === "books") {
-    const faqs = faqsFor(packageKey, items);
+    // An army's FAQ is its book's (the Forces of Fantasy FAQ corrects the Dwarfs in it).
+    const faqs = [...faqsFor(packageKey, items), ...(pkg.partOf ? faqsFor(pkg.partOf, items) : [])];
     const latest = faqs[faqs.length - 1];
     if (latest && !next.faqs.some((f) => faqs.some((x) => x.key === f.package))) next = switchOn(next, latest.key, items);
   }
@@ -211,8 +215,10 @@ export function fromPreset(name: string, game: Game, preset: GamePreset | null, 
   if (!preset) return { context, missing: [] };
   const packages = items.filter((i): i is Package => i.kind === "package" && i.game === game.shortName && !i.stubsFor);
   const missing: string[] = [];
-  const find = (n: string) => {
-    const p = packages.find((x) => x.name.toLowerCase() === n.toLowerCase());
+  // A composition set may share its book's name (Battle March): books first, or sets first for a composition.
+  const find = (n: string, sets = false) => {
+    const named = packages.filter((x) => x.name.toLowerCase() === n.toLowerCase());
+    const p = named.find((x) => !!x.setIn === sets) ?? named[0];
     if (!p) missing.push(n);
     return p;
   };
@@ -229,7 +235,7 @@ export function fromPreset(name: string, game: Game, preset: GamePreset | null, 
   if (preset.composition) {
     context.composition = [];
     for (const n of preset.composition) {
-      const p = find(n);
+      const p = find(n, true);
       if (p) context.composition.push({ package: p.key, on: true });
     }
   }

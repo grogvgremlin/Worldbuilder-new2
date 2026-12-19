@@ -3,7 +3,7 @@
 // (Found with the Dwarfs, 28 Nov: their Gyrocopter's Steam Gun and the Empire's Steam Tank's.)
 import { describe, expect, it } from "vitest";
 import { join } from "node:path";
-import type { Equipment, Item, Package, Unit } from "../src/items/items";
+import type { ArmyList, Equipment, Item, Package, Unit } from "../src/items/items";
 import { loadFolder } from "./helpers";
 import { readFolder } from "./read-folder";
 
@@ -40,6 +40,18 @@ describe("two books with the same name", () => {
   it("lets each book's names find its own copy", () => {
     const gunners = items.find((i): i is Unit => i.kind === "unit" && i.name === "Test Gunners")!;
     expect(gunners.rows[0].equipment[0].item).toBe("tow.equipment.great-weapon.a-second-book");
+  });
+
+  it("moves a book's own references with its copy: the Empire's army list takes the Empire's unit", () => {
+    // The second book (first by folder) has a unit named like one of the Empire's: the Empire's copy
+    // is re-keyed, and its army list entry follows it.
+    const both = { ...files, "forces-of-fantasy/a-second-book/units.csv": files["forces-of-fantasy/a-second-book/units.csv"].replace(/Test Gunners/g, "State Missile Troops") };
+    const loaded = loadFolder(both);
+    expect(loaded.problems).toEqual([]);
+    const list = loaded.items.find((i): i is ArmyList => i.kind === "army-list" && i.homePackage === "tow.the-empire")!;
+    const entry = list.entries.find((e) => e.unit.startsWith("tow.unit.state-missile-troops"))!;
+    expect(entry.unit).toBe("tow.unit.state-missile-troops.the-empire");
+    expect(loaded.items.find((i) => i.key === entry.unit)!.homePackage).toBe("tow.the-empire");
   });
 
   it("stubs a shared unentered name in the same book whatever the order", () => {

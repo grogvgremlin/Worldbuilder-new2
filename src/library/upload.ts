@@ -9,7 +9,6 @@
 //           as a backup (full YAML).
 
 import type { Game, Item, Package } from "../items/items";
-import { slug } from "../items/keys";
 import { readCsv } from "../sheets/csv";
 import { readFullYaml, writeFullYaml } from "../packages/full-yaml";
 import * as formats from "../packages/formats";
@@ -147,11 +146,16 @@ export function downloadGameYaml(items: Item[], game: Game): Download {
 }
 
 export function downloadBookZip(items: Item[], pkg: Package): Download {
-  return { fileName: `${slug(pkg.name)}.zip`, type: "application/zip", bytes: formats.folderToZip(bookFolder(items, pkg), pkg.game) };
+  return { fileName: `${folderName(pkg)}.zip`, type: "application/zip", bytes: formats.folderToZip(bookFolder(items, pkg), pkg.game) };
 }
 
 export function downloadBookYaml(items: Item[], pkg: Package): Download {
-  return { fileName: `${slug(pkg.name)}.yaml`, type: YAML_TYPE, bytes: enc(folderToYaml(bookFolder(items, pkg), `${pkg.name}${pkg.bookId ? ` (${pkg.bookId})` : ""}.`)) };
+  return { fileName: `${folderName(pkg)}.yaml`, type: YAML_TYPE, bytes: enc(folderToYaml(bookFolder(items, pkg), `${pkg.name}${pkg.bookId ? ` (${pkg.bookId})` : ""}.`)) };
+}
+
+// A book's download is named for its folder (the-empire, orc-and-goblin-tribes), as its files are.
+function folderName(pkg: Package): string {
+  return pkg.key.split(".").pop()!;
 }
 
 // One file of a book (its own folder only, not its armies'), named for the book: the-empire-units.csv.

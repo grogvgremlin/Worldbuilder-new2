@@ -9,7 +9,7 @@
 import YAML from "yaml";
 import { readCsv, writeCsv, type Row } from "../sheets/csv";
 import type { Files, Problem } from "./formats";
-import { fileKind } from "./clean-kinds";
+import { FILE_KINDS, fileKind } from "./clean-kinds";
 import { columnOrder, folderOf, joinPath } from "./clean-layout";
 
 // --- One yaml file, written readably ------------------------------------------------------------
@@ -39,7 +39,7 @@ const KEY_NOTES: Record<string, string> = {
 };
 
 export function yamlText(fileName: string, value: Record<string, unknown>): string {
-  const doc = new YAML.Document(value);
+  const doc = new YAML.Document(value, { aliasDuplicateObjects: false });
   YAML.visit(doc, {
     Seq(_, node) {
       if (node.items.every((i) => YAML.isScalar(i))) node.flow = true;
@@ -79,7 +79,12 @@ export function folderToYaml(files: Files, about: string): string {
     }
     return book;
   });
-  const text = new YAML.Document(doc);
+  const text = new YAML.Document(doc, { aliasDuplicateObjects: false });
+  YAML.visit(text, {
+    Seq(_, node) {
+      if (node.items.length && node.items.every((i) => YAML.isScalar(i))) node.flow = true;
+    },
+  });
   text.commentBefore = ` ${about}\n The same as the folder (game.yaml, then each book's book.yaml or army.yaml and files), in one\n file: a row is "column: cell", blank cells left out. It uploads as it is.`;
   return text.toString({ lineWidth: 0 });
 }
@@ -89,10 +94,10 @@ function rowWithout(row: Row): Record<string, string> {
   return Object.fromEntries(Object.entries(row).filter(([c, v]) => c !== "Book" && (v ?? "").trim() !== ""));
 }
 
+// The book's yaml first, then its files in the order a book's kinds are read (rules before kit before units).
 function byYamlFirst(a: string, b: string): number {
-  const ya = a.endsWith(".yaml") ? 0 : 1;
-  const yb = b.endsWith(".yaml") ? 0 : 1;
-  return ya - yb || a.localeCompare(b);
+  const rank = (p: string) => (p.endsWith(".yaml") ? -1 : FILE_KINDS.findIndex((k) => k.file === p.slice(p.lastIndexOf("/") + 1)));
+  return rank(a) - rank(b) || a.localeCompare(b);
 }
 
 // Is this YAML the one-file form (books:, or a game:)? A backup has items: instead.
@@ -102,7 +107,7 @@ export function isFolderYaml(doc: Record<string, any>): boolean {
 
 export function yamlToFolder(doc: Record<string, any>, where: string, problems: Problem[]): Files {
   const files: Files = {};
-  if (doc["game"]) files["game.yaml"] = YAML.stringify(doc["game"]);
+  if (doc["game"]) files["game.yaml"] = YAML.stringify(doc["game"], { aliasDuplicateObjects: false });
   for (const [i, book] of (doc["books"] ?? []).entries()) {
     const folder = String(book?.["folder"] ?? "").trim();
     const yamlKey = book?.["army"] !== undefined ? "army" : "book";
@@ -111,7 +116,7 @@ export function yamlToFolder(doc: Record<string, any>, where: string, problems: 
       problems.push({ where: `${where}, books ${i + 1}`, message: "each book needs a folder and its book: (or army:) settings" });
       continue;
     }
-    files[joinPath(folder, `${yamlKey}.yaml`)] = YAML.stringify(own);
+    files[joinPath(folder, `${yamlKey}.yaml`)] = YAML.stringify(own, { aliasDuplicateObjects: false });
     const id = String(own["id"] ?? "");
     for (const [key, value] of Object.entries(book)) {
       if (key === "folder" || key === yamlKey) continue;
@@ -120,7 +125,7 @@ export function yamlToFolder(doc: Record<string, any>, where: string, problems: 
         const rows = value.map((r: Record<string, unknown>) => ({ ...Object.fromEntries(Object.entries(r ?? {}).map(([c, v]) => [c, v === null || v === undefined ? "" : String(v)])), Book: id }));
         files[joinPath(folder, csvName)] = writeCsv({ columns: columnOrder(csvName, rows), rows });
       } else if (value && typeof value === "object" && !Array.isArray(value)) {
-        files[joinPath(folder, key.replace(/ /g, "-") + ".yaml")] = YAML.stringify(value);
+        files[joinPath(folder, key.replace(/ /g, "-") + ".yaml")] = YAML.stringify(value, { aliasDuplicateObjects: false });
       } else {
         problems.push({ where: `${where}, ${folder}`, message: `"${key}" isn't a kind of file the app reads` });
       }

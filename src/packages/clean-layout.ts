@@ -229,7 +229,7 @@ function gameRecord(y: Record<string, any>, app: Record<string, any>, troopTypes
     "default composition": y["default composition"],
     "bag order": setting("bag order"),
     settings: setting("settings"),
-    presets: Array.isArray(presets) ? presets.map((p: any) => ({ ...p, books: p.books === undefined ? undefined : asList(p.books).map(titleIfKnown) })) : undefined,
+    presets: Array.isArray(presets) ? presets.map((p: any) => ({ ...p, ...presetPackages(p, titleIfKnown) })) : undefined,
     headings: setting("headings"),
     summaries: setting("summaries"),
     "bearer types": setting("bearer types"),
@@ -291,8 +291,9 @@ function shelved(p: PackageSheets, byName: Map<string, PackageSheets>): string {
 // Each package's book id: its own, or the game and its folder's name (tow-the-empire).
 function idsByName(sheets: GameSheets, known: Item[]): (name: string) => string {
   const ids = new Map<string, string>();
-  for (const i of known) if (i.kind === "package") ids.set(i.name, i.bookId ?? i.key.replace(".", "-"));
-  for (const p of sheets.packages) ids.set(String(p.info["package"]), typeof p.info["id"] === "string" ? p.info["id"] : `${p.info["game"]}-${p.folder.split("/").pop()}`);
+  // A composition set is written into its book's files, so it never names a book (it may share the book's name).
+  for (const i of known) if (i.kind === "package" && !i.setIn) ids.set(i.name, i.bookId ?? i.key.replace(".", "-"));
+  for (const p of sheets.packages) if (p.info["set in"] === undefined || p.info["set in"] === "") ids.set(String(p.info["package"]), typeof p.info["id"] === "string" ? p.info["id"] : `${p.info["game"]}-${p.folder.split("/").pop()}`);
   return (name) => ids.get(name) ?? name;
 }
 
@@ -395,11 +396,18 @@ function appSettings(g: Record<string, unknown>, idOf: (name: string) => string)
   return compactInfo({
     settings,
     "bag order": g["bag order"],
-    presets: Array.isArray(presets) ? presets.map((p: any) => compactInfo({ ...p, books: p.books === undefined ? undefined : asList(p.books).map(idOf) })) : undefined,
+    presets: Array.isArray(presets) ? presets.map((p: any) => compactInfo({ ...p, ...presetPackages(p, idOf) })) : undefined,
     headings: g["headings"],
     summaries: g["summaries"],
     "bearer types": g["bearer types"],
   });
+}
+
+// A preset's books, FAQs and house rules: ids in the files, titles in the app. (Composition names a set.)
+function presetPackages(p: Record<string, unknown>, change: (n: string) => string): Record<string, string[] | undefined> {
+  const out: Record<string, string[] | undefined> = {};
+  for (const group of ["books", "faqs", "house"]) out[group] = p[group] === undefined ? undefined : asList(p[group]).map(change);
+  return out;
 }
 
 function statsOf(sheets: GameSheets): string[] {

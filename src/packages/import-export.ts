@@ -41,14 +41,19 @@ export function importSheets(sheets: GameSheets, known: Item[] = []): ImportResu
   }
 
   // Package names (core, part of, needs) to keys.
-  const byName = new Map([...known, ...items].filter((i): i is Package => i.kind === "package").map((p) => [p.name, p.key]));
-  const findPackage = (name: string, where: string): string => {
-    const key = byName.get(name);
+  // A composition set may share its book's name (Battle March): a book is found as the book, a
+  // composition (the default one) as the set.
+  const isSet = (p: Package, info?: Record<string, unknown>) => !!p.setIn || typeof info?.["set in"] === "string";
+  const allPackages = [...known.filter((i): i is Package => i.kind === "package").map((p) => ({ p, set: isSet(p) })), ...packages.map(({ pkg, info }) => ({ p: pkg, set: isSet(pkg, info) }))];
+  const byName = new Map([...allPackages.filter((x) => x.set), ...allPackages.filter((x) => !x.set)].map((x) => [x.p.name, x.p.key]));
+  const setByName = new Map([...allPackages.filter((x) => !x.set), ...allPackages.filter((x) => x.set)].map((x) => [x.p.name, x.p.key]));
+  const findPackage = (name: string, where: string, names = byName): string => {
+    const key = names.get(name);
     if (!key) problems.push({ where, message: `no package called "${name}"` });
     return key ?? name;
   };
   if (game) game.core = game.core.map((n) => findPackage(n, "game.yaml, core"));
-  if (game?.defaultComposition) game.defaultComposition = game.defaultComposition.map((n) => findPackage(n, "game.yaml, default composition"));
+  if (game?.defaultComposition) game.defaultComposition = game.defaultComposition.map((n) => findPackage(n, "game.yaml, default composition", setByName));
   for (const { pkg, info } of packages) {
     const where = `${pkg.key}, package settings`;
     if (typeof info["part of"] === "string") pkg.partOf = findPackage(info["part of"], where);
@@ -135,11 +140,23 @@ function keepBothBooks(items: Item[], packages: Package[]): void {
     if (!item.homePackage || !earlier.homePackage || item.homePackage === earlier.homePackage) continue;
     const [keeps, moves] = layer(item) < layer(earlier) ? [item, earlier] : [earlier, item];
     const ownKey = `${moves.key}.${moves.homePackage!.split(".").pop()}`;
+    // Its own book's items (an army list's entry for it, a unit carrying it) follow it to the new key.
+    const oldKey = moves.key;
+    for (const other of items) if (other !== moves && other.homePackage === moves.homePackage) renameKey(other, oldKey, ownKey);
     const home = packages.find((p) => p.key === moves.homePackage);
-    if (home) home.members = home.members.map((m) => (m === moves.key ? ownKey : m));
+    if (home) home.members = home.members.map((m) => (m === oldKey ? ownKey : m));
     moves.key = ownKey;
     first.set(keeps.key, keeps);
     first.set(ownKey, moves);
+  }
+}
+
+// Every field of an item (at any depth) that holds exactly `from` is set to `to`; the item's own key too.
+function renameKey(value: any, from: string, to: string): void {
+  if (Array.isArray(value)) {
+    value.forEach((v, i) => (v === from ? (value[i] = to) : renameKey(v, from, to)));
+  } else if (value && typeof value === "object") {
+    for (const [k, v] of Object.entries(value)) v === from ? (value[k] = to) : renameKey(v, from, to);
   }
 }
 

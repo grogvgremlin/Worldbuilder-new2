@@ -10,6 +10,7 @@
 //
 // Pure: a context and the library in, a view out. Switching things on and off returns a new context.
 
+import { publishedBy, publishedOf } from "../library/bibliography";
 import { PICKUP, type Context, type ContextPackage, type Game, type GamePreset, type Item, type Package, type Sandbox } from "../items/items";
 import { slug } from "../items/keys";
 import { isCompositionSet } from "../library/package-types";
@@ -28,7 +29,7 @@ export const GROUPS: { group: Group; title: string }[] = [
 export type PackageInContext = {
   key: string;
   name: string;
-  how: "core" | "chosen" | "needed";
+  how: "core" | "chosen" | "needed" | "faq option"; // "faq option": the latest FAQ for a book on (neededBy: that book)
   on: boolean;
   neededBy: string[]; // names of the packages that need it
 };
@@ -121,6 +122,7 @@ export function readContext(context: Context, items: Item[]): ContextView {
     listedByGroup.get(group)!.push(listed);
   }
   for (const { group } of GROUPS) {
+    if (group === "faqs") for (const f of faqsFromOption(context, order, items)) add(f.faq.key, "faq option", f.book.name, []);
     for (const listed of listedByGroup.get(group)!) {
       const pkg = byKey.get(listed.package);
       if (pkg?.kind === "package" && pkg.game !== context.game) continue;
@@ -131,6 +133,11 @@ export function readContext(context: Context, items: Item[]): ContextView {
 
   if (!inWorld(context, items)) for (const listed of listedByGroup.get("campaign")!) warnings.push(`${byKey.get(listed.package)?.name ?? listed.package} is a campaign package: campaign rules need a world`);
   if (!context.composition.some((c) => c.on)) warnings.push("no composition set: only the army lists' own limits apply");
+  for (const p of order.filter((x) => x.on)) {
+    const pkg = byKey.get(p.key);
+    const asOf = pkg?.kind === "package" ? asOfFor(context, pkg) : undefined;
+    if (pkg?.kind === "package" && !publishedBy(publishedOf(pkg, items), asOf)) warnings.push(`${pkg.name} was published after ${asOf} (rules as of ${asOf})`);
+  }
 
   return { game, packages: order, on: new Set(order.filter((p) => p.on).map((p) => p.key)), warnings };
 }
@@ -167,6 +174,7 @@ export function offered(context: Context, items: Item[]): Map<Group, Package[]> 
   const out = new Map<Group, Package[]>();
   for (const pkg of items.filter((i): i is Package => i.kind === "package")) {
     if (pkg.game !== context.game || pkg.stubsFor || core.has(pkg.key) || view.on.has(pkg.key)) continue;
+    if (!publishedBy(publishedOf(pkg, items), asOfFor(context, pkg))) continue; // not out yet, as of the set-up's date
     const group = groupFor(pkg, byKey);
     if (group === "campaign" && !inWorld(context, items)) continue;
     out.set(group, [...(out.get(group) ?? []), pkg]);
@@ -174,23 +182,74 @@ export function offered(context: Context, items: Item[]): Map<Group, Package[]> 
   return out;
 }
 
-// Switches a package on, in the group it belongs to (listed again if it was switched off). A book
-// brings the latest FAQ that corrects it, unless an FAQ for it is already listed (owner, 22 Nov).
+// Switches a package on, in the group it belongs to (listed again if it was switched off). It brings
+// nothing else: FAQs come from the set-up's FAQ option (owner, 19 Dec; was "a book brings its latest FAQ").
 export function switchOn(context: Context, packageKey: string, items: Item[]): Context {
   const pkg = items.find((i): i is Package => i.kind === "package" && i.key === packageKey);
   if (!pkg || pkg.game !== context.game) return context; // only this game's packages
   const group = groupFor(pkg, new Map(items.map((i) => [i.key, i])));
-  let next = structuredClone(context);
+  const next = structuredClone(context);
   const listed = next[group].find((p) => p.package === packageKey);
   if (listed) listed.on = true;
   else next[group].push({ package: packageKey, on: true });
-  if (group === "books") {
-    // An army's FAQ is its book's (the Forces of Fantasy FAQ corrects the Dwarfs in it).
-    const faqs = [...faqsFor(packageKey, items), ...(pkg.partOf ? faqsFor(pkg.partOf, items) : [])];
-    const latest = faqs[faqs.length - 1];
-    if (latest && !next.faqs.some((f) => faqs.some((x) => x.key === f.package))) next = switchOn(next, latest.key, items);
-  }
   return next;
+}
+
+// --- FAQs from the option (owner, 19 Dec) -------------------------------------------------------
+// Switching a book on brings nothing else. The set-up's FAQ option ("latest", the default) gives each
+// book on (and an army's book) its latest FAQ, published by the set-up's "rules as of" date if it has
+// one. A book with an FAQ listed in the set-up (a version chosen, or switched off) keeps that choice.
+
+export type FaqFromOption = { book: Package; faq: Package };
+
+export function faqsFromOption(context: Context, order: PackageInContext[], items: Item[]): FaqFromOption[] {
+  if (context.faqOption === "none") return [];
+  const byKey = new Map(items.map((i) => [i.key, i]));
+  const chosen = new Set(context.faqs.map((f) => (byKey.get(f.package) as Package | undefined)?.corrects).filter(Boolean));
+  const books: Package[] = [];
+  for (const p of order.filter((x) => x.on)) {
+    const pkg = byKey.get(p.key);
+    if (pkg?.kind !== "package" || pkg.layer === "faq") continue;
+    for (const key of [pkg.key, pkg.partOf]) {
+      const book = key ? byKey.get(key) : undefined;
+      if (book?.kind === "package" && !books.includes(book)) books.push(book);
+    }
+  }
+  const out: FaqFromOption[] = [];
+  for (const book of books) {
+    if (chosen.has(book.key)) continue;
+    const faq = latestFaq(book, context, items);
+    if (faq) out.push({ book, faq });
+  }
+  return out;
+}
+
+// The latest FAQ for a book, published by the set-up's date for it (an undated FAQ counts only with no date).
+export function latestFaq(book: Package, context: Context, items: Item[]): Package | undefined {
+  const asOf = asOfFor(context, book);
+  const faqs = faqsFor(book.key, items).filter((f) => (asOf ? publishedOf(f, items) !== undefined && publishedBy(publishedOf(f, items), asOf) : true));
+  return faqs[faqs.length - 1];
+}
+
+// The "rules as of" date for a book: its own, its book's (an army), or the set-up's.
+export function asOfFor(context: Context, pkg: Package): string | undefined {
+  const own = context.rulesAsOfByBook ?? {};
+  const target = pkg.layer === "faq" && pkg.corrects ? pkg.corrects : pkg.key;
+  const parent = (pkg.partOf ?? "") as string;
+  return own[target] ?? own[parent] ?? context.rulesAsOf;
+}
+
+// Chooses a book's FAQ by hand: one version (the others of that book taken out), or none ("none" lists
+// the latest switched off), or back to the option ("option": the book's FAQs taken out of the list).
+export function chooseFaq(context: Context, bookKey: string, choice: string, items: Item[]): Context {
+  const ofBook = new Set(faqsFor(bookKey, items).map((f) => f.key));
+  const next = { ...context, faqs: context.faqs.filter((f) => !ofBook.has(f.package)) };
+  if (choice === "option") return next;
+  if (choice === "none") {
+    const latest = faqsFor(bookKey, items).pop();
+    return latest ? { ...next, faqs: [...next.faqs, { package: latest.key, on: false }] } : next;
+  }
+  return { ...next, faqs: [...next.faqs, { package: choice, on: true }] };
 }
 
 // The FAQs that correct a package, oldest first by version (numbers compared part by part: 1.2 before 1.10).
@@ -240,6 +299,8 @@ export function fromPreset(name: string, game: Game, preset: GamePreset | null, 
     }
   }
   if (preset.settings) context.settings = { ...preset.settings };
+  if (preset["faq option"]) context.faqOption = preset["faq option"];
+  if (preset["rules as of"]) context.rulesAsOf = preset["rules as of"];
   return { context, missing };
 }
 

@@ -53,7 +53,10 @@ describe.skipIf(!hasTowData)("TOW data from the data repo", () => {
 
   it("round-trips the whole game through the upload layout (a download uploads again as it is)", () => {
     expect(once.problems).toEqual([]);
-    expect(once.items.map((i) => i.key).sort()).toEqual(first.items.map((i) => i.key).sort());
+    // The first trip also gives every book its bibliography entry (a source).
+    const firstKeys = new Set(first.items.map((i) => i.key));
+    expect(first.items.filter((i) => !once.items.some((o) => o.key === i.key))).toEqual([]);
+    expect([...new Set(once.items.filter((i) => !firstKeys.has(i.key)).map((i) => i.kind))]).toEqual(["source"]);
     const twice = viaClean(once.items);
     expect(twice.problems).toEqual([]);
     expect(twice.items).toEqual(once.items);

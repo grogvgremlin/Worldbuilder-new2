@@ -2,7 +2,7 @@
 // Data structure: rebuild/data-structure.md §2–5. Names are matched afterwards, across the whole
 // library, by `refreshLibrary` (library.ts), which also makes the stubs.
 
-import type { ArmyList, CompositionRule, Equipment, Game, GamePreset, GameSetting, Item, Lore, MagicItem, Spell, Package, Patch, RaceProfile, SettingValue, SlotKind, Source, SpecialRule, Unit } from "../items/items";
+import type { ArmyList, CompositionRule, Equipment, Game, GamePreset, GameSetting, Item, Lore, MagicItem, Spell, Package, Patch, RaceProfile, SettingValue, SlotKind, Source, SpecialRule, TroopType, Unit } from "../items/items";
 import { slug } from "../items/keys";
 import { dimensionsOf } from "../items/race-dimensions";
 import type { Row } from "../sheets/csv";
@@ -53,6 +53,7 @@ export function importSheets(sheets: GameSheets, known: Item[] = []): ImportResu
     const where = `${pkg.key}, package settings`;
     if (typeof info["part of"] === "string") pkg.partOf = findPackage(info["part of"], where);
     if (typeof info["corrects"] === "string") pkg.corrects = findPackage(info["corrects"], where);
+    if (typeof info["set in"] === "string") pkg.setIn = findPackage(info["set in"], where);
     pkg.needsStated = asList(info["needs"]).map((n) => findPackage(n, where));
   }
 
@@ -98,6 +99,7 @@ function readTab(id: TabId, rows: Row[], ctx: tabs.TabContext, categories: strin
   if (id === "settings") return tabs.readSettingRows(rows, ctx);
   if (id === "races") return tabs.readRaceRows(rows, ctx);
   if (id === "common links") return tabs.readCommonLinkRows(rows, ctx);
+  if (id === "troop types") return tabs.readTroopTypeRows(rows, ctx);
   if (id === "rules") return tabs.readRuleRows(rows, ctx);
   if (id === "equipment") return tabs.readEquipmentRows(rows, ctx);
   if (id === "magic items") return tabs.readMagicItemRows(rows, ctx);
@@ -156,6 +158,7 @@ function readGameInfo(y: Record<string, any>): Game {
     kind: "game",
     name: String(y["game"]),
     shortName,
+    publisher: y["publisher"] === undefined ? undefined : String(y["publisher"]),
     statlines: y["statlines"],
     bounds: y["bounds"],
     measures: y["measures"] ?? [],
@@ -213,6 +216,7 @@ function readPackageInfo(sheet: PackageSheets, game: Game): Package {
     section: typeof y["section"] === "string" ? y["section"] : undefined,
     version: y["version"] === undefined ? undefined : String(y["version"]),
     bookId: typeof y["id"] === "string" ? y["id"] : undefined,
+    bookKind: typeof y["book kind"] === "string" ? y["book kind"] : undefined,
     members: [],
     includes: [],
     needsStated: [],
@@ -249,6 +253,7 @@ export function exportPackage(pkg: Package, byKey: Map<string, Item>): PackageSh
   put("bibliography", ofKind("source").map((i) => tabs.writeSourceRow(i as Source)));
   put("settings", ofKind("setting").map((i) => tabs.writeSettingRow(i as SettingValue)));
   put("races", ofKind("race-profile").map((i) => tabs.writeRaceRow(i as RaceProfile)));
+  put("troop types", ofKind("troop-type").map((i) => tabs.writeTroopTypeRow(i as TroopType)));
   put("common links", ofKind("slot-kind").map((i) => tabs.writeCommonLinkRow(i as SlotKind)));
   put("rules", ofKind("special-rule").map((i) => tabs.writeRuleRow(i as SpecialRule)));
   put("equipment", ofKind("equipment").flatMap((i) => [tabs.writeEquipmentRow(i as Equipment), ...tabs.profileRows(i as Equipment)]));
@@ -266,8 +271,11 @@ export function exportPackage(pkg: Package, byKey: Map<string, Item>): PackageSh
 
   const info = dropUndefined<Record<string, unknown>>({
     package: pkg.name,
+    id: pkg.bookId,
     game: pkg.game,
     layer: pkg.layer,
+    "book kind": pkg.bookKind,
+    "set in": pkg.setIn ? byKey.get(pkg.setIn)?.name ?? pkg.setIn : undefined,
     "part of": parent?.name,
     reference: pkg.reference?.source,
     needs: pkg.needsStated.length ? pkg.needsStated.map((k) => byKey.get(k)?.name ?? k) : undefined,
@@ -289,6 +297,7 @@ function writeGameInfo(game: Game, byKey: Map<string, Item>): Record<string, unk
   return dropUndefined({
     game: game.name,
     "short name": game.shortName,
+    publisher: game.publisher,
     statlines: game.statlines,
     bounds: game.bounds,
     measures: game.measures,

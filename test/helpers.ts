@@ -1,9 +1,17 @@
 // Shared steps for the tests: a folder on disk -> the library, and the library -> a folder.
 import { refreshLibrary } from "../src/library/library";
-import { importFolder } from "../src/library/upload";
-import { exportSheets } from "../src/packages/import-export";
-import { sheetsToFolder } from "../src/packages/formats";
+import { exportSheets, importSheets } from "../src/packages/import-export";
+import { folderToSheets, sheetsToFolder, type Problem } from "../src/packages/formats";
 import type { Item } from "../src/items/items";
+
+// The tests' fixtures are in the app's sheet layout (game.yaml, package.yaml, one CSV per tab): the
+// in-between shape written as files. The app itself uploads and downloads the upload layout
+// (clean-layout.ts); test/clean-layout.test.ts and the library journey use that.
+export function importFolder(files: Record<string, string>, known: Item[] = []): { items: Item[]; problems: Problem[] } {
+  const problems: Problem[] = [];
+  const result = importSheets(folderToSheets(files, problems), known);
+  return { items: result.items, problems: [...problems, ...result.problems] };
+}
 
 export function loadFolder(files: Record<string, string>, known: Item[] = []) {
   const read = importFolder(files, known);

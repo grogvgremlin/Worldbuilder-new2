@@ -9,8 +9,6 @@ import type { Nav } from "../App";
 import { gridFor, type GridRow } from "../grid-rows";
 import type { RaceProfile } from "../../items/items";
 import { RaceTable } from "./RaceTable";
-import { downloadTabCsv } from "../../library/upload";
-import { saveFile } from "../save-file";
 
 // Rows fold by a column that sorts them (owner, 23 Nov): magic items and equipment by type, races by
 // race, rules by type, units by category. The value is taken from an item's first row.
@@ -84,11 +82,6 @@ export function GridScreen({ data, nav, packageKey, tab }: { data: AppData; nav:
         );
       })}
       <p className="sub">{keys.size} of {new Set(grid.rows.map((r) => r.key)).size}</p>
-      {!pkg.stubsFor && (
-        <div className="buttons">
-          <button onClick={() => saveFile(downloadTabCsv(data.items, pkg, tab))}>Download this tab (CSV)</button>
-        </div>
-      )}
     </section>
   );
 }

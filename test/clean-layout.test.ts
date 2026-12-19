@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { join } from "node:path";
 import { cleanFolderToSheets, isCleanLayout } from "../src/packages/clean-layout";
 import { importSheets } from "../src/packages/import-export";
-import { importFolder } from "../src/library/upload";
+import { importFolder } from "./helpers";
 import type { Equipment, Game, Item, MagicItem, Package, SpecialRule } from "../src/items/items";
 import { readFolder } from "./read-folder";
 

@@ -1,24 +1,24 @@
-// The upload layout (worldbuilder-data-clean): a game folder of books, read into the in-between shape
-// every format converts to (GameSheets), then imported like any other.
+// The upload layout (worldbuilder-data-clean), both ways: a game folder of books <-> the in-between
+// shape every format converts to (GameSheets). Uploads read it; downloads write it, so what's
+// downloaded can be uploaded again as it is.
 //
 //   tow/game.yaml                 the game itself
 //   tow/app/                      what the app adds (book.yaml kind: app; settings.yaml, races.csv)
 //   tow/rulebook/book.yaml        a book: id, title, game, kind, needs; one CSV per kind of thing
 //   tow/forces-of-fantasy/the-empire/army.yaml   an army inside a book: its own files
 //
-// File names say what's in them, the same in every book (FILE_KINDS). Every row ends Book, Page, Notes.
-// Rules, weapons, magic items and spells are written in the book's words ("S+2 (charging)",
-// "Armour Bane (1)", "Who may take"); an army's units.csv and composition.csv are in the owner's army
-// layout (options, slots and limits in the app's notation). Data structure: rebuild/data-structure.md
-// §0 and §8; the layout itself: the data repo's README.
+// File names say what's in them, the same in every book (clean-kinds.ts). Every row ends Book, Page,
+// Notes. Data structure: rebuild/data-structure.md §0 and §8; the layout itself: the data repo's README.
 
 import type { Item, Package } from "../items/items";
 import { slug } from "../items/keys";
-import { readCsv, type Row } from "../sheets/csv";
+import { readCsv, writeCsv, type Row } from "../sheets/csv";
 import { parseYaml, type Files, type Problem } from "./formats";
 import type { GameSheets, PackageSheets, TabId } from "./package-sheets";
-
-// --- What a folder holds ------------------------------------------------------------------------
+import { FILE_KINDS, LAST_COLUMNS, fileKind, writeTabs } from "./clean-kinds";
+import { referenceIn, referenceOut } from "./clean-cells";
+import { STATS } from "./sheet-tabs";
+import { yamlText } from "./clean-yaml";
 
 // A book or an army, as its yaml says.
 type Book = {
@@ -45,37 +45,7 @@ const LAYERS: Record<string, Package["layer"]> = {
   campaign: "campaign",
 };
 
-// Each kind of file, and the tab it's read into.
-const FILE_KINDS: Record<string, (rows: Row[], c: FileContext) => void> = {
-  "special-rules.csv": (rows, c) => c.add("rules", rows.map((r) => ruleRow(r, c))),
-  "spell-types.csv": (rows, c) => c.add("rules", rows.map((r) => ({ Rule: r["Spell Type"], Type: "Spell type", "Rules 2": r["Text"], Reference: c.ref(r) }))),
-  "troop-types.csv": (rows, c) => troopTypes(rows, c),
-  "command.csv": (rows, c) => command(rows, c),
-  "weapons.csv": (rows, c) => c.add("equipment", rows.map((r) => weaponRow(r, c))),
-  "armour.csv": (rows, c) => c.add("equipment", rows.map((r) => armourRow(r, c))),
-  "upgrades.csv": (rows, c) => c.add("equipment", rows.map((r) => ({ Equipment: r["Upgrade"], Type: "unit upgrade", Rules: rulesCell(r["Special Rules"]), "Rules 2": r["Text"], Reference: c.ref(r) }))),
-  "allowances.csv": (rows, c) => c.add("equipment", rows.map((r) => ({ Equipment: r["Allowance"], Type: "allowance", Rules: onlyCell(r["Takes"], "; "), "Rules 2": r["Text"], Reference: c.ref(r) }))),
-  "magic-items.csv": (rows, c) => c.add("magic items", rows.map((r) => magicItemRow(r, c))),
-  "spells.csv": (rows, c) => spells(rows, c),
-  "army-building.csv": (rows, c) => armyBuilding(rows, c),
-  "races.csv": (rows, c) => c.add("races", rows.map((r) => raceRow(r))),
-  "units.csv": (rows, c) => c.add("units", rows.map((r) => armyRow(r, c, "Army List"))),
-  "composition.csv": (rows, c) => c.add("composition", rows.map((r) => armyRow(r, c, "Composition"))),
-};
-
-// What a file's reader may add to: its package's tabs, a composition set, the game's lists.
-type FileContext = {
-  book: Book;
-  file: string;
-  problems: Problem[];
-  add: (tab: TabId, rows: Row[]) => void;
-  addToSet: (set: string, row: Row) => void;
-  troopTypes: string[];
-  roles: string[];
-  ref: (row: Row) => string; // the row's reference: "<book title>;<page>"
-};
-
-// --- Reading a game folder ------------------------------------------------------------------------
+// --- Reading ------------------------------------------------------------------------------------
 
 // Is this a folder (or zip) in the clean layout? It is when it has a book.yaml or army.yaml.
 export function isCleanLayout(files: Files): boolean {
@@ -91,6 +61,8 @@ export function cleanFolderToSheets(files: Files, known: Item[], problems: Probl
     if (!title) problems.push({ where, message: `no book with the id "${id}" (in this upload or on the device)` });
     return title ?? id;
   };
+  const gameYaml = files["game.yaml"] !== undefined ? parseYaml(files["game.yaml"], "game.yaml", problems) : null;
+  const stats: string[] = gameYaml?.["characteristics"]?.["model"] ?? STATS;
 
   const troopTypes: string[] = [];
   const roles: string[] = [];
@@ -100,58 +72,51 @@ export function cleanFolderToSheets(files: Files, known: Item[], problems: Probl
     const layer = LAYERS[book.kind];
     if (!layer) problems.push({ where, message: `"${book.kind}" isn't a kind of book the app knows (${Object.keys(LAYERS).join(", ")})` });
     const partOf = book.partOf ? titleOf(book.partOf, where) : undefined;
-    const sheet: PackageSheets = {
-      folder: book.folder,
-      info: compactInfo({
-        package: book.title,
-        id: book.id,
-        game: book.info["game"],
-        layer: layer ?? "book",
-        "part of": partOf,
-        needs: [...(book.partOf ? [book.partOf] : []), ...book.needs].map((id) => titleOf(id, where)),
-        reference: book.kind === "app" ? undefined : partOf ?? book.title,
-        section: book.kind === "app" ? "App specific" : undefined,
-        version: book.info["version"],
-        notes: book.info["notes"],
-      }),
-      tabs: {},
-    };
-    if (book.kind !== "app" && !book.partOf) sheet.tabs.bibliography = [sourceRow(book)];
+    const title = partOf ?? book.title; // the book its rows' pages are in
+    const sheet: PackageSheets = { folder: book.folder, info: bookInfo(book, layer, partOf, (id) => titleOf(id, where)), tabs: {} };
+    const add = (tab: TabId, more: Row[]) => (sheet.tabs[tab] = [...(sheet.tabs[tab] ?? []), ...more]);
+    add("bibliography", sourceRows(book));
+    add("settings", settingRows(book));
     const sets = new Map<string, Row[]>();
-    for (const [path, text] of Object.entries(files)) {
-      if (folderOf(path) !== book.folder || !path.endsWith(".csv")) continue;
-      const name = path.slice(path.lastIndexOf("/") + 1);
-      const read = FILE_KINDS[name];
-      if (!read) {
-        problems.push({ where: path, message: `not a kind of file the app reads (${Object.keys(FILE_KINDS).join(", ")})` });
+    // Files in the order of their kinds (so a book reads the same whatever order its files come in).
+    const paths = Object.keys(files).filter((path) => folderOf(path) === book.folder && path.endsWith(".csv"));
+    paths.sort((x, y) => kindOrder(x) - kindOrder(y));
+    for (const path of paths) {
+      const text = files[path];
+      const kind = fileKind(path.slice(path.lastIndexOf("/") + 1));
+      if (!kind) {
+        problems.push({ where: path, message: `not a kind of file the app reads (${FILE_KINDS.map((k) => k.file).join(", ")})` });
         continue;
       }
       const rows = readCsv(text).rows;
       checkBookColumn(rows, book, path, problems);
-      read(rows, {
-        book,
-        file: path,
-        problems,
-        add: (tab, more) => (sheet.tabs[tab] = [...(sheet.tabs[tab] ?? []), ...more]),
+      kind.read(rows, {
+        add,
         addToSet: (set, row) => sets.set(set, [...(sets.get(set) ?? []), row]),
         troopTypes,
         roles,
-        ref: (row) => reference(partOf ?? book.title, row["Page"], book.kind),
+        ref: (row) => referenceIn(title, row["Page"], row["Source"]),
+        stats,
       });
     }
+    for (const tab of Object.keys(sheet.tabs) as TabId[]) if (sheet.tabs[tab]!.length === 0) delete sheet.tabs[tab];
     sheets.packages.push(sheet);
     for (const [set, rows] of sets) sheets.packages.push(compositionSet(set, rows, book, layer ?? "book"));
   }
 
-  if (files["game.yaml"] !== undefined) {
-    const game = parseYaml(files["game.yaml"], "game.yaml", problems);
+  if (gameYaml) {
     const app = books.find((b) => b.kind === "app");
     const settingsPath = app ? joinPath(app.folder, "settings.yaml") : undefined;
     const settings = settingsPath && files[settingsPath] !== undefined ? parseYaml(files[settingsPath], settingsPath, problems) ?? {} : {};
     // A preset may name books not loaded yet (shown as missing): their ids are kept, without a problem.
-    if (game) sheets.game = gameRecord(game, settings, troopTypes, roles, (id) => titleOf(id, "game.yaml"), (id) => titles.get(id) ?? id);
+    sheets.game = gameRecord(gameYaml, settings, troopTypes, roles, (id) => titleOf(id, "game.yaml"), (id) => titles.get(id) ?? id);
   }
   return sheets;
+}
+
+function kindOrder(path: string): number {
+  const at = FILE_KINDS.findIndex((k) => path.endsWith("/" + k.file) || path === k.file);
+  return at < 0 ? FILE_KINDS.length : at;
 }
 
 function readBooks(files: Files, problems: Problem[]): Book[] {
@@ -169,18 +134,29 @@ function readBooks(files: Files, problems: Problem[]): Book[] {
       continue;
     }
     if (isArmy && !y["book"]) problems.push({ where: path, message: "an army needs the id of its book (book: ...)" });
-    books.push({
-      id,
-      title,
-      folder: folderOf(path),
-      kind: isArmy ? "army" : String(y["kind"] ?? "book"),
-      partOf: isArmy ? String(y["book"]) : undefined,
-      needs: asList(y["needs"]),
-      info: y,
-    });
+    books.push({ id, title, folder: folderOf(path), kind: isArmy ? "army" : String(y["kind"] ?? "book"), partOf: isArmy ? String(y["book"]) : undefined, needs: asList(y["needs"]), info: y });
   }
   // Books before their armies, then by folder.
   return books.sort((a, b) => a.folder.localeCompare(b.folder));
+}
+
+function bookInfo(book: Book, layer: Package["layer"] | undefined, partOf: string | undefined, titleOf: (id: string) => string): Record<string, unknown> {
+  const y = book.info;
+  const isApp = book.kind === "app";
+  return compactInfo({
+    package: book.title,
+    id: book.id,
+    game: y["game"],
+    layer: layer ?? "book",
+    "book kind": book.partOf ? undefined : book.kind,
+    "part of": partOf,
+    needs: [...(book.partOf ? [book.partOf] : []), ...book.needs].map(titleOf),
+    corrects: y["corrects"] === undefined ? undefined : titleOf(String(y["corrects"])),
+    reference: y["reference"] ?? (isApp ? undefined : partOf ?? book.title),
+    section: y["section"] ?? (isApp ? "App specific" : undefined),
+    version: y["version"] === undefined ? undefined : String(y["version"]),
+    notes: y["notes"],
+  });
 }
 
 function titlesById(books: Book[], known: Item[]): Map<string, string> {
@@ -198,24 +174,34 @@ function checkBookColumn(rows: Row[], book: Book, path: string, problems: Proble
   });
 }
 
-function sourceRow(book: Book): Row {
-  return {
-    Source: book.title,
-    Kind: "book",
-    By: String(book.info["publisher"] ?? ""),
-    Published: book.info["published"] === undefined ? "" : String(book.info["published"]),
-    Link: "",
-    Notes: "",
-  };
+// The book itself as a source (when its yaml gives a publisher, year or link) and any other sources it lists.
+function sourceRows(book: Book): Row[] {
+  const y = book.info;
+  const said = ["publisher", "published", "link"].some((k) => y[k] !== undefined);
+  const own: Row[] = said ? [{ Source: book.title, Kind: str(y["source kind"] ?? "book"), By: str(y["publisher"]), Published: str(y["published"]), Link: str(y["link"]), Notes: str(y["source notes"]) }] : [];
+  const more = Array.isArray(y["sources"]) ? y["sources"].map((s: any) => ({ Source: str(s["name"]), Kind: str(s["kind"]), By: str(s["by"]), Published: str(s["published"]), Link: str(s["link"]), Notes: str(s["notes"]) })) : [];
+  return [...own, ...more];
+}
+
+// A book's own values for the game's settings ("settings: [{setting, value}]").
+function settingRows(book: Book): Row[] {
+  const list = book.info["settings"];
+  return Array.isArray(list) ? list.map((s: any) => ({ Setting: str(s["setting"]), Value: str(s["value"]), Notes: str(s["notes"]) })) : [];
 }
 
 // A composition set (army-building rows with a Set): its own package, so a list can choose it.
+// Its key is the set's name ("tow.grand-army"), or "-set" after it where that's its book's own (Battle March).
 function compositionSet(set: string, rows: Row[], book: Book, layer: Package["layer"]): PackageSheets {
-  return { folder: joinPath(book.folder, slug(set)), info: { package: set, game: book.info["game"], layer, reference: book.title }, tabs: { composition: rows } };
+  const about = book.info["sets"]?.[set] ?? {};
+  const own = slug(set) === book.folder.split("/").pop() ? `${slug(set)}-set` : slug(set);
+  return {
+    folder: joinPath(book.folder, own),
+    info: compactInfo({ package: set, game: book.info["game"], layer, "set in": book.title, reference: about["reference"] ?? book.title, notes: about["notes"] }),
+    tabs: { composition: rows },
+  };
 }
 
-// --- The game -----------------------------------------------------------------------------------
-
+// The game (game.yaml) and the app's settings for it (the app's settings.yaml, or game.yaml).
 function gameRecord(y: Record<string, any>, app: Record<string, any>, troopTypes: string[], roles: string[], titleOf: (id: string) => string, titleIfKnown: (id: string) => string): Record<string, unknown> {
   const chars = y["characteristics"] ?? {};
   const extra: Record<string, Record<string, unknown>> = {};
@@ -224,9 +210,12 @@ function gameRecord(y: Record<string, any>, app: Record<string, any>, troopTypes
     extra[name] = none === undefined ? rest : { base: none, ...rest };
   }
   const limits = y["limits"] ?? {};
+  const setting = (name: string) => app[name] ?? y[name];
+  const presets = setting("presets");
   return compactInfo({
     game: y["name"],
     "short name": y["id"],
+    publisher: y["publisher"],
     statlines: compactInfo({ model: chars["model"] ?? [], extra: Object.keys(extra).length ? extra : undefined, weapon: chars["weapon"] }),
     bounds: limits["characteristics"] ? compactInfo({ all: limits["characteristics"], applied: limits["applied"] }) : undefined,
     measures: y["measures"],
@@ -238,239 +227,209 @@ function gameRecord(y: Record<string, any>, app: Record<string, any>, troopTypes
     "race dimensions": y["race dimensions"],
     core: asList(y["core books"]).map(titleOf),
     "default composition": y["default composition"],
-    "bag order": app["bag order"],
-    settings: app["settings"],
-    presets: Array.isArray(app["presets"]) ? app["presets"].map((p: any) => ({ ...p, books: p.books === undefined ? undefined : asList(p.books).map(titleIfKnown) })) : undefined,
-    headings: app["headings"],
-    summaries: app["summaries"],
-    "bearer types": app["bearer types"],
+    "bag order": setting("bag order"),
+    settings: setting("settings"),
+    presets: Array.isArray(presets) ? presets.map((p: any) => ({ ...p, books: p.books === undefined ? undefined : asList(p.books).map(titleIfKnown) })) : undefined,
+    headings: setting("headings"),
+    summaries: setting("summaries"),
+    "bearer types": setting("bearer types"),
   });
 }
 
-// --- Each kind of file --------------------------------------------------------------------------
+// --- Writing ------------------------------------------------------------------------------------
 
-// A rule's name as the books print it in its own entry, "Armour Bane (X)", is "Armour Bane" where
-// units name it ("Armour Bane(1)").
-function ruleRow(r: Row, c: FileContext): Row {
-  return { Rule: r["Rule"].trim().replace(/\s*\(([^()]*\bX\b[^()]*)\)$/, ""), Type: r["Category"] ?? "", Rules: r["Effects"] ?? "", "Rules 2": r["Text"] ?? "", Reference: c.ref(r) };
-}
+// The in-between shape (exportSheets) as the upload layout's files: what a download gives.
+// `known` (the device's items) give the ids of books named but not in the download (an army's book).
+export function sheetsToCleanFolder(sheets: GameSheets, known: Item[] = []): Files {
+  const files: Files = {};
+  const idOf = idsByName(sheets, known);
+  const byName = new Map(sheets.packages.map((p) => [String(p.info["package"]), p]));
 
-function troopTypes(rows: Row[], c: FileContext): void {
-  for (const r of rows) c.troopTypes.push(r["Troop Type"].trim(), ...splitList(r["Also Called"]));
-}
-
-// Command models, crew and steeds (with a Link Key: what an army's Slots name) and roles. What a
-// command model carries (a Standard, a Musician) is equipment of its own, the first time it's named.
-function command(rows: Row[], c: FileContext): void {
-  const links: Row[] = [];
-  const kit: Row[] = [];
-  for (const r of rows) {
-    const name = r["Command"].trim();
-    const carries = splitList(r["Carries"]);
-    if ((r["Kind"] ?? "").trim() === "role") c.roles.push(name);
-    if (r["Link Key"]?.trim()) links.push({ "Link Key": r["Link Key"].trim(), Name: name, Equipment: carries.map((e) => "+" + e).join(";"), Alias: (r["Kind"] ?? "").trim() === "unit model" ? "" : name, Reference: c.ref(r) });
-    for (const e of carries) if (!kit.some((k) => k.Equipment === e)) kit.push({ Equipment: e, Type: "command", "Rules 2": r["Text"] ?? "", Reference: c.ref(r) });
+  // Composition sets go back into their book's army-building.csv, each row with its Set.
+  const setOf = new Map<Row, string>();
+  const setsIn = new Map<string, PackageSheets[]>();
+  for (const p of sheets.packages) {
+    const book = typeof p.info["set in"] === "string" ? byName.get(p.info["set in"]) : undefined;
+    if (!book) continue;
+    const bookName = String(book.info["package"]);
+    setsIn.set(bookName, [...(setsIn.get(bookName) ?? []), p]);
+    for (const r of p.tabs.composition ?? []) setOf.set(r, String(p.info["package"]));
   }
-  c.add("common links", links);
-  c.add("equipment", kit);
-}
+  const inSets = new Set([...setsIn.values()].flat());
 
-function weaponRow(r: Row, c: FileContext): Row {
-  return {
-    Equipment: r["Weapon"].trim(),
-    Profile: r["Profile"] ?? "",
-    Type: r["Type"] ?? "",
-    R: fromInches(r["Range"]),
-    S: strengthCell(r["Strength"]),
-    AP: chargingCell(r["AP"]),
-    ...modifiers(r["Modifiers"]),
-    Rules: joinTerms(rulesCell(r["Special Rules"]), onlyCell(r["Who may take"])),
-    Alias: splitList(r["Also Called"]).join(","),
-    "Match Key": splitList(r["Counts As"]).join(";"),
-    Cost: r["Points"] ?? "",
-    "Rules 2": r["Text"] ?? "",
-    Reference: c.ref(r),
-  };
-}
-
-function armourRow(r: Row, c: FileContext): Row {
-  const value = (r["Armour Value"] ?? "").trim();
-  return {
-    Equipment: r["Armour"].trim(),
-    Type: "armour",
-    Save: value.replace(/\s*to armour value$/, "").replace(/^(\d+)\+$/, "$1"),
-    ...modifiers(r["Modifiers"]),
-    Rules: joinTerms(rulesCell(r["Special Rules"]), onlyCell(r["Who may take"])),
-    "Match Key": splitList(r["Counts As"]).join(";"),
-    "Rules 2": r["Text"] ?? "",
-    Reference: c.ref(r),
-  };
-}
-
-function magicItemRow(r: Row, c: FileContext): Row {
-  const yes = /^(yes|y|true|x)$/i.test((r["Extremely Common"] ?? "").trim());
-  return {
-    "Magic Item": r["Magic Item"].trim() + (yes ? "*" : ""),
-    Profile: r["Profile"] ?? "",
-    Type: r["Type"] ?? "",
-    Cost: r["Points"] ?? "",
-    Repeats: r["Repeats"] ?? "",
-    R: fromInches(r["Range"]),
-    S: strengthCell(r["Strength"]),
-    AP: chargingCell(r["AP"]),
-    ...modifiers(r["Modifiers"]),
-    Save: r["Armour Value"] ?? "",
-    "Match Key": splitList(r["Counts As"]).join(";"),
-    Rules: joinTerms(rulesCell(r["Special Rules"]), onlyCell(r["Who may take"])),
-    "Rules 2": r["Text"] ?? "",
-    Reference: c.ref(r),
-  };
-}
-
-// One row per spell, by lore: the spells tab gets each spell once, the lores tab each lore's spells in order.
-function spells(rows: Row[], c: FileContext): void {
-  const seen = new Set<string>();
-  const spellRows: Row[] = [];
-  const loreRows: Row[] = [];
-  for (const r of rows) {
-    const name = r["Spell"].trim();
-    if (!seen.has(name)) {
-      seen.add(name);
-      spellRows.push({ Spell: name, Type: r["Type"] ?? "", "Casting Value": r["Casting Value"] ?? "", Range: fromInches(r["Range"]), Rules: rulesCell(r["Special Rules"]), "Rules 2": r["Text"] ?? "", Reference: c.ref(r) });
-    }
-    loreRows.push({ Lore: r["Lore"].trim(), Spell: name, Signature: /^signature$/i.test((r["Number"] ?? "").trim()) ? "yes" : "", Group: "", "Rules 2": "", Reference: c.ref(r) });
+  const appBook = sheets.packages.find((p) => isApp(p));
+  for (const p of sheets.packages) {
+    if (inSets.has(p)) continue;
+    const name = String(p.info["package"]);
+    const partOf = typeof p.info["part of"] === "string" ? p.info["part of"] : undefined;
+    const sets = setsIn.get(name) ?? [];
+    const tabs = { ...p.tabs, composition: [...(p.tabs.composition ?? []), ...sets.flatMap((s) => s.tabs.composition ?? [])] };
+    const folder = shelved(p, byName);
+    const written = writeTabs(tabs, { isArmy: !!partOf, setOf: (r) => setOf.get(r) ?? "", stats: statsOf(sheets) });
+    for (const [file, rows] of written) files[joinPath(folder, file)] = csvOf(file, rows, idOf(name), partOf ?? name);
+    const withSettings = p === appBook && sheets.game;
+    if (withSettings) files[joinPath(folder, "settings.yaml")] = yamlText("settings.yaml", appSettings(sheets.game!, idOf));
+    const contents = Object.fromEntries([...written.keys()].map((f) => [f, fileKind(f)?.about ?? ""]));
+    if (withSettings) contents["settings.yaml"] = "the app's settings, presets and headings for this game";
+    const yamlName = partOf ? "army.yaml" : "book.yaml";
+    files[joinPath(folder, yamlName)] = yamlText(yamlName, { ...bookYaml(p, partOf, sets, idOf), files: contents });
   }
-  c.add("spells", spellRows);
-  c.add("lores", loreRows);
+  if (sheets.game) files["game.yaml"] = yamlText("game.yaml", gameYaml(sheets, idOf, !appBook));
+  return files;
 }
 
-// Army-building limits: a row's Unit Limit if written; otherwise a category's share of the points
-// (Applies To "category", Counts "points"). A row with neither is the book's words only. Rows with a
-// Set make a composition set of that name.
-function armyBuilding(rows: Row[], c: FileContext): void {
-  for (const r of rows) {
-    const name = r["Limit"].trim();
-    const isCategory = (r["Applies To"] ?? "").trim() === "category";
-    const limit = (r["Unit Limit"] ?? "").trim() || (isCategory && (r["Counts"] ?? "").trim() === "points" ? share(r["At Least"], r["At Most"]) : "");
-    if (!limit) continue;
-    const row: Row = { "Rule Type": "Composition", Type: "Composition", Name: name, Tier: isCategory ? name : "", "Unit Limit": limit.replace(/;\s+/g, ";"), Reference: c.ref(r), Notes: r["Notes"] ?? "" };
-    const set = (r["Set"] ?? "").trim();
-    if (set) c.addToSet(set, row);
-    else c.add("composition", [row]);
+// A book's folder: under its section's (arcane-journals/empire-journal) where it has one; an army's in
+// its book's. Folders only arrange the files: a book is known by its id, its key by its own folder's name.
+function shelved(p: PackageSheets, byName: Map<string, PackageSheets>): string {
+  const partOf = typeof p.info["part of"] === "string" ? byName.get(p.info["part of"]) : undefined;
+  if (partOf) return joinPath(shelved(partOf, byName), p.folder.split("/").pop()!);
+  const section = typeof p.info["section"] === "string" && !isApp(p) ? p.info["section"] : "";
+  const own = p.folder.split("/").pop()!;
+  return section ? `${slug(section)}/${own}` : own;
+}
+
+// Each package's book id: its own, or the game and its folder's name (tow-the-empire).
+function idsByName(sheets: GameSheets, known: Item[]): (name: string) => string {
+  const ids = new Map<string, string>();
+  for (const i of known) if (i.kind === "package") ids.set(i.name, i.bookId ?? i.key.replace(".", "-"));
+  for (const p of sheets.packages) ids.set(String(p.info["package"]), typeof p.info["id"] === "string" ? p.info["id"] : `${p.info["game"]}-${p.folder.split("/").pop()}`);
+  return (name) => ids.get(name) ?? name;
+}
+
+function isApp(p: PackageSheets): boolean {
+  return p.info["book kind"] === "app" || (p.info["book kind"] === undefined && p.info["section"] === "App specific");
+}
+
+// A file's rows with Book, Page and Source (when a row's page is in another book), in the kind's column order.
+function csvOf(file: string, rows: Row[], id: string, title: string): string {
+  const out = rows.map((r) => {
+    const { Reference, ...rest } = r;
+    const ref = referenceOut(Reference, title);
+    return { ...rest, Source: ref.Source, Book: id, Page: ref.Page, Notes: r["Notes"] ?? "" };
+  });
+  return writeCsv({ columns: columnOrder(file, out), rows: out });
+}
+
+// A kind's columns, then any other column a row fills, then Source (if any row has one), Book, Page, Notes.
+export function columnOrder(file: string, rows: Row[]): string[] {
+  const columns = [...(fileKind(file)?.columns ?? [])];
+  const last = [...LAST_COLUMNS, "Source"];
+  for (const r of rows) for (const [c, cell] of Object.entries(r)) if (!columns.includes(c) && !last.includes(c) && (cell ?? "") !== "") columns.push(c);
+  if (rows.some((r) => (r["Source"] ?? "") !== "")) columns.push("Source");
+  return [...columns, ...LAST_COLUMNS];
+}
+
+function bookYaml(p: PackageSheets, partOf: string | undefined, sets: PackageSheets[], idOf: (name: string) => string): Record<string, unknown> {
+  const i = p.info;
+  const name = String(i["package"]);
+  const kind = typeof i["book kind"] === "string" ? i["book kind"] : kindFromLayer(p);
+  const own = (p.tabs.bibliography ?? []).find((s) => s["Source"] === name);
+  const others = (p.tabs.bibliography ?? []).filter((s) => s !== own);
+  const usualReference = kind === "app" ? undefined : partOf ?? name;
+  const usualSection = kind === "app" && !partOf ? "App specific" : undefined;
+  const setAbout = (s: PackageSheets) => compactInfo({ notes: s.info["notes"], reference: s.info["reference"] === name ? undefined : s.info["reference"] });
+  return compactInfo({
+    id: idOf(name),
+    title: name,
+    book: partOf ? idOf(partOf) : undefined,
+    game: i["game"],
+    kind: partOf ? undefined : kind,
+    section: i["section"] === usualSection ? undefined : i["section"],
+    publisher: own ? own["By"] : undefined,
+    "source kind": own && own["Kind"] !== "book" ? own["Kind"] || undefined : undefined,
+    published: yearOrText(own?.["Published"]),
+    link: own?.["Link"] || undefined,
+    "source notes": own?.["Notes"] || undefined,
+    version: i["version"],
+    corrects: typeof i["corrects"] === "string" ? idOf(i["corrects"]) : undefined,
+    reference: i["reference"] === usualReference ? undefined : i["reference"],
+    needs: asList(i["needs"]).filter((n) => n !== partOf).map(idOf),
+    notes: i["notes"],
+    sets: sets.some((s) => Object.keys(setAbout(s)).length) ? Object.fromEntries(sets.map((s) => [s.info["package"], setAbout(s)])) : undefined,
+    sources: others.length ? others.map((s) => compactInfo({ name: s["Source"], kind: s["Kind"] || undefined, by: s["By"] || undefined, published: s["Published"] || undefined, link: s["Link"] || undefined, notes: s["Notes"] || undefined })) : undefined,
+    settings: p.tabs.settings?.length ? p.tabs.settings.map((s) => compactInfo({ setting: s["Setting"], value: s["Value"], notes: s["Notes"] || undefined })) : undefined,
+  });
+}
+
+// A package with no book kind (made before book kinds were kept): the usual kind for its layer.
+function kindFromLayer(p: PackageSheets): string {
+  const layer = String(p.info["layer"] ?? "book");
+  if (layer === "core") return p.info["section"] === "App specific" ? "app" : "rulebook";
+  return ({ book: "supplement", faq: "faq", house: "house rules", campaign: "campaign" } as Record<string, string>)[layer] ?? "supplement";
+}
+
+function gameYaml(sheets: GameSheets, idOf: (name: string) => string, withSettings: boolean): Record<string, unknown> {
+  const g = sheets.game!;
+  const statlines = (g["statlines"] ?? {}) as Record<string, any>;
+  const saves: Record<string, unknown> = {};
+  for (const [name, save] of Object.entries<Record<string, unknown>>(statlines["extra"] ?? {})) {
+    const { base, ...rest } = save ?? {};
+    saves[name] = base === undefined ? rest : { none: base, ...rest };
   }
+  const bounds = (g["bounds"] ?? {}) as Record<string, unknown>;
+  // Troop types and roles come from the books' files when they're there.
+  const hasTroopTypes = sheets.packages.some((p) => (p.tabs["troop types"] ?? []).length > 0);
+  const hasRoles = sheets.packages.some((p) => (p.tabs["common links"] ?? []).some((r) => r["Kind"] === "role"));
+  return compactInfo({
+    id: g["short name"],
+    name: g["game"],
+    publisher: g["publisher"],
+    characteristics: compactInfo({ model: statlines["model"], weapon: statlines["weapon"], saves: Object.keys(saves).length ? saves : undefined }),
+    limits: bounds["all"] ? compactInfo({ characteristics: bounds["all"], applied: bounds["applied"] }) : undefined,
+    measures: g["measures"],
+    categories: g["categories"],
+    sections: g["sections"],
+    "troop types": hasTroopTypes ? undefined : g["troop types"],
+    roles: hasRoles ? undefined : g["roles"],
+    attachments: g["attachments"],
+    "race dimensions": g["race dimensions"],
+    "core books": asList(g["core"]).map(idOf),
+    "default composition": g["default composition"],
+    ...(withSettings ? appSettings(g, idOf) : {}),
+  });
 }
 
-// "25%", "" -> points~25%-~roster target; "", "50%" -> points~-50%~roster target.
-function share(least: string | undefined, most: string | undefined): string {
-  const lo = (least ?? "").trim();
-  const hi = (most ?? "").trim();
-  if (!lo && !hi) return "";
-  return `points~${lo}-${hi}~roster target`;
+function appSettings(g: Record<string, unknown>, idOf: (name: string) => string): Record<string, unknown> {
+  const presets = g["presets"];
+  const settings = Array.isArray(g["settings"]) ? g["settings"].map((s: any) => compactInfo({ name: s.name, about: s.about, default: s.default, choices: s.choices })) : undefined;
+  return compactInfo({
+    settings,
+    "bag order": g["bag order"],
+    presets: Array.isArray(presets) ? presets.map((p: any) => compactInfo({ ...p, books: p.books === undefined ? undefined : asList(p.books).map(idOf) })) : undefined,
+    headings: g["headings"],
+    summaries: g["summaries"],
+    "bearer types": g["bearer types"],
+  });
 }
 
-function raceRow(r: Row): Row {
-  const from = (r["Worked Out From"] ?? "").trim().match(/^(.*?),\s*pp?\.\s*(.+)$/);
-  return { ...r, Reference: from ? `${from[1]};${from[2]}` : (r["Worked Out From"] ?? "").trim() };
-}
-
-// The owner's army layout: the same columns, less those the folder says (Package, SubPackage, Rule
-// Type, Reference: from the book and the Page).
-function armyRow(r: Row, c: FileContext, ruleType: string): Row {
-  return { ...r, Package: c.book.partOf ? "" : c.book.title, SubPackage: c.book.title, "Rule Type": ruleType, Key: "", Reference: c.ref(r) };
-}
-
-// --- Cells: the book's words -> the app's notation --------------------------------------------------
-
-// "Armour Bane (1); Quick Shot" -> "Armour Bane(1);Quick Shot".
-function rulesCell(text: string | undefined): string {
-  return splitTerms(text ?? "")
-    .map((t) => t.replace(/(\S)\s+\(/g, "$1("))
-    .join(";");
-}
-
-// "Wizard or Regular Infantry" -> "Only(Wizard|Regular Infantry)"; several, "; "-separated, each its own.
-// With `within` "; " the whole cell is one list of names (an allowance's Takes).
-function onlyCell(text: string | undefined, within?: string): string {
-  const cell = (text ?? "").trim();
-  if (!cell) return "";
-  if (within) return `Only(${cell.split(within).map((s) => s.trim()).filter(Boolean).join("|")})`;
-  return splitTerms(cell)
-    .map((t) => `Only(${t.split(/\s+or\s+/).map((s) => s.trim()).join("|")})`)
-    .join(";");
-}
-
-function joinTerms(...cells: string[]): string {
-  return cells.filter(Boolean).join(";");
-}
-
-// "S+2 (charging)" -> "+2[Only(Charging)]"; "S" stays; "4" stays.
-function strengthCell(text: string | undefined): string {
-  const cell = chargingCell(text);
-  return /^S[+-]\d/.test(cell) ? cell.slice(1) : cell;
-}
-
-function chargingCell(text: string | undefined): string {
-  return (text ?? "").trim().replace(/\s*\(charging\)$/i, "[Only(Charging)]");
-}
-
-// "24in" -> '24"'.
-function fromInches(text: string | undefined): string {
-  return (text ?? "").trim().replace(/(\d)in\b/g, '$1"');
-}
-
-// "M -1; A +1" -> { M: "-1", A: "+1" }.
-function modifiers(text: string | undefined): Row {
-  const out: Row = {};
-  for (const part of splitList(text)) {
-    const m = part.match(/^(\w+)\s+(.+)$/);
-    if (m) out[m[1]] = m[2].trim();
-  }
-  return out;
+function statsOf(sheets: GameSheets): string[] {
+  const model = (sheets.game?.["statlines"] as Record<string, any> | undefined)?.["model"];
+  return Array.isArray(model) && model.length ? model : STATS;
 }
 
 // --- Small helpers ------------------------------------------------------------------------------
-
-// Split on ";" outside brackets.
-function splitTerms(text: string): string[] {
-  const out: string[] = [];
-  let depth = 0;
-  let cur = "";
-  for (const ch of text) {
-    if (ch === "(" || ch === "[") depth++;
-    if (ch === ")" || ch === "]") depth--;
-    if (ch === ";" && depth === 0) {
-      out.push(cur);
-      cur = "";
-    } else cur += ch;
-  }
-  out.push(cur);
-  return out.map((t) => t.trim()).filter(Boolean);
-}
-
-function splitList(text: string | undefined): string[] {
-  return (text ?? "")
-    .split(";")
-    .map((s) => s.trim())
-    .filter(Boolean);
-}
 
 function asList(value: unknown): string[] {
   if (value === undefined || value === null) return [];
   return Array.isArray(value) ? value.map(String) : [String(value)];
 }
 
-function reference(title: string, page: string | undefined, kind: string): string {
-  if (kind === "app") return "";
-  const p = (page ?? "").trim();
-  return p ? `${title};${p}` : title;
+function str(value: unknown): string {
+  return value === undefined || value === null ? "" : String(value);
 }
 
-function folderOf(path: string): string {
+// "2024" back as a number, as a book.yaml writes it.
+function yearOrText(text: string | undefined): string | number | undefined {
+  if (!text) return undefined;
+  return /^\d{4}$/.test(text) ? Number(text) : text;
+}
+
+export function folderOf(path: string): string {
   const at = path.lastIndexOf("/");
   return at < 0 ? "" : path.slice(0, at);
 }
 
-function joinPath(folder: string, name: string): string {
+export function joinPath(folder: string, name: string): string {
   return folder ? `${folder}/${name}` : name;
 }
 
@@ -479,5 +438,5 @@ function yamlPath(book: Book): string {
 }
 
 function compactInfo(record: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(record).filter(([, v]) => v !== undefined && v !== null));
+  return Object.fromEntries(Object.entries(record).filter(([, v]) => v !== undefined && v !== null && v !== ""));
 }

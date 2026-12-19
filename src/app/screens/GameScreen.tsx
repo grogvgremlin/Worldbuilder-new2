@@ -4,7 +4,7 @@
 import { useState } from "react";
 import type { Game, Item, Package } from "../../items/items";
 import { PACKAGE_TYPES, packageType, type PackageType } from "../../library/package-types";
-import { downloadFullYaml, downloadGameSheetYaml, downloadGameWorkbook, downloadGameZip, gameItems } from "../../library/upload";
+import { downloadFullYaml, downloadGameYaml, downloadGameZip, gameItems } from "../../library/upload";
 import type { AppData } from "../app-data";
 import type { Nav } from "../App";
 import { saveFile } from "../save-file";
@@ -111,10 +111,9 @@ export function GameScreen({ data, nav, gameKey }: { data: AppData; nav: Nav; ga
 
       <h2>Download the whole game</h2>
       <div className="buttons">
-        <button onClick={() => saveFile(downloadGameWorkbook(data.items, game))}>Workbook (Excel, Google Sheets)</button>
-        <button onClick={() => saveFile(downloadGameZip(data.items, game))}>Folder of CSVs (.zip)</button>
-        <button onClick={() => saveFile(downloadGameSheetYaml(data.items, game))}>Sheet YAML</button>
-        <button onClick={() => saveFile(downloadFullYaml(gameItems(data.items, game), `${game.shortName}-stored.yaml`))}>Stored form (YAML)</button>
+        <button onClick={() => saveFile(downloadGameZip(data.items, game))}>Folder (.zip)</button>
+        <button onClick={() => saveFile(downloadGameYaml(data.items, game))}>One file (.yaml)</button>
+        <button onClick={() => saveFile(downloadFullYaml(gameItems(data.items, game), `${game.shortName}-stored.yaml`))}>Stored form (backup YAML)</button>
       </div>
       </>
       )}

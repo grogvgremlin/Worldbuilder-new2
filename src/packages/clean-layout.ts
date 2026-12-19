@@ -244,7 +244,9 @@ function gameRecord(y: Record<string, any>, app: Record<string, any>, troopTypes
 export function sheetsToCleanFolder(sheets: GameSheets, known: Item[] = []): Files {
   const files: Files = {};
   const idOf = idsByName(sheets, known);
-  const byName = new Map(sheets.packages.map((p) => [String(p.info["package"]), p]));
+  // Books by name (a composition set may share its book's name: it never names a folder).
+  const isSet = (p: PackageSheets) => typeof p.info["set in"] === "string" && p.info["set in"] !== "";
+  const byName = new Map(sheets.packages.filter((p) => !isSet(p)).map((p) => [String(p.info["package"]), p]));
 
   // Composition sets go back into their book's army-building.csv, each row with its Set.
   const setOf = new Map<Row, string>();

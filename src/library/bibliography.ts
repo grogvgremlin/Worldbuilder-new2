@@ -44,10 +44,10 @@ export function publishedOf(pkg: Package, items: Item[]): string | undefined {
   return items.find((i): i is Source => i.kind === "source" && i.homePackage === pkg.key && i.name === pkg.name)?.published;
 }
 
-// Was something published by this date? A year alone counts as its first day; no date to go by: yes.
+// Was something published by this date? A year or a month alone (2024, 2025-07) counts as its first day; no date to go by: yes.
 export function publishedBy(published: string | undefined, asOf: string | undefined): boolean {
   if (!published || !asOf) return true;
-  const start = /^\d{4}$/.test(published) ? `${published}-01-01` : published;
+  const start = /^\d{4}$/.test(published) ? `${published}-01-01` : /^\d{4}-\d{2}$/.test(published) ? `${published}-01` : published;
   return start <= asOf;
 }
 

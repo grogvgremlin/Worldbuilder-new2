@@ -2,8 +2,8 @@
 // cells in the book's words. The made-up sample in both layouts gives the same units, kit and items.
 import { describe, expect, it } from "vitest";
 import { join } from "node:path";
-import { cleanFolderToSheets, isCleanLayout } from "../src/packages/clean-layout";
-import { importSheets } from "../src/packages/import-export";
+import { cleanFolderToSheets, isCleanLayout, sheetsToCleanFolder } from "../src/packages/clean-layout";
+import { exportSheets, importSheets } from "../src/packages/import-export";
 import { importFolder } from "./helpers";
 import type { Equipment, Game, Item, MagicItem, Package, SpecialRule } from "../src/items/items";
 import { readFolder } from "./read-folder";
@@ -105,6 +105,10 @@ describe("the upload layout", () => {
     expect(problems).toEqual([]);
     expect(byKey(items, "tow.forces-of-fantasy-set")).toMatchObject({ name: "Forces of Fantasy", setIn: "tow.forces-of-fantasy" });
     expect(byKey(items, "tow.the-empire")).toMatchObject({ partOf: "tow.forces-of-fantasy" });
+    // Written back, the army stays in its book's folder (not one named for the set).
+    const written = sheetsToCleanFolder(exportSheets(items));
+    expect(Object.keys(written).filter((f) => f.includes("the-empire/")).every((f) => f.startsWith("forces-of-fantasy/the-empire/"))).toBe(true);
+    expect(Object.keys(written).filter((f) => f.includes("-set/"))).toEqual([]);
   });
 
   it("uploads a book on its own once the books it needs are on the device", () => {

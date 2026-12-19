@@ -5,7 +5,7 @@ import { join } from "node:path";
 import type { Item, Source } from "../src/items/items";
 import { cleanFolderToSheets, sheetsToCleanFolder } from "../src/packages/clean-layout";
 import { exportSheets, importSheets } from "../src/packages/import-export";
-import { byDate, entryLine, hasTag, kindOf, tagsIn, yearOf } from "../src/library/bibliography";
+import { byDate, entryLine, hasTag, kindOf, publishedBy, tagsIn, yearOf } from "../src/library/bibliography";
 import { readFolder } from "./read-folder";
 
 const clean = readFolder(join(__dirname, "fixtures/tow-sample-clean/tow"));
@@ -54,5 +54,12 @@ describe("the bibliography", () => {
     expect(files["forces-of-fantasy/book.yaml"]).toContain("tags: [Empire, Dwarfs]");
     expect(files["forces-of-fantasy/book.yaml"]).toContain("published: 2024-01-20");
     expect(read(files)).toEqual(items);
+  });
+  it("counts a year or a month alone as its first day when asked what was out by a date", () => {
+    expect(publishedBy("2024", "2024-01-01")).toBe(true);
+    expect(publishedBy("2025-07", "2025-06-30")).toBe(false);
+    expect(publishedBy("2025-07", "2025-07-01")).toBe(true);
+    expect(publishedBy("2025-06-19", "2025-06-18")).toBe(false);
+    expect(publishedBy(undefined, "2025-06-18")).toBe(true);
   });
 });

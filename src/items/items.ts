@@ -1132,6 +1132,9 @@ export const Feature = z.strictObject({
   // Sitting along: at a point, or over a range (owner, 13 Dec: "let the differentiator be set up on the
   // feature itself rather than the instance"). Blank: a point. A preset and a flavour follow their feature.
   sitsAs: z.enum(["point", "range"]).optional(),
+  // Models used whilst a traveller is inside it (owner, 15 Dec: "putting models on features"): during only.
+  // A preset and a flavour read their feature's after their own. feature-models.ts.
+  models: NamedModels.optional(),
   about: z.string().optional(),
 });
 export type Feature = z.infer<typeof Feature>;

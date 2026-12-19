@@ -20,7 +20,7 @@ import { crossingsOf, withCrossings } from "./crossings";
 import { namesIn, plain, readBack, readFormula, workOut } from "./formula";
 import { withTravellerModels } from "./traveller-models";
 import { carriedFormulas, levelWiring, wiringFor, type CarriedPlan, type CarriedValues, type Wiring } from "./carried";
-import { amountName, neededWires, outputOf, variablesRead, variableWords, type Wire } from "./journey-models";
+import { amountName, HOW_FAST, neededWires, outputOf, variablesRead, variableWords, WAIT, type Wire } from "./journey-models";
 import { levelLiveSetup, slotsIn, type SlotContext } from "./model-setup";
 import { effectiveJourney } from "./event-layers";
 import { withWorldVariables, worldSettings } from "./world-settings";
@@ -28,8 +28,9 @@ import { linkOf, thingOf, modelOf } from "./lookups";
 import { BUILT_IN } from "./models";
 import { DEFAULT_SLICE, readSlice, type Slicing, slicingFor } from "./slices";
 import { DONE, SPAN_D, SPAN_T, shadowOf } from "./modifiers";
-import { amountOf, spansOn, type Part, characteristicNames, effectsAt, flatWithModifiers, type Effects, inputValue, kindSettingsFor, lengthOf, networkOf, nodeInput, offAtNode, offOnStretch, outputAdjuster, outputWords, stretchOf, type ReadAt } from "./journey-inputs";
+import { amountOf, featuresActingAll, spansOn, type Part, characteristicNames, effectsAt, flatWithModifiers, type Effects, inputValue, kindSettingsFor, lengthOf, networkOf, nodeInput, offAtNode, offOnStretch, outputAdjuster, outputWords, stretchOf, type ReadAt } from "./journey-inputs";
 import { routeName } from "./routes";
+import { insideModels, type Inside } from "./feature-models";
 import { cutAtSpans, spanHasSettings, spanJourney, spanSettingOf, spansShown } from "./span-sections";
 
 // --- Working a journey out ---------------------------------------------------------------------------
@@ -89,6 +90,7 @@ export type Leg = {
   slicing?: Slicing; // how finely it was worked out
   // Every name its formula reads at t (its inputs, what feeds it, t and length), for the breakdown.
   envAt?: (t: number, carried: CarriedValues, done?: number, gave?: Record<string, number>) => Record<string, number>;
+  inside?: string; // inside a feature with a travel model of its own (owner, 15 Dec): its name
   // What the features here do to the running values (owner, 13 Dec): journey-inputs.ts effectsAt.
   effects?: Effects;
   // What the slice gives at t, by name (owner, 13 Dec: "a running total can read the slice's output - I
@@ -462,10 +464,11 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
     return { ...own, ...wiring.env(reader, carried, ctx), t, ...measures };
   };
   // What the model gives, then the modifiers on it where it's ticked to apply them (owner, 13 Dec).
-  leg.rate = (t: number, carried: CarriedValues, done = 0) => {
+  const ownRate = (t: number, carried: CarriedValues, done = 0) => {
     const since = t - (leg.start ?? t);
     return adjust(model, workOut(formula, leg.envAt!(t, carried, done)), since, done * total, withDone(carried, done)) / need; // a share of the stretch per unit
   };
+  leg.rate = ownRate;
   // What the slice gives, for the running totals to read: the values the model reads that aren't its own
   // inputs (or t, length), each feeder's output by its own name (pace, where it feeds base_speed), then what
   // it gives, by its name, in its own measure (not a share of the stretch).
@@ -476,15 +479,68 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
     const gave: Record<string, number> = {};
     for (const [name, v] of Object.entries(leg.envAt!(t, carried, done, gave))) if (!own.has(name)) out[name] = v;
     for (const [name, v] of Object.entries(gave)) if (!(name in out) && !own.has(name)) out[name] = v;
-    if (gives) out[gives] = leg.rate!(t, carried, done) * need;
+    if (gives) out[gives] = ownRate(t, carried, done) * need;
     return out;
   };
   const after = outputWords(items, journey, at, model);
   if (after) leg.rateText += ` then ${after}`;
   adjust(model, 1); // says once, in the flags, when modifiers are there but not applied
+  // Inside a feature naming a travel model (owner, 15 Dec): that model, reading what the leg's own gives.
+  const inside = insideModels(items, featuresActingAll(items, at)).get(HOW_FAST);
+  if (inside) insideTravel(leg, inside, { find, measures, need, plan: wiring.plan, where, flags, index: i });
   leg.slicing = slicingFor(journey, model, worldSettings(items, journeyWorld(items, journey)));
   leg.progressAt = (t: number) => doneAt(leg.track ?? [], t);
   return leg;
+}
+
+// A feature's travel model on a leg (owner, 15 Dec: "a feature that reacts differently depending on how fast
+// you travel through it"): worked out with its own inputs (found as any model's are), the running totals by
+// name, and what the leg's own model gives (speed, its feeders' outputs), so "pace = speed * 0.5" halves it.
+// Read in the leg's own measure; what the slice gives by the leg's output name is then this.
+function insideTravel(leg: Leg, inside: { model: Model; from: string }, ctx: { find: (input: ModelInput) => InputValue | undefined; measures: Record<string, number>; need: number; plan: CarriedPlan[]; where: string; flags: JourneyFlag[]; index: number }) {
+  const { model } = inside;
+  const read = readFormula(model.rate);
+  if (!read.formula) return void ctx.flags.push({ level: "warn", leg: ctx.index, why: `${ctx.where}: inside ${inside.from}, ${model.name}'s formula can't be read (${read.problem}): the leg's own model used.` });
+  const own: Record<string, number> = {};
+  for (const input of model.inputs) {
+    const found = ctx.find(input);
+    if (found) own[input.name] = found.value;
+  }
+  const base = { rate: leg.rate!, outputsAt: leg.outputsAt! };
+  const env = (t: number, carried: CarriedValues, done: number) => ({ ...totalsByName(ctx.plan, carried), ...base.outputsAt(t, carried, done), ...own, t, ...ctx.measures });
+  const known = new Set([...Object.keys(env(leg.start ?? 0, {}, 0)), ...ctx.plan.map((p) => p.name)]);
+  const unknown = namesIn(read.formula).filter((n) => !known.has(n));
+  if (unknown.length) return void ctx.flags.push({ level: "warn", leg: ctx.index, why: `${ctx.where}: inside ${inside.from}, ${model.name} reads ${unknown.join(", ")}, which isn't found there: the leg's own model used.` });
+  const gives = leg.model ? outputOf(leg.model) : "";
+  const formula = read.formula;
+  leg.rate = (t, carried, done = 0) => workOut(formula, env(t, carried, done)) / ctx.need;
+  leg.outputsAt = (t, carried, done = 0) => ({ ...base.outputsAt(t, carried, done), ...(gives ? { [gives]: leg.rate!(t, carried, done) * ctx.need } : {}) });
+  leg.inside = inside.from;
+  leg.rateText += ` · inside ${inside.from}: ${model.name}, ${readBack(model.rate, own)}`;
+}
+
+// The running totals by name (each name's first), for a model read outside the set-up.
+function totalsByName(plan: CarriedPlan[], carried: CarriedValues): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const p of plan) if (out[p.name] === undefined && carried[p.key] !== undefined) out[p.name] = carried[p.key];
+  return out;
+}
+
+// The running totals with a feature's model in place of the traveller's where it's inside (owner, 15 Dec):
+// the same value (by its key), changed by the feature's model there; the traveller's own again on leaving.
+function planInside(plan: CarriedPlan[], inside: Inside): CarriedPlan[] {
+  if (!inside.size) return plan;
+  return plan.map((p) => {
+    const f = inside.get(p.name);
+    return f && f.model.measure === "carried" ? { ...p, model: f.model, formulas: carriedFormulas(f.model).formulas, inside: f.from } : p;
+  });
+}
+
+// What a running total's formula reads from the others: through the wiring, or (a feature's model) by name,
+// itself included.
+function totalsFor(wiring: Wiring, p: CarriedPlan, carried: CarriedValues, ctx?: SlotContext): Record<string, number> {
+  if (!p.inside) return wiring.env(p.key, carried, ctx);
+  return { ...totalsByName(wiring.plan, carried), ...(carried[p.key] !== undefined ? { [p.name]: carried[p.key] } : {}) };
 }
 
 // A stretch set off on at `start`, slice by slice: each slice's rate reads t at its middle and the carried
@@ -679,14 +735,15 @@ function arriving(items: Item[], journey: Journey, wiring: Wiring, place: string
   if (passesBy(journey, place)) return carried;
   let out = { ...carried };
   const off = offAtNode(items, journey, place);
+  const arrivingPlan = planInside(plan, insideModels(items, featuresActingAll(items, { place, off })));
   const here = nodeAdjust(items, journey, place, carried);
   const where = `${routeName(items, place)}`;
-  for (const p of plan) {
+  for (const p of arrivingPlan) {
     if (!p.formulas.arriving) continue;
     const find = (input: ModelInput) => nodeInput(items, journey, place, off, input);
     const inputs = carriedInputs(p, find, where, flags, leg, wiring);
     if (!inputs) continue;
-    const v = carriedFormula(p, "arriving value", workOut(p.formulas.arriving, { ...inputs, ...wiring.env(p.key, carried, { find, t, length: 0, ...here }), t, length: 0 }), where, flags, leg);
+    const v = carriedFormula(p, "arriving value", workOut(p.formulas.arriving, { ...inputs, ...totalsFor(wiring, p, carried, { find, t, length: 0, ...here }), t, length: 0 }), where, flags, leg);
     if (v !== undefined) out[p.key] = v;
   }
   // Then what the place's features change that persists (owner, 13 Dec: an inn's weariness fix(0)); a
@@ -706,7 +763,7 @@ function changeAtNode(items: Item[], journey: Journey, wiring: Wiring, place: st
   const off = offAtNode(items, journey, place);
   const effects = effectsAt(items, { place, off }, wiring.plan, journey);
   const find = (input: ModelInput) => nodeInput(items, journey, place, off, input);
-  const parts = wiring.plan.flatMap((p) => {
+  const parts = planInside(wiring.plan, insideModels(items, featuresActingAll(items, { place, off }))).flatMap((p) => {
     if (!p.formulas.waiting) return [];
     const inputs = carriedInputs(p, find, routeName(items, place), flags, leg, wiring);
     return inputs ? [{ p, inputs, formula: p.formulas.waiting }] : [];
@@ -718,7 +775,7 @@ function changeAtNode(items: Item[], journey: Journey, wiring: Wiring, place: st
   const rates = (t: number, carried: CarriedValues, whilst = true) => {
     const here = nodeAdjust(items, journey, place, carried);
     const out = effects.rate(carried, 0, whilst);
-    for (const { p, inputs, formula } of parts) out[p.key] = (out[p.key] ?? 0) + workOut(formula, { ...still, ...inputs, ...wiring.env(p.key, carried, { find, t, wait, length: 0, ...here }), t, wait, length: 0 });
+    for (const { p, inputs, formula } of parts) out[p.key] = (out[p.key] ?? 0) + workOut(formula, { ...still, ...inputs, ...totalsFor(wiring, p, carried, { find, t, wait, length: 0, ...here }), t, wait, length: 0 });
     return out;
   };
   return (t, carried) => withShadows(rates(t, carried), carried, (c) => rates(t, c, false));
@@ -735,7 +792,7 @@ function changeOnLeg(items: Item[], journey: Journey, wiring: Wiring, section: S
   const adjust = outputAdjuster(items, journey, at);
   const spanned = spansOn(items, at);
   const effects = leg.effects ?? effectsAt(items, at, wiring.plan, journey);
-  const parts = wiring.plan.flatMap((p) => {
+  const parts = planInside(wiring.plan, insideModels(items, featuresActingAll(items, at))).flatMap((p) => {
     if (!p.formulas.rate) return [];
     const inputs = carriedInputs(p, find, where, flags, n, wiring);
     return inputs ? [{ p, inputs, formula: p.formulas.rate }] : [];
@@ -755,7 +812,7 @@ function changeOnLeg(items: Item[], journey: Journey, wiring: Wiring, section: S
     const here: SlotContext = { find, t, length, since, along: gone, carried: st, adjust: (m, v) => adjust(m, v, since, gone, st), flat: (input, n, fixed) => reworked(flatWithModifiers(items, at, input, n, fixed), since, gone, st) };
     const rates = (c: CarriedValues, whilst = true) => {
       const out = effects.rate({ ...st, ...c }, speed, whilst);
-      for (const { p, inputs, formula } of parts) out[p.key] = (out[p.key] ?? 0) + workOut(formula, { ...slice, ...inputs, ...wiring.env(p.key, c, here), t, ...measures });
+      for (const { p, inputs, formula } of parts) out[p.key] = (out[p.key] ?? 0) + workOut(formula, { ...slice, ...inputs, ...totalsFor(wiring, p, c, here), t, ...measures });
       return out;
     };
     return withShadows(rates(carried), carried, (c) => rates(c, false));
@@ -839,7 +896,10 @@ function nodeWait(items: Item[], journey: Journey, place: string, first: boolean
     return { ...out, wait: n, how };
   }
   if (first) return out;
-  const model = modelOf(items, own?.model ?? kind?.model) ?? wiring.wait;
+  const off = offAtNode(items, journey, place);
+  // A feature here naming a wait model (owner, 15 Dec: used whilst inside), over the place's own settings.
+  const inside = insideModels(items, featuresActingAll(items, { place, off })).get(WAIT)?.model;
+  const model = inside ?? modelOf(items, own?.model ?? kind?.model) ?? wiring.wait;
   if (!model) return out;
   out.model = model;
   const read = readFormula(model.rate);
@@ -847,7 +907,6 @@ function nodeWait(items: Item[], journey: Journey, place: string, first: boolean
     flags.push({ level: "warn", leg: index, why: `${routeName(items, place)}: ${model.name}'s formula can't be read (${read.problem}): no wait taken.` });
     return out;
   }
-  const off = offAtNode(items, journey, place);
   for (const input of model.inputs) {
     const found = nodeInput(items, journey, place, off, input);
     if (found) out.inputs.push(found);

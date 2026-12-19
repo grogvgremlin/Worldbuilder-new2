@@ -4,10 +4,14 @@
 // src/world/features.ts ("6 Dec 2026: World — F1a, the stored shape").
 // A feature's card: its group and fields, its presets; a preset's card: its values; a package's
 // card: what it has. Each lists where it's on, and the items that differ from it, to relink.
+import { ModelsFold } from "./named-models";
+import { featureDuringModels } from "../../../world/feature-models";
+import { variableOf } from "../../../world/journey-models";
+import { namedModels } from "../../../world/traveller-models";
 import { fieldPackagesIn, knownFields } from "../../../world/field-lists";
 import { ChildCards } from "./child-cards";
 import { useState } from "react";
-import type { Feature, Item } from "../../../items/items";
+import type { Feature, Item, Model } from "../../../items/items";
 import { MultiPick } from "./multi-pick";
 import { featuresIn, newKey } from "../../../world/world";
 import { appliesTo, differencesFrom, featureTypes, featuresOf, relinkTo, setFeatureTypes, removeFeature, withAppliesTo } from "../../../world/features";
@@ -271,6 +275,12 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
       )}
 
       {feature.form !== "group" && !isDraft && <RulesOut feature={feature} all={all} change={change} editing={editing} />}
+      {/* Models used whilst a traveller is inside it (owner, 15 Dec: "putting models on features"). */}
+      {(feature.form === "feature" || feature.form === "preset") && !isDraft && (
+        <ModelsFold data={data} world={feature.world} card="feature" holder={feature} editing={editing} change={(next) => change({ models: next.models })} roles={["during"]}
+          about="Used whilst a traveller is inside it, for its variable, over the traveller's own and the leg's: a travel model (pace = speed * 0.5 reads the speed he'd have here), a wait at a place it's on, a running total (weariness growing faster). On leaving, his own again, the total carrying on from where it is. Inside: on a connector it's on, the part a range covers, across a place with a size, at a place it's on. Switch it off on an event not to use it."
+          inherited={featureInherited(data.items, feature)} />
+      )}
 
       {feature.form === "feature" && !isDraft && (
         <CardFold card="feature" id="presets" title={`Presets (${all.filter((p) => p.of === feature.key).length})`}>
@@ -413,4 +423,14 @@ function RulesOut({ feature, all, change, editing }: { feature: Feature; all: Fe
       </select>
     </CardFold>
   );
+}
+
+// What a preset or flavour takes from its feature (its own win), for the Models fold.
+function featureInherited(items: Item[], feature: Feature) {
+  const own = namedModels(feature, "during");
+  const from = feature.form === "preset" ? feature.of : feature.flavourOf;
+  if (!from) return [];
+  const name = items.find((i) => i.key === from)?.name ?? "?";
+  const taken = new Set(own.map((k) => items.find((i) => i.key === k)).filter((m): m is Model => m?.kind === "model").map(variableOf));
+  return featureDuringModels(items, from).filter((m) => !taken.has(variableOf(m))).map((m) => ({ variable: variableOf(m)!, model: m, from: name }));
 }

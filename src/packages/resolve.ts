@@ -108,6 +108,7 @@ export function resolveNames(items: Item[], index: NameIndex): Unmatched[] {
       }
     }
     if (item.kind === "equipment" || item.kind === "magic-item") {
+      item.otherProfiles?.forEach((p) => terms(p.rules.filter(isRuleName), ["special-rule"], where + ", profile " + p.name));
       statConditions(item.stats, where);
       if (!(item.kind === "equipment" && item.type === "allowance")) conditions(item.rules, where); // an allowance's Only() lists types
     }
@@ -138,6 +139,7 @@ export function resolveNames(items: Item[], index: NameIndex): Unmatched[] {
     if (item.kind === "slot-kind") terms(item.equipment, ["equipment"], where + ", equipment");
     if (item.kind === "spell") terms(item.rules.filter(isRuleName), ["special-rule"], where + ", rules");
     if (item.kind === "lore") item.spells.forEach((m) => look(m.spell, ["spell"], where + ", spells"));
+    if (item.kind === "army-list") item.entries.forEach((e) => terms(e.rules?.filter(isRuleName), RULES, where + ", entry rules")); // Only(...) is a condition
   }
   return unmatched;
 }
@@ -207,7 +209,7 @@ export function referencesOf(item: Item, dims: RaceDimension[] = DEFAULT_DIMENSI
       row.slots?.slots.forEach((s) => out.push(s.item));
     }
   }
-  if (item.kind === "equipment" || item.kind === "magic-item") (terms(item.countsAs), terms(item.rules));
+  if (item.kind === "equipment" || item.kind === "magic-item") (terms(item.countsAs), terms(item.rules), item.otherProfiles?.forEach((p) => terms(p.rules)));
   if (item.kind === "race-profile") terms(item.rules);
   if (item.kind === "slot-kind") terms(item.equipment);
   if (item.kind === "spell") terms(item.rules);
@@ -221,6 +223,6 @@ export function referencesOf(item: Item, dims: RaceDimension[] = DEFAULT_DIMENSI
       options(change.unit?.rulesOptions);
       terms(change.equipment?.rules);
     }
-  if (item.kind === "army-list") (item.entries.forEach((e) => out.push(e.unit)), item.composition.forEach((c) => out.push(c)));
+  if (item.kind === "army-list") (item.entries.forEach((e) => (out.push(e.unit), terms(e.rules))), item.composition.forEach((c) => out.push(c)));
   return out.filter((k): k is string => typeof k === "string");
 }

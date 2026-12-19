@@ -13,6 +13,12 @@ import { ignoredPenalties, raceCellRules, withoutIgnored } from "./penalties";
 
 export const STATS = ["M", "WS", "BS", "S", "T", "W", "I", "A", "Ld"];
 
+// The stats to work through: the default ones, then any others these hold (a game with a stat
+// line of its own; sweep G13).
+function statNames(...held: object[]): string[] {
+  return [...new Set([...STATS, ...held.flatMap((h) => Object.keys(h))])];
+}
+
 export type Value = number | "-";
 export type Line = Record<string, Value>;
 
@@ -79,7 +85,7 @@ function workOutOwnLine(unit: Unit, chain: Unit[], byKey: Map<string, Item>): Wo
   const race = profile[dims[0].name];
   const cell = race ? (byKey.get(profileKey(unit.key.split(".")[0], profile, dims)) as RaceProfile | undefined) : undefined;
   if (cell) {
-    for (const s of STATS) if (cell.stats[s] !== undefined) line[s] = applyStat(undefined, cell.stats[s]);
+    for (const s of statNames(cell.stats)) if (cell.stats[s] !== undefined) line[s] = applyStat(undefined, cell.stats[s]);
     steps.push(`${cell.name}: ${show(line)}`);
   } else if (race) steps.push(`no race cell ${profileName(profile, dims)}: the line as entered`);
   const fromRace: Line = { ...line };
@@ -88,10 +94,10 @@ function workOutOwnLine(unit: Unit, chain: Unit[], byKey: Map<string, Item>): Wo
   for (const u of [...chain].reverse()) {
     const entered = u.rows[0].stats;
     if (Object.keys(entered).length === 0) continue;
-    for (const s of STATS) if (entered[s] !== undefined) line[s] = applyStat(line[s], entered[s]);
+    for (const s of statNames(entered)) if (entered[s] !== undefined) line[s] = applyStat(line[s], entered[s]);
     steps.push(`${u === unit ? "as entered" : `from ${u.name}`}: ${show(line)}`);
   }
-  const differs = STATS.filter((s) => cell && line[s] !== fromRace[s]).map((s) => `${s} ${difference(fromRace[s], line[s])}`);
+  const differs = statNames(line).filter((s) => cell && line[s] !== fromRace[s]).map((s) => `${s} ${difference(fromRace[s], line[s])}`);
 
   // Penalties the unit ignores (its own rules or its race cell's): "Ignores Armour Penalties".
   const ownRules = nearest(chain, (r) => (r.rules.length > 0 ? r.rules : undefined)) ?? [];
@@ -112,7 +118,7 @@ function workOutOwnLine(unit: Unit, chain: Unit[], byKey: Map<string, Item>): Wo
 function workOutSlotLine(row: UnitRow, own: WorkedLine): WorkedLine {
   const line: Line = { ...own.line };
   const changes: string[] = [];
-  for (const s of STATS) {
+  for (const s of statNames(row.stats)) {
     const stat = row.stats[s];
     if (stat === undefined) continue;
     line[s] = applyStat(line[s], stat);
@@ -134,7 +140,7 @@ function applyStat(current: Value | undefined, stat: Stat): Value {
 // Changes that always apply (not "+2 when charging", not a rider's bonus).
 function plainChanges(stats: Stats): [string, number][] {
   const out: [string, number][] = [];
-  for (const s of STATS) {
+  for (const s of statNames(stats)) {
     const stat = stats[s];
     if (stat !== undefined && typeof stat !== "number" && stat.change !== undefined && !stat.when) out.push([s, stat.change]);
   }
@@ -147,5 +153,5 @@ function difference(from: Value | undefined, to: Value | undefined): string {
 }
 
 function show(line: Line): string {
-  return STATS.map((s) => line[s] ?? "·").join(" ");
+  return statNames(line).map((s) => line[s] ?? "·").join(" ");
 }

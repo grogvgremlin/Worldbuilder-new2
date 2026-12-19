@@ -25,6 +25,8 @@ export const KIND_OF_TAB: Record<TabId, Item["kind"]> = {
   "equipment patches": "patch",
   "rule patches": "patch",
   "composition patches": "patch",
+  "magic item patches": "patch",
+  "spell patches": "patch",
 };
 
 export type GridRow = { key: string; row: Row; first: boolean };
@@ -37,7 +39,7 @@ export function gridFor(pkg: Package, tab: TabId, byKey: Map<string, Item>): Gri
   const members = pkg.members.map((k) => byKey.get(k)).filter((i): i is Item => i !== undefined);
   const parent = pkg.partOf ? (byKey.get(pkg.partOf) as Package | undefined) : undefined;
   const columns: tabs.PackageColumns = parent ? { Package: parent.name, SubPackage: pkg.name } : { Package: pkg.name, SubPackage: "Common" };
-  const list = members.find((i): i is ArmyList => i.kind === "army-list");
+  const list = members.find((i): i is ArmyList => i.kind === "army-list" && !i.extends);
   const categoryOf = new Map((list?.entries ?? []).map((e) => [e.unit, e.category]));
   const rows: GridRow[] = [];
   for (const item of members.filter((i) => i.kind === KIND_OF_TAB[tab])) {
@@ -62,9 +64,9 @@ function rowsOf(item: Item, tab: TabId, columns: tabs.PackageColumns, categoryOf
     case "special-rule":
       return [tabs.writeRuleRow(item as SpecialRule)];
     case "equipment":
-      return [tabs.writeEquipmentRow(item as Equipment)];
+      return [tabs.writeEquipmentRow(item as Equipment), ...tabs.profileRows(item as Equipment)];
     case "magic-item":
-      return [tabs.writeMagicItemRow(item as MagicItem)];
+      return [tabs.writeMagicItemRow(item as MagicItem), ...tabs.profileRows(item as MagicItem)];
     case "spell":
       return [tabs.writeSpellRow(item as Spell)];
     case "lore":

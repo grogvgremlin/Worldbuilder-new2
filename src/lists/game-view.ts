@@ -80,17 +80,19 @@ function gameUnit(u: UnitView, reach: Item[], game: Game | undefined, all: Item[
       .reduce(countRepeats, [] as MagicItem[]);
 
   // Kit: what it comes with, less mounts and whatever an option or item replaces, then what was taken.
-  const kitOf = (base: Term[], options: Option[], magic: MagicItem[]) => {
+  // `listed`: whether the magic items are listed in the kit (a command model's) or apart (the unit's
+  // own, under items); either way what they count as (Match Key) is no longer carried (sweep G11).
+  const kitOf = (base: Term[], options: Option[], magic: MagicItem[], listed = true) => {
     const replaced = new Set([...options, ...magic.map((m) => ({ replaces: m.countsAs }) as Option)].flatMap((o) => o.replaces ?? []).map((r) => matchName(r.name)));
     const kept = base.filter((e) => e.as !== "Mount" && !replaced.has(matchName(e.name)));
     const refs: Ref[] = [
       ...kept.map((e) => ({ name: termName(e), key: keyOf(e) })),
       ...options.filter((o) => o.as !== "Mount" && o.name).map((o) => ({ name: o.name, key: keyOf(o) })),
-      ...magic.map((m) => ({ name: m.name, key: m.key })),
+      ...(listed ? magic.map((m) => ({ name: m.name, key: m.key })) : []),
     ];
     return { terms: kept, names: refs };
   };
-  const ownKit = kitOf(t.equipment, unitOptions, []);
+  const ownKit = kitOf(t.equipment, unitOptions, itemsFor("options"), false);
 
   const mountWords: string[] = [];
   // Stat lines: the unit's own (its race under it, its kit's effects on it), each command model taken
@@ -111,6 +113,7 @@ function gameUnit(u: UnitView, reach: Item[], game: Game | undefined, all: Item[
     const mt = unitAsTaken(mount, reach);
     mountWords.push(mount.name, mount.rows[0].name ?? "", ...mt.equipment.map((e) => e.name), ...Object.values(mount.rows[0].profile ?? {}));
     lines.push({ name: mount.rows[0].name ?? mount.name, stats: withKit(withRace(mount, mt.stats, reach, game), mt.equipment, [], reach, game?.bearerTypes ?? ["armour"], [...mt.rules, ...raceCellRules(raceCellOf(mount, reach, game))]) });
+    lines[0].stats = patchStats(lines[0].stats, riderChanges(mt.stats));
   }
 
   // Command models taken, by section, each with its own kit.
@@ -208,6 +211,15 @@ function raceCellOf(unit: Unit, reach: Item[], game: Game | undefined): RaceProf
 }
 
 // --- Army summary cards (owner, 24 Nov) ------------------------------------------------------------
+// What a mount gives its rider: its "(+1)" cells (a Griffon's T (+1), W (+3)), as changes to the
+// rider's line (sweep G9).
+function riderChanges(stats: Stats): Stats {
+  const out: Stats = {};
+  for (const [name, stat] of Object.entries(stats))
+    if (typeof stat !== "number" && stat.riderChange !== undefined) out[name] = { change: stat.riderChange };
+  return out;
+}
+
 // Everything in the list collated, one card per kind (equipment, special rules, magic items), grouped
 // by each item's own label (its Type, unless the game says otherwise); a blank label falls under what
 // the game's Configuration says. Each entry says which units have it.
@@ -290,6 +302,10 @@ function details(name: string, item: Item | undefined): ReferenceEntry {
   }
   if (item.kind === "equipment" || item.kind === "magic-item") {
     const facts = [...(item.range ? [`R ${item.range}`] : []), ...stats(item.stats), ...(item.armourPiercing ? [`AP ${item.armourPiercing}`] : []), ...ruleNames(item.rules)];
+    // Other profiles (sweep F5): one line each, after the first.
+    for (const p of item.otherProfiles ?? [])
+      facts.push(`${p.name}: ${[p.range && `R ${p.range}`, p.strength !== undefined && `S ${typeof p.strength === "number" ? p.strength : p.strength.change !== undefined ? (p.strength.change > 0 ? `+${p.strength.change}` : p.strength.change) : p.strength.text ?? ""}`, p.armourPiercing && `AP ${p.armourPiercing}`, ...ruleNames(p.rules)].filter(Boolean).join(", ")}`);
+    if (item.profileName && item.otherProfiles?.length) facts.unshift(`${item.profileName}:`);
     return { name, key: item.key, facts, text: item.text };
   }
   return { name, key: item.key, facts: [] };

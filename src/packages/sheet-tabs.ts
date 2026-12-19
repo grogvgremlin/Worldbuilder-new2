@@ -4,7 +4,7 @@
 //
 // Reading only reads cells: names are matched to items afterwards (resolve.ts).
 
-import type { ArmyList, CompositionRule, Equipment, Lore, MagicItem, RaceProfile, Spell, SettingValue, SlotKind, Source, SpecialRule, Stats, Unit, UnitRow } from "../items/items";
+import type { ArmyList, CompositionRule, Equipment, Lore, MagicItem, RaceProfile, Spell, WeaponProfile, SettingValue, SlotKind, Source, SpecialRule, Stats, Unit, UnitRow } from "../items/items";
 import { itemKey } from "../items/keys";
 import type { Row } from "../sheets/csv";
 import { readOptions, writeOptions } from "../notation/options";
@@ -25,6 +25,7 @@ export type TabContext = {
   file: string; // forces-of-fantasy/the-empire/units.csv (for problems)
   problems: Problem[];
   dimensions?: RaceDimension[]; // the game's race dimensions (absent: Race, Tree, Rank)
+  stats?: string[]; // the game's stat columns (game.yaml statlines.model; absent: M … Ld) (sweep G13)
 };
 
 // The race dimensions' values as written in a row: { Race: Human, Rank: Veteran } (blanks left out).
@@ -37,14 +38,15 @@ function readProfile(row: Row, ctx: TabContext): Record<string, string> {
   return profile;
 }
 
+// The stat columns when a game doesn't name its own (statlines.model in game.yaml).
 export const STATS = ["M", "WS", "BS", "S", "T", "W", "I", "A", "Ld"];
 
 export const COLUMNS = {
   bibliography: ["Source", "Kind", "By", "Published", "Link", "Notes"],
   settings: ["Setting", "Value", "Notes"],
   races: ["Race", "Tree", "Rank", ...STATS, "Rules", "Reference", "Notes"],
-  equipment: ["Equipment", "Match Key", ...STATS, "Save", "Rules", "Alias", "Rules 2", "Type", "R", "AP", "Cost", "Reference"],
-  magicItems: ["Magic Item", "Type", "Match Key", ...STATS, "Save", "Rules", "Rules 2", "R", "AP", "Cost", "Reference", "Repeats"],
+  equipment: ["Equipment", "Match Key", ...STATS, "Save", "Rules", "Alias", "Rules 2", "Type", "R", "AP", "Cost", "Reference", "Profile"],
+  magicItems: ["Magic Item", "Type", "Match Key", ...STATS, "Save", "Rules", "Rules 2", "R", "AP", "Cost", "Reference", "Repeats", "Profile"],
   rules: ["Rule", "Type", "Rules", "Rules 2", "Reference"],
   spells: ["Spell", "Type", "Casting Value", "Range", "Rules", "Rules 2", "Reference"],
   lores: ["Lore", "Spell", "Signature", "Group", "Rules 2", "Reference"],
@@ -69,17 +71,20 @@ export function cellReader(ctx: TabContext, rowNumber: number) {
   };
 }
 
-export function readStats(row: Row): Stats {
+// A row's stats, from the game's stat columns.
+export function readStats(row: Row, ctx?: TabContext): Stats {
   const stats: Stats = {};
-  for (const s of STATS) {
+  for (const s of ctx?.stats ?? STATS) {
     const stat = v.readStat(row[s]);
     if (stat) stats[s] = stat;
   }
   return stats;
 }
 
+// Every stat an item has is written, in the default columns or after them (a game with stats of
+// its own gets its columns; see columnsFor).
 export function writeStats(stats: Stats, row: Row): void {
-  for (const s of STATS) row[s] = v.writeStat(stats[s]);
+  for (const s of new Set([...STATS, ...Object.keys(stats)])) row[s] = v.writeStat(stats[s]);
 }
 
 // Only fields that have a value: a blank cell is an absent field.
@@ -145,7 +150,7 @@ export function readRaceRows(rows: Row[], ctx: TabContext): RaceProfile[] {
       name: profileName(profile, dims),
       homePackage: ctx.packageKey,
       profile,
-      stats: readStats(row),
+      stats: readStats(row, ctx),
       rules: at("Rules", (p) => readTerms(row["Rules"], p)),
       reference: v.readReference(row["Reference"]),
       notes: v.readText(row["Notes"]),
@@ -164,8 +169,9 @@ export function writeRaceRow(item: RaceProfile): Row {
 
 // --- Equipment --------------------------------------------------------------------------------
 
-export function readEquipmentRows(rows: Row[], ctx: TabContext): Equipment[] {
-  return rows.map((row, i) => {
+export function readEquipmentRows(allRows: Row[], ctx: TabContext): Equipment[] {
+  const { rows, profiles } = splitProfiles(allRows, "Equipment", ctx);
+  return rows.map(({ row, i }) => {
     const at = cellReader(ctx, i + 2);
     const name = row["Equipment"].trim();
     const text = v.readText(row["Rules 2"]);
@@ -178,7 +184,7 @@ export function readEquipmentRows(rows: Row[], ctx: TabContext): Equipment[] {
       type: v.readText(row["Type"]),
       countsAs: at("Match Key", (p) => readTerms(row["Match Key"], p)),
       aliases: v.readNameList(row["Alias"]),
-      stats: readStats(row),
+      stats: readStats(row, ctx),
       save: v.readStat(row["Save"]),
       range: v.readText(row["R"]),
       armourPiercing: v.readText(row["AP"]),
@@ -186,6 +192,8 @@ export function readEquipmentRows(rows: Row[], ctx: TabContext): Equipment[] {
       text: text === NOT_ENTERED ? undefined : text,
       cost: at("Cost", (p) => v.readCost(row["Cost"], p)),
       reference: v.readReference(row["Reference"]),
+      profileName: v.readText(row["Profile"]),
+      otherProfiles: profiles.get(name),
     });
   });
 }
@@ -202,6 +210,7 @@ export function writeEquipmentRow(item: Equipment): Row {
   row["AP"] = item.armourPiercing ?? "";
   row["Cost"] = v.writeCost(item.cost);
   row["Reference"] = v.writeReference(item.reference);
+  row["Profile"] = item.profileName ?? "";
   return row;
 }
 
@@ -209,8 +218,9 @@ export function writeEquipmentRow(item: Equipment): Row {
 // "Jade Amulet*": the * marks an extremely common item (may be taken more than once); it's kept as a
 // field, and the name without it, so the name matches where it's written elsewhere.
 
-export function readMagicItemRows(rows: Row[], ctx: TabContext): MagicItem[] {
-  return rows.map((row, i) => {
+export function readMagicItemRows(allRows: Row[], ctx: TabContext): MagicItem[] {
+  const { rows, profiles } = splitProfiles(allRows, "Magic Item", ctx);
+  return rows.map(({ row, i }) => {
     const at = cellReader(ctx, i + 2);
     const written = row["Magic Item"].trim();
     const name = written.replace(/\s*\*$/, "");
@@ -225,7 +235,7 @@ export function readMagicItemRows(rows: Row[], ctx: TabContext): MagicItem[] {
       extremelyCommon: written.endsWith("*"),
       repeats: readYes(row["Repeats"]),
       countsAs: at("Match Key", (p) => readTerms(row["Match Key"], p)),
-      stats: readStats(row),
+      stats: readStats(row, ctx),
       save: v.readStat(row["Save"]),
       range: v.readText(row["R"]),
       armourPiercing: v.readText(row["AP"]),
@@ -233,6 +243,8 @@ export function readMagicItemRows(rows: Row[], ctx: TabContext): MagicItem[] {
       text: v.readText(row["Rules 2"]),
       cost: at("Cost", (p) => v.readCost(row["Cost"], p)),
       reference: v.readReference(row["Reference"]),
+      profileName: v.readText(row["Profile"]),
+      otherProfiles: profiles.get(name),
     });
   });
 }
@@ -248,7 +260,43 @@ export function writeMagicItemRow(item: MagicItem): Row {
   row["AP"] = item.armourPiercing ?? "";
   row["Cost"] = v.writeCost(item.cost);
   row["Reference"] = v.writeReference(item.reference);
+  row["Profile"] = item.profileName ?? "";
   return row;
+}
+
+// --- Weapon profiles (sweep F5) -----------------------------------------------------------------
+// A weapon with more than one profile is written as rows sharing its name: the first row is the item
+// (its Profile column may name that profile); each later row with the same name and a Profile is
+// another profile (R, S, AP, Rules only). A second row of the same name with no Profile is left as an
+// item of its own (and reported as a duplicate, as before).
+
+type Indexed = { row: Row; i: number };
+
+export function splitProfiles(rows: Row[], nameColumn: string, ctx: TabContext): { rows: Indexed[]; profiles: Map<string, WeaponProfile[]> } {
+  const firstOf = new Map<string, number>();
+  const items: Indexed[] = [];
+  const profiles = new Map<string, WeaponProfile[]>();
+  rows.forEach((row, i) => {
+    const name = row[nameColumn].trim().replace(/\s*\*$/, "");
+    const label = v.readText(row["Profile"]);
+    if (firstOf.has(name) && label) {
+      const at = cellReader(ctx, i + 2);
+      const list = profiles.get(name) ?? [];
+      list.push(compact<WeaponProfile>({ name: label, range: v.readText(row["R"]), strength: v.readStat(row["S"]), armourPiercing: v.readText(row["AP"]), rules: at("Rules", (p) => readTerms(row["Rules"], p)) ?? [] }));
+      profiles.set(name, list);
+      return;
+    }
+    if (!firstOf.has(name)) firstOf.set(name, i);
+    items.push({ row, i });
+  });
+  return { rows: items, profiles };
+}
+
+// The rows for a weapon's other profiles, after its own row.
+export function profileRows(item: Equipment | MagicItem): Row[] {
+  const nameColumn = item.kind === "equipment" ? "Equipment" : "Magic Item";
+  const name = item.kind === "magic-item" && item.extremelyCommon ? item.name + "*" : item.name;
+  return (item.otherProfiles ?? []).map((p) => ({ [nameColumn]: name, Profile: p.name, R: p.range ?? "", S: v.writeStat(p.strength), AP: p.armourPiercing ?? "", Rules: writeTerms(p.rules) }));
 }
 
 // --- Special rules ----------------------------------------------------------------------------
@@ -312,18 +360,41 @@ export function writeCommonLinkRow(item: SlotKind): Row {
 
 // --- Army Entry: units, an army list, composition rules -----------------------------------------
 
-export type ArmyEntryResult = { units: Unit[]; armyList: ArmyList | null; composition: CompositionRule[] };
+// `extending`: lists adding entries to another package's army list (Entry rows with a Link Key).
+export type ArmyEntryResult = { units: Unit[]; armyList: ArmyList | null; composition: CompositionRule[]; extending: ArmyList[] };
 
 // `categories` are the game's army categories; a Tier of "Mount" marks a mount (rebuild data-structure §4.2).
 export function readArmyEntryRows(rows: Row[], ctx: TabContext, categories: string[]): ArmyEntryResult {
   const units: Unit[] = [];
   const composition: CompositionRule[] = [];
   const entries: ArmyList["entries"] = [];
+  const extensions: Record<string, ArmyList["entries"]> = {}; // target list name -> entries added to it
   const byName = new Map<string, Unit>();
 
   rows.forEach((row, i) => {
     const at = cellReader(ctx, i + 2);
     const type = row["Type"].trim();
+    // An Entry row: a unit (any book's, by name) taken in this list in a category, with its own
+    // limits and the rules it gives (an Army of Infamy's entries; mercenaries; "0-1 as Core").
+    if (type === "Entry") {
+      const tier = v.readText(row["Tier"]) ?? "";
+      if (!categories.includes(tier)) at("Tier", (p) => p.push(`"${tier}" isn't one of the game's categories (${categories.join(", ")})`));
+      const limits = at("Unit Limit", (p) => readLimits(row["Unit Limit"], p));
+      const rules = at("Rules", (p) => readTerms(row["Rules"], p));
+      const target = v.readText(row["Link Key"]); // another army list this entry is added to (G21)
+      (target ? (extensions[target] ??= []) : entries).push(
+        compact({
+          unit: itemKey(ctx.game, "unit", row["Unit"].trim()),
+          category: tier,
+          limits: limits?.limits.length ? limits : undefined,
+          rules: rules?.length ? rules : undefined,
+          reference: v.readReference(row["Reference"]),
+          notes: v.readText(row["Notes"]),
+        }),
+      );
+      return;
+    }
+
     if (type === "Composition" || row["Rule Type"].trim() === "Composition") {
       const name = row["Name"].trim();
       composition.push(
@@ -368,8 +439,9 @@ export function readArmyEntryRows(rows: Row[], ctx: TabContext, categories: stri
     }
   });
 
+  // An army list: the units with a Tier, and Entry rows (an Army of Infamy may have only Entry rows).
   const armyList: ArmyList | null =
-    units.length === 0
+    entries.length === 0
       ? null
       : {
           key: itemKey(ctx.game, "army-list", ctx.packageName),
@@ -379,7 +451,16 @@ export function readArmyEntryRows(rows: Row[], ctx: TabContext, categories: stri
           entries,
           composition: [],
         };
-  return { units, armyList, composition };
+  const extending: ArmyList[] = Object.entries(extensions).map(([target, added]) => ({
+    key: itemKey(ctx.game, "army-list", ctx.packageName, "for", target),
+    kind: "army-list",
+    name: `${ctx.packageName} (for ${target})`,
+    homePackage: ctx.packageKey,
+    entries: added,
+    composition: [],
+    extends: target,
+  }));
+  return { units, armyList, composition, extending };
 }
 
 export function readUnitRow(row: Row, at: ReturnType<typeof cellReader>, ctx: TabContext): UnitRow {
@@ -387,7 +468,7 @@ export function readUnitRow(row: Row, at: ReturnType<typeof cellReader>, ctx: Ta
   return compact<UnitRow>({
     type: row["Type"].trim(),
     name: v.readText(row["Name"]),
-    stats: readStats(row),
+    stats: readStats(row, ctx),
     save: v.readStat(row["Save"]),
     cost: at("Cost", (p) => v.readCost(row["Cost"], p)),
     equipment: at("Equipment", (p) => readTerms(row["Equipment"], p)),
@@ -512,4 +593,19 @@ export function writeLoreRows(item: Lore): Row[] {
     Signature: m.signature ? "yes" : "",
     Group: m.group ?? "",
   }));
+}
+
+// An army list's entries that aren't its own units' Tier: written as Entry rows on the Composition tab.
+// A unit of this package keeps its first category in its Tier column; any other entry is a row.
+export function entryRows(list: ArmyList, ownUnits: Set<string>, nameOf: (key: string) => string, columns: PackageColumns): Row[] {
+  const tierWritten = new Set<string>();
+  const rows: Row[] = [];
+  for (const e of list.entries) {
+    if (ownUnits.has(e.unit) && !tierWritten.has(e.unit) && !e.limits && !e.rules && !e.reference) {
+      tierWritten.add(e.unit);
+      continue;
+    }
+    rows.push({ ...columns, "Rule Type": "Composition", Type: "Entry", Unit: nameOf(e.unit), "Link Key": list.extends ?? "", Tier: e.category, "Unit Limit": writeLimits(e.limits), Rules: writeTerms(e.rules ?? []), Reference: v.writeReference(e.reference), Notes: e.notes ?? "" });
+  }
+  return rows;
 }

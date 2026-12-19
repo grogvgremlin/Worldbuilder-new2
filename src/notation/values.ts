@@ -145,16 +145,20 @@ export function writeBaseSize(size: BaseSize | undefined): string {
 
 // --- Troop type: "Regular Infantry (Character)" -----------------------------------------------
 
-export function readTroopType(text: string | undefined): { type: string; character: boolean } | undefined {
+// "Heavy Chariot (Named Character)": a named character (one of each per army; exempt from some
+// composition sets' limits).
+export function readTroopType(text: string | undefined): { type: string; character: boolean; named?: boolean } | undefined {
   const t = clean(text);
   if (t === "") return undefined;
+  const named = /^(.*?)\s*\(Named Character\)$/i.exec(t);
+  if (named) return { type: named[1], character: true, named: true };
   const m = /^(.*?)\s*\(Character\)$/i.exec(t);
   return m ? { type: m[1], character: true } : { type: t, character: false };
 }
 
-export function writeTroopType(tt: { type: string; character: boolean } | undefined): string {
+export function writeTroopType(tt: { type: string; character: boolean; named?: boolean } | undefined): string {
   if (!tt) return "";
-  return tt.character ? `${tt.type} (Character)` : tt.type;
+  return tt.named ? `${tt.type} (Named Character)` : tt.character ? `${tt.type} (Character)` : tt.type;
 }
 
 // --- Plain lists: "Sword,Axe" ------------------------------------------------------------------

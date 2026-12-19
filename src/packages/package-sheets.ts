@@ -25,6 +25,8 @@ export const TABS = [
   { id: "equipment patches", file: "equipment-patches.csv", title: "Equipment Patches", columns: PATCH_COLUMNS.equipment },
   { id: "rule patches", file: "rule-patches.csv", title: "Rule Patches", columns: PATCH_COLUMNS["special-rule"] },
   { id: "composition patches", file: "composition-patches.csv", title: "Composition Patches", columns: PATCH_COLUMNS["composition-rule"] },
+  { id: "magic item patches", file: "magic-item-patches.csv", title: "Magic Item Patches", columns: PATCH_COLUMNS["magic-item"] },
+  { id: "spell patches", file: "spell-patches.csv", title: "Spell Patches", columns: PATCH_COLUMNS.spell },
 ] as const;
 
 export type TabId = (typeof TABS)[number]["id"];
@@ -44,7 +46,7 @@ export type GameSheets = {
 };
 
 // Which kind of change each patch tab holds.
-export const PATCH_TABS = { "unit patches": "unit", "equipment patches": "equipment", "rule patches": "special-rule", "composition patches": "composition-rule" } as const;
+export const PATCH_TABS = { "unit patches": "unit", "equipment patches": "equipment", "rule patches": "special-rule", "composition patches": "composition-rule", "magic item patches": "magic-item", "spell patches": "spell" } as const;
 
 // A tab's columns, and after them any others its rows hold (a 4th race dimension, say), so nothing
 // the owner added is lost on the way out.

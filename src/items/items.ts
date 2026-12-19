@@ -267,6 +267,7 @@ export const Package = z.strictObject({
   stubsFor: z.string().optional(), // made by the app: stubs for names in this package that match nothing
   section: z.string().optional(), // a heading it's shown under in the Library ("App specific")
   version: z.string().optional(), // an FAQ's version ("1.2"): the latest is switched on with its book
+  bookId: z.string().optional(), // the id its book.yaml gives (tow-forces-of-fantasy): how other books name it
 });
 export type Package = z.infer<typeof Package>;
 

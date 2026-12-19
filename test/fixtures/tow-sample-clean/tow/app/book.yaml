@@ -1,0 +1,9 @@
+id: tow-app
+title: App additions (not from any book)
+game: tow
+kind: app
+needs:
+- tow-rulebook
+files:
+  races.csv: races
+  settings.yaml: settings

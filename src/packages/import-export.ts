@@ -212,6 +212,7 @@ function readPackageInfo(sheet: PackageSheets, game: Game): Package {
     notes: typeof y["notes"] === "string" ? y["notes"] : undefined,
     section: typeof y["section"] === "string" ? y["section"] : undefined,
     version: y["version"] === undefined ? undefined : String(y["version"]),
+    bookId: typeof y["id"] === "string" ? y["id"] : undefined,
     members: [],
     includes: [],
     needsStated: [],

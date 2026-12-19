@@ -1,6 +1,7 @@
-// The Library journey, through the same AppData the screens call: upload a game into an empty
-// library, review the draft, add it, find it again after the app is reopened; download a package
-// as a workbook and upload it back.
+// The Library journey, through the same AppData the screens call: upload a game (in the upload
+// layout) into an empty library, review the draft, add it, find it again after the app is reopened.
+// Only the upload layout is read: the app's own downloads (workbook, sheet YAML) and the old
+// package layout are turned away with a reason.
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { join } from "node:path";
@@ -11,7 +12,8 @@ import { downloadGameSheetYaml, downloadPackageWorkbook } from "../src/library/u
 import type { Game, Package } from "../src/items/items";
 import { readFolder } from "./read-folder";
 
-const zip = folderToZip(readFolder(join(__dirname, "fixtures/tow-sample")), "tow");
+const zip = folderToZip(readFolder(join(__dirname, "fixtures/tow-sample-clean/tow")), "tow");
+const oldLayout = folderToZip(readFolder(join(__dirname, "fixtures/tow-sample")), "tow");
 
 describe("Library journey", () => {
   for (const [label, open] of [
@@ -42,36 +44,23 @@ describe("Library journey", () => {
     });
   }
 
-  it("downloads a package as a workbook and the game as YAML, and both upload back unchanged", async () => {
+  it("turns away the app's own downloads and the old layout, saying why", async () => {
     const app = new AppData(new MemoryStore());
     await app.accept(await app.readDraft([{ name: "tow.zip", bytes: zip }]));
     const empire = app.items.find((i) => i.key === "tow.the-empire") as Package;
     const workbook = downloadPackageWorkbook(app.items, empire);
-    expect(workbook.fileName).toBe("the-empire-of-man.xlsx");
-    const back = await app.readDraft([{ name: workbook.fileName, bytes: workbook.bytes }]);
-    expect(back.problems).toEqual([]);
-    expect(back.plan.changed).toEqual([]);
-    expect(back.plan.removed).toEqual([]);
+    const fromWorkbook = await app.readDraft([{ name: workbook.fileName, bytes: workbook.bytes }]);
+    expect(fromWorkbook.problems.map((p) => p.where)).toEqual(["the-empire-of-man.xlsx"]);
+    expect(fromWorkbook.plan.added).toEqual([]);
 
     const game = app.items.find((i): i is Game => i.kind === "game")!;
     const yaml = downloadGameSheetYaml(app.items, game);
     const fromYaml = await app.readDraft([{ name: yaml.fileName, bytes: yaml.bytes }]);
-    expect(fromYaml.problems).toEqual([]);
-    expect(fromYaml.plan.changed).toEqual([]);
-  });
-});
+    expect(fromYaml.problems.map((p) => p.where)).toEqual(["tow.yaml"]);
 
-describe("whole-game workbook", () => {
-  it("downloads the game as one workbook and uploads it back unchanged", async () => {
-    const { downloadGameWorkbook } = await import("../src/library/upload");
-    const app = new AppData(new MemoryStore());
-    await app.accept(await app.readDraft([{ name: "tow.zip", bytes: zip }]));
-    const game = app.items.find((i): i is Game => i.kind === "game")!;
-    const book = downloadGameWorkbook(app.items, game);
-    const fresh = new AppData(new MemoryStore());
-    const draft = await fresh.readDraft([{ name: book.fileName, bytes: book.bytes }]);
-    expect(draft.problems).toEqual([]);
-    expect(draft.plan.library).toEqual(app.items);
+    const old = await new AppData(new MemoryStore()).readDraft([{ name: "old.zip", bytes: oldLayout }]);
+    expect(old.problems[0].message).toMatch(/old layout/);
+    expect(old.plan.added).toEqual([]);
   });
 });
 

@@ -1,0 +1,8 @@
+Command,Link Key,Kind,Carries,Rules,Text,Book,Page,Notes
+Champion,C,command model,,,,tow-rulebook,,
+Standard Bearer,SB,command model,Standard,,,tow-rulebook,,
+Musician,M,command model,Musician,,,tow-rulebook,,
+Battle Standard Bearer,BSB,role,Standard,,,tow-rulebook,,
+Crew,Crew,crew,,,,tow-rulebook,,
+Steed,Steed,steed,,,,tow-rulebook,,
+General,,role,,Inspiring Presence,,tow-rulebook,,

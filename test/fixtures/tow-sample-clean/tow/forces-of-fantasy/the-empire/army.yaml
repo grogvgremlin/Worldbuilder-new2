@@ -1,0 +1,10 @@
+id: tow-the-empire
+title: The Empire of Man
+book: tow-forces-of-fantasy
+game: tow
+needs: []
+files:
+  weapons.csv: weapons, one row per profile
+  magic-items.csv: magic items
+  units.csv: the army's units, in the owner's army layout
+  composition.csv: the army list's own limits, in the owner's army layout

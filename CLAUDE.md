@@ -8,7 +8,7 @@ A personal app for Warhammer Fantasy armies, battles, campaigns and a shared wor
 - `rebuild/data-structure.md`: the data structure (stored items, packages, upload / download).
 - `design/`, `spec/`: the design, frozen. **Read the relevant design doc before building on it.** A gap or contradiction goes under "Questions for design" in the build log; don't invent mechanisms. Check `spec/foundations/tail.md` and `spec/parked/` first.
 
-**Book data is private** (`grogvgremlin/worldbuilder-data`, checked out beside this repo for the tests in `test/private-*.test.ts`). Only the made-up sample in `test/fixtures/tow-sample/` may be in this repo. This repo is public.
+**Book data is private** (`grogvgremlin/worldbuilder-data`, checked out beside this repo for the tests in `test/private-*.test.ts`). Only the made-up sample may be in this repo: `test/fixtures/tow-sample/` (the app's own sheet layout) and the same sample in the upload layout, `test/fixtures/tow-sample-clean/`. This repo is public.
 
 ## Rules
 1. **Three layers, kept apart:** stored items (`src/items/`), upload / download formats (`src/notation/`, `src/sheets/`, `src/packages/`), screens (`src/app/`).
@@ -21,7 +21,7 @@ A personal app for Warhammer Fantasy armies, battles, campaigns and a shared wor
 - `src/items/` — the stored item kinds (zod), readable keys, race dimensions.
 - `src/notation/` — the owner's cell notation, read and written (costs, sizes, stats, references, options, slots, limits).
 - `src/sheets/` — CSV, zip and xlsx.
-- `src/packages/` — sheets (game and package settings, rows per tab, patch tabs) to items and back; the formats; name matching and dependencies.
+- `src/packages/` — sheets (game and package settings, rows per tab, patch tabs) to items and back; the formats; the upload layout (`clean-layout.ts`: game.yaml, book.yaml, army.yaml, files named by kind; the only layout the Library uploads); name matching and dependencies.
 - `src/library/` — the library kept consistent (stubs, uploads planned before they're added); search; package types; the race table.
 - `src/context/` — sandboxes and set-ups (contexts): packages switched on, applied order, presets, game configuration.
 - `src/settings/` — the game's settings and the app's own (the limit mode); the scaling shorthand.

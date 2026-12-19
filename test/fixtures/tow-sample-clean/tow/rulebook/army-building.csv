@@ -1,0 +1,9 @@
+Limit,Set,Applies To,Counts,At Least,At Most,Unit Limit,Text,Book,Page,Notes
+One of each type per bearer,,,,,,magic weapon~0-1~bearer;magic armour~0-1~bearer;talisman~0-1~bearer;arcane item~0-1~bearer;enchanted item~0-1~bearer;magic standard~0-1~bearer,,tow-rulebook,,
+Each item once per army,,,,,,each magic weapon[not Extremely Common]~0-1~army;each magic armour[not Extremely Common]~0-1~army;each talisman[not Extremely Common]~0-1~army;each arcane item[not Extremely Common]~0-1~army;each enchanted item[not Extremely Common]~0-1~army;each magic standard[not Extremely Common]~0-1~army,,tow-rulebook,,
+Characters,Grand Army,category,points,,,points~-50%~roster target,,tow-rulebook,,
+Core,Grand Army,category,points,,,points~25%-~roster target,,tow-rulebook,,
+Special,Grand Army,category,points,,,points~-50%~roster target,,tow-rulebook,,
+Rare,Grand Army,category,points,,,points~-25%~roster target,,tow-rulebook,,
+Mercenaries,Grand Army,category,points,,,points~-20%~roster target,,tow-rulebook,,
+Allies,Grand Army,category,points,,,points~-25%~roster target,,tow-rulebook,,a single allied contingent; grand armies not built yet

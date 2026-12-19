@@ -1,0 +1,53 @@
+# The made-up sample game, in the upload layout.
+id: tow
+name: 'Warhammer: the Old World'
+publisher: Games Workshop
+characteristics:
+  model:
+  - M
+  - WS
+  - BS
+  - S
+  - T
+  - W
+  - I
+  - A
+  - Ld
+  weapon:
+  - Range
+  - Strength
+  - AP
+  saves:
+    Armour save:
+      none: 7
+      better: lower
+    Ward save:
+      better: lower
+limits:
+  characteristics:
+  - 1
+  - 10
+  applied: at output
+measures:
+- name: Points
+  short: pts
+  rounding: up
+categories:
+- Characters
+- Core
+- Special
+- Rare
+- Mercenaries
+- Allies
+sections:
+- Characters
+- Infantry
+- Cavalry
+- Chariots
+- Monsters
+- War Machines
+core books:
+- tow-rulebook
+- tow-app
+default composition:
+- Grand Army

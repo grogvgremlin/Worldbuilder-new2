@@ -18,8 +18,8 @@ export function LibraryScreen({ data, nav, onDraft }: { data: AppData; nav: Nav;
       <h1>Library</h1>
       {games.length === 0 && (
         <p className="hint">
-          Nothing loaded yet. Upload a game: its folder as a <b>.zip</b>, or a <b>.yaml</b> downloaded from here. Packages can then be added as
-          workbooks (<b>.xlsx</b>) or YAML.
+          Nothing loaded yet. Upload a game: its folder as a <b>.zip</b> in the upload layout (<b>game.yaml</b>, and a <b>book.yaml</b> in each
+          book's folder). Books can be added later the same way, each as its own .zip or several together.
         </p>
       )}
       <ul className="list">

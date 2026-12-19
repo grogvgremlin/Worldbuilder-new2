@@ -1,0 +1,3 @@
+Limit,Set,Applies To,Counts,At Least,At Most,Unit Limit,Text,Book,Page,Notes
+Minimum Three Units,,,,,,"units[not Character; Troop Type not Swarm,War Beasts,War Machine]~3-~army",,tow-forces-of-fantasy,3,
+The General,,,,,,General[Character]~1~army,,tow-forces-of-fantasy,3,

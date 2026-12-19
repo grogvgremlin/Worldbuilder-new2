@@ -174,12 +174,13 @@ function checkBookColumn(rows: Row[], book: Book, path: string, problems: Proble
   });
 }
 
-// The book itself as a source (when its yaml gives a publisher, year or link) and any other sources it lists.
+// The book itself as a source (its bibliography entry: every book has one; the app and an army inside a
+// book only when their yaml says something of it, as an army's items cite its book) and any other sources.
 function sourceRows(book: Book): Row[] {
   const y = book.info;
-  const said = ["publisher", "published", "link"].some((k) => y[k] !== undefined);
-  const own: Row[] = said ? [{ Source: book.title, Kind: str(y["source kind"] ?? "book"), By: str(y["publisher"]), Published: str(y["published"]), Link: str(y["link"]), Notes: str(y["source notes"]) }] : [];
-  const more = Array.isArray(y["sources"]) ? y["sources"].map((s: any) => ({ Source: str(s["name"]), Kind: str(s["kind"]), By: str(s["by"]), Published: str(s["published"]), Link: str(s["link"]), Notes: str(s["notes"]) })) : [];
+  const said = ["publisher", "published", "link", "tags"].some((k) => y[k] !== undefined);
+  const own: Row[] = said || (book.kind !== "app" && book.kind !== "army") ? [{ Source: book.title, Kind: str(y["source kind"] ?? "book"), By: str(y["publisher"]), Published: str(y["published"]), Link: str(y["link"]), Tags: asList(y["tags"]).join("; "), Notes: str(y["source notes"]) }] : [];
+  const more = Array.isArray(y["sources"]) ? y["sources"].map((s: any) => ({ Source: str(s["name"]), Kind: str(s["kind"]), By: str(s["by"]), Published: str(s["published"]), Link: str(s["link"]), Tags: asList(s["tags"]).join("; "), Notes: str(s["notes"]) })) : [];
   return [...own, ...more];
 }
 
@@ -340,6 +341,7 @@ function bookYaml(p: PackageSheets, partOf: string | undefined, sets: PackageShe
     "source kind": own && own["Kind"] !== "book" ? own["Kind"] || undefined : undefined,
     published: yearOrText(own?.["Published"]),
     link: own?.["Link"] || undefined,
+    tags: tagsOf(own),
     "source notes": own?.["Notes"] || undefined,
     version: i["version"],
     corrects: typeof i["corrects"] === "string" ? idOf(i["corrects"]) : undefined,
@@ -347,7 +349,7 @@ function bookYaml(p: PackageSheets, partOf: string | undefined, sets: PackageShe
     needs: asList(i["needs"]).filter((n) => n !== partOf).map(idOf),
     notes: i["notes"],
     sets: sets.some((s) => Object.keys(setAbout(s)).length) ? Object.fromEntries(sets.map((s) => [s.info["package"], setAbout(s)])) : undefined,
-    sources: others.length ? others.map((s) => compactInfo({ name: s["Source"], kind: s["Kind"] || undefined, by: s["By"] || undefined, published: s["Published"] || undefined, link: s["Link"] || undefined, notes: s["Notes"] || undefined })) : undefined,
+    sources: others.length ? others.map((s) => compactInfo({ name: s["Source"], kind: s["Kind"] || undefined, by: s["By"] || undefined, published: s["Published"] || undefined, link: s["Link"] || undefined, tags: tagsOf(s), notes: s["Notes"] || undefined })) : undefined,
     settings: p.tabs.settings?.length ? p.tabs.settings.map((s) => compactInfo({ setting: s["Setting"], value: s["Value"], notes: s["Notes"] || undefined })) : undefined,
   });
 }
@@ -427,6 +429,12 @@ function str(value: unknown): string {
 }
 
 // "2024" back as a number, as a book.yaml writes it.
+// A bibliography row's tags ("Empire; Forces of Fantasy") as a list, or nothing.
+function tagsOf(row: Row | undefined): string[] | undefined {
+  const tags = (row?.["Tags"] ?? "").split(";").map((t) => t.trim()).filter(Boolean);
+  return tags.length ? tags : undefined;
+}
+
 function yearOrText(text: string | undefined): string | number | undefined {
   if (!text) return undefined;
   return /^\d{4}$/.test(text) ? Number(text) : text;

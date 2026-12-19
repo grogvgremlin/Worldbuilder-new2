@@ -42,7 +42,7 @@ function readProfile(row: Row, ctx: TabContext): Record<string, string> {
 export const STATS = ["M", "WS", "BS", "S", "T", "W", "I", "A", "Ld"];
 
 export const COLUMNS = {
-  bibliography: ["Source", "Kind", "By", "Published", "Link", "Notes"],
+  bibliography: ["Source", "Kind", "By", "Published", "Link", "Tags", "Notes"],
   settings: ["Setting", "Value", "Notes"],
   races: ["Race", "Tree", "Rank", ...STATS, "Rules", "Reference", "Notes"],
   equipment: ["Equipment", "Match Key", ...STATS, "Save", "Rules", "Alias", "Rules 2", "Type", "R", "AP", "Cost", "Reference", "Profile"],
@@ -143,13 +143,20 @@ export function readSourceRows(rows: Row[], ctx: TabContext): Source[] {
       by: v.readText(row["By"]),
       published: v.readText(row["Published"]),
       link: v.readText(row["Link"]),
+      tags: readTags(row["Tags"]),
       notes: v.readText(row["Notes"]),
     });
   });
 }
 
 export function writeSourceRow(item: Source): Row {
-  return { Source: item.name, Kind: item.sourceKind ?? "", By: item.by ?? "", Published: item.published ?? "", Link: item.link ?? "", Notes: item.notes ?? "" };
+  return { Source: item.name, Kind: item.sourceKind ?? "", By: item.by ?? "", Published: item.published ?? "", Link: item.link ?? "", Tags: (item.tags ?? []).join("; "), Notes: item.notes ?? "" };
+}
+
+// Tags, "Empire; Forces of Fantasy": a list, or nothing.
+function readTags(cell: string | undefined): string[] | undefined {
+  const tags = (cell ?? "").split(";").map((t) => t.trim()).filter(Boolean);
+  return tags.length ? tags : undefined;
 }
 
 // --- Races ------------------------------------------------------------------------------------

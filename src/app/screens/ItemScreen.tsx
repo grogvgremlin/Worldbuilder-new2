@@ -2,6 +2,7 @@
 // Every name that matched an item is a link to it. Stubs are marked "not entered yet".
 // Data structure: rebuild/data-structure.md §9.
 
+import { bookOf, kindOf } from "../../library/bibliography";
 import { useState } from "react";
 import YAML from "yaml";
 import type { ArmyList, CompositionRule, Equipment, Game, Item, Limit, Source, Options as OptionsCell, Package, Patch, RaceProfile, SlotKind, SpecialRule, Spell, Lore, Stat, Stats, Term, Unit, UnitRow } from "../../items/items";
@@ -504,15 +505,19 @@ function SourceLink({ reference, ctx }: { reference: NonNullable<Item["reference
 
 // A book (or PDF, website) and everything that cites it, by kind.
 function SourceCard({ source, ctx }: { source: Source; ctx: Ctx }) {
+  const book = bookOf(source, ctx.items);
   const citing = ctx.items.filter((i) => citation(i)?.source === source.name);
   const byKind = new Map<string, Item[]>();
   for (const i of citing) byKind.set(i.kind, [...(byKind.get(i.kind) ?? []), i]);
   return (
     <>
-      <Field label="Kind">{source.sourceKind}</Field>
+      <Field label="Kind">{kindOf(source, ctx.items)}</Field>
       <Field label="By">{source.by}</Field>
       <Field label="Published">{source.published}</Field>
+      <Field label="Version">{book?.version}</Field>
+      <Field label="Corrects">{book?.corrects && <ItemLink name={nameOf(book.corrects, ctx.items)} itemKey={book.corrects} ctx={ctx} />}</Field>
       <Field label="Link">{source.link && <a href={source.link}>{source.link}</a>}</Field>
+      <Field label="Tags">{source.tags?.join(", ")}</Field>
       <h2>Cited by ({citing.length})</h2>
       {[...byKind].map(([kind, list]) => (
         <details key={kind} className="stub-group">

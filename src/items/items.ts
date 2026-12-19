@@ -545,8 +545,9 @@ export const Source = z.strictObject({
   kind: z.literal("source"),
   sourceKind: z.string().optional(), // book, PDF, website …
   by: z.string().optional(), // publisher or author
-  published: z.string().optional(), // year, or date
+  published: z.string().optional(), // year, or date (2025-06-19)
   link: z.string().optional(),
+  tags: z.array(z.string()).optional(), // to filter the bibliography by ("Empire")
 });
 export type Source = z.infer<typeof Source>;
 

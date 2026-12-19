@@ -113,7 +113,7 @@ function LevelsOrder({ order, set }: { order: TravellerOrder; set: (o: Traveller
           </li>
         ))}
       </ol>
-      <p className="sub">Then, on parts of the route, as before: a network type's, an item type's or a leg's own model.</p>
+      <p className="sub">Then, on parts of the route, as before: a network type's, an item type's or a leg's own model, and inside a feature its own (switch the feature off on the event not to use it).</p>
     </>
   );
 }

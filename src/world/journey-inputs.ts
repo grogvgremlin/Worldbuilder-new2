@@ -324,6 +324,13 @@ function featureModifiers(items: Item[], at: ReadAt, f: StretchFeature, plainOp:
   return out;
 }
 
+// The features acting over all of where a value is read (owner, 15 Dec: a feature's model is used whilst
+// inside it): on a stretch, those whose span (if any) covers the whole section; at a place, its own.
+export function featuresActingAll(items: Item[], at: ReadAt): StretchFeature[] {
+  if ("place" in at) return featuresAtNode(items, at.place, at.off).filter((f) => !f.off);
+  return featuresOnStretch(items, at.link, at.off).filter((f) => !f.off && sectionSpan(f, at) === undefined);
+}
+
 // The features' modifiers for a value read here, by its names (and the fields read as them), nearest
 // source first.
 export function modifiersFor(items: Item[], at: ReadAt, names: string[]): Modifier[] {

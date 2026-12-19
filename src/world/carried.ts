@@ -24,7 +24,9 @@ import { boundModel, HOW_FAST, JOURNEY, journeyPool, journeyWiring, variablesRea
 import { modelOf } from "./lookups";
 
 type CarriedFormulas = { start?: Formula; rate?: Formula; waiting?: Formula; arriving?: Formula };
-export type CarriedPlan = { key: string; name: string; model: Model; formulas: CarriedFormulas }; // key: the model's; state is kept by it
+// key: the model's (or its slot's); state is kept by it. `inside`: a feature's model used in its place there
+// (owner, 15 Dec), the feature's name.
+export type CarriedPlan = { key: string; name: string; model: Model; formulas: CarriedFormulas; inside?: string };
 export type CarriedValues = Record<string, number>; // by carried model key
 
 function carriedModelsIn(items: Item[], world: string): Model[] {

@@ -12,7 +12,7 @@ import type { Item } from "../../../items/items";
 import type { Nav } from "../../App";
 import type { BoardEntry, BoardSource } from "./board";
 import { kindTree } from "../../../world/kinds";
-import { featuresIn, newFeature } from "../../../world/world";
+import { featuresIn, newFeature, byName } from "../../../world/world";
 import { featureTypes, setFeatureTypes } from "../../../world/features";
 import { setTucked } from "../../../world/kind-groups";
 import { addGroup, addToGroup, groupsOn, removeFromGroup, removeGroup, renameGroup, type Board } from "../../../world/board-groups";
@@ -51,7 +51,6 @@ export function templateSource(items: Item[], nav: Nav, world: string, showTucke
 // In tree order: each one, then those under it (by `parent`), the rest by name.
 export function inTreeOrder(entries: BoardEntry[]): BoardEntry[] {
   const keys = new Set(entries.map((e) => e.key));
-  const byName = (a: BoardEntry, b: BoardEntry) => a.name.localeCompare(b.name);
   const out: BoardEntry[] = [];
   const walk = (parent: string | undefined, seen: string[]) => {
     for (const e of entries.filter((x) => (parent ? x.parent === parent : !x.parent || !keys.has(x.parent))).sort(byName)) {
@@ -67,7 +66,7 @@ export function inTreeOrder(entries: BoardEntry[]): BoardEntry[] {
 // Features: the types are the groups (owner, 12 Dec). A new type is a feature of form "group".
 export function featureSource(items: Item[], nav: Nav, world: string): BoardSource {
   const all = featuresIn(items, world);
-  const types = all.filter((f) => f.form === "group").sort((a, b) => a.name.localeCompare(b.name));
+  const types = all.filter((f) => f.form === "group").sort(byName);
   const features = all.filter((f) => f.form === "feature");
   const entries = inTreeOrder(features.map((f) => ({ key: f.key, name: f.name, parent: f.flavourOf })));
     const retype = (its: Item[], key: string, change: (types: string[]) => string[]) => {

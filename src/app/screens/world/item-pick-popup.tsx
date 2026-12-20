@@ -6,19 +6,19 @@
 import { useState } from "react";
 import type { Item, Thing } from "../../../items/items";
 import type { Nav } from "../../App";
-import { thingKindsIn, thingsIn } from "../../../world/world";
+import { thingKindsIn, thingsIn, byName } from "../../../world/world";
 import { kindLine } from "../../../world/kinds";
 import { inTreeOrder } from "./board-sources";
 import { MultiPick } from "./multi-pick";
 import { useRemembered } from "./remembered";
 import { genericTemplates, isGenericKey } from "../../../world/generic-items";
-import { itemOf } from "../../../world/lookups";
+import { itemOf, thingOf } from "../../../world/lookups";
 
 // Items under each chosen template: those of it or of any flavour of it. With none chosen, each item under
 // its first template ("No template" last).
 function itemsByTemplate(items: Item[], world: string, chosen: string[], filter = ""): { kind: string; name: string; things: Thing[] }[] {
   const words = filter.trim().toLowerCase();
-  const things = thingsIn(items, world).filter((t) => !words || t.name.toLowerCase().includes(words)).sort((a, b) => a.name.localeCompare(b.name));
+  const things = thingsIn(items, world).filter((t) => !words || t.name.toLowerCase().includes(words)).sort(byName);
   const kinds = thingKindsIn(items, world);
   const isOf = (t: Thing, kind: string) => t.kinds.some((k) => kindLine(items, world, k).some((x) => x.key === kind));
   if (chosen.length) {
@@ -95,7 +95,7 @@ export function ItemPickField({ items, nav, world, label, use, value, none, edit
   set: (key: string | undefined) => void; onNew?: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const thing = value ? thingsIn(items, world).find((t) => t.key === value) : undefined;
+  const thing = value ? thingOf(items, value, world) : undefined;
   const generic = !thing && value && isGenericKey(items, value) ? itemOf(items, value) : undefined;
   return (
     <div className="field pick-field">

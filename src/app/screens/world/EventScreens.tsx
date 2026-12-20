@@ -12,7 +12,7 @@ import { IconField } from "./icon-look";
 import { ItemPickField } from "./item-pick-popup";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
-import { newKey, thingsIn } from "../../../world/world";
+import { newKey, thingsIn, byName, sortedByName } from "../../../world/world";
 import { plainLinks } from "../../../world/links";
 import { workOutJourney, type JourneyResult } from "../../../world/journeys";
 import { eventsIn, modelsIn, newEvent, olderModelOf } from "../../../world/models";
@@ -38,7 +38,7 @@ import { counted } from "../../words";
 // --- The lists, under Kinds → Events --------------------------------------------------------------
 
 export function EventList({ data, nav, world }: { data: AppData; nav: Nav; world: string }) {
-  const events = eventsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
+  const events = sortedByName(eventsIn(data.items, world));
   const nameOf = (key: string | undefined) => (key ? itemName(data.items, key, "?") : "");
   const remove = async (e: WorldEvent) => confirm(`Remove the event ${e.name}?`) && (await data.setItems(data.items.filter((i) => i.key !== e.key)));
   return (
@@ -146,7 +146,7 @@ function JourneyPart({ data, nav, event, journey: own, set: setStored, editing, 
   const newMover = () => nav.open({ name: "new-item", world, title: "Something that moves, for this journey", token: whenMade(onEvent(event, holder, (_, key) => ({ what: key }))) });
   const newTransport = () => nav.open({ name: "new-item", world, title: "A transport, for this journey", token: whenMade(onEvent(event, holder, (_, key) => ({ transport: key }))) });
   const newModelHere = () => nav.open({ name: "new-model", world, token: whenMade(onEvent(event, holder, (journey, key, items) => addJourneyModel(items, journey, key))) });
-  const all = modelsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
+  const all = sortedByName(modelsIn(data.items, world));
   const models = all.filter(isTravelModel); // for travelling
   const waitModels = all.filter((m) => m.measure === "wait"); // for stops (owner, 10 Dec)
   const nameOf = (key: string | undefined) => (key ? routeName(data.items, key) : "");
@@ -203,7 +203,7 @@ function JourneyPart({ data, nav, event, journey: own, set: setStored, editing, 
 // it works out, and offers to link to it (owner: "an event should have the ability to do the same for a
 // template"). Choosing one keeps what the event sets itself, as its differences.
 function TemplatePick({ data, nav, world, own, set, editing, copyUp }: { data: AppData; nav: Nav; world: string; own: Journey; set: (patch: Partial<Journey>) => void; editing: boolean; copyUp?: () => Promise<void> }) {
-  const templates = templatesIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
+  const templates = sortedByName(templatesIn(data.items, world));
   const choose = (key: string | undefined) => {
     const t = templateOf(data.items, key);
     // Picking the template's own package again is no difference.
@@ -263,7 +263,7 @@ function RouteEditor({ data, nav, event, journey: j, set, result, editing, model
   const last = j.places[j.places.length - 1];
   // Places to go to next: those a connector joins to the last place first, then any item.
   const near = last ? [...new Set(plainLinks(data.items, world).filter((l) => l.from === last || l.to === last).map((l) => (l.from === last ? l.to : l.from)))] : [];
-  const things = [...thingsIn(data.items, world)].sort((a, b) => a.name.localeCompare(b.name));
+  const things = [...thingsIn(data.items, world)].sort(byName);
   const roads = things.filter((t) => t.container?.type === "links" || data.items.some((i) => i.kind === "link" && i.partOf?.includes(t.key)));
   const addPlace = (key: string) => {
     if (!key) return;

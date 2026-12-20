@@ -8,7 +8,7 @@ import { containerOf } from "./containers";
 import { childrenOf, descendantsOf, topPlaces } from "./places";
 import { isOnlyAGroup, membersOf } from "./groups";
 import { refusal } from "./kinds";
-import { worldOf } from "./world";
+import { worldOf, byName } from "./world";
 import { GROUPS, groupsOfView, isLoose, isNetwork, networkItems, networkLayers, TREES, treesOfView } from "./views";
 import { effectiveMembers } from "./groups";
 import { thingOf, storedLinkKind } from "./lookups";
@@ -121,7 +121,7 @@ function networkLayout(items: Item[], world: string, kind: string, direction: Di
 // rows of five by name; no world box.
 function looseLayout(items: Item[], world: string, direction: Direction, keys: string[]): Box[] {
   const step = direction === "across" ? ACROSS : DOWN;
-  const things = keys.map((k) => thingOf(items, k)).filter((t): t is Thing => t?.world === world).sort((a, b) => a.name.localeCompare(b.name));
+  const things = keys.map((k) => thingOf(items, k)).filter((t): t is Thing => t?.world === world).sort(byName);
   const perRow = 5;
   return things.map((thing, n) => {
     const [col, row] = [n % perRow, Math.floor(n / perRow)];
@@ -322,7 +322,7 @@ export function groupLayout(items: Item[], world: string, groups: string[], dire
       ? direct.flatMap((m) => (m.link.brings === "contents" ? (m.link.broughtFrom ?? []).map((t) => broughtTree(items, world, group, m.thing, t, m.linkKind.key)) : []))
       : [];
     const inTrees = new Set(blocks.flatMap((b) => b.nodes.map((n) => n.thing.key)));
-    const flat = effectiveMembers(items, world, key).map((m) => m.thing).filter((t) => !inTrees.has(t.key)).sort((a, b) => a.name.localeCompare(b.name));
+    const flat = effectiveMembers(items, world, key).map((m) => m.thing).filter((t) => !inTrees.has(t.key)).sort(byName);
     // Box keys: the first copy of an item in this frame "group::item", the next "group::item@2" …
     const copies = new Map<string, number>();
     const boxKey = (thing: string) => {

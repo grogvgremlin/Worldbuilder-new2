@@ -5,9 +5,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Item } from "../../../items/items";
 import { quickAdd, quickSuggestions, wordAt, wordEndAt } from "../../../world/quick";
-import { thingsIn } from "../../../world/world";
 import { useCursorMenu } from "./cursor-menu";
 import type { AppData } from "../../app-data";
+import { thingOf } from "../../../world/lookups";
 
 export function QuickAddPopup({ data, world, start, apply, onClose }: { data: AppData; world: string; start?: string; apply: (items: Item[]) => Promise<void>; onClose: () => void }) {
   const [text, setText] = useState("");
@@ -23,7 +23,7 @@ export function QuickAddPopup({ data, world, start, apply, onClose }: { data: Ap
   const result = text.trim() ? quickAdd(data.items, world, text, start) : undefined;
   const offered = quickSuggestions(data.items, world, text, cursor).slice(0, 30);
   const word = wordAt(text, cursor);
-  const startName = start ? thingsIn(data.items, world).find((t) => t.key === start)?.name : undefined;
+  const startName = start ? thingOf(data.items, start, world)?.name : undefined;
 
   const pick = (insert: string) => {
     if (!word) return;

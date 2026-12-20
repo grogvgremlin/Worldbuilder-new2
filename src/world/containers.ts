@@ -11,7 +11,7 @@
 import { linkKindIs } from "./kinds";
 import type { Item, Link, LinkKind } from "../items/items";
 import { linkKindsIn, linksIn } from "./world";
-import { thingOf, itemName } from "./lookups";
+import { thingOf, itemName, storedLinkKind } from "./lookups";
 
 export type ContainerType = "none" | "tree" | "group" | "links";
 export type Container = { type: ContainerType; kinds: string[] };
@@ -58,7 +58,7 @@ export function heldUnder(items: Item[], world: string, thing: string): { kind: 
 // item, a tree container takes another tree, and a container of another sort (or a group or link
 // container of another kind) refuses, saying why.
 export function holdsAs(items: Item[], world: string, thing: string, linkKind: string): { items: Item[]; problem?: string } {
-  const kind = linkKindsIn(items, world).find((k) => k.key === linkKind);
+  const kind = storedLinkKind(items, linkKind, world);
   const type = containerTypeOf(kind);
   if (type === "none") return { items };
   const now = containerOf(items, world, thing);

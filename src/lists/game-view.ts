@@ -5,7 +5,7 @@
 // Design: design/rosters.md §4 (views of a roster are derived, never stored).
 
 import type { Equipment, Game, Item, Lore, MagicItem, Option, OptionGroup, RaceProfile, SlotKind, SpecialRule, Stats, Term, Unit } from "../items/items";
-import { dimensionsOf, gameOf, headingFor, profileKey } from "../items/race-dimensions";
+import { dimensionsOf, headingFor, profileKey } from "../items/race-dimensions";
 import { unitAsPrinted } from "../rules/race-deltas";
 import { groupFor } from "./summary-groups";
 import { readItemPick } from "./magic-items";

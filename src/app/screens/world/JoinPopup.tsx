@@ -7,18 +7,18 @@
 import { useState } from "react";
 import type { Item } from "../../../items/items";
 import { joinPairs, newConnectionKindFor, offersFor, type Offer } from "../../../world/links";
-import { thingsIn } from "../../../world/world";
 import { directionOf } from "../../../world/kinds";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { whenMade } from "./pending";
+import { thingOf } from "../../../world/lookups";
 
 export function JoinPopup({ data, nav, world, ends, apply, onClose }: { data: AppData; nav: Nav; world: string; ends: [string | string[], string]; apply: (items: Item[], link?: string) => Promise<void>; onClose: () => void }) {
   // Several dragged onto one (owner, 30 Nov: "connect both"): each of them to it, by the one kind picked.
   const froms = Array.isArray(ends[0]) ? ends[0] : [ends[0]];
   const [swapped, setSwapped] = useState(false);
   const pairs: [string, string][] = froms.map((f) => (swapped ? [ends[1], f] : [f, ends[1]]));
-  const name = (key: string) => thingsIn(data.items, world).find((t) => t.key === key)?.name ?? key;
+  const name = (key: string) => thingOf(data.items, key, world)?.name ?? key;
   const names = (keys: string[]) => keys.map(name).join(", ");
   const [fromText, toText] = swapped ? [name(ends[1]), names(froms)] : [names(froms), name(ends[1])];
   const offers = offersFor(data.items, world, pairs, true);

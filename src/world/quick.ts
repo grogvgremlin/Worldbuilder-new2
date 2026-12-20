@@ -40,7 +40,7 @@ import { addStubFeature } from "./stub-features";
 import { setParent } from "./places";
 import { hasKind, refusal } from "./kinds";
 import { join } from "./links";
-import { itemName, itemOf } from "./lookups";
+import { itemName, itemOf, storedLinkKind } from "./lookups";
 
 type QuickResult = { items: Item[]; readBack: string[]; problems: string[] };
 
@@ -292,7 +292,7 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
       subjects.push({ indent: line.indent, key: null });
       const kind = linkKindFor(line.link.name, line.link.sort, line.n);
       if (!kind || !from) continue;
-      const tree = linkKindsIn(items, world).find((k) => k.key === kind.key);
+      const tree = storedLinkKind(items, kind.key, world);
       if (tree?.hierarchy !== "one parent" || kind.reversed) {
         problems.push(`line ${line.n}: the world (${worldName}) can only be the top of a tree: ~${tree?.name ?? line.link.name} @${worldName} needs a tree`);
         continue;

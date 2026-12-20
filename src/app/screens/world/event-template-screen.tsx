@@ -24,6 +24,7 @@ import { useFollowersAsk } from "./followers-popup";
 import { templateOf, itemName } from "../../../world/lookups";
 import { isTravelModel } from "../../../world/journey-models";
 import { counted } from "../../words";
+import { sortedByName } from "../../../world/world";
 
 function newTemplate(world: string, extra: Partial<EventTemplate> = {}): EventTemplate {
   return { key: "", kind: "event-template", world, name: "", journey: { places: [], links: [] }, ...extra };
@@ -44,7 +45,7 @@ function templateWords(data: AppData, t: EventTemplate): string {
 }
 
 export function TemplateList({ data, nav, world }: { data: AppData; nav: Nav; world: string }) {
-  const templates = templatesIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
+  const templates = sortedByName(templatesIn(data.items, world));
   const remove = async (t: EventTemplate) => {
     const n = followersOf(data.items, t.key).length;
     if (!confirm(`Remove the template ${t.name}?${n ? ` ${counted(n, "event follows", "events follow")} it: they keep only their own settings.` : ""}`)) return;
@@ -85,7 +86,7 @@ export function EventTemplateScreen({ data, nav, templateKey, world, draft: give
     change({ journey: { ...now.journey, ...patch } });
   };
   const result = workOutJourney(data.items, j);
-  const all = modelsIn(data.items, t.world).sort((a, b) => a.name.localeCompare(b.name));
+  const all = sortedByName(modelsIn(data.items, t.world));
   const models = all.filter(isTravelModel);
   const waitModels = all.filter((m: Model) => m.measure === "wait");
   const users = eventsIn(data.items, t.world).filter((e) => e.journey?.template === t.key);

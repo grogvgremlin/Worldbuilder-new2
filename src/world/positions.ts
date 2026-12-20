@@ -136,7 +136,7 @@ function standIns(items: Item[], world: string, whole: string): Link[] {
 
 // A single connection as a whole (owner, 7 Dec): its own key.
 function linkWhole(items: Item[], world: string, whole: string): Link | undefined {
-  return linksIn(items, world).find((l) => l.key === whole);
+  return linkOf(items, whole, world);
 }
 
 // The links an item is sitting on from (place → road or stretch).
@@ -679,7 +679,7 @@ export function stretchFor(items: Item[], world: string, link: Link): Sitting | 
 // road's kinds) if it isn't one; the position is then measured from the stretch's earlier end towards
 // its later one, by how far in, per field that places it. Fields that don't place it are dropped.
 export function moveToStretch(items: Item[], world: string, key: string): { items: Item[]; problem?: string } {
-  const link = linksIn(items, world).find((l) => l.key === key);
+  const link = linkOf(items, key, world);
   const s = link ? stretchFor(items, world, link) : null;
   if (!link || !s?.stretch) return { items, problem: "it doesn't fall on one stretch" };
   let out = items;

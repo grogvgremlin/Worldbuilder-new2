@@ -11,6 +11,7 @@ import { variableOf, variableWords } from "../../../world/journey-models";
 import { namedModels, ROLE_WORDS, travellerUse, withNamedModels, type ModelRole, type TravellerModel } from "../../../world/traveller-models";
 import { worldSettings } from "../../../world/world-settings";
 import { CardFold, type Card } from "./card-fold";
+import { byName } from "../../../world/world";
 
 type Holder = { models?: { during?: string[]; afterwards?: string[] } };
 
@@ -42,7 +43,7 @@ function RoleList({ data, world, role, label, keys, editing, set }: { data: AppD
   const named = keys.map((k) => modelOf(data.items, k)).filter((m): m is Model => !!m);
   const taken = new Set(named.map((m) => variableOf(m)));
   // One per variable: a model giving a variable already named isn't offered.
-  const offered = modelsIn(data.items, world).filter((m) => m.measure !== "package" && variableOf(m) && !taken.has(variableOf(m)!)).sort((a, b) => a.name.localeCompare(b.name));
+  const offered = modelsIn(data.items, world).filter((m) => m.measure !== "package" && variableOf(m) && !taken.has(variableOf(m)!)).sort(byName);
   return (
     <div className="holds-block named-models">
       {label && <div className="sub field-group">{label}</div>}

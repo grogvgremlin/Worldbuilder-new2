@@ -17,7 +17,7 @@
 import type { EventTemplate, Item, Journey, JourneyValue, Model, ModelSlot, TopBox, WorldEvent } from "../items/items";
 import { diffsBetween, followedSetup, follows, journeyDiffs, journeyLiveSetup, setupModels } from "./model-setup";
 import { journeyModelKeys, journeyPool } from "./journey-models";
-import { newKey } from "./world";
+import { inWorld, newKey, byName } from "./world";
 import { modelOf, templateOf, itemOf } from "./lookups";
 
 // The event card's top box (a package's fields), and its lower part (a template's).
@@ -28,7 +28,7 @@ const TOP_CHOICES = ["waitModel", "splitAll", "slice", "sliceBy", "applyModifier
 const DEPTH = 8; // a package following a package following …: stop there (a loop)
 
 export function templatesIn(items: Item[], world: string): EventTemplate[] {
-  return items.filter((i): i is EventTemplate => i.kind === "event-template" && i.world === world);
+  return inWorld(items, world, "event-template");
 }
 
 // A package's top box as a journey (no route).
@@ -274,7 +274,7 @@ function canonSetup(top: ModelSlot | undefined): unknown {
     model: s.model,
     inputs: [...(s.inputs ?? [])]
       .filter((i) => i.value !== undefined || i.model || i.same)
-      .sort((a, b) => a.name.localeCompare(b.name))
+      .sort(byName)
       .map((i) => ({ name: i.name, value: i.value ?? null, model: i.model ? canon(i.model) : null, same: i.same ? all.get(i.same)?.model ?? i.same : null })),
   });
   return canon(top);

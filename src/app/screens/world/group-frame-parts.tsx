@@ -6,9 +6,9 @@ import type { Thing } from "../../../items/items";
 import type { GroupLook } from "../../../world/diagram";
 import { containerOf } from "../../../world/containers";
 import { linkKindsOf, takesText } from "../../../world/kinds";
-import { thingKindsIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
 import { Segments } from "./segments";
+import { thingKindOf } from "../../../world/lookups";
 
 // A frame's border from its group kind (owner, 1 Dec: border options in the template).
 export function frameBorder(look: GroupLook): { stroke?: string; strokeDasharray: string } {
@@ -21,7 +21,7 @@ export function FrameInfo({ data, group, look, onChange, onOpen, onClose }: { da
   const world = group.world;
   const kind = containerOf(data.items, world, group.key).kinds[0];
   const kindName = linkKindsOf(data.items, world).find((k) => k.key === kind)?.name;
-  const itemKinds = group.kinds.map((k) => thingKindsIn(data.items, world).find((t) => t.key === k)?.name ?? k).join(", ");
+  const itemKinds = group.kinds.map((k) => thingKindOf(data.items, k, world)?.name ?? k).join(", ");
   return (
     <div className="frame-info">
       <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>

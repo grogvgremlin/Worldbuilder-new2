@@ -12,9 +12,9 @@ import type { Item, Link, LinkKind, OwnFieldDef, Thing } from "../items/items";
 import { directionOf, isStrict, itemFits, linkKindAsRead, linkKindIs, linkKindLine, misfit, linkKindsOf } from "./kinds";
 import { addToGroup } from "./groups";
 import { descendantsOf, parentOf, setParent } from "./places";
-import { linkKindsIn, linksIn, newKey, newLink, newLinkKind, newThing } from "./world";
+import { linkKindsIn, linksIn, newKey, newLink, newLinkKind, newThing, byName } from "./world";
 import { holdsAs } from "./containers";
-import { thingOf, linkOf, rememberedFor } from "./lookups";
+import { thingOf, linkOf, rememberedFor, storedLinkKind } from "./lookups";
 
 // One link kind offered for joining A to B.
 //   fits: "yes" (both ends fit), "reversed" (only B to A fits: joining swaps them), "no";
@@ -80,7 +80,7 @@ function noteFor(items: Item[], world: string, kind: LinkKind, from: string, to:
 // Joins A to B by a link kind (B to A when it only fits that way round). Trees and groups go through
 // their own rules (one parent at a time, no loops); a plain link is added. Returns the link's key.
 export function join(items: Item[], world: string, from: string, linkKind: string, to: string): { items: Item[]; link?: string; problem?: string } {
-  const kind = linkKindsIn(items, world).find((k) => k.key === linkKind);
+  const kind = storedLinkKind(items, linkKind, world);
   if (!kind) return { items, problem: "that link kind isn't there" };
   const offer = offerOne(items, world, kind, from, to);
   if (!offer.canPick) return { items, problem: offer.why };
@@ -591,7 +591,7 @@ export function containersFitting(items: Item[], world: string, keys: string[]):
   return items
     .filter((i): i is Thing => i.kind === "thing" && i.world === world)
     .filter((t) => keys.every((k) => linkOf(items, k)?.asThing !== t.key && canBePartOf(items, world, k, t.key) !== "no"))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort(byName);
 }
 
 // Whether some link container kind holds all these links' kinds in an item of this kind.

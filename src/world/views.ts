@@ -13,11 +13,11 @@
 import { withLinkFlavours } from "./kinds";
 import type { Item, Thing } from "../items/items";
 import { fitsTree, linkKindsOf, linkKindTree, misfit, refusal } from "./kinds";
-import { linkKindsIn, linksIn, thingsIn } from "./world";
+import { byName, linkKindsIn, linksIn, thingsIn } from "./world";
 import { effectiveMembers, isOnlyAGroup } from "./groups";
 import { childrenOf, isInScope, looseItems, topPlaces } from "./places";
 import type { Flag } from "./positions";
-import { itemName, rememberedFor } from "./lookups";
+import { itemName, rememberedFor, thingOf, storedLinkKind } from "./lookups";
 
 // The Loose view (owner, 1 Dec: "a blank sandbox to build items in before I have any connectors or
 // groups"): every loose item (in no tree, group or network, holding no links), and new ones made there.
@@ -92,7 +92,7 @@ function outOfScopeWorkedOut(items: Item[], world: string, view: "tree" | "netwo
   };
   const near = view === "network" ? neighbours(items, world, keys) : new Set<string>();
   const inGroups = new Set(view === "group" ? keys.flatMap((g) => effectiveMembers(items, world, g).map((m) => m.thing.key)) : []);
-  return thingsIn(items, world).filter(takes).sort((a, b) => a.name.localeCompare(b.name));
+  return thingsIn(items, world).filter(takes).sort(byName);
 }
 
 // Each separate part of the network (items reachable from one another), its items in layers: the
@@ -118,7 +118,7 @@ export function networkLayers(items: Item[], world: string, kind: string | strin
         }
       }
       if (next.length === 0) break;
-      layers.push(next.sort((a, b) => a.name.localeCompare(b.name)));
+      layers.push(next.sort(byName));
     }
     parts.push(layers);
   }
@@ -173,7 +173,7 @@ export function networkOfThing(items: Item[], world: string, kinds: string[], th
 export function viewOfFlag(items: Item[], world: string, flag: Flag): { type: "tree" | "network" | "group"; kind: string; items: string[] } | undefined {
   const link = flag.link;
   if (link) {
-    const kind = linkKindsIn(items, world).find((k) => k.key === link.linkKind);
+    const kind = storedLinkKind(items, link.linkKind, world);
     const ends = [link.from, link.to];
     if (kind?.hierarchy === "one parent") return { type: "tree", kind: kind.key, items: ends };
     if (kind?.hierarchy === "none") return { type: "network", kind: kind.key, items: ends };
@@ -204,7 +204,7 @@ export type ViewSpec = { type: "tree" | "network" | "group" | "loose"; trees: st
 export function viewOrder(items: Item[], world: string, view: ViewSpec): string[] {
   const out: string[] = [];
   const add = (key: string) => !out.includes(key) && out.push(key);
-  const byName = (keys: string[]) => keys.map((k) => thingsIn(items, world).find((t) => t.key === k)).filter((t): t is Thing => !!t).sort((a, b) => a.name.localeCompare(b.name)).map((t) => t.key);
+  const keysByName = (keys: string[]) => keys.map((k) => thingOf(items, k)).filter((t): t is Thing => t?.world === world).sort(byName).map((t) => t.key);
   if (view.type === "tree") {
     for (const tree of view.trees) {
       const walk = (key: string, seen: Set<string>) => {
@@ -217,9 +217,9 @@ export function viewOrder(items: Item[], world: string, view: ViewSpec): string[
     }
   } else if (view.type === "network") {
     const kinds = new Set(withLinkFlavours(items, world, view.networks));
-    byName([...new Set(linksIn(items, world).filter((l) => kinds.has(l.linkKind)).flatMap((l) => [l.from, l.to]))]).forEach(add);
+    keysByName([...new Set(linksIn(items, world).filter((l) => kinds.has(l.linkKind)).flatMap((l) => [l.from, l.to]))]).forEach(add);
   } else if (view.type === "group") {
-    for (const g of view.groups) byName(effectiveMembers(items, world, g).map((m) => m.thing.key)).forEach(add);
+    for (const g of view.groups) keysByName(effectiveMembers(items, world, g).map((m) => m.thing.key)).forEach(add);
   } else looseItems(items, world).forEach((t) => add(t.key));
   return out;
 }
@@ -252,6 +252,6 @@ export function elsewhereOf(items: Item[], world: string, shown: Set<string>): {
   for (const k of linkKindsOf(items, world, "one parent")) for (const key of k.inScope ?? []) note(key, `tree ${k.name}`);
   return thingsIn(items, world)
     .filter((t) => !shown.has(t.key))
-    .sort((a, b) => a.name.localeCompare(b.name))
+    .sort(byName)
     .map((t) => ({ thing: t, where: [...(where.get(t.key) ?? [])].join(", ") || "not taken by this view" }));
 }

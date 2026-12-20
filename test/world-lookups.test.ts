@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { Feature, Item, Link, LinkKind, Model, Sandbox, Thing, ThingKind } from "../src/items/items";
 import { itemName, itemOf, linkOf, modelOf, sandboxOf, storedFeature, storedLinkKind, thingKindOf, thingOf } from "../src/world/lookups";
-import { worldOf } from "../src/world/world";
+import { inWorld, sortedByName, worldOf } from "../src/world/world";
 import { firstPerVariable } from "../src/world/traveller-models";
 
 const W = "mine";
@@ -59,5 +59,24 @@ describe("lookups", () => {
     const all: Item[] = [...items, tiring, dwarfTiring];
     const got = firstPerVariable(all, [{ name: "Bob", keys: [dwarfTiring.key] }, { name: "Dwarf", keys: [tiring.key, speed.key, "missing"] }]);
     expect(got.map((t) => [t.variable, t.model.name, t.from])).toEqual([["weariness", "Dwarf tiring", "Bob"], ["how fast", "Speed", "Dwarf"]]);
+  });
+
+  it("with a world, only an item in that world", () => {
+    expect(thingOf(items, nuln.key, W)?.name).toBe("Nuln");
+    expect(thingOf(items, nuln.key, "elsewhere")).toBeUndefined();
+    expect(linkOf(items, road.key, "elsewhere")).toBeUndefined();
+    expect(thingKindOf(items, place.key, W)?.name).toBe("Place");
+  });
+
+  it("a world's items of one sort, frozen and shared; sorted by name as a copy", () => {
+    const other: Thing = { ...nuln, key: "far.thing.altdorf", world: "far", name: "Altdorf" };
+    const all: Item[] = [...items, other, { ...nuln, key: `${W}.thing.averheim`, name: "Averheim" }];
+    const things = inWorld(all, W, "thing");
+    expect(things.map((t) => t.name)).toEqual(["Nuln", "Averheim"]);
+    expect(inWorld(all, W, "thing")).toBe(things); // remembered
+    expect(Object.isFrozen(things)).toBe(true);
+    expect(inWorld(all, "far", "thing").map((t) => t.name)).toEqual(["Altdorf"]);
+    expect(inWorld(all, W, "event")).toEqual([]);
+    expect(sortedByName(things).map((t) => t.name)).toEqual(["Averheim", "Nuln"]);
   });
 });

@@ -34,7 +34,7 @@ import { colourOf } from "./area-colours";
 import { OverlayList, OverlayMenu, type OverlayRow, type OverlaySet } from "./overlays";
 import { itemsWithMisfits, flagsIn, knownAs, refusal, tickWithFlavours, withLinkFlavours } from "../../../world/kinds";
 import { containerOf } from "../../../world/containers";
-import { shownAs } from "../../../world/world";
+import { shownAs, byName } from "../../../world/world";
 import { FlagButtons, MisfitList, type FlagView } from "./misfit-list";
 import { iconOf, lookOf as iconLookOf } from "../../../world/kinds";
 import { DragThumb } from "./board";
@@ -273,7 +273,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
     const kept = layout.filter((b) => !b.thing || !collapsedAbove(b.key));
     const folds = collapsed.flatMap((c) => {
       const inside = layout.filter((b) => b.thing && collapsedAbove(b.key) === c);
-      const thing = thingsIn(data.items, world).find((t) => t.key === c);
+      const thing = thingOf(data.items, c, world);
       if (!inside.length || !thing || kept.some((b) => b.key === c)) return [];
       const at = (f: (b: Box) => number) => inside.reduce((sum, b) => sum + f(b), 0) / inside.length;
       collapsedCount.set(c, inside.length);
@@ -282,7 +282,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
     return [...kept, ...folds];
   };
   const laidOut = network ? collapseInto(wholeLayout) : inBranch ? wholeLayout.filter((b) => inBranch.has(b.key)).map((b) => (b.key === isolated ? { ...b, parent: null } : b)) : wholeLayout;
-  const restOfTree = inBranch ? thingsIn(data.items, world).filter((t) => !inBranch.has(t.key) && isInScope(data.items, world, t.key, tree)).sort((a, b) => a.name.localeCompare(b.name)) : [];
+  const restOfTree = inBranch ? thingsIn(data.items, world).filter((t) => !inBranch.has(t.key) && isInScope(data.items, world, t.key, tree)).sort(byName) : [];
   // Explode (owner, 1 Dec: "all text and boxes visible"): spread out for viewing only, so the dots and
   // names on each line fit; drags and new items are put back to the unspread layout before they're kept.
   const compactNow = compact && !network && !groupView && !looseView;
@@ -999,7 +999,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
   };
   // A selected box in a network: the look of the network type it's in (owner, 30 Nov).
   const lookIn = (boxKey: string) => {
-    const kind = linkKindsIn(data.items, world).find((k) => k.key === networkOfThing(data.items, world, kindsOfView(tree ?? ""), itemOf(boxKey)));
+    const kind = storedLinkKind(data.items, networkOfThing(data.items, world, kindsOfView(tree ?? ""), itemOf(boxKey)), world);
     return selectedLook(kind, kind ? linkKindStyle(data.items, world, kind).colour : undefined);
   };
   // Once a new tree, network type or group is named, the Diagram shows it, empty, with Out of scope
@@ -1579,7 +1579,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
           <p className="nothing-in-view">Nothing in view · <button className="link" onClick={() => setView(fit())}>Fit</button></p>
         )}
         {size && view && (
-          <svg style={network || groupView ? undefined : selectedLook(linkKindsIn(data.items, world).find((k) => k.key === tree))} width={size.w} height={size.h} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+          <svg style={network || groupView ? undefined : selectedLook(storedLinkKind(data.items, tree, world))} width={size.w} height={size.h} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
             <g transform={`translate(${view.tx} ${view.ty}) scale(${view.k})`}>
               {/* Each outlined member's box gets a border (offset per outline, so several nest), joined by a
                   line to the next member, the name on the first: no shape round boxes that aren't in it. */}

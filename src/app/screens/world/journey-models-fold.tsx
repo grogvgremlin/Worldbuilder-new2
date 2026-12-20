@@ -17,7 +17,7 @@ import { addReadyMadeModels, missingReadyMade, modelsIn } from "../../../world/m
 import { bindJourneyModel, groupOrder, HOW_FAST, JOURNEY, journeyModelKeys, modelGroups, PACKAGES, WAIT, type Wire, isTravelModel } from "../../../world/journey-models";
 import { diffsBetween, followedSetup, follows, journeyDiffs, journeyLiveSetup, setupFrom, setupModels, setupOrigin, withDiffs } from "../../../world/model-setup";
 import { differsHere, effectiveJourney, linkedToPackage, ownPatch, samePackages, topBoxOf, topParent } from "../../../world/event-layers";
-import { newKey } from "../../../world/world";
+import { newKey, byName } from "../../../world/world";
 import { worldSettings } from "../../../world/world-settings";
 import { SetupBox } from "./setup-box";
 import { PickField, Sub, ValueBoxes, type Choice } from "./journey-settings";
@@ -42,7 +42,7 @@ function addChoices(items: Item[], all: Model[], onList: string[], group: string
   return free
     .filter((m) => modelGroups(items, m).includes(group))
     .map((m) => ({ key: m.key, name: m.measure === "package" && group !== PACKAGES ? `${m.name} (package)` : m.name }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort(byName);
 }
 
 // The groups there are, each with how many could be added, for the dropdown.
@@ -60,7 +60,7 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
   data: AppData; nav: Nav; world: string; journey: Journey; set: (patch: Partial<Journey>) => void; result: JourneyResult; editing: boolean;
   onNew?: () => void; hint: (input: string) => string; self?: string;
 }) {
-  const all = modelsIn(data.items, world).filter((m) => m.key !== self).sort((a, b) => a.name.localeCompare(b.name));
+  const all = modelsIn(data.items, world).filter((m) => m.key !== self).sort(byName);
   const eff = effectiveJourney(data.items, j);
   const parent = topParent(data.items, j);
   // A change written as differences from what it follows (the same as above isn't kept).

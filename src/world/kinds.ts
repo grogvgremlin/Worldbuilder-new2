@@ -11,7 +11,7 @@ import { containerOf, containerTypeOf, CONTAINER_WORDS } from "./containers";
 import { positionFlags, type Flag, type Level } from "./positions";
 import { featureMisfits, featuresOf } from "./features";
 import { lastingWord, readModifier } from "./modifiers";
-import { thingOf, itemName, rememberedFor, storedLinkKind } from "./lookups";
+import { thingOf, itemName, rememberedFor, storedLinkKind, thingKindOf } from "./lookups";
 
 // A kind and the kinds it's a flavour of, from itself up: Free city, City, Place.
 export function kindLine(items: Item[], world: string, kind: string): ThingKind[] {
@@ -262,7 +262,7 @@ export function misfit(items: Item[], world: string, linkKind: string, end: "fro
   const rule = endRule(kind, end);
   const asKind = shownAs(item, linkKind)?.asKind; // the kind it counts as in this tree, if set
   if (itemFits(items, world, asKind ? [asKind] : item.kinds, rule)) return null;
-  const name = (k: string) => thingKindsIn(items, world).find((t) => t.key === k)?.name ?? k;
+  const name = (k: string) => thingKindOf(items, k, world)?.name ?? k;
   const takes = rule.take.length ? `takes ${rule.take.map(name).join(" or ")}` : `leaves out ${rule.leave.map(name).join(" and ")}`;
   return `"${kind.name}" ${takes} ${endWord(kind, end)}; ${item.name} doesn't fit`;
 }
@@ -271,10 +271,10 @@ export function misfit(items: Item[], world: string, linkKind: string, end: "fro
 // What a link kind takes at one end, in words: "Place or Town", "any kind but Person", "any kind"; with
 // "(warn only)" when it doesn't refuse. Shown on a group's card and on the Diagram (owner, 1 Dec).
 export function takesText(items: Item[], world: string, linkKind: string, end: "from" | "to"): string {
-  const kind = linkKindsIn(items, world).find((k) => k.key === linkKind);
+  const kind = storedLinkKind(items, linkKind, world);
   if (!kind) return "";
   const rule = endRule(kind, end);
-  const name = (k: string) => thingKindsIn(items, world).find((t) => t.key === k)?.name ?? k;
+  const name = (k: string) => thingKindOf(items, k, world)?.name ?? k;
   const words = rule.take.length ? rule.take.map(name).join(" or ") : rule.leave.length ? `any template but ${rule.leave.map(name).join(" and ")}` : "any template";
   return `${words}${isStrict(items, linkKind) ? "" : " (warn only)"}`;
 }
@@ -402,7 +402,7 @@ function goneEnd(items: Item[], link: Link): string | null {
 // What it's in isn't that sort of container, or holds by another kind (owner, 30 Nov: one sort of
 // container per item): from before the rule, or an upload.
 function containerMisfit(items: Item[], world: string, link: Link): string | null {
-  const type = containerTypeOf(linkKindsIn(items, world).find((k) => k.key === link.linkKind));
+  const type = containerTypeOf(storedLinkKind(items, link.linkKind, world));
   if (type === "none") return null;
   const holds = containerOf(items, world, link.to);
   if (holds.type === type) return null; // the right sort: which kind brought it in doesn't matter (owner, 1 Dec)
@@ -412,7 +412,7 @@ function containerMisfit(items: Item[], world: string, link: Link): string | nul
 
 // In a tree: this link is an item's second parent, or it closes a loop.
 function treeMisfit(items: Item[], world: string, links: Link[], link: Link): string | null {
-  const kind = linkKindsIn(items, world).find((k) => k.key === link.linkKind);
+  const kind = storedLinkKind(items, link.linkKind, world);
   if (kind?.hierarchy !== "one parent") return null;
   const tree = links.filter((l) => l.linkKind === link.linkKind);
   const name = (key: string) => itemName(items, key);
@@ -586,7 +586,7 @@ export function iconOf(items: Item[], thing: Thing): string {
 // becomes one field). A network type takes it as its matching kind; a link container kind as what
 // holds it.
 export function makeMatchingKind(items: Item[], world: string, linkKind: string): { items: Item[]; kind?: string } {
-  const lk = linkKindsIn(items, world).find((k) => k.key === linkKind);
+  const lk = storedLinkKind(items, linkKind, world);
   if (!lk || (lk.hierarchy !== "none" && lk.hierarchy !== "links")) return { items };
   const name = lk.name.charAt(0).toUpperCase() + lk.name.slice(1);
   const existing = thingKindsIn(items, world).find((k) => k.name.toLowerCase() === name.toLowerCase());

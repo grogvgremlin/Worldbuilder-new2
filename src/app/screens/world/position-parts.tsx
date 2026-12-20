@@ -17,7 +17,7 @@ import { addAlong, endOf, isRange, NEXT, placeAlongAnew, setAlongEnd, alongFeatu
 import { SwipeRow } from "../../swipe";
 import { TextBox } from "./text-box";
 import { sittingLinks, canSitOn, fieldsAlong, measuresAlong, measuringPoints, moveToStretch, defaultTowards, placedLink, readsFrom, sitsAsRange, stretchFor, type Measure, type Sitting } from "../../../world/positions";
-import { linkKindsIn, thingsIn } from "../../../world/world";
+import { linkKindsIn, thingsIn, byName } from "../../../world/world";
 import { placeKindOf, promoteAlong, promotedWhole } from "../../../world/along-promote";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
@@ -119,7 +119,7 @@ export function SitOnForm({ data, thing, save }: { data: AppData; thing: Thing; 
   const [towards, setTowards] = useState("");
   const [fraction, setFraction] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
-  const wholes = thingsIn(data.items, world).filter((t) => t.key !== thing.key && canSitOn(data.items, world, t.key)).sort((a, b) => a.name.localeCompare(b.name));
+  const wholes = thingsIn(data.items, world).filter((t) => t.key !== thing.key && canSitOn(data.items, world, t.key)).sort(byName);
   if (wholes.length === 0) return null;
   const close = () => (setWhole(""), setKind(""), setFrom(""), setTowards(""), setFraction(false), setValues({}));
   if (!whole) {

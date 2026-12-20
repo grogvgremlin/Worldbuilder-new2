@@ -8,11 +8,11 @@
 import { useState } from "react";
 import type { Item } from "../../../items/items";
 import { groupWithScope, scopeWithout, splitNestedGroup, swapNestedGroup, type Membership } from "../../../world/groups";
-import { thingsIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
+import { thingOf } from "../../../world/lookups";
 
 export function SplitPopup({ data, world, group, nested, out, apply, onClose }: { data: AppData; world: string; group: string; nested: Membership; out: string[]; apply: (items: Item[]) => Promise<void>; onClose: () => void }) {
-  const name = (key: string) => thingsIn(data.items, world).find((t) => t.key === key)?.name ?? key;
+  const name = (key: string) => thingOf(data.items, key, world)?.name ?? key;
   const outNames = out.map(name).join(", ");
   const [newName, setNewName] = useState(`${nested.thing.name} without ${outNames}`);
   const scope = scopeWithout(data.items, world, nested.thing.key, out);

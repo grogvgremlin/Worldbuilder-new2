@@ -29,11 +29,12 @@ import { worldSettings, worldVariableNames } from "../../../world/world-settings
 import { packageJourney, TOP_FIELDS, usesModel } from "../../../world/event-layers";
 import { modelOf, itemOf } from "../../../world/lookups";
 import { counted } from "../../words";
+import { byName } from "../../../world/world";
 
 // Models and model packages each have their own tab (owner, 12 Dec: "model packages should be split in the
 // same way as features and their packages").
 export function ModelList({ data, nav, world, show = "models" }: { data: AppData; nav: Nav; world: string; show?: "models" | "packages" }) {
-  const models = modelsIn(data.items, world).filter((m) => (m.measure === "package") === (show === "packages")).sort((a, b) => a.name.localeCompare(b.name));
+  const models = modelsIn(data.items, world).filter((m) => (m.measure === "package") === (show === "packages")).sort(byName);
   const missing = missingReadyMade(data.items, world);
   const used = (m: Model) => eventsIn(data.items, world).filter((e) => usesModel(e.journey, m.key, data.items)).length;
   const remove = async (m: Model) => {

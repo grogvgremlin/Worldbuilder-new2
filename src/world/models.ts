@@ -4,7 +4,7 @@
 
 
 import type { Item, Model, WorldEvent } from "../items/items";
-import { newKey } from "./world";
+import { inWorld, newKey } from "./world";
 import { namesIn, readFormula } from "./formula";
 import { carriedFormulas } from "./carried";
 import { setupOfPackage } from "./model-setup";
@@ -14,11 +14,11 @@ import { amountName } from "./journey-models";
 // --- Making and finding ------------------------------------------------------------------------------
 
 export function modelsIn(items: Item[], world: string): Model[] {
-  return items.filter((i): i is Model => i.kind === "model" && i.world === world);
+  return inWorld(items, world, "model");
 }
 
 export function eventsIn(items: Item[], world: string): WorldEvent[] {
-  return items.filter((i): i is WorldEvent => i.kind === "event" && i.world === world);
+  return inWorld(items, world, "event");
 }
 
 // A blank name makes a draft (key ""), as for other world items: its card gives it a key once named.

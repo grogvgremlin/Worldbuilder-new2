@@ -19,6 +19,7 @@
 import type { Item, Journey, Model } from "../items/items";
 import { namesIn, readFormula } from "./formula";
 import { thingOf, modelOf } from "./lookups";
+import { byName } from "./world";
 
 export const HOW_FAST = "how fast";
 export const WAIT = "wait";
@@ -225,7 +226,7 @@ export function journeyWiring(items: Item[], world: string, journey: Journey, mo
     // output"): a model on the list giving that name, read slice by slice, not carried.
     const model = boundModel(items, journey, reader, variable, pool) ?? (modelOf(items, reader)?.measure === "carried" ? sliceGiver(pool, variable) : undefined);
     const choices = pool.filter((m) => variableOf(m) === variable);
-    const potential = all.filter((m) => variableOf(m) === variable && !choices.includes(m)).sort((a, b) => a.name.localeCompare(b.name));
+    const potential = all.filter((m) => variableOf(m) === variable && !choices.includes(m)).sort(byName);
     out.push({ reader, readerName, variable, model, choices, potential, depth });
     if (model) follow(model, depth + 1);
   };

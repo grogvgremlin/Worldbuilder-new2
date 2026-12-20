@@ -34,26 +34,8 @@ import { sameTemplates as sameTemplatesIn, copyToTemplate, ownOverTemplate, diff
 import { templateOf, eventOf, itemName, linkOf } from "../../../world/lookups";
 import { JourneyResults } from "./journey-results";
 import { counted } from "../../words";
-import { Segments } from "./segments";
-import { journeyHasRanges, travellerRanges, type RangeRule } from "../../../world/ranges";
+import { RangeRuleField } from "./range-rule-field";
 
-// Where what moves has values written as ranges ("speed 5-10", owner 20 Dec): how it chooses within them.
-function RangeRuleField({ items, journey, editing, set }: { items: Item[]; journey: Journey; editing: boolean; set: (rule: RangeRule | undefined) => void }) {
-  const ranges = travellerRanges(items, journey.what).map((r) => `${r.field} ${plain(r.range[0])}–${plain(r.range[1])}`);
-  if (journeyHasRanges(journey)) ranges.push("values set on the journey");
-  if (!ranges.length) return null;
-  const rule = journey.rangeRule ?? "fastest";
-  const words: Record<RangeRule, string> = { fastest: "Fastest", needed: "As needed" };
-  return (
-    <>
-      <div className="field">
-        <span className="label">Within its ranges</span>
-        {editing ? <Segments<RangeRule> label="Within its ranges" value={rule} options={[["fastest", words.fastest], ["needed", words.needed]]} onChange={(v) => set(v === "fastest" ? undefined : v)} /> : <span>{words[rule]}</span>}
-      </div>
-      <p className="sub">{ranges.join(" · ")}: {rule === "needed" ? "no faster than it needs, the slowest that still arrives no later" : "as fast as it can"}.</p>
-    </>
-  );
-}
 
 // --- The lists, under Kinds → Events --------------------------------------------------------------
 

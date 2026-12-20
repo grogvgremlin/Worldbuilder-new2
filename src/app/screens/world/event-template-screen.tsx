@@ -24,6 +24,7 @@ import { useFollowersAsk } from "./followers-popup";
 import { templateOf, itemName } from "../../../world/lookups";
 import { isTravelModel } from "../../../world/journey-models";
 import { counted } from "../../words";
+import { RangeRuleField } from "./range-rule-field";
 import { sortedByName } from "../../../world/world";
 
 function newTemplate(world: string, extra: Partial<EventTemplate> = {}): EventTemplate {
@@ -102,6 +103,7 @@ export function EventTemplateScreen({ data, nav, templateKey, world, draft: give
       <CardFold card="event-template" id="template-what" title="What moves" startOpen>
         <ItemPickField items={data.items} nav={nav} world={t.world} label="What moves" use="what" editing={editing} value={j.what} none="(each event chooses)" set={(what) => set({ what })} />
         <ItemPickField items={data.items} nav={nav} world={t.world} label="Transport" use="transport" editing={editing} value={j.transport} none="(none named)" set={(transport) => set({ transport })} />
+        <RangeRuleField items={data.items} journey={j} editing={editing} set={(rangeRule) => set({ rangeRule })} template />
       </CardFold>
       <CardFold card="event-template" id="template-models" title="Top box" startOpen>
         <JourneyModels data={data} nav={nav} world={t.world} journey={j} set={set} result={result} editing={editing} hint={() => ""} />

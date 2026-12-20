@@ -40,6 +40,7 @@ import { addStubFeature } from "./stub-features";
 import { setParent } from "./places";
 import { hasKind, refusal } from "./kinds";
 import { join } from "./links";
+import { itemName, itemOf } from "./lookups";
 
 type QuickResult = { items: Item[]; readBack: string[]; problems: string[] };
 
@@ -163,7 +164,7 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
     return kind.key;
   };
 
-  const nameOf = (key: string) => (items.find((i) => i.key === key) as { name?: string } | undefined)?.name ?? key;
+  const nameOf = (key: string) => itemName(items, key);
 
   // An item by name, or a new one; its kinds narrow the search when several share the name, and an
   // existing item gets the kinds it lacks (features attached). null when it can't be settled.
@@ -174,7 +175,7 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
     if (kinds.some((k) => !k)) return null;
     const wanted = [...new Set(kinds as string[])];
     const known = self ?? made.get(spec.name.toLowerCase());
-    const matches = known ? [items.find((i) => i.key === known) as Thing] : thingsIn(items, world).filter((t) => same(t.name, spec.name) || (t.otherNames ?? []).some((o) => same(o.name, spec.name)));
+    const matches = known ? [itemOf(items, known) as Thing] : thingsIn(items, world).filter((t) => same(t.name, spec.name) || (t.otherNames ?? []).some((o) => same(o.name, spec.name)));
     const fitting = matches.length > 1 && wanted.length ? matches.filter((t) => wanted.every((k) => hasKind(items, world, t.kinds, k))) : matches;
     let key: string;
     if (fitting.length > 1) return (problems.push(`line ${n}: ${fitting.length} items called "${spec.name}": add :template`), null);
@@ -200,7 +201,7 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
     if (said.length) items = items.map((i) => (i.key === key && i.kind === "thing" ? { ...i, kindNames: [...(i.kindNames ?? []).filter((x) => !said.some((y) => y.kind === x.kind)), ...said] } : i));
     for (const f of spec.features) addFeature(key, f, n);
     if (spec.fields.length || spec.tags.length) {
-      const done = withFields(items, world, items.find((i) => i.key === key) as Thing, spec);
+      const done = withFields(items, world, itemOf(items, key) as Thing, spec);
       for (const p of done.problems) problems.push(`line ${n}: ${p}`);
       items = items.map((i) => (i.key === key ? done.thing : i));
       readBack.push(`${nameOf(key)}: ${[...done.said, ...spec.tags.map((t) => `#${t}`)].join("; ")}`);
@@ -212,7 +213,7 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
   // with <type: fields>, a new feature (8 Dec); with "a name", that name on this item. Quick add can't
   // ask which to keep on a clash, so a clash is a problem, sent to the card.
   const addFeature = (thing: string, spec: FeatureSpec, n: number) => {
-    const holder = items.find((i) => i.key === thing) as Thing;
+    const holder = itemOf(items, thing) as Thing;
     if (spec.newFeature && !makeFeature(spec.name, spec.newFeature, n)) return;
     const found = featuresIn(items, world).filter((f) => f.form !== "group" && appliesTo(items, f, "items") && named(f, spec.name));
     if (found.length === 0) return spec.label ? void problems.push(`line ${n}: ${spec.name} isn't a feature, so it can't have a name here: drop "${spec.label}", or make it with +${spec.name}<fields>`) : addStub(holder, spec.name);

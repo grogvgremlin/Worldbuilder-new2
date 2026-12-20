@@ -36,7 +36,7 @@ import { Locked, NavLink, OpenParent, rememberBeforeMade, useCardEdit } from "./
 import { GroupLookFields } from "./group-look";
 import { isGeneric } from "../../../world/generic-items";
 import { IconField, joinLook, splitLook } from "./icon-look";
-import { thingKindOf, itemName } from "../../../world/lookups";
+import { thingKindOf, itemName, itemOf, storedLinkKind } from "../../../world/lookups";
 
 // A kind being made is its own card from the start, held here and saved only once it has a name
 // (owner, 28 Nov: "just have the button go straight to the card … don't create/save unless the name
@@ -297,7 +297,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token, startEditing 
         <div className="field">
           <span className="label">Flavour of</span>
           <select value={kind.flavourOf ?? ""} onChange={async (e) => {
-            const parent = data.items.find((i): i is LinkKind => i.kind === "link-kind" && i.key === e.target.value);
+            const parent = storedLinkKind(data.items, e.target.value);
             if (isDraft) return change(parent ? { flavourOf: parent.key, direction: undefined, colour: undefined } : { flavourOf: undefined, direction: directionOf(data.items, kind.flavourOf ?? "") });
             const result = setLinkFlavourOf(data.items, kind.key, e.target.value || null);
             if (result.problem) return alert(result.problem);
@@ -308,7 +308,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token, startEditing 
               <option key={t.kind.key} value={t.kind.key}>{"\u00a0\u00a0".repeat(t.depth)}{t.kind.name}</option>
             ))}
           </select>
-          <OpenParent name={kind.flavourOf ? data.items.find((i) => i.key === kind.flavourOf)?.name : undefined} open={() => nav.open({ name: "link-kind", key: kind.flavourOf! })} />
+          <OpenParent name={kind.flavourOf ? itemOf(data.items, kind.flavourOf)?.name : undefined} open={() => nav.open({ name: "link-kind", key: kind.flavourOf! })} />
         </div>
       )}
       {kind.flavourOf && isConnection && (() => {
@@ -703,7 +703,7 @@ function kindExample(kind: LinkKind): string {
 // following the base for that item).
 function FollowsSection({ data, nav, kind, save, editing }: { data: AppData; nav: Nav; kind: LinkKind; save: (items: Item[]) => Promise<void>; editing: boolean }) {
   const name = (key: string | null | undefined) => (key ? itemName(data.items, key) : "the top");
-  const base = data.items.find((i) => i.key === kind.basedOn) as LinkKind | undefined;
+  const base = storedLinkKind(data.items, kind.basedOn);
   const differs = differencesOf(data.items, kind.world, kind.key);
   const said = (d: (typeof differs)[number]) => (d.what === "moved" ? `moved: under ${name(d.to)}` : d.what === "top" ? "moved to the top" : "taken out of this tree");
   return (
@@ -840,7 +840,7 @@ function wayOf(items: Item[], kind: LinkKind): "one-way" | "both ways" {
 
 function DerivedSettings({ data, kind, change, save }: { data: AppData; kind: LinkKind; change: (patch: Partial<LinkKind>) => void; save: (items: Item[]) => Promise<void> }) {
   const [changing, setChanging] = useState(false);
-  const parent = data.items.find((i): i is LinkKind => i.kind === "link-kind" && i.key === kind.flavourOf);
+  const parent = storedLinkKind(data.items, kind.flavourOf);
   if (!parent) return null;
   const parentAsRead = linkKindAsRead(data.items, parent.key) ?? parent;
   const ownLook = LOOK.filter((f) => kind[f] !== undefined);

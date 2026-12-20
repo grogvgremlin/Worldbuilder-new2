@@ -10,6 +10,7 @@
 // Build log "8 Dec 2026: World — one field pop-up".
 
 import type { Item, Link, OwnFieldDef, Thing, ThingField } from "../items/items";
+import { itemOf } from "./lookups";
 
 type Holder = Thing | Link;
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
@@ -17,7 +18,7 @@ const isHolder = (i: Item): i is Holder => i.kind === "thing" || i.kind === "lin
 const sameSlot = (d: { of?: string; copy?: string }, of?: string, copy?: string) => d.of === of && d.copy === copy;
 
 export function ownFieldDefs(items: Item[], holderKey: string, of?: string, copy?: string): OwnFieldDef[] {
-  const h = items.find((i) => i.key === holderKey);
+  const h = itemOf(items, holderKey);
   return h && isHolder(h) ? (h.fieldDefs ?? []).filter((d) => sameSlot(d, of, copy)) : [];
 }
 

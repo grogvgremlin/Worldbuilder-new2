@@ -24,7 +24,7 @@ import { CardFold } from "./card-fold";
 import { settle } from "./pending";
 import { SwipeRow } from "../../swipe";
 import { Locked, NavLink, OpenParent, rememberBeforeMade, useCardEdit } from "./card-edit";
-import { itemName } from "../../../world/lookups";
+import { itemName, modelOf } from "../../../world/lookups";
 import { carriedNamesIn } from "../../../world/carried";
 
 const FORM_WORDS: Record<Feature["form"], string> = { group: "type of feature", feature: "feature", preset: "preset", package: "package" };
@@ -430,7 +430,7 @@ function featureInherited(items: Item[], feature: Feature) {
   const own = namedModels(feature, "during");
   const from = feature.form === "preset" ? feature.of : feature.flavourOf;
   if (!from) return [];
-  const name = items.find((i) => i.key === from)?.name ?? "?";
-  const taken = new Set(own.map((k) => items.find((i) => i.key === k)).filter((m): m is Model => m?.kind === "model").map(variableOf));
+  const name = itemName(items, from, "?");
+  const taken = new Set(own.map((k) => modelOf(items, k)).filter((m): m is Model => !!m).map(variableOf));
   return featureDuringModels(items, from).filter((m) => !taken.has(variableOf(m))).map((m) => ({ variable: variableOf(m)!, model: m, from: name }));
 }

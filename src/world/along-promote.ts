@@ -14,7 +14,7 @@ import { activateFeature, setFeatureName, setFeatureValue } from "./features";
 import { asThingKinds, changeLink, join, makeLinkAThing, setLinkValue } from "./links";
 import { readsFrom } from "./positions";
 import { newThing, thingKindsIn } from "./world";
-import { linkOf } from "./lookups";
+import { linkOf, storedFeature } from "./lookups";
 
 // The world's Place template, by name.
 export function placeKindOf(items: Item[], world: string): string | undefined {
@@ -40,7 +40,7 @@ export function promoteAlong(items: Item[], world: string, entryKey: string, lin
     out = made.items;
     whole = made.thing;
   }
-  const feature = entry.feature ? out.find((i) => i.kind === "feature" && i.key === entry.feature) : undefined;
+  const feature = entry.feature ? storedFeature(out, entry.feature) : undefined;
   const name = entry.text || feature?.name || "Something along it";
   const place = feature ? placeKindOf(out, world) : undefined;
   const thing: Thing = newThing(out, world, name, place ? [place] : []);

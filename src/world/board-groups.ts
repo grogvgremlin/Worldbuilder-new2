@@ -7,16 +7,13 @@
 // Build log "12 Dec 2026: World — boards on every Kinds list".
 
 import type { Item, Sandbox } from "../items/items";
+import { sandboxOf } from "./lookups";
 
 export type Board = "templates" | "feature-packages" | "field-packages" | "events" | "event-templates" | "models" | "model-packages";
 export type BoardGroup = { key: string; name: string; kinds: string[] };
 
-function worldOf(items: Item[], world: string): Sandbox | undefined {
-  return items.find((i): i is Sandbox => i.kind === "sandbox" && i.key === world);
-}
-
 function stored(items: Item[], world: string, board: Board): BoardGroup[] {
-  const w = worldOf(items, world);
+  const w = sandboxOf(items, world);
   return (board === "templates" ? w?.kindGroups : w?.boardGroups?.[board]) ?? [];
 }
 

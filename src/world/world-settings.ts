@@ -13,9 +13,10 @@
 //     forward, and how many units of time a second 1× is.
 // Shown on World → Settings. Build log "12 Dec: packages, event templates, and what's next", step 7.
 
-import type { Item, Model, Sandbox } from "../items/items";
+import type { Item, Model } from "../items/items";
 import { namesIn, readFormula } from "./formula";
 import type { PlainNumber } from "./modifiers";
+import { sandboxOf } from "./lookups";
 
 export type WorldVariable = { name: string; value: string; about?: string };
 // `plainNumber`: what a plain number on a feature does to a value of the same name (owner, 13 Dec: "A plain
@@ -31,10 +32,6 @@ export const STARTING_VARIABLES: WorldVariable[] = [
   { name: "cap", value: "100", about: "a highest value: min(cap, …) keeps a formula from going over it" },
 ];
 export const STARTING_SETTINGS: WorldSettings = { variables: STARTING_VARIABLES, slice: "1/256", sliceBy: "time", giveUp: "10000", speeds: ["0.5", "1.5", "2", "4", "8"], steps: ["1", "2", "5", "10"], tick: "1", plainNumber: "add", travellerOrder: "below-event" };
-
-function sandboxOf(items: Item[], world: string): Sandbox | undefined {
-  return items.find((i): i is Sandbox => i.kind === "sandbox" && i.key === world);
-}
 
 // The world's settings: its own, else the starting set.
 export function worldSettings(items: Item[], world: string): WorldSettings {

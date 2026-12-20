@@ -23,6 +23,7 @@ import { TextBox } from "./text-box";
 import { SwipeRow } from "../../swipe";
 import { useFollowersAsk } from "./followers-popup";
 import { templateOf, itemName } from "../../../world/lookups";
+import { isTravelModel } from "../../../world/journey-models";
 
 function newTemplate(world: string, extra: Partial<EventTemplate> = {}): EventTemplate {
   return { key: "", kind: "event-template", world, name: "", journey: { places: [], links: [] }, ...extra };
@@ -85,7 +86,7 @@ export function EventTemplateScreen({ data, nav, templateKey, world, draft: give
   };
   const result = workOutJourney(data.items, j);
   const all = modelsIn(data.items, t.world).sort((a, b) => a.name.localeCompare(b.name));
-  const models = all.filter((m: Model) => m.measure === "length" || m.measure === "places");
+  const models = all.filter(isTravelModel);
   const waitModels = all.filter((m: Model) => m.measure === "wait");
   const users = eventsIn(data.items, t.world).filter((e) => e.journey?.template === t.key);
   return (

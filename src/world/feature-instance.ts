@@ -17,6 +17,7 @@ import type { Feature, Item, KindField } from "../items/items";
 import { removeOwnField, setOwnField } from "./own-fields";
 import { activateFeature, setFeatureAlias, setFeatureName, setFeatureOn, setFeatureValue, type FeatureRead } from "./features";
 import { featuresIn, newFeature } from "./world";
+import { itemOf } from "./lookups";
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
@@ -46,7 +47,7 @@ export function fieldToFeature(items: Item[], holderKey: string, read: FeatureRe
 
 // Whether this one was added here by hand (its feature or preset), rather than by a template or package.
 export function byHand(items: Item[], holderKey: string, read: FeatureRead): string | undefined {
-  const holder = items.find((i) => i.key === holderKey) as { features?: string[] } | undefined;
+  const holder = itemOf(items, holderKey) as { features?: string[] } | undefined;
   return (holder?.features ?? []).includes(read.route[0]) && read.route.length <= 2 ? read.route[0] : undefined;
 }
 

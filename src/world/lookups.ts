@@ -4,7 +4,7 @@
 // These read the stored item as it is. Where an item is read with its parents' settings (a link kind or a
 // feature that's a flavour), use `linkKindOf` (links.ts) or `featureOf` (features.ts) instead.
 
-import type { EventTemplate, Item, Link, Model, Thing, ThingKind, WorldEvent } from "../items/items";
+import type { EventTemplate, Feature, Item, Link, LinkKind, Model, Sandbox, Thing, ThingKind, WorldEvent } from "../items/items";
 
 // --- Remembered per list of items (large worlds, 13 Dec) ---------------------------------------------
 // A large world (500 places, 1,000 roads) took seconds to draw on a phone: the same lists and finds
@@ -69,7 +69,27 @@ export function eventOf(items: Item[], key: string | undefined): WorldEvent | un
   return keyed<WorldEvent>(items, key, "event");
 }
 
+// A link kind (a tree, a group kind, a network type) as stored; `linkKindOf` (links.ts) reads its parents'.
+export function storedLinkKind(items: Item[], key: string | undefined): LinkKind | undefined {
+  return keyed<LinkKind>(items, key, "link-kind");
+}
+
+// A feature as stored; `featureOf` (feature-flavours.ts) reads its parents'.
+export function storedFeature(items: Item[], key: string | undefined): Feature | undefined {
+  return keyed<Feature>(items, key, "feature");
+}
+
+// A sandbox (a world, or a Lists pick-up sandbox); `worldOf` (world.ts) only a world.
+export function sandboxOf(items: Item[], key: string | undefined): Sandbox | undefined {
+  return keyed<Sandbox>(items, key, "sandbox");
+}
+
+// Any item by its key, whatever its sort (the first, if two sorts share one).
+export function itemOf(items: Item[], key: string | undefined): Item | undefined {
+  return key !== undefined ? byKey(items).get(key)?.[0] : undefined;
+}
+
 // Any item's name by its key; `fallback` (the key itself, unless given) when there's no such item.
 export function itemName(items: Item[], key: string | undefined, fallback = key ?? ""): string {
-  return (key !== undefined ? byKey(items).get(key)?.[0]?.name : undefined) ?? fallback;
+  return itemOf(items, key)?.name ?? fallback;
 }

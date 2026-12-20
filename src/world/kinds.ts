@@ -11,7 +11,7 @@ import { containerOf, containerTypeOf, CONTAINER_WORDS } from "./containers";
 import { positionFlags, type Flag, type Level } from "./positions";
 import { featureMisfits, featuresOf } from "./features";
 import { lastingWord, readModifier } from "./modifiers";
-import { thingOf, itemName, rememberedFor } from "./lookups";
+import { thingOf, itemName, rememberedFor, storedLinkKind } from "./lookups";
 
 // A kind and the kinds it's a flavour of, from itself up: Free city, City, Place.
 export function kindLine(items: Item[], world: string, kind: string): ThingKind[] {
@@ -63,7 +63,7 @@ export function shownValue(f: ThingField): string {
 // The name a template goes by on an item: the other name it was given there, else its own (owner, 6 Dec).
 export function kindNameFor(items: Item[], thing: Thing, kind: string): string {
   const own = thing.kindNames?.find((k) => k.kind === kind)?.name;
-  return own ?? (items.find((i) => i.key === kind) as ThingKind | undefined)?.name ?? kind;
+  return own ?? itemName(items, kind);
 }
 
 // The template names an item goes by, where it was given one (owner, 8 Dec: "on thumbnails and in
@@ -106,10 +106,6 @@ export function kindTree(items: Item[], world: string): { kind: ThingKind; depth
 // of a network type, owner, 1 Dec).
 function linkKindOf(items: Item[], key: string): LinkKind | undefined {
   return linkKindAsRead(items, key);
-}
-
-function storedLinkKind(items: Item[], key: string): LinkKind | undefined {
-  return items.find((i): i is LinkKind => i.kind === "link-kind" && i.key === key);
 }
 
 // --- Flavours of network types (owner, 1 Dec) ---------------------------------------------------------

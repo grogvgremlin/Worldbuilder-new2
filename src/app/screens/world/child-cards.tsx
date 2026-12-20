@@ -7,6 +7,7 @@ import { linkTitle } from "../../../world/links";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { CardFold, type Card } from "./card-fold";
+import { itemOf } from "../../../world/lookups";
 
 export function ChildCards({ data, nav, holder, card }: { data: AppData; nav: Nav; holder: string; card: Card }) {
   const groups = madeFromThis(data.items, holder);
@@ -19,7 +20,7 @@ export function ChildCards({ data, nav, holder, card }: { data: AppData; nav: Na
           <div className="sub field-group">{g.label} ({g.keys.length})</div>
           <div className="chips">
             {g.keys.map((k) => {
-              const item = data.items.find((i) => i.key === k);
+              const item = itemOf(data.items, k);
               return item ? <button key={k} onClick={() => open(nav, item)}>{nameOf(data.items, item)}</button> : null;
             })}
           </div>

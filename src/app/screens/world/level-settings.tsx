@@ -9,7 +9,7 @@
 // Engine: src/world/carried.ts levelWiring, journeys.ts splitsAt.
 import type { Item, Model, ModelSlot } from "../../../items/items";
 import type { Nav } from "../../App";
-import { outputOf } from "../../../world/journey-models";
+import { outputOf, isTravelModel } from "../../../world/journey-models";
 import { setupFrom, setupModels, setupOfPackage } from "../../../world/model-setup";
 import { modelsIn } from "../../../world/models";
 import { SetupBox } from "./setup-box";
@@ -23,7 +23,7 @@ export function LevelModel({ items, nav, world, own, above, aboveWord, set, edit
   set: (setup: ModelSlot | undefined) => void; editing: boolean; hint?: (name: string) => string | undefined;
 }) {
   const all = modelsIn(items, world).sort((a, b) => a.name.localeCompare(b.name));
-  const tops = all.filter((m) => m.measure === "length" || m.measure === "places" || m.measure === "package");
+  const tops = all.filter((m) => isTravelModel(m) || m.measure === "package");
   const feeders = all.filter((m) => m.measure !== "package");
   const shown = own ?? above;
   const nameOf = (key: string | undefined) => all.find((m) => m.key === key)?.name;

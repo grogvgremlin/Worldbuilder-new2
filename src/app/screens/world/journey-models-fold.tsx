@@ -14,7 +14,7 @@ import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { type JourneyResult } from "../../../world/journeys";
 import { addReadyMadeModels, missingReadyMade, modelsIn } from "../../../world/models";
-import { bindJourneyModel, groupOrder, HOW_FAST, JOURNEY, journeyModelKeys, modelGroups, PACKAGES, WAIT, type Wire } from "../../../world/journey-models";
+import { bindJourneyModel, groupOrder, HOW_FAST, JOURNEY, journeyModelKeys, modelGroups, PACKAGES, WAIT, type Wire, isTravelModel } from "../../../world/journey-models";
 import { diffsBetween, followedSetup, follows, journeyDiffs, journeyLiveSetup, setupFrom, setupModels, setupOrigin, withDiffs } from "../../../world/model-setup";
 import { differsHere, effectiveJourney, linkedToPackage, ownPatch, samePackages, topBoxOf, topParent } from "../../../world/event-layers";
 import { newKey } from "../../../world/world";
@@ -24,7 +24,7 @@ import { PickField, Sub, ValueBoxes, type Choice } from "./journey-settings";
 import { Locked } from "./card-edit";
 import { SliceField } from "./slice-field";
 import { sliceWords, slicingFor } from "../../../world/slices";
-import { modelOf, itemName } from "../../../world/lookups";
+import { modelOf, itemName, itemOf } from "../../../world/lookups";
 import { carriedNamesIn } from "../../../world/carried";
 import { UnwindField } from "./unwind-field";
 
@@ -67,7 +67,7 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
   const keys = journeyModelKeys(eff, data.items);
   const missing = missingReadyMade(data.items, world);
   // How fast: one model or one package (owner, 12 Dec: "either the model or package gets selected").
-  const tops = all.filter((m) => m.measure === "length" || m.measure === "places" || m.measure === "package");
+  const tops = all.filter((m) => isTravelModel(m) || m.measure === "package");
   const groups = groupsOf(data.items, tops, []);
   const [chosen, setGroup] = useState<string | undefined>();
   const group = chosen && (chosen === ALL || groups.some((g) => g.group === chosen)) ? chosen : ALL;
@@ -246,7 +246,7 @@ function OwnLevels({ data, journey: j }: { data: AppData; journey: Journey }) {
   const levels = [
     ...(j.networks ?? []).filter((n) => n.setup).map((n) => `every ${name(n.networkType)}`),
     ...(j.stretches ?? []).filter((s) => s.setup).map((s) => {
-      const link = data.items.find((i) => i.key === s.link);
+      const link = itemOf(data.items, s.link);
       return link?.kind === "link" ? `${name(link.from)} – ${name(link.to)}` : name(s.link);
     }),
   ];

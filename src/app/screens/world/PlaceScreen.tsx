@@ -32,7 +32,7 @@ import { CardFold, useCardFolds } from "./card-fold";
 import { FeaturesSection } from "./features-viewer";
 import { rememberBeforeMade, useCardEdit } from "./card-edit";
 import { IconField, joinLook, splitLook } from "./icon-look";
-import { thingOf, itemName } from "../../../world/lookups";
+import { thingOf, itemName, thingKindOf } from "../../../world/lookups";
 
 // A new item (owner, 30 Nov: "one step, not two"): this same card, open for editing, held here and saved
 // only once it has a name. What was waiting on it (put inside a box, connected, added to a group) runs
@@ -448,7 +448,7 @@ function PresetRow({ data, nav, thing, kind, editing, change, setValue }: { data
   const fields = presetFields(data.items, kind.key, name);
   const reads = fields.map((f) => ({ ...f, r: fieldValue(data.items, thing, f.of, f.field) }));
   const own = reads.some((x) => x.r.own);
-  const defOf = (of: string, field: string) => (data.items.find((i) => i.key === of) as ThingKind | undefined)?.fields.find((f) => f.name === field);
+  const defOf = (of: string, field: string) => thingKindOf(data.items, of)?.fields.find((f) => f.name === field);
   const editPreset = () => {
     remember("card-fold|thing-kind|values", true);
     nav.open({ name: "thing-kind", key: kind.key, edit: true });

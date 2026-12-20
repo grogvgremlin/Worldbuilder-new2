@@ -18,7 +18,7 @@ import type { EventTemplate, Item, Journey, JourneyValue, Model, ModelSlot, TopB
 import { diffsBetween, followedSetup, follows, journeyDiffs, journeyLiveSetup, setupModels } from "./model-setup";
 import { journeyModelKeys, journeyPool } from "./journey-models";
 import { newKey } from "./world";
-import { modelOf, templateOf } from "./lookups";
+import { modelOf, templateOf, itemOf } from "./lookups";
 
 // The event card's top box (a package's fields), and its lower part (a template's).
 export const TOP_FIELDS = ["setupFrom", "setup", "setupFollows", "setupDiffs", "models", "bindings", "waitModel", "values", "splitAll", "slice", "sliceBy"] as const;
@@ -383,7 +383,7 @@ export function applyChoices(before: Item[], items: Item[], key: string, choices
   const swap = (j: Journey): Journey => JSON.parse(JSON.stringify(j).split(JSON.stringify(key)).join(JSON.stringify(copy.key)));
   for (const f of detached) {
     const old = (f as WorldEvent).journey!;
-    const now = (items.find((i) => i.key === f.key) as WorldEvent | undefined)?.journey ?? old;
+    const now = (itemOf(items, f.key) as WorldEvent | undefined)?.journey ?? old;
     changed.set(f.key, { ...(f as WorldEvent), journey: swap({ ...now, setupFollows: false, setup: journeyLiveSetup(before, old), setupDiffs: undefined }) });
   }
   return [...items.map((i) => changed.get(i.key) ?? i), copy];

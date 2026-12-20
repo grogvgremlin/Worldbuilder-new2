@@ -12,6 +12,7 @@ import { inTreeOrder } from "./board-sources";
 import { MultiPick } from "./multi-pick";
 import { useRemembered } from "./remembered";
 import { genericTemplates, isGenericKey } from "../../../world/generic-items";
+import { itemOf } from "../../../world/lookups";
 
 // Items under each chosen template: those of it or of any flavour of it. With none chosen, each item under
 // its first template ("No template" last).
@@ -95,7 +96,7 @@ export function ItemPickField({ items, nav, world, label, use, value, none, edit
 }) {
   const [open, setOpen] = useState(false);
   const thing = value ? thingsIn(items, world).find((t) => t.key === value) : undefined;
-  const generic = !thing && value && isGenericKey(items, value) ? items.find((i) => i.key === value) : undefined;
+  const generic = !thing && value && isGenericKey(items, value) ? itemOf(items, value) : undefined;
   return (
     <div className="field pick-field">
       <span className="label">{label}</span>

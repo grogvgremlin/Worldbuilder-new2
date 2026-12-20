@@ -24,7 +24,7 @@ import type { Nav } from "../../App";
 import { CardFold } from "./card-fold";
 import { ValueBox } from "./text-box";
 import { FlagIcon } from "./misfit-list";
-import { linkOf, itemName } from "../../../world/lookups";
+import { linkOf, itemName, itemOf } from "../../../world/lookups";
 
 type Save = (items: Item[]) => Promise<void>;
 
@@ -66,7 +66,7 @@ function TowardsField({ items, whole, from, value, defaultEnd, onChange, exclude
 
 // The world a whole (a road's or stretch's item, or a connection) is in.
 function worldOfKey(items: Item[], key: string): string {
-  const found = items.find((i) => i.key === key);
+  const found = itemOf(items, key);
   return found && "world" in found && typeof found.world === "string" ? found.world : "";
 }
 

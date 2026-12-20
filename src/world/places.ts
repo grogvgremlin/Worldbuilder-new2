@@ -8,7 +8,7 @@
 
 import type { Item, Link, LinkKind, Thing } from "../items/items";
 import { linksIn, newLink, thingsIn } from "./world";
-import { rememberedFor } from "./lookups";
+import { rememberedFor, storedLinkKind } from "./lookups";
 import { fitsTree, refusal, linkKindsOf } from "./kinds";
 import { holdsAs } from "./containers";
 
@@ -42,8 +42,8 @@ function treeLinksWorkedOut(items: Item[], world: string, tree?: string, seen: S
   const kind = treeOrMain(items, world, tree);
   if (!kind) return [];
   const own = linksIn(items, world).filter((l) => l.linkKind === kind);
-  const stored = storedTree(items, kind);
-  if (!stored?.basedOn || seen.has(kind) || !storedTree(items, stored.basedOn)) return own;
+  const stored = storedLinkKind(items, kind);
+  if (!stored?.basedOn || seen.has(kind) || !storedLinkKind(items, stored.basedOn)) return own;
   seen.add(kind);
   const base = treeLinksWorkedOut(items, world, stored.basedOn, seen);
   const baseParent = new Map(base.map((l) => [l.from, l.to]));
@@ -81,16 +81,12 @@ function goneWith(out: Set<string>, own: Link[], following: Link[]): Set<string>
 
 // Whether an item is out of a derived tree because it, or something it sits in here, was taken out.
 function outHere(items: Item[], world: string, thing: string, tree: string): boolean {
-  const stored = storedTree(items, tree);
+  const stored = storedLinkKind(items, tree);
   if (!stored?.basedOn) return false;
   if ((stored.takenOut ?? []).includes(thing)) return true;
   if (isInScope(items, world, thing, tree)) return false;
   const own = linksIn(items, world).find((l) => l.linkKind === tree && l.from === thing);
   return !!own && outHere(items, world, own.to, tree);
-}
-
-function storedTree(items: Item[], key: string | undefined): LinkKind | undefined {
-  return items.find((i): i is LinkKind => i.kind === "link-kind" && i.key === key);
 }
 
 // An item and everything under it, by these links.
@@ -106,7 +102,7 @@ function branchOf(links: Link[], top: string): Set<string> {
 
 // What a derived tree's base says an item's parent is (null at the top or with no base).
 function baseParentOf(items: Item[], world: string, thing: string, tree: string): string | null {
-  const base = storedTree(items, tree)?.basedOn;
+  const base = storedLinkKind(items, tree)?.basedOn;
   return base ? parentOf(items, world, thing, base) : null;
 }
 
@@ -166,10 +162,10 @@ export function pathOf(items: Item[], world: string, thing: string, tree?: strin
 
 // A derived tree's scope also takes its base's top (or its branch's top item), less what it takes out.
 function scopeList(items: Item[], tree: string | undefined, seen: Set<string> = new Set()): string[] {
-  const kind = storedTree(items, tree);
+  const kind = storedLinkKind(items, tree);
   if (!kind) return [];
   const own = kind.inScope ?? [];
-  if (!kind.basedOn || seen.has(kind.key) || !storedTree(items, kind.basedOn)) return own;
+  if (!kind.basedOn || seen.has(kind.key) || !storedLinkKind(items, kind.basedOn)) return own;
   seen.add(kind.key);
   const from = kind.basedOnBranch ? [kind.basedOnBranch] : scopeList(items, kind.basedOn, seen);
   const out = new Set(kind.takenOut ?? []);
@@ -218,7 +214,7 @@ export function removeFromScope(items: Item[], world: string, thing: string, tre
   const kind = treeOrMain(items, world, tree);
   if (!kind) return items;
   // A derived tree: taken out here only; what it held moves up to its container here (worked out).
-  if (storedTree(items, kind)?.basedOn) {
+  if (storedLinkKind(items, kind)?.basedOn) {
     // What was moved inside it here moves up now, to where it sits here (or the top).
     const up = parentOf(items, world, thing, kind);
     for (const l of linksIn(items, world).filter((x) => x.linkKind === kind && x.to === thing)) {
@@ -272,7 +268,7 @@ export function setParent(items: Item[], world: string, thing: string, parent: s
   if (wrong) return { items, problem: wrong };
   const kept = putBack(items.filter((i) => !(i.kind === "link" && i.world === world && i.linkKind === kind && i.from === thing)), kind, thing);
   // A derived tree, put back where its base has it: the difference goes (owner, 2 Dec).
-  if (storedTree(items, kind)?.basedOn && sameAsBase(kept, world, thing, parent, kind)) return { items: dropFromScopeList(kept, kind, thing) };
+  if (storedLinkKind(items, kind)?.basedOn && sameAsBase(kept, world, thing, parent, kind)) return { items: dropFromScopeList(kept, kind, thing) };
   // At the top, it stays in scope (owner, 28 Nov); inside something, it's in the tree by its link.
   if (!parent) return { items: bringIntoScope(kept, kind, thing) };
   // The parent becomes a tree container, or refuses if it's another sort (owner, 30 Nov).
@@ -337,7 +333,7 @@ export function looseItems(items: Item[], world: string): Thing[] {
 // Where the base would put an item in this derived tree: its base parent, or the top for a branch's
 // top item.
 function sameAsBase(items: Item[], world: string, thing: string, parent: string | null, tree: string): boolean {
-  const kind = storedTree(items, tree)!;
+  const kind = storedLinkKind(items, tree)!;
   const base = kind.basedOnBranch === thing ? null : baseParentOf(items, world, thing, tree);
   return base === parent;
 }
@@ -345,7 +341,7 @@ function sameAsBase(items: Item[], world: string, thing: string, parent: string 
 type Difference = { thing: string; what: "moved" | "top" | "out"; to?: string; base: string | null };
 
 export function differencesOf(items: Item[], world: string, tree: string): Difference[] {
-  const kind = storedTree(items, tree);
+  const kind = storedLinkKind(items, tree);
   if (!kind?.basedOn) return [];
   const base = (t: string) => (kind.basedOnBranch === t ? null : baseParentOf(items, world, t, tree));
   const moved = linksIn(items, world).filter((l) => l.linkKind === tree).map((l): Difference => ({ thing: l.from, what: "moved", to: l.to, base: base(l.from) }));

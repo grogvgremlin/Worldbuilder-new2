@@ -12,7 +12,7 @@ import { viewOfFlag } from "../../../world/views";
 import { remember } from "./remembered";
 import { useState } from "react";
 import { pathOf } from "../../../world/places";
-import { itemName } from "../../../world/lookups";
+import { itemName, itemOf } from "../../../world/lookups";
 
 export type FlagView = NonNullable<ReturnType<typeof viewOfFlag>>;
 
@@ -61,7 +61,7 @@ export function MisfitList({ data, nav, misfits, save, onShow, onZoom }: { data:
   const nameOf = (key: string) => itemName(data.items, key);
   const world = data.openWorld ?? "";
   // A flag on a template (what it takes, F2) opens the template's card; one on an item, the item's.
-  const cardOf = (key: string) => (data.items.find((i) => i.key === key)?.kind === "thing-kind" ? ({ name: "thing-kind", key } as const) : ({ name: "place", key } as const));
+  const cardOf = (key: string) => (itemOf(data.items, key)?.kind === "thing-kind" ? ({ name: "thing-kind", key } as const) : ({ name: "place", key } as const));
   if (misfits.length === 0) return <p className="sub">Nothing flagged.</p>;
   return (
     <>
@@ -90,7 +90,7 @@ export function MisfitList({ data, nav, misfits, save, onShow, onZoom }: { data:
                 <button className="link" onClick={() => nav.open(link ? { name: "link", key: link.key } : cardOf(m.item!))}>Open card</button>
                 {view && <> · <button className="link" onClick={() => (onShow ? onShow(view) : showFromElsewhere(nav, world, view))}>Open the {view.type} ({nameOf(view.kind)})</button></>}
                 {/* On the Diagram: centred on it (owner, 8 Dec). A link's flag goes to the end it's from. */}
-                {onZoom && (link || m.item) && data.items.find((i) => i.key === (link ? link.from : m.item))?.kind === "thing" && <> · <button className="link" onClick={() => onZoom(link ? link.from : m.item!, view)}>Zoom to</button></>}
+                {onZoom && (link || m.item) && itemOf(data.items, link ? link.from : m.item)?.kind === "thing" && <> · <button className="link" onClick={() => onZoom(link ? link.from : m.item!, view)}>Zoom to</button></>}
               </span>
               {m.similar && <SimilarItems data={data} nav={nav} keys={m.similar} />}
             </div>

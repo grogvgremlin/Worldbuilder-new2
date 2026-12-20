@@ -12,21 +12,24 @@
 // Build log "10 Dec 2026: World — what moves, transport types, feature flavours".
 
 import type { Feature, Item, KindField } from "../items/items";
+import { storedFeature } from "./lookups";
 
-function rawFeature(items: Item[], key: string): Feature | undefined {
-  return items.find((i): i is Feature => i.kind === "feature" && i.key === key);
+// A feature as read: a flavour with its parent's fields and sits-along. Never saved back as is.
+export function featureOf(items: Item[], key: string): Feature | undefined {
+  const f = storedFeature(items, key);
+  return f && featureAsRead(items, f);
 }
 
 // A feature and the features it's a flavour of, from itself up: Gate house, Wall. A loop stops there.
 export function featureLine(items: Item[], key: string): Feature[] {
   const line: Feature[] = [];
-  for (let f = rawFeature(items, key); f && !line.includes(f); f = f.flavourOf ? rawFeature(items, f.flavourOf) : undefined) line.push(f);
+  for (let f = storedFeature(items, key); f && !line.includes(f); f = f.flavourOf ? storedFeature(items, f.flavourOf) : undefined) line.push(f);
   return line;
 }
 
 // The keys a feature (or a preset, by its feature) counts as: itself and what it's a flavour of.
 export function featureLineKeys(items: Item[], key: string): string[] {
-  const f = rawFeature(items, key);
+  const f = storedFeature(items, key);
   const start = f?.form === "preset" && f.of ? f.of : key;
   const line = featureLine(items, start).map((x) => x.key);
   return [...new Set([key, ...line])];
@@ -62,7 +65,7 @@ function fieldsAsRead(items: Item[], key: string): KindField[] {
 // and sits-along unless it has its own. Anything else as stored. Never saved back as it is.
 export function featureAsRead(items: Item[], feature: Feature): Feature {
   if (feature.form !== "feature" || !feature.flavourOf) return feature;
-  const parent = rawFeature(items, feature.flavourOf);
+  const parent = storedFeature(items, feature.flavourOf);
   if (!parent || featureLine(items, feature.key).length < 2) return feature;
   const above = featureAsRead(items, parent);
   const fields = fieldsAsRead(items, feature.key);
@@ -81,7 +84,7 @@ export function featureAsRead(items: Item[], feature: Feature): Feature {
 // a feature.
 export function setFeatureFlavourOf(items: Item[], key: string, parent: string | null): { items: Item[]; problem?: string } {
   if (parent === key) return { items, problem: "a feature can't be a flavour of itself" };
-  if (parent && rawFeature(items, parent)?.form !== "feature") return { items, problem: "only a feature can have flavours" };
+  if (parent && storedFeature(items, parent)?.form !== "feature") return { items, problem: "only a feature can have flavours" };
   if (parent && featureLine(items, parent).some((f) => f.key === key)) return { items, problem: "that feature is already a flavour of this one" };
   return { items: items.map((i) => (i.kind === "feature" && i.key === key ? tidy({ ...i, flavourOf: parent ?? undefined, ...(parent ? {} : { fieldsHidden: undefined }) }) : i)) };
 }
@@ -89,7 +92,7 @@ export function setFeatureFlavourOf(items: Item[], key: string, parent: string |
 // Make it its own: what it read from its parents copied in (fields, type, where it goes, sits along),
 // and no longer a flavour. Its values on items stay (they're already its own).
 export function makeFeatureItsOwn(items: Item[], key: string): Item[] {
-  const f = rawFeature(items, key);
+  const f = storedFeature(items, key);
   if (!f?.flavourOf) return items;
   const read = featureAsRead(items, f);
   const own: Feature = tidy({ ...read, flavourOf: undefined, fieldsHidden: undefined });

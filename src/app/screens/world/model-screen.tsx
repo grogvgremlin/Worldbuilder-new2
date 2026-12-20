@@ -22,12 +22,12 @@ import { CardFold } from "./card-fold";
 import { FormulaBox, NamesToHand } from "./formula-box";
 import { namesToHand, readLine, writeLine, type NameToHand } from "../../../world/model-lines";
 import { carriedFormulas, carriedNamesIn } from "../../../world/carried";
-import { amountName, fixClash, outputClash, outputOf, travelOutputsIn } from "../../../world/journey-models";
+import { amountName, fixClash, outputClash, outputOf, travelOutputsIn, isTravelModel } from "../../../world/journey-models";
 import { JourneyModels } from "./journey-models-fold";
 import { useFollowersAsk } from "./followers-popup";
 import { worldSettings, worldVariableNames } from "../../../world/world-settings";
 import { packageJourney, TOP_FIELDS, usesModel } from "../../../world/event-layers";
-import { modelOf } from "../../../world/lookups";
+import { modelOf, itemOf } from "../../../world/lookups";
 import { useDraftCard } from "./EventScreens";
 
 // Models and model packages each have their own tab (owner, 12 Dec: "model packages should be split in the
@@ -69,7 +69,7 @@ export function ModelList({ data, nav, world, show = "models" }: { data: AppData
 // A package in a line: its top model, and what's set in its top box.
 function packageWords(items: Item[], m: Model): string {
   const j = packageJourney(m);
-  const top = items.find((i) => i.key === (j.setupFrom ?? j.setup?.model))?.name;
+  const top = itemOf(items, j.setupFrom ?? j.setup?.model)?.name;
   const wait = modelOf(items, j.waitModel)?.name;
   return [top ? `top box: ${top}` : "top box: no model yet", wait ? `wait: ${wait}` : "", j.splitAll ? "stops on the way" : "", j.slice ? `slices ${j.slice}` : ""].filter(Boolean).join(" · ");
 }
@@ -110,7 +110,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
   const users = eventsIn(data.items, model.world).filter((e) => usesModel(e.journey, model.key, data.items));
   const names = namesToHand(data.items, model.world, model);
   // Travel: a rate of an amount; what of (blank: each leg counts one), as the box shows it.
-  const travel = model.measure === "length" || model.measure === "places";
+  const travel = isTravelModel(model);
   const rateOf = model.measure === "length" ? model.of ?? "length" : undefined;
 
   return (
@@ -163,10 +163,10 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
         </>}
         {/* The second stage (owner, 13 Dec: "effectively it just becomes a two stage calc"): what it gives, then the features' modifiers of that name. */}
         {model.measure !== "carried" && model.measure !== "package" && <Locked editing={editing}><label className="choice"><input type="checkbox" checked={!!model.applyModifiers} onChange={() => change({ applyModifiers: model.applyModifiers ? undefined : true })} /> <span>Apply modifiers: what it gives ({outputOf(model) || "its output"}) is changed by the features where it's worked out (Mud: {outputOf(model) || "speed"} *0.5). Unticked, they're only flagged. An event, template or package can say otherwise</span></label></Locked>}
-        {(model.measure === "length" || model.measure === "places") && <label className="choice"><input type="checkbox" checked={model.steps === "whole"} onChange={() => change({ steps: model.steps === "whole" ? undefined : "whole" })} /> <span>Read at each whole unit of time: where he is at the end of each, arriving "during time unit 2"</span></label>}
-        {(model.measure === "length" || model.measure === "places") && <SliceField slice={model.slice} by={model.sliceBy} above={`as the world's settings: ${sliceWords(slicingFor({}, undefined, worldSettings(data.items, model.world)))}`} set={(p) => change(p)} hint="An event can set its own." />}
+        {travel && <label className="choice"><input type="checkbox" checked={model.steps === "whole"} onChange={() => change({ steps: model.steps === "whole" ? undefined : "whole" })} /> <span>Read at each whole unit of time: where he is at the end of each, arriving "during time unit 2"</span></label>}
+        {travel && <SliceField slice={model.slice} by={model.sliceBy} above={`as the world's settings: ${sliceWords(slicingFor({}, undefined, worldSettings(data.items, model.world)))}`} set={(p) => change(p)} hint="An event can set its own." />}
         {/* The model's own (owner, 12 Dec: "top level and model setting - 'interact with nodes'"). */}
-        {(model.measure === "length" || model.measure === "places") && (
+        {travel && (
           <Locked editing={editing}>
             <label className="choice">
               <input type="checkbox" checked={!!model.splitAll} onChange={() => change({ splitAll: !model.splitAll || undefined })} />

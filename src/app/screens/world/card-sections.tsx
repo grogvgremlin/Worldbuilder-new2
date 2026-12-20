@@ -32,6 +32,7 @@ import { useRemembered } from "./remembered";
 import { AlongIt, hasSitters, PositionLines, SitOnForm } from "./position-parts";
 import { fieldsAlong } from "../../../world/positions";
 import { itemName } from "../../../world/lookups";
+import { Segments } from "./segments";
 
 type Save = (items: Item[]) => Promise<void>;
 type Part = { data: AppData; nav: Nav; thing: Thing; editing: boolean; save: Save };
@@ -140,10 +141,7 @@ function useDisplay(): [Display, ReactNode] {
   const [display, setDisplay] = useRemembered<Display>("item-display", "thumbs");
   return [
     display,
-    <nav key="display" className="segments small display-switch">
-      <button className={display === "links" ? "on" : ""} onClick={() => setDisplay("links")}>Links</button>
-      <button className={display === "thumbs" ? "on" : ""} onClick={() => setDisplay("thumbs")}>Thumbnails</button>
-    </nav>,
+    <Segments key="display" className="display-switch" value={display} options={[["links", "Links"], ["thumbs", "Thumbnails"]]} onChange={setDisplay} />,
   ];
 }
 

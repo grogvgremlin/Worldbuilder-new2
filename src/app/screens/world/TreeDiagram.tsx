@@ -64,6 +64,8 @@ import { routeFromLinks, routeFromPlaces } from "../../../world/routes";
 import { thingOf, linkOf, itemName, eventOf, storedLinkKind } from "../../../world/lookups";
 import { explodeFactor, nearest, outlineId, clip, distance, middle, clamp, FINGER, TAB_H, type Point, type View } from "./diagram-helpers";
 import { frameBorder, FrameInfo, GroupLookMenu } from "./group-frame-parts";
+import { counted } from "../../words";
+import { Segments } from "./segments";
 
 const SITTERS_SET = "sitters";
 const THUMBS_SET = "sitter-thumbs";
@@ -978,7 +980,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
     }
     if (network) {
       const gone = connectorsOf(data.items, world).filter((l) => shownKinds.includes(l.linkKind) && (keys.includes(l.from) || keys.includes(l.to)));
-      if (gone.length && !confirm(`Take ${keys.length === 1 ? nameOfKey(keys[0]) : `${keys.length} items`} out of this network? ${gone.length} connector${gone.length === 1 ? "" : "s"} go too.`)) return;
+      if (gone.length && !confirm(`Take ${keys.length === 1 ? nameOfKey(keys[0]) : `${keys.length} items`} out of this network? ${counted(gone.length, "connector")} go too.`)) return;
       let items = data.items;
       for (const l of gone) items = removeLink(items, l.key);
       setWorkspace(workspace.filter((k) => !keys.includes(k)));
@@ -1438,10 +1440,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
   const body = (
     <>
       <div className="diagram-bar">
-        <nav className="segments small">
-          <button className={tab === "diagram" ? "on" : ""} onClick={() => setTab("diagram")}>Diagram</button>
-          <button className={tab === "list" ? "on" : ""} onClick={() => setTab("list")}>List</button>
-        </nav>
+        <Segments value={tab} options={[["diagram", "Diagram"], ["list", "List"]]} onChange={setTab} />
         <ViewPicker data={data} world={world} view={rawView} onChange={changeView} onOpen={(key) => nav.open({ name: groupView ? "place" : "link-kind", key })} />
         {misfits.length > 0 && <span className="tool-row"><FlagButtons flags={misfits} onOpen={() => setMisfitsShown(true)} /></span>}
         <span className="tool-row">
@@ -1459,10 +1458,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
           <button className="tool" onClick={() => setQuick(true)}>Quick add</button>
         </span>
         {tab === "diagram" && <>
-        <nav className="segments small">
-          <button className={direction === "across" ? "on" : ""} onClick={() => setDirection("across")}>Across</button>
-          <button className={direction === "down" ? "on" : ""} onClick={() => setDirection("down")}>Down</button>
-        </nav>
+        <Segments value={direction} options={[["across", "Across"], ["down", "Down"]]} onChange={setDirection} />
         {groupView && (
           <span className="tool-row areas-menu">
             <button className={Object.keys(lookHere).length ? "tool on" : "tool"} onClick={() => setLookMenu(!lookMenu)}>Look ▾</button>
@@ -1473,17 +1469,10 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
         {groupView && (
           <span className="all-frames">
             <span className="sub">All frames</span>
-            <nav className="segments small">
-              <button className={frames.length > 0 && frames.every((f) => lookOf(f.group).trees) ? "on" : ""} onClick={() => setAllTrees(true)}>As trees</button>
-              <button className={frames.length > 0 && frames.every((f) => !lookOf(f.group).trees) ? "on" : ""} onClick={() => setAllTrees(false)}>As items</button>
-            </nav>
+            <Segments value={frames.length === 0 ? undefined : frames.every((f) => lookOf(f.group).trees) ? true : frames.every((f) => !lookOf(f.group).trees) ? false : undefined} options={[[true, "As trees"], [false, "As items"]]} onChange={(trees) => setAllTrees(!!trees)} />
           </span>
         )}
-        {<nav className="segments small">
-          <button className={mode === "arrange" ? "on" : ""} onClick={() => setMode("arrange")}>Arrange</button>
-          {!network && !looseView && <button className={mode === "inside" ? "on" : ""} onClick={() => setMode("inside")}>Move inside</button>}
-          <button className={mode === "join" ? "on" : ""} onClick={() => setMode("join")}>Connect</button>
-        </nav>}
+        <Segments value={mode} options={[["arrange", "Arrange"], !network && !looseView && ["inside", "Move inside"], ["join", "Connect"]]} onChange={setMode} />
         {!network && !looseView && <label className="choice"><input type="checkbox" checked={withBranch} onChange={() => setWithBranch(!withBranch)} /> Branch follows</label>}
         <label className="choice"><input type="checkbox" checked={scopeShown} onChange={() => setScopeShown(!scopeShown)} /> Out of scope ({outsideShown.length + restOfTree.length})</label>
         {isolated && <span className="isolated-chip">Only {nameOfKey(isolated)} <button className="tool" onClick={() => (isolate(null), setView(null))}>Whole tree</button></span>}

@@ -27,6 +27,7 @@ import { sliceWords, slicingFor } from "../../../world/slices";
 import { modelOf, itemName, itemOf } from "../../../world/lookups";
 import { carriedNamesIn } from "../../../world/carried";
 import { UnwindField } from "./unwind-field";
+import { counted } from "../../words";
 
 const ALL = "All";
 
@@ -148,12 +149,12 @@ export function JourneyModels({ data, nav, world, journey: j, set, result, editi
       ))}
       {followsName && following && (
         <p className="sub">
-          Follows {followsName} as it changes{diffs.length ? `, with ${diffs.length} difference${diffs.length === 1 ? "" : "s"} here (◆)` : ""}.
+          Follows {followsName} as it changes{diffs.length ? `, with ${counted(diffs.length, "difference")} here (◆)` : ""}.
           {editing && diffs.length > 0 && <> <button className="link" onClick={() => setDiffs([])}>Revert all</button></>}
           {editing && <> <button className="link" onClick={() => set({ setupFollows: false, setup: setup, setupDiffs: undefined })}>Detach</button></>}
         </p>
       )}
-      {stranded.length > 0 && <p className="sub warn">{stranded.length} difference{stranded.length === 1 ? "" : "s"} no longer {stranded.length === 1 ? "has" : "have"} a place in {followsName}: {stranded.map((d) => d.name).join(", ")}. {editing && <button className="link" onClick={() => setDiffs(diffs.filter((d) => !stranded.includes(d)))}>Drop {stranded.length === 1 ? "it" : "them"}</button>}</p>}
+      {stranded.length > 0 && <p className="sub warn">{counted(stranded.length, "difference")} no longer {stranded.length === 1 ? "has" : "have"} a place in {followsName}: {stranded.map((d) => d.name).join(", ")}. {editing && <button className="link" onClick={() => setDiffs(diffs.filter((d) => !stranded.includes(d)))}>Drop {stranded.length === 1 ? "it" : "them"}</button>}</p>}
       {followsName && !following && (parent || j.setupFrom) && (
         <p className="sub">
           Detached from {followsName}: this one's own.

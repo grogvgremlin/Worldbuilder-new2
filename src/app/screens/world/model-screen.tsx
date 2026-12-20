@@ -17,7 +17,7 @@ import { readsNamed } from "../../../world/journey-inputs";
 import { plain, readFormula, workOut } from "../../../world/formula";
 import { SwipeRow } from "../../swipe";
 import { TextBox } from "./text-box";
-import { Locked, useCardEdit } from "./card-edit";
+import { Locked, useCardEdit, useDraftCard } from "./card-edit";
 import { CardFold } from "./card-fold";
 import { FormulaBox, NamesToHand } from "./formula-box";
 import { namesToHand, readLine, writeLine, type NameToHand } from "../../../world/model-lines";
@@ -28,7 +28,7 @@ import { useFollowersAsk } from "./followers-popup";
 import { worldSettings, worldVariableNames } from "../../../world/world-settings";
 import { packageJourney, TOP_FIELDS, usesModel } from "../../../world/event-layers";
 import { modelOf, itemOf } from "../../../world/lookups";
-import { useDraftCard } from "./EventScreens";
+import { counted } from "../../words";
 
 // Models and model packages each have their own tab (owner, 12 Dec: "model packages should be split in the
 // same way as features and their packages").
@@ -38,7 +38,7 @@ export function ModelList({ data, nav, world, show = "models" }: { data: AppData
   const used = (m: Model) => eventsIn(data.items, world).filter((e) => usesModel(e.journey, m.key, data.items)).length;
   const remove = async (m: Model) => {
     const n = used(m);
-    if (!confirm(`Remove the model ${m.name}?${n ? ` ${n} event${n === 1 ? " uses" : "s use"} it: they'll need another.` : ""}`)) return;
+    if (!confirm(`Remove the model ${m.name}?${n ? ` ${counted(n, "event uses", "events use")} it: they'll need another.` : ""}`)) return;
     await data.setItems(data.items.filter((i) => i.key !== m.key));
   };
   return (
@@ -52,7 +52,7 @@ export function ModelList({ data, nav, world, show = "models" }: { data: AppData
               <button onClick={() => nav.open({ name: "model", key: m.key })}>
                 <span className="title"><span className="kind-lead">ƒ</span>{m.name}</span>
                 {olderShape(m) && <span className="sub"><FlagIcon level="break" /> {olderShape(m)}</span>}
-                <span className="sub">{[m.measure === "package" ? packageWords(data.items, m) : m.measure === "carried" ? `carries ${m.carries || "?"}` : `${m.rate} ${m.measure === "wait" ? "long" : m.measure === "places" ? "per unit time, each leg one" : m.of ? `${m.of} per unit time` : "per unit time"}`, m.steps === "whole" ? "read each whole unit" : "", used(m) ? `${used(m)} event${used(m) === 1 ? "" : "s"}` : ""].filter(Boolean).join(" · ")}</span>
+                <span className="sub">{[m.measure === "package" ? packageWords(data.items, m) : m.measure === "carried" ? `carries ${m.carries || "?"}` : `${m.rate} ${m.measure === "wait" ? "long" : m.measure === "places" ? "per unit time, each leg one" : m.of ? `${m.of} per unit time` : "per unit time"}`, m.steps === "whole" ? "read each whole unit" : "", used(m) ? counted(used(m), "event") : ""].filter(Boolean).join(" · ")}</span>
               </button>
             </SwipeRow>
           </li>
@@ -94,7 +94,7 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
     // A new travel model starts blank: each leg counts one (owner, 14 Dec).
     return newModel(data.items, world ?? "", "", asPackage ? { measure: "package", rate: "", inputs: [] } : { measure: "places" });
   });
-  const { item: model, isDraft, change } = useDraftCard<Model>(data, nav, modelKey, draft, "model", token, holder);
+  const { item: model, isDraft, change } = useDraftCard<Model>(data, nav, modelKey, draft, { token, holder });
   // Saved changed: each follower chosen in one pop-up (owner, 12 Dec), a plain model's events as a package's.
   const followers = useFollowersAsk(data);
   // A model that reads what it gives can't be saved, but each change on the way is kept (owner, 12 Dec:

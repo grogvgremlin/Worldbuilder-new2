@@ -8,6 +8,7 @@ import { containerOf } from "../../../world/containers";
 import { linkKindsOf, takesText } from "../../../world/kinds";
 import { thingKindsIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
+import { Segments } from "./segments";
 
 // A frame's border from its group kind (owner, 1 Dec: border options in the template).
 export function frameBorder(look: GroupLook): { stroke?: string; strokeDasharray: string } {
@@ -27,10 +28,7 @@ export function FrameInfo({ data, group, look, onChange, onOpen, onClose }: { da
       <div className="title">{group.name} <span className="sub">· {itemKinds}{kindName ? ` · group by "${kindName}"` : ""}</span> <button className="link" onClick={onOpen}>Open card</button></div>
       {kind && <div className="sub">Takes {takesText(data.items, world, kind, "from")}</div>}
       <div className="frame-switches">
-        <nav className="segments small">
-          <button className={look.trees ? "on" : ""} onClick={() => onChange({ trees: true })}>As trees</button>
-          <button className={!look.trees ? "on" : ""} onClick={() => onChange({ trees: false })}>As items</button>
-        </nav>
+        <Segments value={!!look.trees} options={[[true, "As trees"], [false, "As items"]]} onChange={(trees) => onChange({ trees })} />
         <label className="choice"><input type="checkbox" checked={look.repeatLines} onChange={() => onChange({ repeatLines: !look.repeatLines })} /> Ring copies</label>
         <label className="choice"><input type="checkbox" checked={look.nestedLines} onChange={() => onChange({ nestedLines: !look.nestedLines })} /> Highlight groups</label>
       </div>

@@ -21,6 +21,7 @@ import { useFoldAll } from "./fold-all";
 import { DOUBLE_TAP_MS } from "./gestures";
 import { BringInButton, PickBar, type IntoChoice } from "./scope-panel";
 import { KindLead } from "./icon-look";
+import { Segments } from "./segments";
 
 type Row = { key: string; thing: Thing; note?: string }; // key: what the view calls it (a group view: "group::member")
 
@@ -181,9 +182,7 @@ function NewItemPopup({ data, world, takes, onPick, onClose }: { data: AppData; 
       <div className="popup" onClick={(e) => e.stopPropagation()}>
         <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
         <h3>A new item</h3>
-        <nav className="segments small">
-          {(Object.keys(words) as Where[]).map((w) => <button key={w} className={where === w ? "on" : ""} onClick={() => setWhere(w)}>{words[w]}</button>)}
-        </nav>
+        <Segments value={where} options={(Object.keys(words) as Where[]).map((w) => [w, words[w]] as const)} onChange={setWhere} />
         <p className="sub">{about[where]}</p>
         <ul className="list new-item-kinds">
           {offered.map(({ kind, depth }) => (

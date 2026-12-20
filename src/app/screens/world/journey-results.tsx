@@ -17,6 +17,7 @@ import { plain } from "../../../world/formula";
 import { CardFold } from "./card-fold";
 import { FlagIcon } from "./misfit-list";
 import { amountName, outputOf } from "../../../world/journey-models";
+import { Segments } from "./segments";
 
 // --- What it shows (§9): where he is now, the evolution, how it adds up ---------------------------------
 
@@ -67,10 +68,7 @@ export function JourneyResults({ data, nav, result, nameOf, dot }: { data: AppDa
       )}
       {result.legs.length > 0 && (
         <CardFold card="event" id="journey-adds-up" title="How it adds up" startOpen>
-          <nav className="segments small" aria-label="Show as">
-            <button className={addsUpAs === "table" ? "on" : ""} onClick={() => setAddsUpAs("table")}>Table</button>
-            <button className={addsUpAs === "graph" ? "on" : ""} onClick={() => setAddsUpAs("graph")}>Graph</button>
-          </nav>
+          <Segments label="Show as" value={addsUpAs} options={[["table", "Table"], ["graph", "Graph"]]} onChange={setAddsUpAs} />
           {addsUpAs === "graph" ? <JourneyGraph result={result} t={t} /> : (
           <div className="grid-wrap">
             <table className="grid journey-table">
@@ -127,10 +125,7 @@ function LegBreakdown({ nav, leg, carriedCols, nameOf }: { nav: Nav; leg: Leg; c
       {leg.inputs.length > 0 && <ul className="plain sub">{leg.inputs.map((v) => <li key={v.input}>{v.input} {plain(v.value)}: <SourceWords nav={nav} v={v} nameOf={(k) => nameOf(k)} /></li>)}</ul>}
       {rows.length > 0 && (
         <>
-        <nav className="segments small">
-          <button className={every === "unit" ? "on" : ""} onClick={() => setEvery("unit")}>Each unit of time</button>
-          <button className={every === "slice" ? "on" : ""} onClick={() => setEvery("slice")}>Each slice ({slices}{slices > MAX_ROWS ? `: the first ${MAX_ROWS}` : ""})</button>
-        </nav>
+        <Segments value={every} options={[["unit", "Each unit of time"], ["slice", `Each slice (${slices}${slices > MAX_ROWS ? `: the first ${MAX_ROWS}` : ""})`]]} onChange={setEvery} />
         <div className="breakdown-scroll">
         <table className="grid breakdown-table">
           <thead><tr><th>Time</th><th>Along{leg.length !== undefined ? ` (of ${plain(leg.length)})` : ""}</th><th>{every === "unit" ? "This unit" : "This slice"}</th>{names.map((n) => <th key={n}>{n}</th>)}<th>= {leg.model ? outputOf(leg.model) : "speed"} ({perWord})</th>{extraCarried.map((c) => <th key={c.key}>{c.label}</th>)}</tr></thead>

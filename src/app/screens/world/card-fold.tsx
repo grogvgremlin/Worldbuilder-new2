@@ -5,6 +5,7 @@
 import { Locked } from "./card-edit";
 import { useState, type ReactNode } from "react";
 import { recalled, rememberAll, useRemembered } from "./remembered";
+import { FoldControls } from "./fold-all";
 
 export type Card = "item" | "link" | "thing-kind" | "link-kind" | "feature" | "model" | "event" | "event-template" | "field-package";
 
@@ -14,11 +15,7 @@ export function useCardFolds(card: Card) {
   const press = (open: boolean) => (rememberAll(`card-fold|${card}|`, open), setEpoch((n) => n + 1));
   return {
     epoch,
-    controls: (
-      <span className="fold-all">
-        <button className="link" onClick={() => press(false)}>Fold all</button> · <button className="link" onClick={() => press(true)}>Open all</button>
-      </span>
-    ),
+    controls: <FoldControls press={press} />,
   };
 }
 

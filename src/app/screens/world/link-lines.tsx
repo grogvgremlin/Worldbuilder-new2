@@ -18,6 +18,8 @@ import type { OverlayRow, OverlaySet } from "./overlays";
 import type { AppData } from "../../app-data";
 import { directionOf, hasKind, linkKindTree } from "../../../world/kinds";
 import { linkOf, rememberedFor, storedLinkKind } from "../../../world/lookups";
+import { counted } from "../../words";
+import { Segments } from "./segments";
 
 type Point = { x: number; y: number };
 type LinkLine = { link: Link; a: Point; b: Point; style: LinkStyle; via?: boolean; bow?: Point; curve: number };
@@ -313,11 +315,8 @@ export function LinkContainerPopup({ data, nav, world, linkKeys, apply, onClose,
     <div className="popup-back" onClick={onClose}>
       <div className="popup" onClick={(e) => e.stopPropagation()}>
         <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
-        <h2>{linkKeys.length} connector{linkKeys.length === 1 ? "" : "s"} into a link container</h2>
-        <nav className="segments small">
-          <button className={mode === "existing" ? "on" : ""} onClick={() => setMode("existing")}>Existing</button>
-          <button className={mode === "new" ? "on" : ""} onClick={() => setMode("new")}>New</button>
-        </nav>
+        <h2>{counted(linkKeys.length, "connector")} into a link container</h2>
+        <Segments value={mode} options={[["existing", "Existing"], ["new", "New"]]} onChange={setMode} />
         <div className="field">
           <span className="label">Item template</span>
           <select value={shownKind} onChange={(e) => setKind(e.target.value)}>

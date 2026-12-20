@@ -8,6 +8,7 @@ import type { AppData } from "../../app-data";
 import { thingKindsIn } from "../../../world/world";
 import { itemsShownAs, setShownAs } from "../../../world/shown-as";
 import { recall } from "./remembered";
+import { counted } from "../../words";
 
 export function BulkScreen({ data, world, save }: { data: AppData; world: string; save: (items: Item[]) => Promise<void> }) {
   const templates = thingKindsIn(data.items, world).filter((k) => (k.otherNames ?? []).length > 0);
@@ -28,7 +29,7 @@ export function BulkScreen({ data, world, save }: { data: AppData; world: string
   const pick = (k: string) => (setKind(k), setUnticked([]), setDone(""));
   const apply = async () => {
     await save(setShownAs(data.items, template.key, ticked, shownTo));
-    setDone(`${ticked.length} item${ticked.length === 1 ? "" : "s"} now shown as ${shownTo}.`);
+    setDone(`${counted(ticked.length, "item")} now shown as ${shownTo}.`);
     setUnticked([]);
   };
   return (

@@ -3,7 +3,7 @@
 // and stated). Build-log Part B decisions 8–9: names match within the kind a column expects; a plain
 // trailing "s" matches the name without it (Halberds -> Halberd); an item's aliases match too.
 
-import type { Item, Option, Options, Package, Term, Unit } from "../items/items";
+import type { AliasList, Item, Option, Options, Package, Term, Unit } from "../items/items";
 import { itemKey, matchName } from "../items/keys";
 import type { RaceDimension } from "../items/items";
 import { DEFAULT_DIMENSIONS, dimensionsOf, gameOf, profileKey } from "../items/race-dimensions";
@@ -39,6 +39,19 @@ export class NameIndex {
       if (item.kind === "spell") this.add("spell", item.name, item);
       if (item.kind === "lore") this.add("lore", item.name, item);
       if (item.kind === "slot-kind" && item.code) this.add("slot-kind", item.code, item); // a role has no code
+    }
+    // A book's aliases (aliases.csv): its names join those of the item they name, wherever it is.
+    for (const alias of items) if (alias.kind === "alias") this.addAliases(alias);
+  }
+
+  private addAliases(alias: AliasList): void {
+    const names = this.byKind.get(alias.of);
+    const found = names?.get(matchName(alias.name));
+    if (!names || !found?.length) return; // the item isn't loaded: the names do nothing
+    const target = this.nearest(found, alias.homePackage);
+    for (const name of alias.names) {
+      const m = matchName(name);
+      names.set(m, [...(names.get(m) ?? []), target]);
     }
   }
 
@@ -165,6 +178,7 @@ export function resolveNames(items: Item[], index: NameIndex): Unmatched[] {
       terms(item.countsAs, ["equipment"], where + ", counts as");
       terms(item.rules.filter(isRuleName), ["special-rule"], where + ", rules");
     }
+    if (item.kind === "alias") item.item = index.find(item.name, [item.of], inPackage); // nothing is stubbed for it
     if (item.kind === "patch") {
       for (const change of item.changes) {
         // What a patch changes must already exist: no stub is made for it (the roster says it's missing).

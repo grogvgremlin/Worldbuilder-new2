@@ -73,6 +73,13 @@ export const FILE_KINDS: FileKind[] = [
     },
   },
   {
+    file: "aliases.csv",
+    about: "more names for an item, in this book or another (Name, its Kind, Also Called)",
+    columns: ["Name", "Kind", "Also Called"],
+    reads: ["Name", "Kind", "Also Called"],
+    read: (rows, c) => c.add("aliases", rows.map((r) => keep(r, ["Name", "Kind", "Also Called"], { Name: r["Name"].trim(), Kind: aliasKindIn(r["Kind"]), "Also Called": writeNameList(cells.splitList(r["Also Called"])), Reference: c.ref(r) }))),
+  },
+  {
     file: "command.csv",
     about: "command models, crew, steeds and roles",
     columns: ["Command", "Link Key", "Kind", "Carries", "Rules", "Text"],
@@ -173,6 +180,15 @@ export function fileKindOfName(name: string): FileKind | undefined {
 // --- Reading ------------------------------------------------------------------------------------
 
 // The row the app's tab gets: what the reader worked out, then every column it didn't read, as written.
+// An alias's Kind in the book's words (weapon, armour, rule, magic item …) and the app's.
+const ALIAS_KIND_IN: Record<string, string> = { weapon: "equipment", armour: "equipment", upgrade: "equipment", equipment: "equipment", rule: "special-rule", "special rule": "special-rule", "magic item": "magic-item", spell: "spell", unit: "unit" };
+const ALIAS_KIND_OUT: Record<string, string> = { equipment: "equipment", "special-rule": "rule", "magic-item": "magic item", spell: "spell", unit: "unit" };
+
+function aliasKindIn(text: string | undefined): string {
+  const word = (text ?? "").trim().toLowerCase();
+  return ALIAS_KIND_IN[word] ?? word;
+}
+
 function keep(row: Row, reads: string[], mapped: Row): Row {
   const out: Row = { ...mapped };
   for (const [column, cell] of Object.entries(row)) {
@@ -330,6 +346,7 @@ const USES: Record<string, string[]> = {
   spells: ["Spell", "Type", "Casting Value", "Range", "Rules", "Rules 2"],
   "common links": ["Link Key", "Name", "Equipment", "Alias"],
   "troop types": ["Troop Type", "Also Called"],
+  aliases: ["Name", "Kind", "Also Called"],
   composition: ["Package", "SubPackage", "Rule Type", "Key", "Type", "Name", "Tier", "Unit Limit"],
 };
 
@@ -342,6 +359,7 @@ export function writeTabs(tabs: Partial<Record<TabId, Row[]>>, c: WriteContext):
     else put("special-rules.csv", pass(r, USES.rules, { Rule: r["Rule As Printed"] || r["Rule"], Category: r["Type"] ?? "", Effects: r["Rules"] ?? "", Text: r["Rules 2"] ?? "" }));
   }
   for (const r of tabs["troop types"] ?? []) put("troop-types.csv", pass(r, USES["troop types"], { "Troop Type": r["Troop Type"], "Also Called": readNameList(r["Also Called"]).join("; ") }));
+  for (const r of tabs.aliases ?? []) put("aliases.csv", pass(r, USES.aliases, { Name: r["Name"], Kind: ALIAS_KIND_OUT[r["Kind"]] ?? r["Kind"], "Also Called": readNameList(r["Also Called"]).join("; ") }));
   for (const r of tabs["common links"] ?? []) put("command.csv", commandOut(r));
   writeEquipment(tabs.equipment ?? [], c, put);
   for (const r of tabs["magic items"] ?? []) put("magic-items.csv", magicItemOut(r, c));

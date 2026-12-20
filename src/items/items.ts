@@ -436,6 +436,18 @@ export const TroopType = z.strictObject({
 });
 export type TroopType = z.infer<typeof TroopType>;
 
+// More names for an item that may live in another book (aliases.csv; owner, 20 Dec: "hand weapon
+// alias iron shod hooves"). Its book adds the names; the item stays where it is. Names an item that
+// isn't loaded do nothing. `name` is the item's name; `item` is filled in when names are matched.
+export const AliasList = z.strictObject({
+  ...common,
+  kind: z.literal("alias"),
+  of: z.enum(["equipment", "magic-item", "special-rule", "spell", "unit"]), // the kind of item it names
+  names: z.array(z.string()), // the other names: Iron Shod Hooves, Iron-shod Hooves
+  item: z.string().nullable().optional(), // the item they're names for
+});
+export type AliasList = z.infer<typeof AliasList>;
+
 // A kind of command slot: champion, standard bearer … A role (General) is one with no code: no
 // army's Slots name it.
 export const SlotKind = z.strictObject({
@@ -1382,6 +1394,6 @@ export type EventTemplate = z.infer<typeof EventTemplate>;
 
 export const WORLD_KINDS = ["thing-kind", "link-kind", "feature", "thing", "link", "model", "event", "event-template", "field-package"] as const;
 
-export const Item = z.discriminatedUnion("kind", [Game, Package, RaceProfile, Unit, Equipment, MagicItem, SpecialRule, Spell, Lore, SlotKind, TroopType, ArmyList, CompositionRule, Patch, Source, SettingValue, Sandbox, Context, Roster, ThingKind, LinkKind, Feature, Thing, Link, Model, WorldEvent, EventTemplate, FieldPackage]);
+export const Item = z.discriminatedUnion("kind", [Game, Package, RaceProfile, Unit, Equipment, MagicItem, SpecialRule, Spell, Lore, SlotKind, TroopType, ArmyList, CompositionRule, Patch, AliasList, Source, SettingValue, Sandbox, Context, Roster, ThingKind, LinkKind, Feature, Thing, Link, Model, WorldEvent, EventTemplate, FieldPackage]);
 export type Item = z.infer<typeof Item>;
 export type ItemKind = Item["kind"];

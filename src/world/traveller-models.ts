@@ -17,7 +17,7 @@
 // slot for that variable takes the traveller's model, its flat values kept for the names the new model reads.
 
 import type { Item, Journey, Model, ModelSlot, Thing, ThingKind } from "../items/items";
-import { HOW_FAST, WAIT, openModels, variableOf } from "./journey-models";
+import { HOW_FAST, WAIT, journeyModelKeys, openModels, variableOf } from "./journey-models";
 import { kindLines } from "./kinds";
 import { modelOf, thingKindOf, thingOf } from "./lookups";
 import { mendSetup, namesTaken, setupModels, slotsIn } from "./model-setup";
@@ -109,7 +109,9 @@ export function withTravellerModels(items: Item[], journey: Journey, own: Journe
   const order = worldSettings(items, world).travellerOrder;
   const use = travellerUse(items, own, journey.what, order).filter((u) => u.used);
   if (!use.length) return journey;
-  let out: Journey = { ...journey };
+  // The list as the event has it, its earlier single choices (`model`, `waitModel`, `carried`) included: a
+  // list of its own would otherwise replace them (an event naming its travel model as `model` lost it).
+  let out: Journey = { ...journey, models: journeyModelKeys(journey, items) };
   for (const { variable, model } of use) {
     if (variable === WAIT) out.waitModel = model.key;
     out.models = [model.key, ...(out.models ?? []).filter((k) => k !== model.key)];

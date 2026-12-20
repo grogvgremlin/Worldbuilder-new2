@@ -107,6 +107,14 @@ describe("the traveller's models", () => {
     expect(result.end).toBeCloseTo(4 + 2 * 2); // a rest of 2 at Kleindorf and Hof
   });
 
+  it("an event naming its travel model the earlier way (model, no list) keeps it when the traveller adds one", () => {
+    const w = world();
+    w.change<ThingKind>(RACE, (k) => withNamedModels(k, "during", [w.dwarfWeariness.key]));
+    const result = workOutJourney(w.items, { places: w.journey().places, links: w.journey().links, what: key("bob"), model: w.model("Speed").key });
+    expect(result.legs.map((l) => l.model?.name)).toEqual(["Speed", "Speed", "Speed"]);
+    expect(result.end).toBeCloseTo(4);
+  });
+
   it("afterwards models are kept, not used yet", () => {
     const w = world();
     w.change<ThingKind>(RACE, (k) => withNamedModels(k, "afterwards", [w.dwarfWeariness.key]));

@@ -12,6 +12,7 @@ import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { whenMade } from "./pending";
 import { thingOf } from "../../../world/lookups";
+import { Popup } from "./popup";
 
 export function JoinPopup({ data, nav, world, ends, apply, onClose }: { data: AppData; nav: Nav; world: string; ends: [string | string[], string]; apply: (items: Item[], link?: string) => Promise<void>; onClose: () => void }) {
   // Several dragged onto one (owner, 30 Nov: "connect both"): each of them to it, by the one kind picked.
@@ -30,17 +31,14 @@ export function JoinPopup({ data, nav, world, ends, apply, onClose }: { data: Ap
     onClose();
   };
   return (
-    <div className="popup-back" onClick={onClose}>
-      <div className="popup join-popup" onClick={(e) => e.stopPropagation()}>
-        <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
-        <h2>Connect{froms.length > 1 ? ` ${froms.length}` : ""}</h2>
-        <p className="join-ends">
-          <b>{fromText}</b> → <b>{toText}</b> <button className="link" onClick={() => setSwapped(!swapped)}>⇄ Swap</button>
-        </p>
-        <JoinChoices data={data} offers={offers} from={fromText} to={toText} onPick={pick} />
-        <NewConnection data={data} nav={nav} world={world} from={pairs[0][0]} to={pairs[0][1]} pairs={pairs} onMade={onClose} />
-      </div>
-    </div>
+    <Popup onClose={onClose} className="join-popup">
+      <h2>Connect{froms.length > 1 ? ` ${froms.length}` : ""}</h2>
+      <p className="join-ends">
+        <b>{fromText}</b> → <b>{toText}</b> <button className="link" onClick={() => setSwapped(!swapped)}>⇄ Swap</button>
+      </p>
+      <JoinChoices data={data} offers={offers} from={fromText} to={toText} onPick={pick} />
+      <NewConnection data={data} nav={nav} world={world} from={pairs[0][0]} to={pairs[0][1]} pairs={pairs} onMade={onClose} />
+    </Popup>
   );
 }
 

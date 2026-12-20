@@ -20,6 +20,7 @@ import { directionOf, hasKind, linkKindTree } from "../../../world/kinds";
 import { linkOf, rememberedFor, storedLinkKind } from "../../../world/lookups";
 import { counted } from "../../words";
 import { Segments } from "./segments";
+import { Popup } from "./popup";
 
 type Point = { x: number; y: number };
 type LinkLine = { link: Link; a: Point; b: Point; style: LinkStyle; via?: boolean; bow?: Point; curve: number };
@@ -312,48 +313,45 @@ export function LinkContainerPopup({ data, nav, world, linkKeys, apply, onClose,
   };
   const willMake = mode === "new" && shownKind && !holdsAll(data.items, world, linkKeys, shownKind);
   return (
-    <div className="popup-back" onClick={onClose}>
-      <div className="popup" onClick={(e) => e.stopPropagation()}>
-        <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
-        <h2>{counted(linkKeys.length, "connector")} into a link container</h2>
-        <Segments value={mode} options={[["existing", "Existing"], ["new", "New"]]} onChange={setMode} />
-        <div className="field">
-          <span className="label">Item template</span>
-          <select value={shownKind} onChange={(e) => setKind(e.target.value)}>
-            {offered.length === 0 && <option value="">(none can hold these yet)</option>}
-            {offered.map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
-          </select>
-          <button className="link" onClick={newKind}>+ New item template…</button>
-        </div>
-        {mode === "existing" ? (
-          <>
-            {ofKind.length > 12 && <input className="filter" placeholder="Type to narrow the list" value={text} onChange={(e) => setText(e.target.value)} />}
-            {ofKind.length === 0 && <p className="sub">No {kinds.find((k) => k.key === shownKind)?.name ?? ""} can take these yet: choose New.</p>}
-            <ul className="list">
-              {listed.slice(0, 40).map((t) => (
-                <li key={t.key}>
-                  <button onClick={() => run(addLinksTo(data.items, linkKeys, t.key))}>
-                    <span className="title">{t.name}</span>
-                    {t.summary && <span className="sub">{t.summary}</span>}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </>
-        ) : (
-          <>
-            <div className="buttons">
-              <button className="primary" disabled={!shownKind} onClick={() => {
-                const keys = linkKeys;
-                onClose();
-                nav.open({ name: "new-item", world, kind: shownKind, title: "A new link container", token: whenMade((items, key) => containLinksIn(items, world, keys, key)) });
-              }}>+ New {kinds.find((k) => k.key === shownKind)?.name ?? "item"}…</button>
-            </div>
-            {willMake && <p className="sub">No link container kind holds these in a {kinds.find((k) => k.key === shownKind)?.name} yet: one is made to fit ("made of {linkKinds.map((k) => data.items.find((i) => i.key === k)?.name).join(" and ")}"), to change under Kinds.</p>}
-          </>
-        )}
+    <Popup onClose={onClose}>
+      <h2>{counted(linkKeys.length, "connector")} into a link container</h2>
+      <Segments value={mode} options={[["existing", "Existing"], ["new", "New"]]} onChange={setMode} />
+      <div className="field">
+        <span className="label">Item template</span>
+        <select value={shownKind} onChange={(e) => setKind(e.target.value)}>
+          {offered.length === 0 && <option value="">(none can hold these yet)</option>}
+          {offered.map((k) => <option key={k.key} value={k.key}>{k.name}</option>)}
+        </select>
+        <button className="link" onClick={newKind}>+ New item template…</button>
       </div>
-    </div>
+      {mode === "existing" ? (
+        <>
+          {ofKind.length > 12 && <input className="filter" placeholder="Type to narrow the list" value={text} onChange={(e) => setText(e.target.value)} />}
+          {ofKind.length === 0 && <p className="sub">No {kinds.find((k) => k.key === shownKind)?.name ?? ""} can take these yet: choose New.</p>}
+          <ul className="list">
+            {listed.slice(0, 40).map((t) => (
+              <li key={t.key}>
+                <button onClick={() => run(addLinksTo(data.items, linkKeys, t.key))}>
+                  <span className="title">{t.name}</span>
+                  {t.summary && <span className="sub">{t.summary}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <>
+          <div className="buttons">
+            <button className="primary" disabled={!shownKind} onClick={() => {
+              const keys = linkKeys;
+              onClose();
+              nav.open({ name: "new-item", world, kind: shownKind, title: "A new link container", token: whenMade((items, key) => containLinksIn(items, world, keys, key)) });
+            }}>+ New {kinds.find((k) => k.key === shownKind)?.name ?? "item"}…</button>
+          </div>
+          {willMake && <p className="sub">No link container kind holds these in a {kinds.find((k) => k.key === shownKind)?.name} yet: one is made to fit ("made of {linkKinds.map((k) => data.items.find((i) => i.key === k)?.name).join(" and ")}"), to change under Kinds.</p>}
+        </>
+      )}
+    </Popup>
   );
 }
 

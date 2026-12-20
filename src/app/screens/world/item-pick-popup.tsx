@@ -13,6 +13,7 @@ import { MultiPick } from "./multi-pick";
 import { useRemembered } from "./remembered";
 import { genericTemplates, isGenericKey } from "../../../world/generic-items";
 import { itemOf, thingOf } from "../../../world/lookups";
+import { Popup } from "./popup";
 
 // Items under each chosen template: those of it or of any flavour of it. With none chosen, each item under
 // its first template ("No template" last).
@@ -46,46 +47,43 @@ function ItemPickPopup({ items, world, title, use, current, onPick, onNew, onClo
   const words = filter.trim().toLowerCase();
   const generics = genericTemplates(items, world).filter((k) => (!words || k.name.toLowerCase().includes(words)) && (!chosen.length || chosen.some((c) => kindLine(items, world, k.key).some((x) => x.key === c))));
   return (
-    <div className="popup-back" onClick={onClose}>
-      <div className="popup item-pick-popup" onClick={(e) => e.stopPropagation()}>
-        <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
-        <h2>{title}</h2>
-        <MultiPick label="Templates" options={templates.map((t) => ({ key: t.key, name: `${"\u00a0\u00a0".repeat(depth(t.key))}${t.name}` }))} chosen={chosen} set={setChosen} none="(all items)" />
-        <input className="filter" value={filter} placeholder="Find by name" aria-label="Find by name" onChange={(e) => setFilter(e.target.value)} />
-        {generics.length > 0 && (
-          <section className="item-pick-group">
-            <h3>Generic <span className="sub">(any one: never placed or tracked)</span></h3>
-            <ul className="list">
-              {generics.map((k) => (
-                <li key={k.key} className={k.key === current ? "chosen" : ""}>
-                  <button onClick={() => onPick(k.key)}><span className="title">a {k.name}</span> <span className="sub">generic</span></button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        {groups.length === 0 && generics.length === 0 && <p className="sub">Nothing here{chosen.length ? " under those templates" : ""}.</p>}
-        {groups.map((g) => (
-          <section key={g.kind || "none"} className="item-pick-group">
-            <h3>{g.name} <span className="sub">({g.things.length})</span></h3>
-            <ul className="list">
-              {g.things.map((t) => (
-                <li key={t.key} className={t.key === current ? "chosen" : ""}>
-                  <button onClick={() => onPick(t.key)}>
-                    <span className="title">{t.name}</span>
-                    {chosen.length > 0 && t.kinds[0] !== g.kind && <span className="sub">{t.kinds.map((k) => kindLine(items, world, k)[0]?.name).filter(Boolean).join(", ")}</span>}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-        <div className="buttons">
-          {current && <button onClick={() => onPick(undefined)}>Clear</button>}
-          {onNew && <button onClick={onNew}>+ New item…</button>}
-        </div>
+    <Popup onClose={onClose} className="item-pick-popup">
+      <h2>{title}</h2>
+      <MultiPick label="Templates" options={templates.map((t) => ({ key: t.key, name: `${"\u00a0\u00a0".repeat(depth(t.key))}${t.name}` }))} chosen={chosen} set={setChosen} none="(all items)" />
+      <input className="filter" value={filter} placeholder="Find by name" aria-label="Find by name" onChange={(e) => setFilter(e.target.value)} />
+      {generics.length > 0 && (
+        <section className="item-pick-group">
+          <h3>Generic <span className="sub">(any one: never placed or tracked)</span></h3>
+          <ul className="list">
+            {generics.map((k) => (
+              <li key={k.key} className={k.key === current ? "chosen" : ""}>
+                <button onClick={() => onPick(k.key)}><span className="title">a {k.name}</span> <span className="sub">generic</span></button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {groups.length === 0 && generics.length === 0 && <p className="sub">Nothing here{chosen.length ? " under those templates" : ""}.</p>}
+      {groups.map((g) => (
+        <section key={g.kind || "none"} className="item-pick-group">
+          <h3>{g.name} <span className="sub">({g.things.length})</span></h3>
+          <ul className="list">
+            {g.things.map((t) => (
+              <li key={t.key} className={t.key === current ? "chosen" : ""}>
+                <button onClick={() => onPick(t.key)}>
+                  <span className="title">{t.name}</span>
+                  {chosen.length > 0 && t.kinds[0] !== g.kind && <span className="sub">{t.kinds.map((k) => kindLine(items, world, k)[0]?.name).filter(Boolean).join(", ")}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <div className="buttons">
+        {current && <button onClick={() => onPick(undefined)}>Clear</button>}
+        {onNew && <button onClick={onNew}>+ New item…</button>}
       </div>
-    </div>
+    </Popup>
   );
 }
 

@@ -11,6 +11,7 @@ import { broughtOptions, broughtRefused, type Brings } from "../../../world/grou
 import type { AppData } from "../../app-data";
 import { linkKindsOf } from "../../../world/kinds";
 import { thingOf } from "../../../world/lookups";
+import { Popup } from "./popup";
 
 // Whether any of them has something to bring beyond itself.
 export function needsBringsChoice(items: Item[], world: string, keys: string[]): boolean {
@@ -44,39 +45,36 @@ export function BringsPopup({ data, world, keys, group, kinds, onAdd, onClose }:
   }
   const refused = kind ? asking.flatMap((k) => { const c = choiceOf(k); return "trees" in c ? broughtRefused(data.items, world, [k], c.trees, kind) : []; }) : [];
   return (
-    <div className="popup-back" onClick={onClose}>
-      <div className="popup" onClick={(e) => e.stopPropagation()}>
-        <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
-        <h2>Into {name(group)}{asking.length ? `: what ${keys.length === 1 ? "it brings" : "they bring"}` : ""}</h2>
-        <GroupKindChoice data={data} world={world} kinds={kinds} value={kind} onChange={setKind} />
-        {asking.length > 0 && <p className="sub">Brought in, what it holds follows later changes: a town added there later is in the group too. Change it later on the item's card (Groups it's in).</p>}
-        {asking.map((key) => {
-          const c = choiceOf(key);
-          const options = broughtOptions(data.items, world, key, trees);
-          return (
-            <div key={key} className="field-group-block">
-              <div className="sub field-group">{name(key)}</div>
-              <div className="chips">
-                <button className={"alone" in c ? "on" : ""} onClick={() => set(key, { alone: true })}>Alone</button>
-                {options.map((o) =>
-                  o.scope.brings === "members" ? (
-                    <button key={o.label} className={"members" in c ? "on" : ""} onClick={() => set(key, { members: true })}>{o.label}</button>
-                  ) : (
-                    <button key={o.label} className={"trees" in c && c.trees.includes((o.scope as { trees: string[] }).trees[0]) ? "on" : ""} onClick={() => toggleTree(key, (o.scope as { trees: string[] }).trees[0])}>{o.label}</button>
-                  ),
-                )}
-              </div>
+    <Popup onClose={onClose}>
+      <h2>Into {name(group)}{asking.length ? `: what ${keys.length === 1 ? "it brings" : "they bring"}` : ""}</h2>
+      <GroupKindChoice data={data} world={world} kinds={kinds} value={kind} onChange={setKind} />
+      {asking.length > 0 && <p className="sub">Brought in, what it holds follows later changes: a town added there later is in the group too. Change it later on the item's card (Groups it's in).</p>}
+      {asking.map((key) => {
+        const c = choiceOf(key);
+        const options = broughtOptions(data.items, world, key, trees);
+        return (
+          <div key={key} className="field-group-block">
+            <div className="sub field-group">{name(key)}</div>
+            <div className="chips">
+              <button className={"alone" in c ? "on" : ""} onClick={() => set(key, { alone: true })}>Alone</button>
+              {options.map((o) =>
+                o.scope.brings === "members" ? (
+                  <button key={o.label} className={"members" in c ? "on" : ""} onClick={() => set(key, { members: true })}>{o.label}</button>
+                ) : (
+                  <button key={o.label} className={"trees" in c && c.trees.includes((o.scope as { trees: string[] }).trees[0]) ? "on" : ""} onClick={() => toggleTree(key, (o.scope as { trees: string[] }).trees[0])}>{o.label}</button>
+                ),
+              )}
             </div>
-          );
-        })}
-        {asking.length > 0 && keys.length > asking.length && <p className="sub">The other {keys.length - asking.length} hold nothing: they go in alone.</p>}
-        {refused.length > 0 && <p className="sub warn">⚠ The group won't take {refused.length}: {refused.slice(0, 6).map((t) => t.name).join(", ")}{refused.length > 6 ? " …" : ""}. They're left out.</p>}
-        <div className="buttons">
-          <button className="primary" disabled={!kind} onClick={() => onAdd(scopes, kind)}>Add {keys.length === 1 ? name(keys[0]) : `${keys.length}`}</button>
-          <button onClick={onClose}>Cancel</button>
-        </div>
+          </div>
+        );
+      })}
+      {asking.length > 0 && keys.length > asking.length && <p className="sub">The other {keys.length - asking.length} hold nothing: they go in alone.</p>}
+      {refused.length > 0 && <p className="sub warn">⚠ The group won't take {refused.length}: {refused.slice(0, 6).map((t) => t.name).join(", ")}{refused.length > 6 ? " …" : ""}. They're left out.</p>}
+      <div className="buttons">
+        <button className="primary" disabled={!kind} onClick={() => onAdd(scopes, kind)}>Add {keys.length === 1 ? name(keys[0]) : `${keys.length}`}</button>
+        <button onClick={onClose}>Cancel</button>
       </div>
-    </div>
+    </Popup>
   );
 }
 

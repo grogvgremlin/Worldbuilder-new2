@@ -10,6 +10,7 @@ import type { Item } from "../../../items/items";
 import { groupWithScope, scopeWithout, splitNestedGroup, swapNestedGroup, type Membership } from "../../../world/groups";
 import type { AppData } from "../../app-data";
 import { thingOf } from "../../../world/lookups";
+import { Popup } from "./popup";
 
 export function SplitPopup({ data, world, group, nested, out, apply, onClose }: { data: AppData; world: string; group: string; nested: Membership; out: string[]; apply: (items: Item[]) => Promise<void>; onClose: () => void }) {
   const name = (key: string) => thingOf(data.items, key, world)?.name ?? key;
@@ -27,24 +28,21 @@ export function SplitPopup({ data, world, group, nested, out, apply, onClose }: 
     onClose();
   };
   return (
-    <div className="popup-back" onClick={onClose}>
-      <div className="popup" onClick={(e) => e.stopPropagation()}>
-        <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
-        <h2>Take {outNames} out of {name(group)}</h2>
-        <p className="sub">{outNames} came into {name(group)} as {out.length === 1 ? "a member" : "members"} of {nested.thing.name}. {name(group)} takes a new group instead: {nested.thing.name}'s members less {outNames} ({scope.length}). {nested.thing.name} itself is unchanged.</p>
-        {same && (
-          <div className="field-group-block">
-            <p><b>{same.name}</b> holds exactly these already.</p>
-            <div className="buttons"><button className="primary" onClick={merge}>Merge: use {same.name}</button></div>
-          </div>
-        )}
-        <div className="sub">{same ? "Or keep separate: a new group named" : "The new group's name"}</div>
-        <input style={{ width: "100%", boxSizing: "border-box" }} value={newName} onChange={(e) => setNewName(e.target.value)} />
-        <div className="buttons">
-          <button className={same ? "" : "primary"} disabled={!newName.trim()} onClick={separate}>{same ? "Keep separate" : "Make the group"}</button>
-          <button onClick={onClose}>Cancel</button>
+    <Popup onClose={onClose}>
+      <h2>Take {outNames} out of {name(group)}</h2>
+      <p className="sub">{outNames} came into {name(group)} as {out.length === 1 ? "a member" : "members"} of {nested.thing.name}. {name(group)} takes a new group instead: {nested.thing.name}'s members less {outNames} ({scope.length}). {nested.thing.name} itself is unchanged.</p>
+      {same && (
+        <div className="field-group-block">
+          <p><b>{same.name}</b> holds exactly these already.</p>
+          <div className="buttons"><button className="primary" onClick={merge}>Merge: use {same.name}</button></div>
         </div>
+      )}
+      <div className="sub">{same ? "Or keep separate: a new group named" : "The new group's name"}</div>
+      <input style={{ width: "100%", boxSizing: "border-box" }} value={newName} onChange={(e) => setNewName(e.target.value)} />
+      <div className="buttons">
+        <button className={same ? "" : "primary"} disabled={!newName.trim()} onClick={separate}>{same ? "Keep separate" : "Make the group"}</button>
+        <button onClick={onClose}>Cancel</button>
       </div>
-    </div>
+    </Popup>
   );
 }

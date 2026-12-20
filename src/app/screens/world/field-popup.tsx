@@ -23,6 +23,7 @@ import { addFields } from "../../../world/field-lists";
 import { ValueBox, asList } from "./text-box";
 import { SuggestInput, useVariableSuggestions } from "./suggest-box";
 import { counted } from "../../words";
+import { Popup } from "./popup";
 
 // Everything a field can say; each place uses the parts it has.
 export type FieldShape = { name: string; about?: string; otherNames?: string[]; words?: string[]; choices?: string[]; variables?: string[]; per?: "time" | "distance"; persists?: boolean; whilstHere?: boolean; unwind?: "left" | "given"; byDirection?: boolean; measures?: boolean };
@@ -112,80 +113,77 @@ export function FieldPopup({ title, start, asks, value, valueHint, known, taken,
   };
 
   return (
-    <div className="popup-back" onClick={onClose}>
-      <div className="popup field-popup" onClick={(e) => e.stopPropagation()}>
-        <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
-        <h3>{title}</h3>
-        {!start && offered.length > 0 && (
+    <Popup onClose={onClose} className="field-popup">
+      <h3>{title}</h3>
+      {!start && offered.length > 0 && (
+        <label className="popup-field">
+          <span className="label">One the world has</span>
+          <select className="field-box" value="" onChange={(e) => fromKnown(e.target.value)}>
+            <option value="">(a new one: fill in below)</option>
+            {offered.map((k) => <option key={k.field.name} value={k.field.name}>{k.field.name}{k.field.about ? ` · ${k.field.about}` : ""} ({k.where.slice(0, 3).join(", ")}{k.where.length > 3 ? " …" : ""})</option>)}
+          </select>
+        </label>
+      )}
+      {/* As you type, the world's fields (owner, 12 Dec: "autocomplete in things like the add fields"): one taken fills in its parts. */}
+      <label className="popup-field"><span className="label">Name</span><SuggestInput className="field-box" autoFocus={!start} value={name} setValue={setName} placeholder="depth" options={start ? [] : offered.map((k) => ({ label: k.field.name, note: [k.field.about, k.where.slice(0, 2).join(", ")].filter(Boolean).join(" · ") }))} onPick={fromKnown} /></label>
+      <label className="popup-field"><span className="label">Hint</span><input className="field-box" value={about} onChange={(e) => setAbout(e.target.value)} placeholder="what goes in it (in fathoms)" /></label>
+      {asks.names !== false && (
+        <>
+          <label className="popup-field"><span className="label">Also called</span><SuggestInput className="field-box" value={otherNames} setValue={setOtherNames} placeholder="draught, draft" list options={words_.otherNames} /></label>
+          <label className="popup-field"><span className="label">Words</span><SuggestInput className="field-box" value={words} setValue={setWords} placeholder="shallow, deep (or a number)" list options={words_.words} /></label>
+        </>
+      )}
+      {/* What a model reads it as (owner, 13 Dec: "another which is a model input, and autocomplete on that should bring up the model variables"). */}
+      <label className="popup-field"><span className="label">Feeds</span><SuggestInput className="field-box" value={variables} setValue={setVariables} placeholder="a model's variable: weariness, tiredness" list options={variableOptions} /></label>
+      {asks.changes && (
+        <>
           <label className="popup-field">
-            <span className="label">One the world has</span>
-            <select className="field-box" value="" onChange={(e) => fromKnown(e.target.value)}>
-              <option value="">(a new one: fill in below)</option>
-              {offered.map((k) => <option key={k.field.name} value={k.field.name}>{k.field.name}{k.field.about ? ` · ${k.field.about}` : ""} ({k.where.slice(0, 3).join(", ")}{k.where.length > 3 ? " …" : ""})</option>)}
+            <span className="label">Changes</span>
+            <select className="field-box" value={per} onChange={(e) => setPer(e.target.value)}>
+              <option value="">once (flat)</option>
+              <option value="time">per unit of time</option>
+              <option value="distance">per unit covered (of length, or what the travel model is a rate of)</option>
             </select>
           </label>
-        )}
-        {/* As you type, the world's fields (owner, 12 Dec: "autocomplete in things like the add fields"): one taken fills in its parts. */}
-        <label className="popup-field"><span className="label">Name</span><SuggestInput className="field-box" autoFocus={!start} value={name} setValue={setName} placeholder="depth" options={start ? [] : offered.map((k) => ({ label: k.field.name, note: [k.field.about, k.where.slice(0, 2).join(", ")].filter(Boolean).join(" · ") }))} onPick={fromKnown} /></label>
-        <label className="popup-field"><span className="label">Hint</span><input className="field-box" value={about} onChange={(e) => setAbout(e.target.value)} placeholder="what goes in it (in fathoms)" /></label>
-        {asks.names !== false && (
-          <>
-            <label className="popup-field"><span className="label">Also called</span><SuggestInput className="field-box" value={otherNames} setValue={setOtherNames} placeholder="draught, draft" list options={words_.otherNames} /></label>
-            <label className="popup-field"><span className="label">Words</span><SuggestInput className="field-box" value={words} setValue={setWords} placeholder="shallow, deep (or a number)" list options={words_.words} /></label>
-          </>
-        )}
-        {/* What a model reads it as (owner, 13 Dec: "another which is a model input, and autocomplete on that should bring up the model variables"). */}
-        <label className="popup-field"><span className="label">Feeds</span><SuggestInput className="field-box" value={variables} setValue={setVariables} placeholder="a model's variable: weariness, tiredness" list options={variableOptions} /></label>
-        {asks.changes && (
-          <>
+          {isTotal && (
+            <label className="choice">
+              <input type="checkbox" checked={whilst} onChange={() => setWhilst(!whilst)} /> whilst here <span className="sub">· it changes a running total: undone on leaving (unticked, the change lasts)</span>
+            </label>
+          )}
+          {isTotal && whilst && (
             <label className="popup-field">
-              <span className="label">Changes</span>
-              <select className="field-box" value={per} onChange={(e) => setPer(e.target.value)}>
-                <option value="">once (flat)</option>
-                <option value="time">per unit of time</option>
-                <option value="distance">per unit covered (of length, or what the travel model is a rate of)</option>
+              <span className="label">Undone by</span>
+              <select className="field-box" value={unwind} onChange={(e) => setUnwind(e.target.value)}>
+                <option value="">as the journey and the running total say</option>
+                <option value="left">what's left of it (as if it never happened)</option>
+                <option value="given">the amount it gave</option>
               </select>
             </label>
-            {isTotal && (
-              <label className="choice">
-                <input type="checkbox" checked={whilst} onChange={() => setWhilst(!whilst)} /> whilst here <span className="sub">· it changes a running total: undone on leaving (unticked, the change lasts)</span>
-              </label>
-            )}
-            {isTotal && whilst && (
-              <label className="popup-field">
-                <span className="label">Undone by</span>
-                <select className="field-box" value={unwind} onChange={(e) => setUnwind(e.target.value)}>
-                  <option value="">as the journey and the running total say</option>
-                  <option value="left">what's left of it (as if it never happened)</option>
-                  <option value="given">the amount it gave</option>
-                </select>
-              </label>
-            )}
-            {start?.persists !== undefined && <p className="sub">⚠ Set to "{start.persists ? "persists" : "here only"}" before: no longer read. Saving clears it.</p>}
-          </>
-        )}
-        <label className="popup-field"><span className="label">Allowed values</span><SuggestInput className="field-box" value={choices} setValue={setChoices} placeholder="a, b, c (blank: anything)" list options={words_.choices} /></label>
-        {asks.eachWay && <label className="choice"><input type="checkbox" checked={byDirection} onChange={() => setByDirection(!byDirection)} /> each way: a value for each direction (speed uphill and down)</label>}
-        {asks.measures && !byDirection && <label className="choice"><input type="checkbox" checked={measures} onChange={() => setMeasures(!measures)} /> measures position: a place along it is measured by this (length, elevation)</label>}
-        {asks.value && !byDirection && (
-          <label className="popup-field">
-            <span className="label">{asks.valueLabel ?? "Value here"}</span>
-            {allowed ? (
-              <select className="field-box" value={val} onChange={(e) => setVal(e.target.value)}>
-                <option value="">{valueHint ? `(${valueHint})` : "(none yet)"}</option>
-                {allowed.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-            ) : <input className="field-box" value={val} onChange={(e) => setVal(e.target.value)} placeholder={valueHint ?? "(none yet)"} onKeyDown={(e) => e.key === "Enter" && save()} />}
-          </label>
-        )}
-        {problem && <p className="sub warn">{problem}</p>}
-        <div className="buttons">
-          <button className="primary" onClick={save}>{start ? "Save" : "Add"}</button>
-          <button onClick={onClose}>Cancel</button>
-          {onRemove && <button className="link" onClick={() => (onRemove(), onClose())}>Remove the field</button>}
-        </div>
+          )}
+          {start?.persists !== undefined && <p className="sub">⚠ Set to "{start.persists ? "persists" : "here only"}" before: no longer read. Saving clears it.</p>}
+        </>
+      )}
+      <label className="popup-field"><span className="label">Allowed values</span><SuggestInput className="field-box" value={choices} setValue={setChoices} placeholder="a, b, c (blank: anything)" list options={words_.choices} /></label>
+      {asks.eachWay && <label className="choice"><input type="checkbox" checked={byDirection} onChange={() => setByDirection(!byDirection)} /> each way: a value for each direction (speed uphill and down)</label>}
+      {asks.measures && !byDirection && <label className="choice"><input type="checkbox" checked={measures} onChange={() => setMeasures(!measures)} /> measures position: a place along it is measured by this (length, elevation)</label>}
+      {asks.value && !byDirection && (
+        <label className="popup-field">
+          <span className="label">{asks.valueLabel ?? "Value here"}</span>
+          {allowed ? (
+            <select className="field-box" value={val} onChange={(e) => setVal(e.target.value)}>
+              <option value="">{valueHint ? `(${valueHint})` : "(none yet)"}</option>
+              {allowed.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          ) : <input className="field-box" value={val} onChange={(e) => setVal(e.target.value)} placeholder={valueHint ?? "(none yet)"} onKeyDown={(e) => e.key === "Enter" && save()} />}
+        </label>
+      )}
+      {problem && <p className="sub warn">{problem}</p>}
+      <div className="buttons">
+        <button className="primary" onClick={save}>{start ? "Save" : "Add"}</button>
+        <button onClick={onClose}>Cancel</button>
+        {onRemove && <button className="link" onClick={() => (onRemove(), onClose())}>Remove the field</button>}
       </div>
-    </div>
+    </Popup>
   );
 }
 

@@ -908,3 +908,7 @@ fieldset.locked:disabled .field-rows .field-row-open { display: flex; }
 .drag-held { opacity: 0.45; }
 .drop-before { box-shadow: inset 0 3px 0 var(--link); }
 .drop-after { box-shadow: inset 0 -3px 0 var(--link); }
+
+/* The light drag (TreeDiagram paintDrag): a road's band waits, faded, until the drop. */
+svg.dragging .container-bands { opacity: 0.25; }
+.drag-lines { pointer-events: none; }

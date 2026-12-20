@@ -202,10 +202,15 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
   result.arrivals.push({ place: journey.places[0], time: 0 });
   // The running totals, worked forward with time (owner, 11 Dec): set off with their start values;
   // changed on arriving at a place, while waiting there and while moving.
+  const sections = sectionsOf(items, journey, flags);
+  // At a place, the transport it sets off with (owner, 20 Dec: "Use the next leg's transport").
+  leaving.set(journey, (n) => {
+    const link = sections[n] && linkOf(items, sections[n].linkKey);
+    return link ? transportFor(items, journey, link) : journey.transport;
+  });
   let carried = startValues(items, journey, wiring, journey.places[0], flags);
   // And what the first place's features change that persists (owner, 13 Dec).
   carried = effectsAt(items, { place: journey.places[0], off: offAtNode(items, journey, journey.places[0]) }, wiring.plan, journey).entry(carried);
-  const sections = sectionsOf(items, journey, flags);
   // Spans with settings of their own, on a leg whose spans aren't shown (owner, 15 Dec: "Unticked settings
   // do apply, flag a yellow … so things aren't entirely silent").
   journey.links.forEach((link, route) => {
@@ -626,13 +631,19 @@ function reworked(v: InputValue, since: number, along: number, state: CarriedVal
 
 // The modifiers where a value is read, for a set-up's feeders and flat values (owner, 13 Dec), with the
 // running values as they stand.
-function nodeAdjust(items: Item[], journey: Journey, place: string, state: CarriedValues = {}): Pick<SlotContext, "adjust" | "flat" | "carried" | "answers"> {
+function nodeAdjust(items: Item[], journey: Journey, place: string, state: CarriedValues = {}, index = 0): Pick<SlotContext, "adjust" | "flat" | "carried" | "answers"> {
   const at: ReadAt = { place, off: offAtNode(items, journey, place) };
   const adjust = outputAdjuster(items, journey, at);
-  return { carried: state, answers: answersHere(items, journey, { place, transport: journey.transport }), adjust: (m, v) => adjust(m, v, 0, 0, state), flat: (input, value, fixed) => reworked(flatWithModifiers(items, at, input, value, fixed), 0, 0, state) };
+  return { carried: state, answers: answersHere(items, journey, { place, transport: transportLeaving(journey, index) }), adjust: (m, v) => adjust(m, v, 0, 0, state), flat: (input, value, fixed) => reworked(flatWithModifiers(items, at, input, value, fixed), 0, 0, state) };
 }
 
 // What it is where a value is read (what-it-is.ts): every "who is what" the world's models ask, answered.
+// The transport at a place: that of the leg set off on from it (`index`), else the trip's (the last place).
+const leaving = new WeakMap<Journey, (index: number) => string | undefined>();
+function transportLeaving(journey: Journey, index: number): string | undefined {
+  return leaving.get(journey)?.(index) ?? journey.transport;
+}
+
 // Remembered per list of items (read slice by slice while waiting).
 function answersHere(items: Item[], journey: Journey, where: WhereIs): Record<string, number> {
   const questions = worldQuestions(items);
@@ -739,7 +750,7 @@ function arriving(items: Item[], journey: Journey, wiring: Wiring, place: string
   let out = { ...carried };
   const off = offAtNode(items, journey, place);
   const arrivingPlan = planInside(plan, insideAt(items, { place, off }));
-  const here = nodeAdjust(items, journey, place, carried);
+  const here = nodeAdjust(items, journey, place, carried, leg);
   const where = `${routeName(items, place)}`;
   for (const p of arrivingPlan) {
     if (!p.formulas.arriving) continue;
@@ -776,7 +787,7 @@ function changeAtNode(items: Item[], journey: Journey, wiring: Wiring, place: st
   const still: Record<string, number> = gives ? { [gives]: 0 } : {};
   // With what the place's features change per unit of time while waiting (owner, 13 Dec).
   const rates = (t: number, carried: CarriedValues, whilst = true) => {
-    const here = nodeAdjust(items, journey, place, carried);
+    const here = nodeAdjust(items, journey, place, carried, leg);
     const out = effects.rate(carried, 0, whilst);
     for (const { p, inputs, formula } of parts) out[p.key] = (out[p.key] ?? 0) + workOut(formula, { ...here.answers, ...still, ...inputs, ...totalsFor(wiring, p, carried, { find, t, wait, length: 0, ...here }), t, wait, length: 0 });
     return out;
@@ -885,7 +896,7 @@ function waitUntil(items: Item[], journey: Journey, wiring: Wiring, place: strin
   const formula = read.formula;
   const off = offAtNode(items, journey, place);
   const world = worldSettings(items, journeyWorld(items, journey));
-  const answers = answersAt(items, journey, there?.where ?? { place, transport: journey.transport }, worldQuestions(items, [text]));
+  const answers = answersAt(items, journey, there?.where ?? { place, transport: transportLeaving(journey, index) }, worldQuestions(items, [text]));
   // The place's own values for the other names, found once (they don't change while waiting).
   const fixed: Record<string, number> = { ...answers };
   for (const v of world.variables) {
@@ -974,7 +985,7 @@ function blocksSettingOff(items: Item[], journey: Journey, wiring: Wiring, secti
     const reads = (who: string) => new RegExp(`\\b${who}\\s+is\\b`).test(text);
     const advice = reads("transport") ? " Choose another transport for this stretch." : reads("traveller") ? " Closed to this traveller." : "";
     const never = (why: string) => `${label}: closed, open when ${formulaWords(text, {}, { proper: properName(items) })} (${why}).${advice}`;
-    const waited = waitUntil(items, journey, wiring, place, text, t, now, flags, index, 0, there ?? { where: { place, transport: journey.transport }, find: (name) => nodeInput(items, journey, place, offAtNode(items, journey, place), { name })?.value, label: routeName(items, place) }, never);
+    const waited = waitUntil(items, journey, wiring, place, text, t, now, flags, index, 0, there ?? { where: { place, transport: transportLeaving(journey, index) }, find: (name) => nodeInput(items, journey, place, offAtNode(items, journey, place), { name })?.value, label: routeName(items, place) }, never);
     if (!waited) continue;
     const total = (out?.block.until.waited ?? 0) + waited.until.waited;
     out = { block: { features: [...(out?.block.features ?? []), ...names], until: { ...waited.until, waited: total } }, carried: waited.carried };
@@ -1055,7 +1066,7 @@ function nodeWait(items: Item[], journey: Journey, place: string, first: boolean
       return out;
     }
   }
-  const answers = answersHere(items, journey, { place, transport: journey.transport });
+  const answers = answersHere(items, journey, { place, transport: transportLeaving(journey, index) });
   const values = { ...answers, ...Object.fromEntries(out.inputs.map((v) => [v.input, v.value])) };
   out.rateText = readBack(model.rate, values, { proper: properName(items) });
   if (arrived === undefined) return out;

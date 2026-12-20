@@ -132,6 +132,18 @@ describe("blocks", () => {
     expect(r2.end).toBeCloseTo(4.5, 3);
   });
 
+  it("at a place, the transport it sets off with (owner, 20 Dec: \"Use the next leg's transport\")", () => {
+    const w = world();
+    w.atPlace("kleindorf", w.pass.key);
+    // By cart only to Kleindorf: it leaves on foot, so the place lets it through.
+    const r = workOutJourney(w.items, w.journey({ stretches: [{ link: w.links[0], transport: key("bessie") }] }));
+    expect(r.end).toBeCloseTo(4);
+    // By cart only from Kleindorf: closed there.
+    const r2 = workOutJourney(w.items, w.journey({ stretches: [{ link: w.links[1], transport: key("bessie") }] }));
+    expect(r2.end).toBeUndefined();
+    expect(r2.flags.find((f) => f.level === "break")?.why).toMatch(/^Mountain Pass \(kleindorf\): closed/);
+  });
+
   it("the traveller: closed to this traveller", () => {
     const w = world();
     w.items = w.items.map((i) => (i.key === w.pass.key ? { ...(i as Feature), openWhen: "traveller is not Bob" } : i));

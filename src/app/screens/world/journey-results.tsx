@@ -82,7 +82,7 @@ export function JourneyResults({ data, nav, result, nameOf, dot }: { data: AppDa
                       <div>{leg.model ? <OpenName nav={nav} screen="model" item={leg.model} /> : "—"}</div>
                       {leg.track?.length ? <button className="link breakdown-toggle" aria-expanded={openLegs.includes(leg.index)} onClick={() => flipLeg(leg.index)}>{openLegs.includes(leg.index) ? "▾" : "▸"} Breakdown</button> : null}
                     </td>
-                    <td>{leg.wait ? <>{plain(leg.wait)}{result.nodes[leg.index]?.how === "worked out" ? <div className="sub">{result.nodes[leg.index].model?.name}: {result.nodes[leg.index].rateText}</div> : null}</> : ""}</td>
+                    <td>{leg.wait ? <>{plain(leg.wait)}{result.nodes[leg.index]?.how === "worked out" ? <div className="sub">{result.nodes[leg.index].model?.name}: {result.nodes[leg.index].rateText}</div> : null}{result.nodes[leg.index]?.until?.waited ? <div className="sub">until {result.nodes[leg.index].until!.words}</div> : null}</> : ""}</td>
                     <td>{leg.start !== undefined && leg.end !== undefined ? plain(leg.end - leg.start) : "?"}</td>
                     <td>{leg.end !== undefined ? timeWords(result, leg.end) : "?"}</td>
                     {carriedCols.map(({ key: n }) => <td key={n}>{num(carriedAt(leg.index)?.left?.[n])} → {num(carriedAt(leg.index + 1)?.arrived?.[n])}</td>)}

@@ -18,7 +18,7 @@
 
 import type { Item, Journey, Model, ModelSlot, Thing, ThingKind } from "../items/items";
 import { HOW_FAST, WAIT, openModels, variableOf } from "./journey-models";
-import { kindLine } from "./kinds";
+import { kindLines } from "./kinds";
 import { modelOf, thingKindOf, thingOf } from "./lookups";
 import { mendSetup, namesTaken, setupModels, slotsIn } from "./model-setup";
 import { worldSettings, type TravellerOrder } from "./world-settings";
@@ -51,9 +51,7 @@ function speakers(items: Item[], what: string | undefined): (Thing | ThingKind)[
   const kind = thing ? undefined : thingKindOf(items, what);
   const kinds = thing ? thing.kinds : kind ? [kind.key] : [];
   const world = thing?.world ?? kind?.world ?? "";
-  const out: (Thing | ThingKind)[] = thing ? [thing] : [];
-  for (const k of kinds) for (const line of kindLine(items, world, k)) if (!out.includes(line)) out.push(line);
-  return out;
+  return [...(thing ? [thing] : []), ...kindLines(items, world, kinds)];
 }
 
 // One model per variable from holders in order, nearest first: the first naming a variable wins (the

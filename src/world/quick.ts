@@ -38,7 +38,7 @@ import { featuresIn, linkKindsIn, newFeature, newThing, newThingKind, thingKinds
 import { activateFeature, appliesTo, featuresOf, setFeatureAlias, setFeatureName } from "./features";
 import { addStubFeature } from "./stub-features";
 import { setParent } from "./places";
-import { hasKind, refusal } from "./kinds";
+import { hasKind, kindLine, kindLines, refusal } from "./kinds";
 import { join } from "./links";
 import { itemName, itemOf, storedLinkKind } from "./lookups";
 
@@ -332,7 +332,6 @@ export function quickAdd(original: Item[], world: string, text: string, start?: 
 // no template) is a problem unless named with its feature: {walls.height: 10} (owner, 8 Dec: "I can't
 // populate values for features in quick add?"). `said` is the read-back: "walls height 10".
 function withFields(items: Item[], world: string, thing: Thing, spec: ItemSpec): { thing: Thing; said: string[]; problems: string[] } {
-  const kinds = thingKindsIn(items, world);
   const onFeatures = featuresOf(items, thing.key).filter((f) => !f.off).map((f) => f.feature);
   const problems: string[] = [];
   // A field by its name or another of its names, filled under its own name.
@@ -345,7 +344,7 @@ function withFields(items: Item[], world: string, thing: Thing, spec: ItemSpec):
       problems.push(`${thing.name} has no feature ${field.slice(0, dot).trim()} with a field ${field.slice(dot + 1).trim()}`);
       return undefined;
     }
-    const kind = thing.kinds.flatMap((k) => lineOf(kinds, k)).find((k) => offers(k.fields, field));
+    const kind = thing.kinds.flatMap((k) => kindLine(items, world, k)).find((k) => offers(k.fields, field));
     if (kind) return { of: kind.key, field: offers(kind.fields, field)! };
     const features = onFeatures.filter((f) => offers(f.fields, field));
     if (features.length > 1) problems.push(`${features.map((f) => f.name).join(" and ")} both have ${field}: say which (${features.map((f) => `${f.name}.${field}`).join(" or ")})`);
@@ -362,13 +361,6 @@ function withFields(items: Item[], world: string, thing: Thing, spec: ItemSpec):
   });
   const kept = thing.fields.filter((f) => !filled.some((g) => same(g.field, f.field) && g.of === f.of));
   return { thing: { ...thing, fields: [...kept, ...filled], ...(spec.tags.length ? { tags: [...new Set([...(thing.tags ?? []), ...spec.tags])] } : {}) }, said, problems };
-}
-
-function lineOf(kinds: ThingKind[], key: string): ThingKind[] {
-  const out: ThingKind[] = [];
-  let at: ThingKind | undefined = kinds.find((k) => k.key === key);
-  while (at && !out.includes(at)) (out.push(at), (at = kinds.find((k) => k.key === at!.flavourOf)));
-  return out;
 }
 
 // --- Suggestions for the word being typed (the popup's strip) -------------------------------------------
@@ -456,7 +448,7 @@ function lineHolders(items: Item[], world: string, line: string): { kinds: Thing
   const features: Feature[] = [];
   const addKind = (name: string) => {
     const k = allKinds.find((x) => named(x, name));
-    if (k) for (const at of lineOf(allKinds, k.key)) if (!kinds.includes(at)) kinds.push(at);
+    if (k) for (const at of kindLine(items, world, k.key)) if (!kinds.includes(at)) kinds.push(at);
   };
   const addFeature = (f: Feature | undefined, depth = 0) => {
     if (!f || depth > 4) return;
@@ -470,7 +462,7 @@ function lineHolders(items: Item[], world: string, line: string): { kinds: Thing
   const item = line.match(/@\s*([^:{}#+<~@]+?)\s*(?=:|\{|#|\+|<|$)/)?.[1];
   const thing = item ? thingsIn(items, world).find((t) => same(t.name, item)) : undefined;
   if (thing) {
-    for (const k of thing.kinds) for (const at of lineOf(allKinds, k)) if (!kinds.includes(at)) kinds.push(at);
+    for (const at of kindLines(items, world, thing.kinds)) if (!kinds.includes(at)) kinds.push(at);
     for (const f of featuresOf(items, thing.key)) if (!f.off) addFeature(f.feature);
   }
   for (const k of [...kinds]) for (const f of featuresOf(items, k.key)) if (!f.off) addFeature(f.feature);

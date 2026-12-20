@@ -3,7 +3,8 @@
 // A based-on item names its basis (`basedOn`) and the fields it sets itself (`ownFields`); every
 // other field is the basis's, filled in here whenever the library changes, so a change to the basis
 // (a new book, an FAQ) flows to it. The stored item keeps every field filled, so it reads on its own.
-// In the files: a "Based On" column; the cells the row fills are its own, blank cells the basis's.
+// In the files: a "Based On" column; the cells the row fills are its own, blank cells the basis's,
+// and "none" a cell of its own left blank on purpose.
 // Build log, 20 Dec. Pure.
 
 import type { Item } from "../items/items";
@@ -19,6 +20,8 @@ const NOT_FIELDS = new Set(["key", "kind", "name", "homePackage", "status", "ref
 const ALWAYS_OWN = new Set(["type", "extremelyCommon"]);
 
 export const BASED_ON_COLUMN = "Based On";
+// Its own fields that are blank on purpose ("none" in the file), as stored field names.
+const LEFT_BLANK_COLUMN = "Left Blank";
 
 type Variant = Extract<Item, { kind: "equipment" | "magic-item" | "special-rule" | "spell" }>;
 
@@ -44,9 +47,12 @@ export function contentFields(item: Item): string[] {
 export function readBasedOn(item: Item): Item {
   const named = item.otherColumns?.[BASED_ON_COLUMN]?.trim();
   if (!named || !BASED_KINDS.has(item.kind)) return item;
-  const { [BASED_ON_COLUMN]: _, ...otherColumns } = item.otherColumns!;
+  const { [BASED_ON_COLUMN]: _, [LEFT_BLANK_COLUMN]: leftBlank, ...otherColumns } = item.otherColumns!;
   const fields = item as unknown as Fields;
-  const own = contentFields(item).filter((f) => ALWAYS_OWN.has(f) || !isBlank(fields[f]));
+  const filled = contentFields(item).filter((f) => ALWAYS_OWN.has(f) || !isBlank(fields[f]));
+  // Cells that said "none": their fields are its own too, blank on purpose (src/packages/none-marker.ts).
+  const blank = (leftBlank ?? "").split(";").map((f) => f.trim()).filter((f) => f && !filled.includes(f));
+  const own = [...filled, ...blank];
   return { ...item, basedOn: { name: named }, ownFields: own, otherColumns: Object.keys(otherColumns).length ? otherColumns : undefined } as Item;
 }
 
@@ -55,7 +61,9 @@ export function writeBasedOn(item: Item): Item {
   const basis = basisOf(item);
   if (!basis) return item;
   const own = new Set(ownFieldsOf(item));
-  const out: Fields = { ...item, otherColumns: { ...item.otherColumns, [BASED_ON_COLUMN]: basis.name } };
+  const fields = item as unknown as Fields;
+  const leftBlank = [...own].filter((f) => !ALWAYS_OWN.has(f) && isBlank(fields[f]));
+  const out: Fields = { ...item, otherColumns: { ...item.otherColumns, [BASED_ON_COLUMN]: basis.name, ...(leftBlank.length ? { [LEFT_BLANK_COLUMN]: leftBlank.join("; ") } : {}) } };
   for (const f of contentFields(item)) if (!own.has(f) && !ALWAYS_OWN.has(f)) out[f] = blankOf(out[f]);
   return out as unknown as Item;
 }

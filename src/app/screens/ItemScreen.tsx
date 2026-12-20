@@ -620,7 +620,7 @@ function BasedOn({ item, data, ctx, onChanged }: { item: Item; data: AppData; ct
       {basis && (
         <p>
           Based on {basis.item ? <button className="link" onClick={() => ctx.nav.open({ name: "item", key: basis.item! })}>{basis.name}</button> : <span className="stub">{basis.name}</span>}
-          <span className="sub"> · its own: {own.length ? own.map((f) => FIELD_WORDS[f] ?? f).join(", ") : "nothing yet (the same)"}</span>{" "}
+          <span className="sub"> · its own: {own.length ? own.map((f) => (FIELD_WORDS[f] ?? f) + (isBlankField(fields[f]) ? ": none" : "")).join(", ") : "nothing yet (the same)"}</span>{" "}
           <button onClick={independent}>Make independent</button>
         </p>
       )}
@@ -687,4 +687,12 @@ function SplitName({ item, name, data, onChanged }: { item: Item; name: string; 
       <button onClick={split}>Split</button>
     </div>
   );
+}
+
+// A field left blank on purpose ("none" in the file).
+function isBlankField(value: unknown): boolean {
+  if (value === undefined || value === null || value === "" || value === false) return true;
+  if (Array.isArray(value)) return value.length === 0;
+  if (typeof value === "object") return Object.keys(value).length === 0;
+  return false;
 }

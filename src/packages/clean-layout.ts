@@ -10,6 +10,7 @@
 // File names say what's in them, the same in every book (clean-kinds.ts). Every row ends Book, Page,
 // Notes. Data structure: rebuild/data-structure.md §0 and §8; the layout itself: the data repo's README.
 
+import { noneIn, noneOut } from "./none-marker";
 import type { Item, Package } from "../items/items";
 import { slug } from "../items/keys";
 import { readCsv, writeCsv, type Row } from "../sheets/csv";
@@ -88,7 +89,8 @@ export function cleanFolderToSheets(files: Files, known: Item[], problems: Probl
         problems.push({ where: path, message: `not a kind of file the app reads (${FILE_KINDS.map((k) => k.file).join(", ")})` });
         continue;
       }
-      const rows = readCsv(text).rows;
+      const fileName = path.slice(path.lastIndexOf("/") + 1);
+      const rows = readCsv(text).rows.map((r) => noneIn(r, fileName)); // "none" in a based-on row
       checkBookColumn(rows, book, path, problems);
       kind.read(rows, {
         add,
@@ -270,7 +272,7 @@ export function sheetsToCleanFolder(sheets: GameSheets, known: Item[] = []): Fil
     const tabs = { ...p.tabs, composition: [...(p.tabs.composition ?? []), ...sets.flatMap((s) => s.tabs.composition ?? [])] };
     const folder = shelved(p, byName);
     const written = writeTabs(tabs, { isArmy: !!partOf, setOf: (r) => setOf.get(r) ?? "", stats: statsOf(sheets) });
-    for (const [file, rows] of written) files[joinPath(folder, file)] = csvOf(file, rows, idOf(name), partOf ?? name);
+    for (const [file, rows] of written) files[joinPath(folder, file)] = csvOf(file, rows.map((r) => noneOut(r, file)), idOf(name), partOf ?? name);
     const withSettings = p === appBook && sheets.game;
     if (withSettings) files[joinPath(folder, "settings.yaml")] = yamlText("settings.yaml", appSettings(sheets.game!, idOf));
     const contents = Object.fromEntries([...written.keys()].map((f) => [f, fileKind(f)?.about ?? ""]));

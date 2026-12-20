@@ -13,8 +13,9 @@ import { BROWSE_KINDS, isEmpty } from "./BrowseScreen";
 import { SwipeRow } from "../swipe";
 import { needsOf } from "../../context/context";
 import { GameConfig } from "./config/GameConfig";
+import { commonPackage, duplicates, type DuplicateGroup } from "../../library/duplicates";
 
-type View = "sections" | "nesting" | "empty" | PackageType;
+type View = "sections" | "nesting" | "empty" | "duplicates" | PackageType;
 
 let lastTab: "contents" | "configuration" = "contents"; // kept while the app is open
 
@@ -56,12 +57,14 @@ export function GameScreen({ data, nav, gameKey }: { data: AppData; nav: Nav; ga
       ) : (
       <>
       <ViewMenu
-        options={[{ id: "nesting", label: "As the books nest" }, { id: "sections", label: "All, by type" }, ...present.map((t) => ({ id: t.type, label: t.title })), { id: "empty", label: "Empty" }]}
+        options={[{ id: "nesting", label: "As the books nest" }, { id: "sections", label: "All, by type" }, ...present.map((t) => ({ id: t.type, label: t.title })), { id: "empty", label: "Empty" }, { id: "duplicates", label: "Same in several books" }]}
         value={view}
         onChange={(v) => setView(v as View)}
       />
 
-      {view === "empty" ? (
+      {view === "duplicates" ? (
+        <DuplicateList data={data} game={game.shortName} nav={nav} onDone={() => setChanged((n) => n + 1)} />
+      ) : view === "empty" ? (
         <EmptyList packages={packages.filter((p) => !p.stubsFor)} items={data.items} nav={nav} />
       ) : view === "nesting" ? (
         sectionsOf(packages.filter((p) => !p.partOf && !p.stubsFor)).map(([section, tops]) => (
@@ -189,6 +192,35 @@ function Branch(props: { pkg: Package; all: Package[]; nav: Nav; depth: number; 
         </SwipeRow>
       </li>
       {open && children.map((c) => <Branch key={c.key} {...props} pkg={c} depth={depth + 1} />)}
+    </>
+  );
+}
+
+// The same thing entered in several books, with the same content (owner, 20 Dec). Make one keeps
+// a single copy, in the core book that has it or else the app's additions; nothing merges unless chosen.
+function DuplicateList({ data, game, nav, onDone }: { data: AppData; game: string; nav: Nav; onDone: () => void }) {
+  const groups = duplicates(data.items, game);
+  if (groups.length === 0) return <p className="hint">Nothing is entered the same in more than one book.</p>;
+  const make = async (g: DuplicateGroup) => {
+    const into = commonPackage(data.items, game, g);
+    if (!into) return alert("There's no app additions book to put it in.");
+    const books = g.copies.map((c) => nameOf(c.homePackage ?? "", data.items)).join(", ");
+    if (!confirm(`Make ${g.name} one, in ${into.name}?\n\nThe copies in ${books} become one; every name in every book then uses it, and the other pages are kept in its notes.`)) return;
+    await data.makeOne(g, into.key);
+    onDone();
+  };
+  return (
+    <>
+      <p className="hint">Entered in more than one book with the same content{groups.some((g) => g.wordingDiffers) ? " (some in different words or on different pages)" : ""}. Make one keeps a single copy for every book to use.</p>
+      <ul className="plain">
+        {groups.map((g) => (
+          <li key={g.kind + g.name}>
+            <button className="link" onClick={() => nav.open({ name: "item", key: g.copies[0].key })}>{g.name}</button>
+            <span className="sub"> {g.kind.replace("-", " ")} · {g.copies.map((c) => nameOf(c.homePackage ?? "", data.items)).join(", ")}{g.wordingDiffers ? " · wording differs" : " · identical"}</span>{" "}
+            <button onClick={() => make(g)}>Make one</button>
+          </li>
+        ))}
+      </ul>
     </>
   );
 }

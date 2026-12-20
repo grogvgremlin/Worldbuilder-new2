@@ -144,7 +144,10 @@ export function readContext(context: Context, items: Item[]): ContextView {
 
 // What a package needs: what it says it needs, and the packages its items name. Being part of a book
 // is only where it shows in the Library: it never loads the book, nor the book's other armies (owner, 22 Nov).
+// A patch package (an FAQ, house rules, a campaign's) needs only what it says, nothing by default: its
+// patches change what's there, and one whose target isn't loaded does nothing (owner, 20 Dec).
 export function needsOf(pkg: Package, items: Item[]): string[] {
+  if (isPatchPackage(pkg)) return [...pkg.needsStated];
   const needs = [...pkg.needsStated];
   for (const k of foundNeeds(pkg, items).keys()) needs.push(k);
   return [...new Set(needs)];
@@ -161,6 +164,11 @@ export function groupFor(pkg: Package, byKey: Map<string, Item>): Group {
   if (pkg.layer === "house") return "house";
   if (pkg.layer === "campaign") return "campaign";
   return "books";
+}
+
+// A package of patches: an FAQ, house rules or a campaign's rules.
+export function isPatchPackage(pkg: Package): boolean {
+  return pkg.layer === "faq" || pkg.layer === "house" || pkg.layer === "campaign";
 }
 
 // --- Changing it --------------------------------------------------------------------------------
@@ -205,7 +213,7 @@ export type FaqFromOption = { book: Package; faq: Package };
 export function faqsFromOption(context: Context, order: PackageInContext[], items: Item[]): FaqFromOption[] {
   if (context.faqOption === "none") return [];
   const byKey = new Map(items.map((i) => [i.key, i]));
-  const chosen = new Set(context.faqs.map((f) => (byKey.get(f.package) as Package | undefined)?.corrects).filter(Boolean));
+  const chosen = new Set(context.faqs.flatMap((f) => (byKey.get(f.package) as Package | undefined)?.corrects ?? []));
   const books: Package[] = [];
   for (const p of order.filter((x) => x.on)) {
     const pkg = byKey.get(p.key);
@@ -231,12 +239,14 @@ export function latestFaq(book: Package, context: Context, items: Item[]): Packa
   return faqs[faqs.length - 1];
 }
 
-// The "rules as of" date for a book: its own, its book's (an army), or the set-up's.
+// The "rules as of" date for a book: its own, its book's (an army), or the set-up's. An FAQ goes by
+// the first book it corrects that has a date of its own.
 export function asOfFor(context: Context, pkg: Package): string | undefined {
   const own = context.rulesAsOfByBook ?? {};
-  const target = pkg.layer === "faq" && pkg.corrects ? pkg.corrects : pkg.key;
+  const targets = pkg.layer === "faq" && pkg.corrects ? pkg.corrects : [pkg.key];
   const parent = (pkg.partOf ?? "") as string;
-  return own[target] ?? own[parent] ?? context.rulesAsOf;
+  const dated = targets.find((t) => own[t] !== undefined);
+  return (dated ? own[dated] : undefined) ?? own[parent] ?? context.rulesAsOf;
 }
 
 // Chooses a book's FAQ by hand: one version (the others of that book taken out), or none ("none" lists
@@ -255,7 +265,7 @@ export function chooseFaq(context: Context, bookKey: string, choice: string, ite
 // The FAQs that correct a package, oldest first by version (numbers compared part by part: 1.2 before 1.10).
 export function faqsFor(packageKey: string, items: Item[]): Package[] {
   return items
-    .filter((i): i is Package => i.kind === "package" && i.layer === "faq" && i.corrects === packageKey)
+    .filter((i): i is Package => i.kind === "package" && i.layer === "faq" && (i.corrects ?? []).includes(packageKey))
     .sort((a, b) => compareVersions(a.version, b.version));
 }
 

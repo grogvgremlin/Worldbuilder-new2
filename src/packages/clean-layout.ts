@@ -73,7 +73,7 @@ export function cleanFolderToSheets(files: Files, known: Item[], problems: Probl
     if (!layer) problems.push({ where, message: `"${book.kind}" isn't a kind of book the app knows (${Object.keys(LAYERS).join(", ")})` });
     const partOf = book.partOf ? titleOf(book.partOf, where) : undefined;
     const title = partOf ?? book.title; // the book its rows' pages are in
-    const sheet: PackageSheets = { folder: book.folder, info: bookInfo(book, layer, partOf, (id) => titleOf(id, where)), tabs: {} };
+    const sheet: PackageSheets = { folder: book.folder, info: bookInfo(book, layer, partOf, (id) => titleOf(id, where), (id) => titles.get(id) ?? id), tabs: {} };
     const add = (tab: TabId, more: Row[]) => (sheet.tabs[tab] = [...(sheet.tabs[tab] ?? []), ...more]);
     add("bibliography", sourceRows(book));
     add("settings", settingRows(book));
@@ -140,7 +140,7 @@ function readBooks(files: Files, problems: Problem[]): Book[] {
   return books.sort((a, b) => a.folder.localeCompare(b.folder));
 }
 
-function bookInfo(book: Book, layer: Package["layer"] | undefined, partOf: string | undefined, titleOf: (id: string) => string): Record<string, unknown> {
+function bookInfo(book: Book, layer: Package["layer"] | undefined, partOf: string | undefined, titleOf: (id: string) => string, titleIfKnown: (id: string) => string): Record<string, unknown> {
   const y = book.info;
   const isApp = book.kind === "app";
   return compactInfo({
@@ -151,7 +151,8 @@ function bookInfo(book: Book, layer: Package["layer"] | undefined, partOf: strin
     "book kind": book.partOf ? undefined : book.kind,
     "part of": partOf,
     needs: [...(book.partOf ? [book.partOf] : []), ...book.needs].map(titleOf),
-    corrects: y["corrects"] === undefined ? undefined : titleOf(String(y["corrects"])),
+    // A book an FAQ corrects may not be on the device: it stays as its id, and has no effect until it is.
+    corrects: y["corrects"] === undefined ? undefined : asList(y["corrects"]).map(titleIfKnown),
     reference: y["reference"] ?? (isApp ? undefined : partOf ?? book.title),
     section: y["section"] ?? (isApp ? "App specific" : undefined),
     version: y["version"] === undefined ? undefined : String(y["version"]),
@@ -346,7 +347,7 @@ function bookYaml(p: PackageSheets, partOf: string | undefined, sets: PackageShe
     tags: tagsOf(own),
     "source notes": own?.["Notes"] || undefined,
     version: i["version"],
-    corrects: typeof i["corrects"] === "string" ? idOf(i["corrects"]) : undefined,
+    corrects: oneOrList(asList(i["corrects"]).map(idOf)),
     reference: i["reference"] === usualReference ? undefined : i["reference"],
     needs: asList(i["needs"]).filter((n) => n !== partOf).map(idOf),
     notes: i["notes"],
@@ -424,6 +425,11 @@ function statsOf(sheets: GameSheets): string[] {
 function asList(value: unknown): string[] {
   if (value === undefined || value === null) return [];
   return Array.isArray(value) ? value.map(String) : [String(value)];
+}
+
+// One value as itself, several as a list, none as nothing ("corrects: tow-rulebook").
+function oneOrList(values: string[]): string | string[] | undefined {
+  return values.length === 0 ? undefined : values.length === 1 ? values[0] : values;
 }
 
 function str(value: unknown): string {

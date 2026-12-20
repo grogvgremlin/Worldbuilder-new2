@@ -515,7 +515,14 @@ function SourceCard({ source, ctx }: { source: Source; ctx: Ctx }) {
       <Field label="By">{source.by}</Field>
       <Field label="Published">{source.published}</Field>
       <Field label="Version">{book?.version}</Field>
-      <Field label="Corrects">{book?.corrects && <ItemLink name={nameOf(book.corrects, ctx.items)} itemKey={book.corrects} ctx={ctx} />}</Field>
+      <Field label="Corrects">
+        {book?.corrects?.map((k, i) => (
+          <span key={k}>
+            {i > 0 && ", "}
+            <ItemLink name={nameOf(k, ctx.items)} itemKey={k} ctx={ctx} />
+          </span>
+        ))}
+      </Field>
       <Field label="Link">{source.link && <a href={source.link}>{source.link}</a>}</Field>
       <Field label="Tags">{source.tags?.join(", ")}</Field>
       <h2>Cited by ({citing.length})</h2>

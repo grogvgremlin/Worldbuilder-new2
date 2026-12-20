@@ -57,7 +57,8 @@ export function importSheets(sheets: GameSheets, known: Item[] = []): ImportResu
   for (const { pkg, info } of packages) {
     const where = `${pkg.key}, package settings`;
     if (typeof info["part of"] === "string") pkg.partOf = findPackage(info["part of"], where);
-    if (typeof info["corrects"] === "string") pkg.corrects = findPackage(info["corrects"], where);
+    // A book an FAQ corrects that isn't loaded is kept as written; the library links it when it comes.
+    if (info["corrects"] !== undefined) pkg.corrects = asList(info["corrects"]).map((n) => byName.get(n) ?? n);
     if (typeof info["set in"] === "string") pkg.setIn = findPackage(info["set in"], where);
     pkg.needsStated = asList(info["needs"]).map((n) => findPackage(n, where));
   }
@@ -299,7 +300,7 @@ export function exportPackage(pkg: Package, byKey: Map<string, Item>): PackageSh
     reference: pkg.reference?.source,
     needs: pkg.needsStated.length ? pkg.needsStated.map((k) => byKey.get(k)?.name ?? k) : undefined,
     section: pkg.section,
-    corrects: pkg.corrects ? byKey.get(pkg.corrects)?.name ?? pkg.corrects : undefined,
+    corrects: pkg.corrects?.length ? pkg.corrects.map((k) => byKey.get(k)?.name ?? k) : undefined,
     version: pkg.version,
     notes: pkg.notes,
   });

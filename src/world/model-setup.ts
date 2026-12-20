@@ -163,7 +163,7 @@ type FindInput = (input: Model["inputs"][number]) => { value: number; rework?: (
 // `since`, `along`, `carried`: how far along a stretch, and the running values, for a value read part way
 // (owner, 13 Dec: changes per time or distance, and what persists). `gave`: where each feeder's value is
 // kept by its own output name too, for a running total to read (owner, 15 Dec: "any output by its own name").
-export type SlotContext = { find: FindInput; t: number; length?: number; wait?: number; adjust?: (model: Model, value: number) => number; flat?: (input: ModelInput, value: number, fixed?: boolean) => number; since?: number; along?: number; carried?: Record<string, number>; gave?: Record<string, number> };
+export type SlotContext = { find: FindInput; t: number; length?: number; wait?: number; adjust?: (model: Model, value: number) => number; flat?: (input: ModelInput, value: number, fixed?: boolean) => number; since?: number; along?: number; carried?: Record<string, number>; gave?: Record<string, number>; answers?: Record<string, number> }; // answers: what it is (what-it-is.ts)
 
 // What a slot's names come to from its set-up: flat values, and each feeder's value (a carried one's as
 // carried, by its instance id; any other's formula worked out now). Names left to be found as before are
@@ -202,7 +202,7 @@ function slotResult(items: Item[], slots: Map<string, ModelSlot>, slot: ModelSlo
     const found = ctx.find(input);
     if (found) values[input.name] = found.rework?.(ctx.since ?? 0, ctx.along ?? 0, ctx.carried ?? {}) ?? found.value;
   }
-  const env = { ...values, ...slotValues(items, slots, slot, state, ctx, depth), t: ctx.t, length: ctx.length ?? 0, wait: ctx.wait ?? 0 };
+  const env = { ...ctx.answers, ...values, ...slotValues(items, slots, slot, state, ctx, depth), t: ctx.t, length: ctx.length ?? 0, wait: ctx.wait ?? 0 };
   const missing = namesIn(read.formula).filter((n) => env[n as keyof typeof env] === undefined);
   if (missing.length) return undefined;
   const v = workOut(read.formula, env);

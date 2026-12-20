@@ -77,7 +77,7 @@ export function planInside(plan: CarriedPlan[], inside: Inside): CarriedPlan[] {
 // you travel through it"): worked out with its own inputs (found as any model's are), the running totals by
 // name, and what the leg's own model gives (speed, its feeders' outputs), so "pace = speed * 0.5" halves it.
 // Read in the leg's own measure; what the slice gives by the leg's output name is then this.
-export function insideTravel(leg: Leg, inside: { model: Model; from: string }, ctx: { find: (input: ModelInput) => InputValue | undefined; measures: Record<string, number>; need: number; plan: CarriedPlan[]; where: string; flags: JourneyFlag[]; index: number }) {
+export function insideTravel(leg: Leg, inside: { model: Model; from: string }, ctx: { find: (input: ModelInput) => InputValue | undefined; measures: Record<string, number>; need: number; plan: CarriedPlan[]; where: string; flags: JourneyFlag[]; index: number; answers?: Record<string, number> }) {
   const { model } = inside;
   const read = readFormula(model.rate);
   if (!read.formula) return void ctx.flags.push({ level: "warn", leg: ctx.index, why: `${ctx.where}: inside ${inside.from}, ${model.name}'s formula can't be read (${read.problem}): the leg's own model used.` });
@@ -87,7 +87,7 @@ export function insideTravel(leg: Leg, inside: { model: Model; from: string }, c
     if (found) own[input.name] = found.value;
   }
   const base = { rate: leg.rate!, outputsAt: leg.outputsAt! };
-  const env = (t: number, carried: CarriedValues, done: number) => ({ ...totalsByName(ctx.plan, carried), ...base.outputsAt(t, carried, done), ...own, t, ...ctx.measures });
+  const env = (t: number, carried: CarriedValues, done: number) => ({ ...ctx.answers, ...totalsByName(ctx.plan, carried), ...base.outputsAt(t, carried, done), ...own, t, ...ctx.measures });
   const known = new Set([...Object.keys(env(leg.start ?? 0, {}, 0)), ...ctx.plan.map((p) => p.name)]);
   const unknown = namesIn(read.formula).filter((n) => !known.has(n));
   if (unknown.length) return void ctx.flags.push({ level: "warn", leg: ctx.index, why: `${ctx.where}: inside ${inside.from}, ${model.name} reads ${unknown.join(", ")}, which isn't found there: the leg's own model used.` });
@@ -96,5 +96,5 @@ export function insideTravel(leg: Leg, inside: { model: Model; from: string }, c
   leg.rate = (t, carried, done = 0) => workOut(formula, env(t, carried, done)) / ctx.need;
   leg.outputsAt = (t, carried, done = 0) => ({ ...base.outputsAt(t, carried, done), ...(gives ? { [gives]: leg.rate!(t, carried, done) * ctx.need } : {}) });
   leg.inside = inside.from;
-  leg.rateText += ` · inside ${inside.from}: ${model.name}, ${readBack(model.rate, own)}`;
+  leg.rateText += ` · inside ${inside.from}: ${model.name}, ${readBack(model.rate, { ...ctx.answers, ...own })}`;
 }

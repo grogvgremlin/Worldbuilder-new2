@@ -55,6 +55,10 @@ export function namesToHand(items: Item[], world: string, model: Model): NameToH
   const amount = amountName(model);
   if (amount && amount !== "length") add({ name: amount, note: "the amount this leg covers (what it's a rate of)", group: "Built in" });
   for (const b of BUILT_IN) add({ name: b.name, note: b.about, group: "Built in" });
+  // What something is (owner, 20 Dec): written "traveller is Dwarf", a name with spaces in quotes.
+  add({ name: "traveller", note: "traveller is Dwarf: what moves is that item, or that template (or one below it)", group: "Built in" });
+  add({ name: "transport", note: "transport is Cart: what carries it on this leg", group: "Built in" });
+  add({ name: "here", note: "here is Town: the place it's at (on the move: the place crossed, else the connector)", group: "Built in" });
   // The world's variables (World → Settings): read without an input.
   for (const v of worldSettings(items, world).variables) add({ name: v.name, note: `${v.value}${v.about ? `: ${v.about}` : ""} (the world's settings)`, group: "World settings" });
   if (model.measure === "carried") {

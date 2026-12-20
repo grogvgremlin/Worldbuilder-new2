@@ -23,6 +23,7 @@ import { carriedFormulas, levelWiring, totalsByName, totalsFor, wiringFor, type 
 import { amountName, HOW_FAST, neededWires, outputOf, variablesRead, variableWords, WAIT, type Wire } from "./journey-models";
 import { levelLiveSetup, slotsIn, type SlotContext } from "./model-setup";
 import { effectiveJourney } from "./event-layers";
+import { hasRanges, withPace, type RangeRule } from "./ranges";
 import { withWorldVariables, worldSettings } from "./world-settings";
 import { linkOf, thingOf, modelOf, rememberedFor } from "./lookups";
 import { BUILT_IN } from "./models";
@@ -58,7 +59,7 @@ export const SOURCE_WORDS: Record<Source, string> = {
 // `rework`: the value again part way along a stretch (time and distance since it began) over the running
 // values so far (owner, 13 Dec: per time or distance, persisting changes); absent: always `value`.
 // `varies`: it changes along the stretch (a change per time or distance), so it's always worked out again.
-export type InputValue = { input: string; value: number; from: Source; field?: string; holder?: string; parts?: string; fixed?: boolean; varies?: boolean; rework?: (since: number, along: number, state: CarriedValues) => number | undefined };
+export type InputValue = { input: string; value: number; from: Source; field?: string; holder?: string; parts?: string; fixed?: boolean; varies?: boolean; range?: [number, number]; rework?: (since: number, along: number, state: CarriedValues) => number | undefined };
 export type JourneyFlag = { level: Level; why: string; leg?: number };
 
 // One section: a stretch of the route, from one place to the next.
@@ -159,13 +160,55 @@ export type JourneyResult = {
   carried: CarriedResult; // the values carried (none when no model reads one)
   endBlock?: Block; // the last place's features closed on arriving, waited for (owner, 20 Dec)
   wires: Wire[]; // which model gives each reader each variable (journey-models.ts)
+  // Where the traveller's values are ranges (owner, 20 Dec): the pace each leg was taken at (0 the low end,
+  // 1 the high end), the rule, and the ends at all fastest and all slowest, to compare.
+  ranges?: { paces: number[]; rule: RangeRule; compare: { fastest?: number; slowest?: number } };
 };
 
 const STEP = DEFAULT_SLICE; // the slice of time a rate is worked out over unless set (a power of two, so whole units fall on it)
 const UNIT_TIME = "unit time";
 const LIMIT = 10000; // units: a section not done by then never ends (a rate of 0)
 
+// Within the traveller's ranges (ranges.ts, owner 20 Dec: "A, but fastest and slowest resolvable for
+// comparison"): worked out at both ends of every range; each leg's fast end is whichever made it shorter
+// (the high end on a tie). As fast as it can: every leg at its fast end. No faster than it needs: leg by
+// leg from the first, each slowed as far as it can be (halving in) while the journey still ends no later.
 export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
+  const eff = effectiveJourney(items, journey);
+  if (!hasRanges(items, eff.what)) return workOutAt(items, journey);
+  const top = workOutAt(items, journey, () => 1);
+  const low = workOutAt(items, journey, () => 0);
+  const took = (r: JourneyResult, n: number) => (r.legs[n]?.end !== undefined && r.legs[n]?.start !== undefined ? r.legs[n].end! - r.legs[n].start! : Infinity);
+  const fastEnd = top.legs.map((_, n) => (took(low, n) < took(top, n) - 1e-9 ? 0 : 1));
+  const fastest = fastEnd.every((p) => p === 1) ? top : workOutAt(items, journey, (n) => fastEnd[n]);
+  const slowest = fastEnd.every((p) => p === 1) ? low : workOutAt(items, journey, (n) => 1 - fastEnd[n]);
+  const compare = { ...(fastest.end !== undefined ? { fastest: fastest.end } : {}), ...(slowest.end !== undefined ? { slowest: slowest.end } : {}) };
+  const rule: RangeRule = eff.rangeRule ?? "fastest";
+  if (rule === "fastest" || fastest.end === undefined) return { ...fastest, ranges: { paces: fastEnd, rule, compare } };
+  // How slow, for each leg: 0 its fast end, 1 its slow end.
+  const slow = fastEnd.map(() => 0);
+  const paceAt = (n: number) => fastEnd[n] + (1 - 2 * fastEnd[n]) * slow[n];
+  const inTime = (r: JourneyResult) => r.end !== undefined && r.end <= fastest.end! + 1e-6;
+  let best = fastest;
+  for (let n = 0; n < slow.length; n++) {
+    slow[n] = 1;
+    const all = workOutAt(items, journey, paceAt);
+    if (inTime(all)) { best = all; continue; }
+    let lo = 0;
+    let hi = 1;
+    for (let k = 0; k < 10; k++) {
+      slow[n] = (lo + hi) / 2;
+      const r = workOutAt(items, journey, paceAt);
+      if (inTime(r)) { lo = slow[n]; best = r; } else hi = slow[n];
+    }
+    slow[n] = lo;
+    if (lo === 0) best = workOutAt(items, journey, paceAt);
+  }
+  return { ...best, ranges: { paces: slow.map((_, n) => paceAt(n)), rule, compare } };
+}
+
+// At a pace for each leg (by section), when the traveller has ranges.
+function workOutAt(items: Item[], journey: Journey, paceFor?: (n: number) => number): JourneyResult {
   // The set-up as its models and package are now (owner, 12 Dec: no resetting every event).
   // Every layer merged (event-layers.ts: its template and package, owner 12 Dec), the set-up as it is now.
   const own = journey;
@@ -220,9 +263,17 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
     const leg = sections.findIndex((s) => s.route === route && !s.crossing);
     flags.push({ level: "warn", leg, why: `${routeName(items, journey.places[route])} to ${routeName(items, journey.places[route + 1])}: its spans have settings of their own: tick Show spans to see them.` });
   });
+  const base = journey;
+  // A leg's pace (and its place's, set off from), as a copy of the journey that keeps what's kept per journey.
+  const keep = (from: Journey, to: Journey) => {
+    const f = leaving.get(from);
+    if (f) leaving.set(to, f);
+  };
+  const paced = (j: Journey, n: number) => (paceFor ? withPace(j, paceFor(n), keep) : j);
   sections.forEach((section, n) => {
+    const journey = paced(base, n);
     // Inside a span with settings of its own: read with them over its leg's (span-sections.ts).
-    const j = section.span ? spanJourney(journey, section.linkKey, section.span) : journey;
+    const j = section.span ? paced(spanJourney(base, section.linkKey, section.span), n) : journey;
     const leg = workOutLeg(items, j, section, n, flags, wiring);
     if (section.span) leg.span = section.span;
     // Setting off again after crossing a place: it was arrived at, and waited at, before the crossing.
@@ -310,6 +361,7 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
     result.legs.push(leg);
     if (!section.crossing && (!section.cutTo || section.stopTo)) result.arrivals.push({ place: leg.to, time: known ? leg.end : undefined });
   });
+  journey = paced(base, sections.length - 1);
   const last = journey.places[journey.places.length - 1];
   // The last place's features too (owner, 20 Dec): a gate that never opens and it isn't reached.
   const gate = known && !passesBy(journey, last) ? blockArriving(items, journey, wiring, last, sections.length, now, carried, flags) : undefined;

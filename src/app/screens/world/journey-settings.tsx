@@ -36,8 +36,13 @@ import { UntilField } from "./until-field";
 
 // Where a value came from, in words: "the transport (Bessie: speed)", "the connector (10 (the connector) + 2 (Rest house))".
 export function sourceWords(v: InputValue, nameOf: (key: string) => string): string {
-  const detail = [v.holder ? nameOf(v.holder) : "", v.field && v.field !== v.input ? v.field : "", madeOf(v), v.fixed ? "fixed" : ""].filter(Boolean).join(": ");
+  const detail = [v.holder ? nameOf(v.holder) : "", v.field && v.field !== v.input ? v.field : "", rangeOf(v), madeOf(v), v.fixed ? "fixed" : ""].filter(Boolean).join(": ");
   return `${SOURCE_WORDS[v.from]}${detail ? ` (${detail})` : ""}`;
+}
+
+// A value read within a range ("range 5–10").
+function rangeOf(v: InputValue): string {
+  return v.range ? `range ${plain(v.range[0])}–${plain(v.range[1])}` : "";
 }
 
 // How a value was made, when more than one thing made it ("4 (the journey) × 0.5 (Mud)").
@@ -48,7 +53,7 @@ function madeOf(v: InputValue): string {
 // Where an input's value came from, with the transport or the one moving as a link to its card.
 export function SourceWords({ nav, v, nameOf }: { nav: Nav; v: InputValue; nameOf: (key: string) => string }) {
   if (!v.holder) return <>{sourceWords(v, nameOf)}</>;
-  const rest = [v.field && v.field !== v.input ? v.field : "", madeOf(v), v.fixed ? "fixed" : ""].filter(Boolean).join(": ");
+  const rest = [v.field && v.field !== v.input ? v.field : "", rangeOf(v), madeOf(v), v.fixed ? "fixed" : ""].filter(Boolean).join(": ");
   return <>{SOURCE_WORDS[v.from]} (<OpenName nav={nav} screen="place" item={{ key: v.holder, name: nameOf(v.holder) }} />{rest ? `: ${rest}` : ""})</>;
 }
 

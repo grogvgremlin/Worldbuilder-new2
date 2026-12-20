@@ -23,6 +23,7 @@ import { actingHere, applyModifiers, atStart, givenKey, howWords, modifierWords,
 import type { CarriedValues } from "./carried";
 import { worldSettings } from "./world-settings";
 import { crossingPlace, isCrossingKey } from "./crossings";
+import { atPace, paceOf, travellerRange, type Range } from "./ranges";
 
 // --- Where each value comes from (§7) -------------------------------------------------------------------
 
@@ -46,6 +47,14 @@ function thingNumber(items: Item[], key: string | undefined, field: string): num
   const thing = holderOf(items, key); // an item, or a generic template read as one (generic-items.ts)
   const v = thing ? valueByName(items, thing, field) : undefined;
   return numberOf(v);
+}
+
+// What's moved: its number, a range read at the journey's pace (ranges.ts, owner 20 Dec).
+function movedFound(items: Item[], journey: Journey, field: string, from: Source): Found | undefined {
+  const range = travellerRange(items, journey.what, field);
+  if (range) return { value: atPace(range, paceOf(journey) ?? 1), from, field, holder: journey.what!, range };
+  const n = thingNumber(items, journey.what, field);
+  return n === undefined ? undefined : { value: n, from, field, holder: journey.what! };
 }
 
 // Field names match whatever their case or spacing ("Length" is length).
@@ -370,7 +379,7 @@ const BASE_WORDS: Record<Source, string> = { stretch: "this leg", network: "the 
 
 // A value found (before modifiers): where from, and whether it was ticked Fixed.
 // `done`: made by the modifiers already (createdBy).
-type Found = { value: number; from: Source; fixed?: boolean; field?: string; holder?: string; parts?: string; done?: boolean };
+type Found = { value: number; from: Source; fixed?: boolean; field?: string; holder?: string; parts?: string; done?: boolean; range?: Range };
 
 // The found value with this place's modifiers applied (none to a Fixed one); with no value found, the
 // modifiers alone (a fix starts one). How it was made goes in `parts`. `rework` works it out again part way
@@ -449,7 +458,7 @@ function baseInputValue(items: Item[], journey: Journey, link: Link, direction: 
     () => givenFound(networkOf(items, journey, link)?.values, input.name, "network"),
     () => givenFound(journey.values, input.name, "trip"),
     () => firstOf("transport", (f) => thingNumber(items, transport, f), transport),
-    () => firstOf("moved", (f) => thingNumber(items, journey.what, f), journey.what),
+    () => fields.reduce<Found | undefined>((got, f) => got ?? movedFound(items, journey, f, "moved"), undefined),
     () => firstOf("connector", (f) => own.find((c) => same(c.name, f))?.number) ?? createdBy(mods, "connector"),
     () => (input.default === undefined || numberOf(input.default) === undefined ? undefined : { value: numberOf(input.default)!, from: input.fromWorld ? "world" : "default" }),
   ];
@@ -610,11 +619,13 @@ function baseNodeInput(items: Item[], journey: Journey, place: string, off: Feat
     const found = givenFound(values, input.name, from);
     if (found) return found;
   }
-  for (const [from, holder] of [["transport", journey.transport], ["moved", journey.what]] as const) {
-    for (const f of fields) {
-      const n = thingNumber(items, holder, f);
-      if (n !== undefined) return { value: n, from, field: f, holder: holder! };
-    }
+  for (const f of fields) {
+    const n = thingNumber(items, journey.transport, f);
+    if (n !== undefined) return { value: n, from: "transport", field: f, holder: journey.transport! };
+  }
+  for (const f of fields) {
+    const found = movedFound(items, journey, f, "moved");
+    if (found) return found;
   }
   const chars = nodeCharacteristics(items, place, off, false);
   for (const f of fields) {

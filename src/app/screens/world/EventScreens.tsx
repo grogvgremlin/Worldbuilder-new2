@@ -34,6 +34,25 @@ import { sameTemplates as sameTemplatesIn, copyToTemplate, ownOverTemplate, diff
 import { templateOf, eventOf, itemName, linkOf } from "../../../world/lookups";
 import { JourneyResults } from "./journey-results";
 import { counted } from "../../words";
+import { Segments } from "./segments";
+import { travellerRanges, type RangeRule } from "../../../world/ranges";
+
+// Where what moves has values written as ranges ("speed 5-10", owner 20 Dec): how it chooses within them.
+function RangeRuleField({ items, journey, editing, set }: { items: Item[]; journey: Journey; editing: boolean; set: (rule: RangeRule | undefined) => void }) {
+  const ranges = travellerRanges(items, journey.what);
+  if (!ranges.length) return null;
+  const rule = journey.rangeRule ?? "fastest";
+  const words: Record<RangeRule, string> = { fastest: "Fastest", needed: "As needed" };
+  return (
+    <>
+      <div className="field">
+        <span className="label">Within its ranges</span>
+        {editing ? <Segments<RangeRule> label="Within its ranges" value={rule} options={[["fastest", words.fastest], ["needed", words.needed]]} onChange={(v) => set(v === "fastest" ? undefined : v)} /> : <span>{words[rule]}</span>}
+      </div>
+      <p className="sub">{ranges.map((r) => `${r.field} ${plain(r.range[0])}–${plain(r.range[1])}`).join(" · ")}: {rule === "needed" ? "no faster than it needs, the slowest that still arrives no later" : "as fast as it can"}.</p>
+    </>
+  );
+}
 
 // --- The lists, under Kinds → Events --------------------------------------------------------------
 
@@ -165,6 +184,7 @@ function JourneyPart({ data, nav, event, journey: own, set: setStored, editing, 
         {differsHere(data.items, own, "what") && editing && <p className="sub">Its own, not the template's. <button className="link" onClick={() => setStored({ what: undefined })}>Revert</button></p>}
         <ItemPickField items={data.items} nav={nav} world={world} label={`${differsHere(data.items, own, "transport") ? "◆ " : ""}Transport`} use="transport" editing={editing} value={j.transport} none="(none named)" set={(transport) => set({ transport })} onNew={newTransport} />
         {differsHere(data.items, own, "transport") && editing && <p className="sub">Its own, not the template's. <button className="link" onClick={() => setStored({ transport: undefined })}>Revert</button></p>}
+        <RangeRuleField items={data.items} journey={j} editing={editing} set={(rangeRule) => set({ rangeRule })} />
         <IconField label="Its dot" title="The journey's dot" look={j.dot} set={(dot) => set({ dot })} editing={editing} fallback="circle" />
         {/* The route's colour on the Diagram and on each stretch below; the dot's colour unless set (owner, 12 Dec). */}
         <div className="field route-colour-field">

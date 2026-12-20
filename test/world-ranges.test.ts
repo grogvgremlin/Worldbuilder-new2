@@ -112,4 +112,23 @@ describe("ranges on the traveller's values", () => {
     expect(r.end).toBeCloseTo(4);
     expect(r.ranges).toBeUndefined();
   });
+
+  it("a range set on the journey (a leg's, the trip's) is read at the pace too", () => {
+    const w = world("10");
+    const r = workOutJourney(w.items, w.journey({ values: [{ input: "base_speed", value: "5-10" }] }));
+    expect(r.ranges?.compare.slowest).toBeCloseTo(8);
+    expect(r.legs[0].inputs.find((v) => v.input === "base_speed")?.range).toEqual([5, 10]);
+    const leg = workOutJourney(w.items, w.journey({ stretches: [{ link: w.links[2], values: [{ input: "base_speed", value: "5 to 10" }] }] }));
+    expect(leg.ranges?.compare.slowest).toBeCloseTo(6.5); // 1 + 0.5 + 25/5
+  });
+
+  it("a range anywhere else is read as its first number, flagged", () => {
+    const w = world("10");
+    const items = w.items.map((i) => (i.key === w.links[0] ? { ...i, fields: [...((i as { fields?: unknown[] }).fields ?? []), { field: "speed", value: "4-8" }] } : i)) as Item[];
+    const bare = { ...w.journey(), what: undefined };
+    const r = workOutJourney(items, bare);
+    expect(r.ranges).toBeUndefined();
+    expect(r.legs[0].inputs.find((v) => v.input === "base_speed")?.value).toBe(4);
+    expect(r.flags.some((f) => f.level === "warn" && f.why.includes(`base_speed "4-8" (the connector) is read as 4: only what moves and the values set on the journey can be ranges.`))).toBe(true);
+  });
 });

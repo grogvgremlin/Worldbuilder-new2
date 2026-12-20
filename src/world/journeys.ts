@@ -23,7 +23,7 @@ import { carriedFormulas, levelWiring, totalsByName, totalsFor, wiringFor, type 
 import { amountName, HOW_FAST, neededWires, outputOf, variablesRead, variableWords, WAIT, type Wire } from "./journey-models";
 import { levelLiveSetup, slotsIn, type SlotContext } from "./model-setup";
 import { effectiveJourney } from "./event-layers";
-import { hasRanges, withPace, type RangeRule } from "./ranges";
+import { hasRanges, journeyHasRanges, withPace, type RangeRule } from "./ranges";
 import { withWorldVariables, worldSettings } from "./world-settings";
 import { linkOf, thingOf, modelOf, rememberedFor } from "./lookups";
 import { BUILT_IN } from "./models";
@@ -59,7 +59,7 @@ export const SOURCE_WORDS: Record<Source, string> = {
 // `rework`: the value again part way along a stretch (time and distance since it began) over the running
 // values so far (owner, 13 Dec: per time or distance, persisting changes); absent: always `value`.
 // `varies`: it changes along the stretch (a change per time or distance), so it's always worked out again.
-export type InputValue = { input: string; value: number; from: Source; field?: string; holder?: string; parts?: string; fixed?: boolean; varies?: boolean; range?: [number, number]; rework?: (since: number, along: number, state: CarriedValues) => number | undefined };
+export type InputValue = { input: string; value: number; from: Source; field?: string; holder?: string; parts?: string; fixed?: boolean; varies?: boolean; range?: [number, number]; notRange?: string; rework?: (since: number, along: number, state: CarriedValues) => number | undefined };
 export type JourneyFlag = { level: Level; why: string; leg?: number };
 
 // One section: a stretch of the route, from one place to the next.
@@ -175,7 +175,7 @@ const LIMIT = 10000; // units: a section not done by then never ends (a rate of 
 // leg from the first, each slowed as far as it can be (halving in) while the journey still ends no later.
 export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
   const eff = effectiveJourney(items, journey);
-  if (!hasRanges(items, eff.what)) return workOutAt(items, journey);
+  if (!hasRanges(items, eff.what) && !journeyHasRanges(eff)) return workOutAt(items, journey);
   const top = workOutAt(items, journey, () => 1);
   const low = workOutAt(items, journey, () => 0);
   const took = (r: JourneyResult, n: number) => (r.legs[n]?.end !== undefined && r.legs[n]?.start !== undefined ? r.legs[n].end! - r.legs[n].start! : Infinity);
@@ -205,6 +205,14 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
     if (lo === 0) best = workOutAt(items, journey, paceAt);
   }
   return { ...best, ranges: { paces: slow.map((_, n) => paceAt(n)), rule, compare } };
+}
+
+// A range written where it isn't read as one (owner, 20 Dec: "flag outside these"), said once.
+function notRangeFlag(items: Item[], v: InputValue, where: string, leg: number, flags: JourneyFlag[]): void {
+  if (!v.notRange) return;
+  const of = v.holder ? `${SOURCE_WORDS[v.from]}, ${thingOf(items, v.holder)?.name ?? v.holder}` : SOURCE_WORDS[v.from];
+  const why = `${where}: ${v.input} "${v.notRange}" (${of}) is read as ${plain(v.value)}: only what moves and the values set on the journey can be ranges.`;
+  if (!flags.some((f) => f.why === why)) flags.push({ level: "warn", leg, why });
 }
 
 // At a pace for each leg (by section), when the traveller has ranges.
@@ -571,6 +579,7 @@ function workOutLeg(items: Item[], journey: Journey, section: Section, i: number
     } else flags.push({ level: "info", leg: i, why: `${where}: no value for ${input.name} (not read by the formula).` });
   }
   for (const v of leg.inputs) if (v.from === "default") flags.push({ level: "info", leg: i, why: `${where}: ${v.input} ${plain(v.value)} assumed (${model.name}'s default).` });
+  for (const v of leg.inputs) notRangeFlag(items, v, where, i, flags);
   const unknown = namesIn(read.formula).filter((name) => !BUILT_IN.some((b) => b.name === name) && name !== of && !model.inputs.some((x) => x.name === name) && !wiring.gives(reader, name));
   if (unknown.length) {
     // Say where it's set up (owner, 12 Dec: "even when a model is selected"): a stretch or network type
@@ -1194,6 +1203,7 @@ function nodeWait(items: Item[], journey: Journey, place: string, first: boolean
   }
   for (const input of model.inputs) {
     const found = nodeInput(items, journey, place, off, input);
+    if (found) notRangeFlag(items, found, routeName(items, place), index, flags);
     if (found) out.inputs.push(found);
     else if (namesIn(read.formula).includes(input.name)) {
       flags.push({ level: "warn", leg: index, why: `${routeName(items, place)}: no value for ${input.name} (give one on the journey, the place or its features; or a default on ${model.name}): no wait taken.` });

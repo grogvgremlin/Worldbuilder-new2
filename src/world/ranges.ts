@@ -68,3 +68,10 @@ export function travellerRanges(items: Item[], key: string | undefined): { field
 export function hasRanges(items: Item[], key: string | undefined): boolean {
   return travellerRanges(items, key).length > 0;
 }
+
+// Whether any value set on the journey is a range (owner, 20 Dec: "B"): the trip's, a network type's, a
+// leg's, a span's, a stop's or an item type's.
+export function journeyHasRanges(journey: Journey): boolean {
+  const lists = [journey.values, ...(journey.networks ?? []).map((n) => n.values), ...(journey.stretches ?? []).map((x) => x.values), ...(journey.spans ?? []).map((x) => x.values), ...(journey.stops ?? []).map((x) => x.values), ...(journey.kinds ?? []).map((x) => x.values)];
+  return lists.some((l) => (l ?? []).some((v) => rangeIn(v.value)));
+}

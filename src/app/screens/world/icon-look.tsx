@@ -4,6 +4,7 @@
 // be done). Again, single pop up"). IconMark draws it; IconField shows it and opens IconPopup.
 import { useState } from "react";
 import type { IconLook } from "../../../items/items";
+import { Popup } from "./popup";
 
 type Shape = NonNullable<IconLook["shape"]>;
 const SHAPES: { shape: Shape; name: string }[] = [
@@ -77,65 +78,62 @@ function IconPopup({ title, look, set, onClose, fallback, inherited }: {
   const patch = (p: Partial<IconLook>) => set(tidy({ ...now, ...p }));
   const shown = { ...inherited, ...now };
   return (
-    <div className="popup-back" onClick={onClose}>
-      <div className="popup icon-popup" onClick={(e) => e.stopPropagation()}>
-        <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
-        <h2>{title}</h2>
-        <div className="icon-popup-preview"><IconPreview look={shown} size={64} fallback={fallback} /></div>
-        {inherited && !look && <p className="sub">From its template: change anything to give it its own.</p>}
+    <Popup onClose={onClose} className="icon-popup">
+      <h2>{title}</h2>
+      <div className="icon-popup-preview"><IconPreview look={shown} size={64} fallback={fallback} /></div>
+      {inherited && !look && <p className="sub">From its template: change anything to give it its own.</p>}
 
-        <div className="sub field-group">Icon</div>
-        {STORED_ICONS.map((g) => (
-          <div key={g.group} className="icon-grid">
-            <span className="sub">{g.group}</span>
-            <div>
-              {g.icons.map((icon) => (
-                <button key={icon} className={shown.symbol === icon ? "on" : ""} aria-label={icon} onClick={() => patch({ symbol: shown.symbol === icon ? undefined : icon })}>{icon}</button>
-              ))}
-            </div>
+      <div className="sub field-group">Icon</div>
+      {STORED_ICONS.map((g) => (
+        <div key={g.group} className="icon-grid">
+          <span className="sub">{g.group}</span>
+          <div>
+            {g.icons.map((icon) => (
+              <button key={icon} className={shown.symbol === icon ? "on" : ""} aria-label={icon} onClick={() => patch({ symbol: shown.symbol === icon ? undefined : icon })}>{icon}</button>
+            ))}
           </div>
-        ))}
-        <div className="field">
-          <span className="label">Or type one</span>
-          <input className="field-box" maxLength={4} value={now.symbol ?? ""} placeholder={inherited?.symbol ?? "a letter or emoji"} aria-label="A symbol" onChange={(e) => patch({ symbol: e.target.value || undefined })} />
         </div>
-        <div className="field">
-          <span className="label">Your own picture</span>
-          <span className="sub">Upload: still to come.</span>
-        </div>
-
-        <div className="sub field-group">Shape</div>
-        <nav className="segments small icon-shapes">
-          {SHAPES.map((s) => (
-            <button key={s.shape} className={(shown.shape ?? fallback ?? "none") === s.shape ? "on" : ""} onClick={() => patch({ shape: s.shape === (fallback ?? "none") ? undefined : s.shape })}>
-              <IconPreview look={{ shape: s.shape, colour: shown.colour, border: shown.border }} size={22} fallback="none" />{s.name}
-            </button>
-          ))}
-        </nav>
-        <label className="colour-row">
-          <span className="sub">Fill</span>
-          <input type="color" value={now.colour ?? inherited?.colour ?? "#f2c200"} onChange={(e) => patch({ colour: e.target.value })} />
-          {now.colour && <button className="link" onClick={() => patch({ colour: undefined })}>Use the default</button>}
-        </label>
-        <label className="colour-row">
-          <span className="sub">Border</span>
-          <input type="color" value={now.border ?? inherited?.border ?? "#2b2623"} onChange={(e) => patch({ border: e.target.value })} />
-          {now.border && <button className="link" onClick={() => patch({ border: undefined })}>Use the default</button>}
-        </label>
-        <div className="field">
-          <span className="label">Border line</span>
-          <select value={now.line ?? ""} onChange={(e) => patch({ line: (e.target.value || undefined) as IconLook["line"] })}>
-            <option value="">Thin (the default)</option>
-            <option value="thick">Thick</option>
-            <option value="none">None</option>
-          </select>
-        </div>
-        <div className="buttons">
-          {look && <button onClick={() => set(undefined)}>{inherited ? "As its template" : "As it was"}</button>}
-          <button onClick={onClose}>Done</button>
-        </div>
+      ))}
+      <div className="field">
+        <span className="label">Or type one</span>
+        <input className="field-box" maxLength={4} value={now.symbol ?? ""} placeholder={inherited?.symbol ?? "a letter or emoji"} aria-label="A symbol" onChange={(e) => patch({ symbol: e.target.value || undefined })} />
       </div>
-    </div>
+      <div className="field">
+        <span className="label">Your own picture</span>
+        <span className="sub">Upload: still to come.</span>
+      </div>
+
+      <div className="sub field-group">Shape</div>
+      <nav className="segments small icon-shapes">
+        {SHAPES.map((s) => (
+          <button key={s.shape} className={(shown.shape ?? fallback ?? "none") === s.shape ? "on" : ""} onClick={() => patch({ shape: s.shape === (fallback ?? "none") ? undefined : s.shape })}>
+            <IconPreview look={{ shape: s.shape, colour: shown.colour, border: shown.border }} size={22} fallback="none" />{s.name}
+          </button>
+        ))}
+      </nav>
+      <label className="colour-row">
+        <span className="sub">Fill</span>
+        <input type="color" value={now.colour ?? inherited?.colour ?? "#f2c200"} onChange={(e) => patch({ colour: e.target.value })} />
+        {now.colour && <button className="link" onClick={() => patch({ colour: undefined })}>Use the default</button>}
+      </label>
+      <label className="colour-row">
+        <span className="sub">Border</span>
+        <input type="color" value={now.border ?? inherited?.border ?? "#2b2623"} onChange={(e) => patch({ border: e.target.value })} />
+        {now.border && <button className="link" onClick={() => patch({ border: undefined })}>Use the default</button>}
+      </label>
+      <div className="field">
+        <span className="label">Border line</span>
+        <select value={now.line ?? ""} onChange={(e) => patch({ line: (e.target.value || undefined) as IconLook["line"] })}>
+          <option value="">Thin (the default)</option>
+          <option value="thick">Thick</option>
+          <option value="none">None</option>
+        </select>
+      </div>
+      <div className="buttons">
+        {look && <button onClick={() => set(undefined)}>{inherited ? "As its template" : "As it was"}</button>}
+        <button onClick={onClose}>Done</button>
+      </div>
+    </Popup>
   );
 }
 

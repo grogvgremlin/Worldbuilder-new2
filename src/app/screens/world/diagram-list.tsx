@@ -22,6 +22,7 @@ import { DOUBLE_TAP_MS } from "./gestures";
 import { BringInButton, PickBar, type IntoChoice } from "./scope-panel";
 import { KindLead } from "./icon-look";
 import { Segments } from "./segments";
+import { Popup } from "./popup";
 
 type Row = { key: string; thing: Thing; note?: string }; // key: what the view calls it (a group view: "group::member")
 
@@ -178,24 +179,21 @@ function NewItemPopup({ data, world, takes, onPick, onClose }: { data: AppData; 
     loose: "In no tree, group or network: any template.",
   };
   return (
-    <div className="popup-back" onClick={onClose}>
-      <div className="popup" onClick={(e) => e.stopPropagation()}>
-        <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
-        <h3>A new item</h3>
-        <Segments value={where} options={(Object.keys(words) as Where[]).map((w) => [w, words[w]] as const)} onChange={setWhere} />
-        <p className="sub">{about[where]}</p>
-        <ul className="list new-item-kinds">
-          {offered.map(({ kind, depth }) => (
-            <li key={kind.key}>
-              <button onClick={() => onPick(kind.key, where === "in")} style={depth ? { paddingLeft: `${12 + depth * 16}px` } : undefined}>
-                <span className="title"><KindLead icon={kind.icon} look={kind.look} />{depth ? "↳ " : ""}{kind.name}</span>
-              </button>
-            </li>
-          ))}
-          {where === "loose" && <li><button onClick={() => onPick(undefined, false)}><span className="title">No item template</span></button></li>}
-        </ul>
-        {offered.length === 0 && <p className="sub">This view takes no template yet.</p>}
-      </div>
-    </div>
+    <Popup onClose={onClose}>
+      <h3>A new item</h3>
+      <Segments value={where} options={(Object.keys(words) as Where[]).map((w) => [w, words[w]] as const)} onChange={setWhere} />
+      <p className="sub">{about[where]}</p>
+      <ul className="list new-item-kinds">
+        {offered.map(({ kind, depth }) => (
+          <li key={kind.key}>
+            <button onClick={() => onPick(kind.key, where === "in")} style={depth ? { paddingLeft: `${12 + depth * 16}px` } : undefined}>
+              <span className="title"><KindLead icon={kind.icon} look={kind.look} />{depth ? "↳ " : ""}{kind.name}</span>
+            </button>
+          </li>
+        ))}
+        {where === "loose" && <li><button onClick={() => onPick(undefined, false)}><span className="title">No item template</span></button></li>}
+      </ul>
+      {offered.length === 0 && <p className="sub">This view takes no template yet.</p>}
+    </Popup>
   );
 }

@@ -20,6 +20,7 @@ import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { whenMade } from "./pending";
 import { storedLinkKind } from "../../../world/lookups";
+import { Popup } from "./popup";
 
 type BringsChoice = "themselves" | "branch" | "trees";
 
@@ -60,48 +61,45 @@ export function GroupPopup({ data, nav, world, selected, tree, apply, onClose }:
   };
 
   return (
-    <div className="popup-back" onClick={onClose}>
-      <div className="popup create-container" onClick={(e) => e.stopPropagation()}>
-        <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
-        <h2>Create Container · {selected.length} selected</h2>
+    <Popup onClose={onClose} className="create-container">
+      <h2>Create Container · {selected.length} selected</h2>
 
-        <h3>Move into, in "{treeName}"</h3>
-        <p className="sub">One container at a time: they leave where they were in this tree.</p>
-        {suggest.containers.map((c) => (
-          <div key={c.key} className="buttons"><button className="primary" onClick={() => run(moveSelectedInto(data.items, world, selected, c.key, treeKey))}>Move the other {others(c.key)} into {c.name}</button></div>
-        ))}
-        <select value="" onChange={(e) => e.target.value && run(moveSelectedInto(data.items, world, selected, e.target.value, treeKey))}>
-          <option value="">Choose a container…</option>
-          {containers.map((t) => <option key={t.key} value={t.key}>{label(t)}</option>)}
-        </select>
+      <h3>Move into, in "{treeName}"</h3>
+      <p className="sub">One container at a time: they leave where they were in this tree.</p>
+      {suggest.containers.map((c) => (
+        <div key={c.key} className="buttons"><button className="primary" onClick={() => run(moveSelectedInto(data.items, world, selected, c.key, treeKey))}>Move the other {others(c.key)} into {c.name}</button></div>
+      ))}
+      <select value="" onChange={(e) => e.target.value && run(moveSelectedInto(data.items, world, selected, e.target.value, treeKey))}>
+        <option value="">Choose a container…</option>
+        {containers.map((t) => <option key={t.key} value={t.key}>{label(t)}</option>)}
+      </select>
 
-        <h3>Group</h3>
-        <p className="sub">Many at once: they stay where they are, and keep their other groups.</p>
-        <GroupKindChoice data={data} world={world} kinds={kindKeys} value={groupKind?.key ?? ""} onChange={setChosenKind} />
-        <div className="field-group sub">What they bring</div>
-        <div className="choices">
-          <label className="choice"><input type="radio" checked={bring === "themselves"} onChange={() => setBring("themselves")} /> As themselves</label>
-          <label className="choice"><input type="radio" checked={bring === "branch"} onChange={() => setBring("branch")} /> As seen in this branch (what each holds in "{treeName}")</label>
-          <label className="choice"><input type="radio" checked={bring === "trees"} onChange={() => setBring("trees")} /> What each holds in these trees:</label>
-          {bring === "trees" && (
-            <div className="chips">
-              {trees.map((k) => <button key={k.key} className={chosenTrees.includes(k.key) ? "on" : ""} onClick={() => setChosenTrees(chosenTrees.includes(k.key) ? chosenTrees.filter((t) => t !== k.key) : [...chosenTrees, k.key])}>{k.name}</button>)}
-            </div>
-          )}
-          {broughtTrees.length > 0 && <p className="sub">It follows later changes: what's added there later comes into the group too.</p>}
-          {refused.length > 0 && <p className="sub warn">⚠ The group won't take {refused.length}: {refused.slice(0, 6).map((t) => t.name).join(", ")}{refused.length > 6 ? " …" : ""}. They're left out.</p>}
-        </div>
-        {suggest.groups.map((g) => (
-          <div key={g.key} className="buttons"><button className="primary" onClick={() => run(groupSelected(data.items, world, selected, g.key, groupKind?.key, scopes))}>Put the other {others(g.key)} in the group {g.name}</button></div>
-        ))}
-        {groups.length > 0 && (
-          <select value="" onChange={(e) => e.target.value && run(groupSelected(data.items, world, selected, e.target.value, groupKind?.key, scopes))}>
-            <option value="">Into a group…</option>
-            {groups.map((g) => <option key={g.key} value={g.key}>{g.name}</option>)}
-          </select>
+      <h3>Group</h3>
+      <p className="sub">Many at once: they stay where they are, and keep their other groups.</p>
+      <GroupKindChoice data={data} world={world} kinds={kindKeys} value={groupKind?.key ?? ""} onChange={setChosenKind} />
+      <div className="field-group sub">What they bring</div>
+      <div className="choices">
+        <label className="choice"><input type="radio" checked={bring === "themselves"} onChange={() => setBring("themselves")} /> As themselves</label>
+        <label className="choice"><input type="radio" checked={bring === "branch"} onChange={() => setBring("branch")} /> As seen in this branch (what each holds in "{treeName}")</label>
+        <label className="choice"><input type="radio" checked={bring === "trees"} onChange={() => setBring("trees")} /> What each holds in these trees:</label>
+        {bring === "trees" && (
+          <div className="chips">
+            {trees.map((k) => <button key={k.key} className={chosenTrees.includes(k.key) ? "on" : ""} onClick={() => setChosenTrees(chosenTrees.includes(k.key) ? chosenTrees.filter((t) => t !== k.key) : [...chosenTrees, k.key])}>{k.name}</button>)}
+          </div>
         )}
-        <div className="buttons"><button onClick={newGroup}>+ New group…</button></div>
+        {broughtTrees.length > 0 && <p className="sub">It follows later changes: what's added there later comes into the group too.</p>}
+        {refused.length > 0 && <p className="sub warn">⚠ The group won't take {refused.length}: {refused.slice(0, 6).map((t) => t.name).join(", ")}{refused.length > 6 ? " …" : ""}. They're left out.</p>}
       </div>
-    </div>
+      {suggest.groups.map((g) => (
+        <div key={g.key} className="buttons"><button className="primary" onClick={() => run(groupSelected(data.items, world, selected, g.key, groupKind?.key, scopes))}>Put the other {others(g.key)} in the group {g.name}</button></div>
+      ))}
+      {groups.length > 0 && (
+        <select value="" onChange={(e) => e.target.value && run(groupSelected(data.items, world, selected, e.target.value, groupKind?.key, scopes))}>
+          <option value="">Into a group…</option>
+          {groups.map((g) => <option key={g.key} value={g.key}>{g.name}</option>)}
+        </select>
+      )}
+      <div className="buttons"><button onClick={newGroup}>+ New group…</button></div>
+    </Popup>
   );
 }

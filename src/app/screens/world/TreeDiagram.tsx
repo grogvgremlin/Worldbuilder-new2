@@ -66,6 +66,7 @@ import { explodeFactor, nearest, outlineId, clip, distance, middle, clamp, FINGE
 import { frameBorder, FrameInfo, GroupLookMenu } from "./group-frame-parts";
 import { counted } from "../../words";
 import { Segments } from "./segments";
+import { Popup } from "./popup";
 
 const SITTERS_SET = "sitters";
 const THUMBS_SET = "sitter-thumbs";
@@ -1711,111 +1712,87 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
         if (!l) return null;
         const there = l.from === itemOf(looseEnd.box) ? l.to : l.from;
         return (
-          <div className="popup-back" onClick={() => setLooseEnd(null)}>
-            <div className="popup" onClick={(e) => e.stopPropagation()} onClickCapture={(e) => (e.target as Element).closest("button") && window.setTimeout(() => setLooseEnd(null))}>
-              <button className="link popup-close" aria-label="Close" onClick={() => setLooseEnd(null)}>✕</button>
-              <h2>{linkTitle(data.items, l)}</h2>
-              <p className="sub">{nameOfKey(there)} isn't in this view, so the connector isn't drawn.</p>
-              <div className="selection-buttons">
-                <button className="primary" onClick={() => nav.open({ name: "link", key: l.key })}>Open the connector</button>
-                <button onClick={() => nav.open({ name: "place", key: there })}>Open {nameOfKey(there)}</button>
-              </div>
+          <Popup onClose={() => setLooseEnd(null)} onClickCapture={(e) => (e.target as Element).closest("button") && window.setTimeout(() => setLooseEnd(null))}>
+            <h2>{linkTitle(data.items, l)}</h2>
+            <p className="sub">{nameOfKey(there)} isn't in this view, so the connector isn't drawn.</p>
+            <div className="selection-buttons">
+              <button className="primary" onClick={() => nav.open({ name: "link", key: l.key })}>Open the connector</button>
+              <button onClick={() => nav.open({ name: "place", key: there })}>Open {nameOfKey(there)}</button>
             </div>
-          </div>
+          </Popup>
         );
       })()}
       {boxMenu && selected.includes(boxMenu) && (
-        <div className="popup-back" onClick={() => setBoxMenu(null)}>
-          <div className="popup box-menu" onClick={(e) => e.stopPropagation()} onClickCapture={(e) => (e.target as Element).closest("button") && window.setTimeout(() => setBoxMenu(null))}>
-            <button className="link popup-close" aria-label="Close" onClick={() => setBoxMenu(null)}>✕</button>
-            <h2>{nameOfKey(boxMenu)}</h2>
-            <div className="selection-buttons">
-              <button className="primary" onClick={() => nav.open({ name: "place", key: itemOf(boxMenu) })}>Open card</button>
-            </div>
-            {selectionButtons()}
+        <Popup onClose={() => setBoxMenu(null)} className="box-menu" onClickCapture={(e) => (e.target as Element).closest("button") && window.setTimeout(() => setBoxMenu(null))}>
+          <h2>{nameOfKey(boxMenu)}</h2>
+          <div className="selection-buttons">
+            <button className="primary" onClick={() => nav.open({ name: "place", key: itemOf(boxMenu) })}>Open card</button>
           </div>
-        </div>
+          {selectionButtons()}
+        </Popup>
       )}
       {renaming && <RenamePopup data={data} thingKey={renaming} apply={(items) => undo.apply(items)} onClose={() => setRenaming(null)} />}
       {outAsk && (
-        <div className="popup-back" onClick={() => setOutAsk(null)}>
-          <div className="popup" onClick={(e) => e.stopPropagation()}>
-            <button className="link popup-close" aria-label="Close" onClick={() => setOutAsk(null)}>✕</button>
-            <h2>Take {outAsk.length === 1 ? nameOfKey(itemOf(outAsk[0])) : `${outAsk.length} items`} out of scope</h2>
-            <p className="sub">{underIn(outAsk)} more {underIn(outAsk) === 1 ? "item sits" : "items sit"} under {outAsk.length === 1 ? "it" : "them"} here.</p>
-            <div className="buttons">
-              <button className="primary" onClick={() => (setOutAsk(null), takeOutOfScope(outAsk, true))}>With everything under {outAsk.length === 1 ? "it" : "them"}</button>
-              <button onClick={() => (setOutAsk(null), takeOutOfScope(outAsk, false))}>Just {outAsk.length === 1 ? "it" : "these"}: what {outAsk.length === 1 ? "it holds" : "they hold"} moves up</button>
-              <button onClick={() => setOutAsk(null)}>Cancel</button>
-            </div>
+        <Popup onClose={() => setOutAsk(null)}>
+          <h2>Take {outAsk.length === 1 ? nameOfKey(itemOf(outAsk[0])) : `${outAsk.length} items`} out of scope</h2>
+          <p className="sub">{underIn(outAsk)} more {underIn(outAsk) === 1 ? "item sits" : "items sit"} under {outAsk.length === 1 ? "it" : "them"} here.</p>
+          <div className="buttons">
+            <button className="primary" onClick={() => (setOutAsk(null), takeOutOfScope(outAsk, true))}>With everything under {outAsk.length === 1 ? "it" : "them"}</button>
+            <button onClick={() => (setOutAsk(null), takeOutOfScope(outAsk, false))}>Just {outAsk.length === 1 ? "it" : "these"}: what {outAsk.length === 1 ? "it holds" : "they hold"} moves up</button>
+            <button onClick={() => setOutAsk(null)}>Cancel</button>
           </div>
-        </div>
+        </Popup>
       )}
       {branchDrop && (
-        <div className="popup-back" onClick={() => setBranchDrop(null)}>
-          <div className="popup" onClick={(e) => e.stopPropagation()}>
-            <button className="link popup-close" aria-label="Close" onClick={() => setBranchDrop(null)}>✕</button>
-            <h2>Into {treeName(treeOfBox(branchDrop.over))}{isRoot(branchDrop.over) ? "" : `, inside ${nameOfKey(itemOf(branchDrop.over))}`}</h2>
-            <p className="sub">{branchCount} more {branchCount === 1 ? "item sits" : "items sit"} under it in its own tree.</p>
-            <div className="buttons">
-              <button className="primary" onClick={() => dropIntoTree(true)}>With its branch</button>
-              <button onClick={() => dropIntoTree(false)}>Just {branchDrop.dragged.length === 1 ? nameOfKey(itemOf(branchDrop.dragged[0])) : `these ${branchDrop.dragged.length}`}</button>
-              <button onClick={() => setBranchDrop(null)}>Cancel</button>
-            </div>
+        <Popup onClose={() => setBranchDrop(null)}>
+          <h2>Into {treeName(treeOfBox(branchDrop.over))}{isRoot(branchDrop.over) ? "" : `, inside ${nameOfKey(itemOf(branchDrop.over))}`}</h2>
+          <p className="sub">{branchCount} more {branchCount === 1 ? "item sits" : "items sit"} under it in its own tree.</p>
+          <div className="buttons">
+            <button className="primary" onClick={() => dropIntoTree(true)}>With its branch</button>
+            <button onClick={() => dropIntoTree(false)}>Just {branchDrop.dragged.length === 1 ? nameOfKey(itemOf(branchDrop.dragged[0])) : `these ${branchDrop.dragged.length}`}</button>
+            <button onClick={() => setBranchDrop(null)}>Cancel</button>
           </div>
-        </div>
+        </Popup>
       )}
       {copyHow && (
-        <div className="popup-back" onClick={() => setCopyHow(null)}>
-          <div className="popup" onClick={(e) => e.stopPropagation()}>
-            <button className="link popup-close" aria-label="Close" onClick={() => setCopyHow(null)}>✕</button>
-            <h2>{copyHow.name}: from {nameOfKey(copyHow.top)} down</h2>
-            <ul className="copy-how">
-              <li><button className="primary" onClick={() => finishCopy("derive")}>Derive it</button> <span className="sub">It follows this tree; changes made in it stay in it.</span></li>
-              <li><button onClick={() => finishCopy("same")}>Copy, the same items</button> <span className="sub">Its own shape from now on; the items are shared with this tree.</span></li>
-              <li><button onClick={() => finishCopy("duplicate")}>Copy, new items</button> <span className="sub">{descendantsOf(data.items, world, copyHow.top, copyHow.tree).length + 1} new items, duplicates of these, with their values; changing one leaves the original.</span></li>
-            </ul>
-          </div>
-        </div>
+        <Popup onClose={() => setCopyHow(null)}>
+          <h2>{copyHow.name}: from {nameOfKey(copyHow.top)} down</h2>
+          <ul className="copy-how">
+            <li><button className="primary" onClick={() => finishCopy("derive")}>Derive it</button> <span className="sub">It follows this tree; changes made in it stay in it.</span></li>
+            <li><button onClick={() => finishCopy("same")}>Copy, the same items</button> <span className="sub">Its own shape from now on; the items are shared with this tree.</span></li>
+            <li><button onClick={() => finishCopy("duplicate")}>Copy, new items</button> <span className="sub">{descendantsOf(data.items, world, copyHow.top, copyHow.tree).length + 1} new items, duplicates of these, with their values; changing one leaves the original.</span></li>
+          </ul>
+        </Popup>
       )}
       {copied && (
-        <div className="popup-back" onClick={() => setCopied(null)}>
-          <div className="popup" onClick={(e) => e.stopPropagation()}>
-            <button className="link popup-close" aria-label="Close" onClick={() => setCopied(null)}>✕</button>
-            <h2>{copied.name} made</h2>
-            <p className="sub">Show it on the Diagram?</p>
-            <div className="buttons">
-              <button className="primary" onClick={() => showCopied(false)}>Switch to it</button>
-              <button onClick={() => showCopied(true)}>Show it alongside</button>
-              <button onClick={() => (setCopied(null), nav.open({ name: "link-kind", key: copied.key }))}>Open its card</button>
-              <button onClick={() => setCopied(null)}>Stay as it is</button>
-            </div>
+        <Popup onClose={() => setCopied(null)}>
+          <h2>{copied.name} made</h2>
+          <p className="sub">Show it on the Diagram?</p>
+          <div className="buttons">
+            <button className="primary" onClick={() => showCopied(false)}>Switch to it</button>
+            <button onClick={() => showCopied(true)}>Show it alongside</button>
+            <button onClick={() => (setCopied(null), nav.open({ name: "link-kind", key: copied.key }))}>Open its card</button>
+            <button onClick={() => setCopied(null)}>Stay as it is</button>
           </div>
-        </div>
+        </Popup>
       )}
       {misfitsShown && (
-        <div className="popup-back" onClick={() => setMisfitsShown(false)}>
-          <div className="popup" onClick={(e) => e.stopPropagation()}>
-            <button className="link popup-close" aria-label="Close" onClick={() => setMisfitsShown(false)}>✕</button>
-            <h2>Flagged</h2>
-            <label className="choice"><input type="checkbox" checked={flagsUp} onChange={() => setFlagsUp(!flagsUp)} /> Mark what holds them, up the tree</label>
-            <MisfitList data={data} nav={nav} misfits={misfits} save={(items) => undo.apply(items)} onShow={showFlag} onZoom={zoomToFlag} />
-          </div>
-        </div>
+        <Popup onClose={() => setMisfitsShown(false)}>
+          <h2>Flagged</h2>
+          <label className="choice"><input type="checkbox" checked={flagsUp} onChange={() => setFlagsUp(!flagsUp)} /> Mark what holds them, up the tree</label>
+          <MisfitList data={data} nav={nav} misfits={misfits} save={(items) => undo.apply(items)} onShow={showFlag} onZoom={zoomToFlag} />
+        </Popup>
       )}
       {deleting && (
-        <div className="popup-back" onClick={() => setDeleting(null)}>
-          <div className="popup" onClick={(e) => e.stopPropagation()}>
-            <button className="link popup-close" aria-label="Close" onClick={() => setDeleting(null)}>✕</button>
-            <h2>Delete {deleting.keys.length + deleting.links.length === 1 ? nameOfKey(deleting.keys[0] ?? "") || "this connector" : `${deleting.keys.length + deleting.links.length} things`}?</h2>
-            <p className="sub">Shift+Delete deletes straight away. Undo brings it back.</p>
-            <div className="buttons">
-              {deleting.keys.length > 0 && !looseView && <button onClick={() => (outOfView(deleting.keys), setDeleting(null))}>{deleting.keys.every((k) => sitterKeys.has(k) && !byKey.has(k)) ? "Hide from view" : "Out of scope"}</button>}
-              <button className="danger" onClick={() => deleteCompletely(deleting.keys, deleting.links)}>Delete completely</button>
-              <button onClick={() => setDeleting(null)}>Cancel</button>
-            </div>
+        <Popup onClose={() => setDeleting(null)}>
+          <h2>Delete {deleting.keys.length + deleting.links.length === 1 ? nameOfKey(deleting.keys[0] ?? "") || "this connector" : `${deleting.keys.length + deleting.links.length} things`}?</h2>
+          <p className="sub">Shift+Delete deletes straight away. Undo brings it back.</p>
+          <div className="buttons">
+            {deleting.keys.length > 0 && !looseView && <button onClick={() => (outOfView(deleting.keys), setDeleting(null))}>{deleting.keys.every((k) => sitterKeys.has(k) && !byKey.has(k)) ? "Hide from view" : "Out of scope"}</button>}
+            <button className="danger" onClick={() => deleteCompletely(deleting.keys, deleting.links)}>Delete completely</button>
+            <button onClick={() => setDeleting(null)}>Cancel</button>
           </div>
-        </div>
+        </Popup>
       )}
       {joining && (
         <JoinPopup

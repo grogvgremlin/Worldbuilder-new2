@@ -9,6 +9,7 @@ import { kindTree } from "../../../world/kinds";
 import { thingOf } from "../../../world/lookups";
 import { changeThing } from "../../../world/world";
 import type { AppData } from "../../app-data";
+import { Popup } from "./popup";
 
 export function RenamePopup({ data, thingKey, apply, onClose }: { data: AppData; thingKey: string; apply: (items: Item[]) => Promise<void> | void; onClose: () => void }) {
   const thing = thingOf(data.items, thingKey);
@@ -29,27 +30,24 @@ export function RenamePopup({ data, thingKey, apply, onClose }: { data: AppData;
     onClose();
   };
   return (
-    <div className="popup-back" onClick={onClose}>
-      <div className="popup rename-popup" onClick={(e) => e.stopPropagation()}>
-        <button className="link popup-close" aria-label="Close" onClick={onClose}>✕</button>
-        <h2>Rename {thing.name}</h2>
-        <input aria-label="Its name" style={{ width: "100%", boxSizing: "border-box" }} autoFocus value={name} onChange={(e) => (setName(e.target.value), setProblem(undefined))} onKeyDown={(e) => e.key === "Enter" && save()} />
-        {templates.length > 1 && (
-          <>
-            <div className="sub">Item template{kinds.length === 1 ? "" : "s"}</div>
-            <div className="chips">
-              {templates.map(({ kind: k, depth }) => (
-                <button key={k.key} className={kinds.includes(k.key) ? "on" : ""} onClick={() => toggle(k.key)}>{depth > 0 ? "↳ " : ""}{k.icon} {k.name}</button>
-              ))}
-            </div>
-          </>
-        )}
-        {problem && <p className="sub warn">{problem}</p>}
-        <div className="buttons">
-          <button className="primary" disabled={!name.trim()} onClick={save}>Save</button>
-          <button onClick={onClose}>Cancel</button>
-        </div>
+    <Popup onClose={onClose} className="rename-popup">
+      <h2>Rename {thing.name}</h2>
+      <input aria-label="Its name" style={{ width: "100%", boxSizing: "border-box" }} autoFocus value={name} onChange={(e) => (setName(e.target.value), setProblem(undefined))} onKeyDown={(e) => e.key === "Enter" && save()} />
+      {templates.length > 1 && (
+        <>
+          <div className="sub">Item template{kinds.length === 1 ? "" : "s"}</div>
+          <div className="chips">
+            {templates.map(({ kind: k, depth }) => (
+              <button key={k.key} className={kinds.includes(k.key) ? "on" : ""} onClick={() => toggle(k.key)}>{depth > 0 ? "↳ " : ""}{k.icon} {k.name}</button>
+            ))}
+          </div>
+        </>
+      )}
+      {problem && <p className="sub warn">{problem}</p>}
+      <div className="buttons">
+        <button className="primary" disabled={!name.trim()} onClick={save}>Save</button>
+        <button onClick={onClose}>Cancel</button>
       </div>
-    </div>
+    </Popup>
   );
 }

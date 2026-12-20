@@ -26,6 +26,10 @@ import { Locked, NavLink, OpenParent, useCardEdit, useDraftCard } from "./card-e
 import { itemName, modelOf } from "../../../world/lookups";
 import { carriedNamesIn } from "../../../world/carried";
 import { counted } from "../../words";
+import { FormulaBox } from "./formula-box";
+import { conditionNamesToHand } from "../../../world/model-lines";
+import { formulaWords } from "../../../world/formula";
+import { openWhenOf } from "../../../world/blocks";
 
 const FORM_WORDS: Record<Feature["form"], string> = { group: "type of feature", feature: "feature", preset: "preset", package: "package" };
 
@@ -265,6 +269,9 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
           inherited={featureInherited(data.items, feature)} />
       )}
 
+      {/* A block (owner, 20 Dec): while closed a traveller coming to it waits; never open, the journey stops. */}
+      {feature.form === "feature" && !isDraft && <OpenWhenFold data={data} feature={feature} editing={editing} change={(openWhen) => change({ openWhen })} />}
+
       {feature.form === "feature" && !isDraft && (
         <CardFold card="feature" id="presets" title={`Presets (${all.filter((p) => p.of === feature.key).length})`}>
           <ul className="list">
@@ -409,6 +416,23 @@ function RulesOut({ feature, all, change, editing }: { feature: Feature; all: Fe
 }
 
 // What a preset or flavour takes from its feature (its own win), for the Models fold.
+// Open when: a condition; blank, always open (or as the feature it's a flavour of).
+function OpenWhenFold({ data, feature, editing, change }: { data: AppData; feature: Feature; editing: boolean; change: (openWhen: string | undefined) => void }) {
+  const above = feature.flavourOf ? openWhenOf(data.items, feature.flavourOf) : undefined;
+  const shown = feature.openWhen?.trim() || above;
+  return (
+    <CardFold card="feature" id="open-when" title={<>Open when{shown ? <span className="sub"> · {formulaWords(shown, {}, { proper: (n) => data.items.some((i) => i.kind === "thing" && i.name.toLowerCase() === n.toLowerCase()) })}</span> : <span className="sub"> · always</span>}</>}>
+      <p className="sub">A traveller coming to it (a place it's on, a connector it's on, where a range of it starts) waits until this holds. If it never can (it reads only what the traveller or the transport is), the journey stops there. Written as in a model: <code>not (transport is Cart)</code>, <code>mod(t, 1) &gt;= 0.25</code> (open from a quarter into each unit), <code>weariness &lt; 5</code>.</p>
+      <Locked editing={editing}>
+        <div className="field">
+          <span className="label">{feature.openWhen ? "◆ " : ""}Open when</span>
+          <FormulaBox className="field-box" value={feature.openWhen ?? ""} placeholder={above ? `${above} (as the feature above)` : "always open"} names={conditionNamesToHand(data.items, feature.world)} onSave={(v) => change(v.trim() || undefined)} />
+        </div>
+      </Locked>
+    </CardFold>
+  );
+}
+
 function featureInherited(items: Item[], feature: Feature) {
   const own = namedModels(feature, "during");
   const from = feature.form === "preset" ? feature.of : feature.flavourOf;

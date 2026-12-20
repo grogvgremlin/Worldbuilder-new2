@@ -28,10 +28,11 @@ import { linkOf, thingOf, modelOf, rememberedFor } from "./lookups";
 import { BUILT_IN } from "./models";
 import { DEFAULT_SLICE, readSlice, type Slicing, slicingFor } from "./slices";
 import { DONE, SPAN_D, SPAN_T, shadowOf } from "./modifiers";
-import { amountOf, spansOn, type Part, characteristicNames, effectsAt, flatWithModifiers, type Effects, inputValue, kindSettingsFor, lengthOf, networkOf, nodeInput, offAtNode, offOnStretch, outputAdjuster, outputWords, stretchOf, transportFor, type ReadAt } from "./journey-inputs";
+import { amountOf, featuresActingAll, type StretchFeature, spansOn, type Part, characteristicNames, effectsAt, flatWithModifiers, type Effects, inputValue, kindSettingsFor, lengthOf, networkOf, nodeInput, offAtNode, offOnStretch, outputAdjuster, outputWords, stretchOf, transportFor, type ReadAt } from "./journey-inputs";
 import { routeName } from "./routes";
 import { insideAt, insideTravel, planInside } from "./feature-models";
 import { answersAt, worldQuestions, type WhereIs } from "./what-it-is";
+import { anyBlocks, openWhenOf } from "./blocks";
 import { cutAtSpans, spanHasSettings, spanJourney, spanSettingOf, spansShown } from "./span-sections";
 
 // --- Working a journey out ---------------------------------------------------------------------------
@@ -92,6 +93,7 @@ export type Leg = {
   // Every name its formula reads at t (its inputs, what feeds it, t and length), for the breakdown.
   envAt?: (t: number, carried: CarriedValues, done?: number, gave?: Record<string, number>) => Record<string, number>;
   inside?: string; // inside a feature with a travel model of its own (owner, 15 Dec): its name
+  block?: Block; // a feature closed where it sets off, waited for (owner, 20 Dec: blocks.ts)
   // What the features here do to the running values (owner, 13 Dec): journey-inputs.ts effectsAt.
   effects?: Effects;
   // What the slice gives at t, by name (owner, 13 Dec: "a running total can read the slice's output - I
@@ -262,6 +264,17 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
       // Leaving: the place's whilst-here changes undone (owner, 15 Dec: "drop the boost after exiting").
       if (known) carried = effectsAt(items, { place: section.from, off: offAtNode(items, journey, section.from) }, wiring.plan, journey).exit(carried);
       result.carried.at.push({ place: section.from, index: n, ...(arrived ? { arrived, left: carried } : {}) });
+    }
+    // A block where it sets off (owner, 20 Dec): it waits there until it's open, or stops for good.
+    if (known && leg.rate !== undefined) {
+      const placeFirst = !crossed && !section.cutFrom && !(n > 0 && passesBy(journey, section.from));
+      const blocked = blocksSettingOff(items, j, wiring, section, sections[n - 1], leg, placeFirst, now + leg.wait, carried, flags, n);
+      if (blocked) {
+        leg.block = blocked.block;
+        leg.wait += blocked.block.until.waited;
+        carried = blocked.carried;
+        if (!blocked.block.until.met) known = false;
+      }
     }
     if (known && leg.rate !== undefined) {
       leg.start = now + leg.wait;
@@ -859,17 +872,20 @@ function untilAt(items: Item[], journey: Journey, place: string): string | undef
   return text?.trim() ? text : undefined;
 }
 
-function waitUntil(items: Item[], journey: Journey, wiring: Wiring, place: string, text: string, from: number, carried: CarriedValues, flags: JourneyFlag[], index: number, waitedBefore = 0): { until: Until; carried: CarriedValues } | undefined {
-  const where = routeName(items, place);
+// `read`: where its names are read, when not the place itself (a block on a connector: the connector, this
+// leg's transport); `never`: what's said when it never holds, else "waited until …, which never came".
+type ReadThere = { where: WhereIs; find: (name: string) => number | undefined; label: string };
+function waitUntil(items: Item[], journey: Journey, wiring: Wiring, place: string, text: string, from: number, carried: CarriedValues, flags: JourneyFlag[], index: number, waitedBefore = 0, there?: ReadThere, never?: (why: string) => string): { until: Until; carried: CarriedValues } | undefined {
+  const where = there?.label ?? routeName(items, place);
   const read = readFormula(text);
   if (!read.formula) {
-    flags.push({ level: "warn", leg: index, why: `${where}: waits until "${text}", which can't be read (${read.problem}): not waited for.` });
+    flags.push({ level: "warn", leg: index, why: `${where}: ${there ? "open when" : "waits until"} "${text}", which can't be read (${read.problem}): not waited for.` });
     return undefined;
   }
   const formula = read.formula;
   const off = offAtNode(items, journey, place);
   const world = worldSettings(items, journeyWorld(items, journey));
-  const answers = answersAt(items, journey, { place, transport: journey.transport }, worldQuestions(items, [text]));
+  const answers = answersAt(items, journey, there?.where ?? { place, transport: journey.transport }, worldQuestions(items, [text]));
   // The place's own values for the other names, found once (they don't change while waiting).
   const fixed: Record<string, number> = { ...answers };
   for (const v of world.variables) {
@@ -880,16 +896,16 @@ function waitUntil(items: Item[], journey: Journey, wiring: Wiring, place: strin
   const missing: string[] = [];
   for (const name of namesIn(formula)) {
     if (totals.has(name) || name === "t" || name === "wait" || name in fixed) continue;
-    const found = nodeInput(items, journey, place, off, { name });
-    if (found) fixed[name] = found.value;
+    const found = there ? there.find(name) : nodeInput(items, journey, place, off, { name })?.value;
+    if (found !== undefined) fixed[name] = found;
     else missing.push(name);
   }
   if (missing.length) {
-    flags.push({ level: "warn", leg: index, why: `${where}: waits until ${text}, but ${missing.join(", ")} ${missing.length > 1 ? "aren't" : "isn't"} found there: not waited for.` });
+    flags.push({ level: "warn", leg: index, why: `${where}: ${there ? "open when" : "waits until"} ${text}, but ${missing.join(", ")} ${missing.length > 1 ? "aren't" : "isn't"} found there: not waited for.` });
     return undefined;
   }
   const holds = (t: number, c: CarriedValues) => workOut(formula, { ...fixed, ...totalsByName(wiring.plan, c), t, wait: waitedBefore + (t - from) }) !== 0;
-  const words = formulaWords(text);
+  const words = formulaWords(text, {}, { proper: properName(items) });
   if (holds(from, carried)) return { until: { text, words, waited: 0, met: true }, carried };
   const change = changeAtNode(items, journey, wiring, place, waitedBefore, flags, index);
   const step = waitStep(items, journey);
@@ -917,8 +933,55 @@ function waitUntil(items: Item[], journey: Journey, wiring: Wiring, place: strin
     [t, now] = [next, after];
   }
   const why = t < from + LIMIT ? "nothing it reads changes while waiting" : `given up after ${plain(LIMIT)}`;
-  flags.push({ level: "break", leg: index, why: `${where}: waited until ${text}, which never came (${why}).` });
+  flags.push({ level: "break", leg: index, why: never ? never(why) : `${where}: waited until ${text}, which never came (${why}).` });
   return { until: { text, words, waited: t - from, met: false }, carried: now };
+}
+
+// --- Blocks (owner, 20 Dec; blocks.ts) ---------------------------------------------------------------------
+// Setting off on a section: the place's features with an Open when (where it sets off from a place), then
+// those it comes to on the connector (all of them on its first section, else those that start here: a
+// range). Waited for as Waits until is (the place's for the place's; the connector, this leg's transport for
+// the connector's). Never open: the journey stops there.
+
+export type Block = { features: string[]; until: Until };
+
+function blocksSettingOff(items: Item[], journey: Journey, wiring: Wiring, section: Section, before: Section | undefined, leg: Leg, placeFirst: boolean, from: number, carried: CarriedValues, flags: JourneyFlag[], index: number): { block: Block; carried: CarriedValues } | undefined {
+  if (!anyBlocks(items)) return undefined;
+  const place = section.from;
+  const closing = (list: StretchFeature[]) => list.map((f) => ({ name: f.name, text: openWhenOf(items, f.key) })).filter((f): f is { name: string; text: string } => !!f.text);
+  const parts: { features: { name: string; text: string }[]; there?: ReadThere }[] = [];
+  if (placeFirst) parts.push({ features: closing(featuresActingAll(items, { place, off: offAtNode(items, journey, place) })) });
+  if (leg.link && leg.direction) {
+    const [link, direction] = [leg.link, leg.direction];
+    const atOf = (s: Section): ReadAt => ({ link, off: offOnStretch(items, journey, link, s.skip), part: partOf(s, direction) });
+    const acting = featuresActingAll(items, atOf(section));
+    const was = before && !before.crossing && !section.crossing && before.route === section.route && before.linkKey === section.linkKey ? featuresActingAll(items, atOf(before)).map((f) => f.id) : [];
+    const transport = transportFor(items, journey, link);
+    const there: ReadThere = {
+      where: { link, crossing: section.crossing, transport },
+      find: (name) => inputValue(items, journey, link, direction, { name }, section.skip, partOf(section, direction))?.value,
+      label: `${routeName(items, leg.from)} to ${routeName(items, leg.to)}`,
+    };
+    parts.push({ features: closing(acting.filter((f) => !was.includes(f.id))), there });
+  }
+  let out: { block: Block; carried: CarriedValues } | undefined;
+  let [t, now] = [from, carried];
+  for (const { features, there } of parts) {
+    if (!features.length) continue;
+    const text = features.length === 1 ? features[0].text : features.map((f) => `(${f.text})`).join(" and ");
+    const names = features.map((f) => f.name);
+    const label = `${names.join(", ")} (${there?.label ?? routeName(items, place)})`;
+    const reads = (who: string) => new RegExp(`\\b${who}\\s+is\\b`).test(text);
+    const advice = reads("transport") ? " Choose another transport for this stretch." : reads("traveller") ? " Closed to this traveller." : "";
+    const never = (why: string) => `${label}: closed, open when ${formulaWords(text, {}, { proper: properName(items) })} (${why}).${advice}`;
+    const waited = waitUntil(items, journey, wiring, place, text, t, now, flags, index, 0, there ?? { where: { place, transport: journey.transport }, find: (name) => nodeInput(items, journey, place, offAtNode(items, journey, place), { name })?.value, label: routeName(items, place) }, never);
+    if (!waited) continue;
+    const total = (out?.block.until.waited ?? 0) + waited.until.waited;
+    out = { block: { features: [...(out?.block.features ?? []), ...names], until: { ...waited.until, waited: total } }, carried: waited.carried };
+    [t, now] = [t + waited.until.waited, waited.carried];
+    if (!waited.until.met) break;
+  }
+  return out && (out.block.until.waited > 0 || !out.block.until.met) ? out : undefined;
 }
 
 // Running totals part way from one set of values to the next.

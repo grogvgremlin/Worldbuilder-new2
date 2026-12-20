@@ -1190,6 +1190,9 @@ export const Feature = z.strictObject({
   // Models used whilst a traveller is inside it (owner, 15 Dec: "putting models on features"): during only.
   // A preset and a flavour read their feature's after their own. feature-models.ts.
   models: NamedModels.optional(),
+  // Open when (owner, 20 Dec: blocks): a formula condition ("not (transport is Cart)", "mod(t, 1) >= 0.25");
+  // while it's false a traveller coming to it waits; if it can never be true, the journey stops there. blocks.ts.
+  openWhen: z.string().optional(),
   about: z.string().optional(),
 });
 export type Feature = z.infer<typeof Feature>;

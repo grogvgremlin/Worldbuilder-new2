@@ -14,6 +14,7 @@ import { linkOf } from "./lookups";
 import { spanOnStretch, spansNear } from "./positions";
 import { routeName } from "./routes";
 import { anyFeatureModels, spanHasModels } from "./feature-models";
+import { anyBlocks, spanHasBlock } from "./blocks";
 import type { Section } from "./journeys";
 
 export type SpanSetting = NonNullable<Journey["spans"]>[number];
@@ -66,11 +67,11 @@ export function spansAlong(items: Item[], link: Link, from: string): { key: stri
 // The sections cut where a span with settings of its own starts and ends.
 // A span whose feature names a model cuts too (owner, 15 Dec: a feature's model is used whilst inside it).
 export function cutAtSpans(items: Item[], journey: Journey, sections: Section[]): Section[] {
-  if (!(journey.spans ?? []).some(spanHasSettings) && !anyFeatureModels(items)) return sections;
+  if (!(journey.spans ?? []).some(spanHasSettings) && !anyFeatureModels(items) && !anyBlocks(items)) return sections;
   const out: Section[] = [];
   for (const section of sections) {
     const link = section.crossing ? undefined : linkOf(items, section.linkKey);
-    const set = link ? spansAlong(items, link, journey.places[section.route]).filter((s) => spanHasSettings(spanSettingOf(journey, link.key, s.key)) || spanHasModels(items, s.key)) : [];
+    const set = link ? spansAlong(items, link, journey.places[section.route]).filter((s) => spanHasSettings(spanSettingOf(journey, link.key, s.key)) || spanHasModels(items, s.key) || spanHasBlock(items, s.key)) : [];
     const cuts = [...new Set(set.flatMap((s) => [s.a, s.b]))].filter((x) => x > section.a + EPS && x < section.b - EPS).sort((x, y) => x - y);
     if (cuts.length === 0) {
       // Wholly inside one span (or none): read with its settings, no cut.

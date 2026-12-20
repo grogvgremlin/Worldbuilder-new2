@@ -68,7 +68,7 @@ export function kindNameFor(items: Item[], thing: Thing, kind: string): string {
 
 // The template names an item goes by, where it was given one (owner, 8 Dec: "on thumbnails and in
 // lists show the 'known as'"): Baroness, for a Noble shown as Baroness. In the order of its templates.
-export function knownAs(items: Item[], thing: Thing): string[] {
+export function knownAs(thing: Thing): string[] {
   return thing.kinds.map((k) => thing.kindNames?.find((n) => n.kind === k)?.name).filter((n): n is string => !!n);
 }
 

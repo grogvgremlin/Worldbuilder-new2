@@ -1655,10 +1655,10 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
                   <g key={b.key} data-node={b.key} transform={`translate(${p.x} ${p.y})`} className={classes.join(" ")} style={network ? lookIn(b.key) : undefined}>
                     <rect width={NODE_W} height={NODE_H} rx={8} />
                     {/* The template name it goes by under its name (owner, 8 Dec: "on thumbnails … show the 'known as'"). */}
-                    {b.thing && !isRoot(b.key) && knownAs(data.items, b.thing).length > 0 ? (
+                    {b.thing && !isRoot(b.key) && knownAs(b.thing).length > 0 ? (
                       <>
                         <text x={10} y={NODE_H / 2 - 1}>{clip(label(b), 17)}</text>
-                        <text className="box-known-as" x={10} y={NODE_H - 5}>{clip(knownAs(data.items, b.thing).join(", "), 22)}</text>
+                        <text className="box-known-as" x={10} y={NODE_H - 5}>{clip(knownAs(b.thing).join(", "), 22)}</text>
                       </>
                     ) : (
                       <text x={10} y={NODE_H / 2 + 5}>{clip(label(b), 17)}</text>

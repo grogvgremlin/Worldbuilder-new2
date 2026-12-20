@@ -73,7 +73,7 @@ export function FormulaBox({ value, onSave, names, placeholder, className, line 
 
 // A formula with a condition in it read back in words under its box (owner, 15 Dec: "Read back in words on
 // the cards"): "pace = 0 if weariness is over 8, else speed".
-export function InWords({ text, line }: { text: string; line?: boolean }) {
+function InWords({ text, line }: { text: string; line?: boolean }) {
   const read = line ? readLine(text) : { formula: text, output: undefined };
   if (!hasConditions(read.formula)) return null;
   return <div className="sub in-words">In words: {read.output ? `${read.output} = ` : ""}{formulaWords(read.formula)}</div>;

@@ -114,10 +114,6 @@ function activations(items: Item[], holder: Holder): Activation[] {
   return [...fromKinds, ...own, ...joins, ...stood];
 }
 
-function links(items: Item[], world: string): Link[] {
-  return linksIn(items, world);
-}
-
 // The links with an item at one end or the other; the links an item stands for (Link.asThing). Each
 // worked out once per list of items (large worlds, 13 Dec: every item read every link).
 function linksAt(items: Item[], world: string, thing: string): Link[] {

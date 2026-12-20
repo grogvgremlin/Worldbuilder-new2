@@ -284,15 +284,6 @@ const COMPARE_WORDS: Record<Comparison, string> = { "<": "is under", ">": "is ov
 const OP_SIGNS = { "+": "+", "-": "−", "*": "×", "/": "÷", "^": "^" };
 // How tightly each part holds (higher holds tighter); a looser part inside a tighter one is bracketed.
 const OP_RANK = { "+": 5, "-": 5, "*": 6, "/": 6, "^": 8 };
-function rank(f: Formula): number {
-  if (f.type === "if") return 0;
-  if (f.type === "logic") return f.op === "or" ? 1 : 2;
-  if (f.type === "not") return 3;
-  if (f.type === "compare") return 4;
-  if (f.type === "operation") return OP_RANK[f.op];
-  if (f.type === "negative") return 7;
-  return 9;
-}
 
 // A formula in words: "0 if weariness is over 8, else speed"; a comparison inside a sum, "(1 if weariness is
 // under 5, else 0)". With `values`, each name is followed by its value ("weariness 9"). Unreadable: as typed.

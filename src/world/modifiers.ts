@@ -211,7 +211,7 @@ export function isRunningKey(key: string): boolean {
 // amount it gave (WHILST + "=" …, for "the amount given"), or the total as if it had never happened
 // (WHILST + "~" …, a shadow total worked out alongside, for "what's left of it"). On leaving, the total
 // takes off the amount, or goes back to the shadow, and the key goes.
-export const WHILST = "whilst@";
+const WHILST = "whilst@";
 export function givenKey(id: string, total: string): string {
   return `${WHILST}=${id}#${total}`;
 }

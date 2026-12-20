@@ -149,7 +149,7 @@ function Grouped({ data, world, rows, picked, onPick, onOpen, onEdit, onNew }: {
                 {/* Its name, and the template name it goes by (owner, 8 Dec: "in lists show the 'known as'"). */}
                 <button className={"area-row scope-row" + (picked.includes(r.key) ? " on" : "")} onClick={() => tap(r)}>
                   {iconOf(data.items, r.thing)} {r.thing.name}
-                  {knownAs(data.items, r.thing).length > 0 && <span className="sub known-as"> · {knownAs(data.items, r.thing).join(", ")}</span>}
+                  {knownAs(r.thing).length > 0 && <span className="sub known-as"> · {knownAs(r.thing).join(", ")}</span>}
                   {r.note ? <span className="sub"> · {r.note}</span> : null}
                 </button>
                 {/* Straight to its card, editing (owner, 8 Dec: "go directly to edit"). */}

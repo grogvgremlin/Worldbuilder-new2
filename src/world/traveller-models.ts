@@ -17,7 +17,7 @@
 // slot for that variable takes the traveller's model, its flat values kept for the names the new model reads.
 
 import type { Item, Journey, Model, ModelSlot, Thing, ThingKind } from "../items/items";
-import { HOW_FAST, WAIT, openModels, variableOf, variableWords } from "./journey-models";
+import { HOW_FAST, WAIT, openModels, variableOf } from "./journey-models";
 import { kindLine } from "./kinds";
 import { modelOf, thingKindOf, thingOf } from "./lookups";
 import { mendSetup, namesTaken, setupModels, slotsIn } from "./model-setup";
@@ -90,7 +90,7 @@ export function eventChooses(items: Item[], own: Journey): Set<string> {
 }
 
 // What the traveller's models do on one event: each used, or not used because the event chooses its own.
-export type TravellerUse = TravellerModel & { used: boolean };
+type TravellerUse = TravellerModel & { used: boolean };
 
 export function travellerUse(items: Item[], own: Journey, what: string | undefined, order: TravellerOrder): TravellerUse[] {
   const chosen = order === "above-event" ? new Set<string>() : eventChooses(items, own);
@@ -119,7 +119,7 @@ export function withTravellerModels(items: Item[], journey: Journey, own: Journe
 
 // A set-up with every slot giving `variable` (how fast: the top) taking `model`; each keeps its id (so an
 // instance shared stays shared) and the names it set that the new model reads.
-export function swapInSetup(items: Item[], top: ModelSlot, variable: string, model: Model): ModelSlot {
+function swapInSetup(items: Item[], top: ModelSlot, variable: string, model: Model): ModelSlot {
   const takes = new Set(namesTaken(model));
   const swap = (s: ModelSlot, isTop: boolean): ModelSlot => {
     const was = modelOf(items, s.model);
@@ -141,6 +141,3 @@ export function swapInSetup(items: Item[], top: ModelSlot, variable: string, mod
   };
   return mend(out);
 }
-
-// How a variable reads on the cards ("Travel", "Wait at places", "weariness").
-export { variableWords };

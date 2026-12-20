@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import type { Item } from "../src/items/items";
 import { newWorld } from "../src/world/world";
 import { addReadyMadeModels, modelsIn, newModel } from "../src/world/models";
-import { nameAt, namesToHand, outputOf, readLine, writeLine } from "../src/world/model-lines";
+import { nameAt, namesToHand, readLine, writeLine } from "../src/world/model-lines";
+import { outputOf } from "../src/world/journey-models";
 
 const W = "mine";
 

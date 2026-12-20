@@ -37,7 +37,7 @@ export function spansShown(journey: Journey, link: string): boolean {
 }
 
 // Where a span is named on the route: an entry by its key; an item sitting as a range, by the item.
-export function spanPlace(items: Item[], key: string): string {
+function spanPlace(items: Item[], key: string): string {
   if (isAlongKey(key)) return key;
   return linkOf(items, key)?.from ?? key;
 }

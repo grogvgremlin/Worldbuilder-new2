@@ -89,7 +89,7 @@ export type Wiring = {
 export function wiringFor(items: Item[], world: string, journey: Journey): Wiring {
   const more = modelsChosenElsewhere(items, journey);
   const wires = journeyWiring(items, world, journey, more);
-  if (journey.setup) return wiringFromSetup(items, journey, journey.setup, wires);
+  if (journey.setup) return wiringFromSetup(items, journey.setup, wires);
   const pool = journeyPool(items, journey);
   const plan: CarriedPlan[] = wiredModels(wires).filter((m) => m.measure === "carried").map((model) => ({ key: model.key, name: model.carries!.trim(), model, formulas: carriedFormulas(model).formulas }));
   const pairs = new Map<string, [string, string][]>(); // reader key → [variable, model key]
@@ -122,7 +122,7 @@ export function wiringFor(items: Item[], world: string, journey: Journey): Wirin
 // With a set-up: how fast is its top model; every carried model in it is carried, once per instance (by
 // slot id); each reader's names come from its slot (flat values, feeders). The wait is the journey's as
 // before (its list).
-function wiringFromSetup(items: Item[], journey: Journey, setup: ModelSlot, wires: Wire[]): Wiring {
+function wiringFromSetup(items: Item[], setup: ModelSlot, wires: Wire[]): Wiring {
   const slots = slotsIn(setup);
   const plan: CarriedPlan[] = [...slots.values()].flatMap((s) => {
     const model = modelOf(items, s.model);

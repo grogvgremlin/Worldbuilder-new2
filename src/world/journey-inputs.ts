@@ -333,7 +333,7 @@ export function featuresActingAll(items: Item[], at: ReadAt): StretchFeature[] {
 
 // The features' modifiers for a value read here, by its names (and the fields read as them), nearest
 // source first.
-export function modifiersFor(items: Item[], at: ReadAt, names: string[]): Modifier[] {
+function modifiersFor(items: Item[], at: ReadAt, names: string[]): Modifier[] {
   const world = "link" in at ? at.link.world : worldOfPlace(items, at.place);
   const fields = fieldsReadAs(items, world, names).map((f) => f.trim().toLowerCase());
   const features = "link" in at ? featuresOnStretch(items, at.link, at.off) : featuresAtNode(items, at.place, at.off);
@@ -376,7 +376,7 @@ type Found = { value: number; from: Source; fixed?: boolean; field?: string; hol
 // modifiers alone (a fix starts one). How it was made goes in `parts`. `rework` works it out again part way
 // along (owner, 13 Dec: "flat or per something else (eg time)"), the modifiers here acting as far as they
 // reach. A change here is only here (owner, 15 Dec): nothing is carried on but running totals.
-export function withModifiers(input: string, found: Found | undefined, mods: Modifier[]): InputValue | undefined {
+function withModifiers(input: string, found: Found | undefined, mods: Modifier[]): InputValue | undefined {
   if (found?.fixed) return { input, ...dropFixed(found), fixed: true };
   const local = mods;
   const base = found?.done ? undefined : found?.value;
@@ -402,7 +402,7 @@ export function spansOn(items: Item[], at: ReadAt): boolean {
 }
 
 // The fields a value is read as, lower case: the keys of its running value.
-export function keysFor(items: Item[], world: string | undefined, names: string[]): string[] {
+function keysFor(items: Item[], world: string | undefined, names: string[]): string[] {
   return fieldsReadAs(items, world, names).map((f) => f.trim().toLowerCase());
 }
 
@@ -509,7 +509,7 @@ function outputModifiers(items: Item[], at: ReadAt, model: Model): Modifier[] {
 
 // Whether a model's output is adjusted: the event's (or its template's or package's) choice, else the
 // model's own tick (owner, 13 Dec: "Models, packages and templates get a tick to apply output modifiers").
-export function appliesModifiers(journey: Journey, model: Model): boolean {
+function appliesModifiers(journey: Journey, model: Model): boolean {
   if (journey.applyModifiers) return journey.applyModifiers === "yes";
   return !!model.applyModifiers;
 }
@@ -668,7 +668,7 @@ function allModifiersAt(items: Item[], at: ReadAt): Modifier[] {
 // How a whilst-here change is undone, as the journey's levels say where it's read (owner, 15 Dec: "run the
 // normal edit cascade down to the connector"): the leg's, else its network type's (a place: its item
 // type's), else the event's (or its template's or package's); undefined: as the model says.
-export function unwindAt(items: Item[], journey: Journey | undefined, at: ReadAt): Unwind | undefined {
+function unwindAt(items: Item[], journey: Journey | undefined, at: ReadAt): Unwind | undefined {
   if (!journey) return undefined;
   if ("link" in at) return stretchOf(journey, at.link)?.unwind ?? networkOf(items, journey, at.link)?.unwind ?? journey.unwind;
   return kindSettingsFor(items, journey, at.place)?.unwind ?? journey.unwind;

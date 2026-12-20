@@ -23,7 +23,7 @@ import { actingHere, applyModifiers, atStart, givenKey, howWords, modifierWords,
 import type { CarriedValues } from "./carried";
 import { worldSettings } from "./world-settings";
 import { crossingPlace, isCrossingKey } from "./crossings";
-import { atPace, paceOf, travellerRange, type Range } from "./ranges";
+import { atPace, paceOf, rangeIn, travellerRange, type Range } from "./ranges";
 
 // --- Where each value comes from (§7) -------------------------------------------------------------------
 
@@ -47,6 +47,17 @@ function thingNumber(items: Item[], key: string | undefined, field: string): num
   const thing = holderOf(items, key); // an item, or a generic template read as one (generic-items.ts)
   const v = thing ? valueByName(items, thing, field) : undefined;
   return numberOf(v);
+}
+
+// A range written where ranges aren't read (the transport, a connector, a place, a model's default):
+// read as its first number, and said (owner, 20 Dec: "flag outside these").
+function plainFound(found: Found | undefined, raw: string | undefined): Found | undefined {
+  return found && rangeIn(raw) ? { ...found, notRange: raw!.trim() } : found;
+}
+
+function thingRaw(items: Item[], key: string | undefined, field: string): string | undefined {
+  const thing = holderOf(items, key);
+  return thing ? valueByName(items, thing, field) : undefined;
 }
 
 // What's moved: its number, a range read at the journey's pace (ranges.ts, owner 20 Dec).
@@ -379,7 +390,7 @@ const BASE_WORDS: Record<Source, string> = { stretch: "this leg", network: "the 
 
 // A value found (before modifiers): where from, and whether it was ticked Fixed.
 // `done`: made by the modifiers already (createdBy).
-type Found = { value: number; from: Source; fixed?: boolean; field?: string; holder?: string; parts?: string; done?: boolean; range?: Range };
+type Found = { value: number; from: Source; fixed?: boolean; field?: string; holder?: string; parts?: string; done?: boolean; range?: Range; notRange?: string };
 
 // The found value with this place's modifiers applied (none to a Fixed one); with no value found, the
 // modifiers alone (a fix starts one). How it was made goes in `parts`. `rework` works it out again part way
@@ -421,8 +432,11 @@ function dropFixed(f: Found): Omit<Found, "fixed" | "done"> {
 }
 
 // A value set by hand at one level, and whether it's Fixed.
-function givenFound(values: JourneyValue[] | undefined, input: string, from: Source): Found | undefined {
+// A range there is the traveller's choice for this trip (owner, 20 Dec: "B"): read at the journey's pace.
+function givenFound(values: JourneyValue[] | undefined, input: string, from: Source, journey?: Journey): Found | undefined {
   const v = (values ?? []).find((x) => x.input === input);
+  const range = journey ? rangeIn(v?.value) : undefined;
+  if (range) return { value: atPace(range, paceOf(journey!) ?? 1), from, range, ...(v?.fixed ? { fixed: true } : {}) };
   const n = numberOf(v?.value);
   return n === undefined ? undefined : { value: n, from, ...(v?.fixed ? { fixed: true } : {}) };
 }
@@ -454,13 +468,13 @@ function baseInputValue(items: Item[], journey: Journey, link: Link, direction: 
     return undefined;
   };
   const levels: (() => Found | undefined)[] = [
-    () => givenFound(stretchOf(journey, link)?.values, input.name, "stretch"),
-    () => givenFound(networkOf(items, journey, link)?.values, input.name, "network"),
-    () => givenFound(journey.values, input.name, "trip"),
-    () => firstOf("transport", (f) => thingNumber(items, transport, f), transport),
+    () => givenFound(stretchOf(journey, link)?.values, input.name, "stretch", journey),
+    () => givenFound(networkOf(items, journey, link)?.values, input.name, "network", journey),
+    () => givenFound(journey.values, input.name, "trip", journey),
+    () => { const f = firstOf("transport", (x) => thingNumber(items, transport, x), transport); return plainFound(f, f && thingRaw(items, transport, f.field!)); },
     () => fields.reduce<Found | undefined>((got, f) => got ?? movedFound(items, journey, f, "moved"), undefined),
-    () => firstOf("connector", (f) => own.find((c) => same(c.name, f))?.number) ?? createdBy(mods, "connector"),
-    () => (input.default === undefined || numberOf(input.default) === undefined ? undefined : { value: numberOf(input.default)!, from: input.fromWorld ? "world" : "default" }),
+    () => { const f = firstOf("connector", (x) => own.find((c) => same(c.name, x))?.number); return f ? plainFound(f, own.find((c) => same(c.name, f.field!))?.value) : createdBy(mods, "connector"); },
+    () => (input.default === undefined || numberOf(input.default) === undefined ? undefined : plainFound({ value: numberOf(input.default)!, from: input.fromWorld ? "world" : "default" }, input.default)),
   ];
   for (const read of levels) {
     const found = read();
@@ -616,12 +630,12 @@ function baseNodeInput(items: Item[], journey: Journey, place: string, off: Feat
   const own = (journey.stops ?? []).find((s) => s.place === place);
   const kind = kindSettingsFor(items, journey, place);
   for (const [from, values] of [["node", own?.values], ["kind", kind?.values], ["trip", journey.values]] as const) {
-    const found = givenFound(values, input.name, from);
+    const found = givenFound(values, input.name, from, journey);
     if (found) return found;
   }
   for (const f of fields) {
     const n = thingNumber(items, journey.transport, f);
-    if (n !== undefined) return { value: n, from: "transport", field: f, holder: journey.transport! };
+    if (n !== undefined) return plainFound({ value: n, from: "transport", field: f, holder: journey.transport! }, thingRaw(items, journey.transport, f));
   }
   for (const f of fields) {
     const found = movedFound(items, journey, f, "moved");
@@ -630,12 +644,12 @@ function baseNodeInput(items: Item[], journey: Journey, place: string, off: Feat
   const chars = nodeCharacteristics(items, place, off, false);
   for (const f of fields) {
     const c = chars.find((x) => same(x.name, f));
-    if (c?.number !== undefined) return { value: c.number, from: "place", field: f };
+    if (c?.number !== undefined) return plainFound({ value: c.number, from: "place", field: f }, c.value);
   }
   const created = createdBy(mods, "place");
   if (created) return created;
   const d = input.default === undefined ? undefined : numberOf(input.default);
-  return d === undefined ? undefined : { value: d, from: input.fromWorld ? "world" : "default" };
+  return d === undefined ? undefined : plainFound({ value: d, from: input.fromWorld ? "world" : "default" }, input.default);
 }
 
 // --- Running totals, and what's only here (owner, 15 Dec: "either it can be read from the input or it's a

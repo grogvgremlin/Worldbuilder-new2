@@ -14,6 +14,7 @@ import { setupFrom, setupModels, setupOfPackage } from "../../../world/model-set
 import { modelsIn } from "../../../world/models";
 import { SetupBox } from "./setup-box";
 import { Locked } from "./card-edit";
+import { sortedByName } from "../../../world/world";
 
 export function LevelModel({ items, nav, world, own, above, aboveWord, set, editing, hint }: {
   items: Item[]; nav: Nav; world: string;
@@ -22,7 +23,7 @@ export function LevelModel({ items, nav, world, own, above, aboveWord, set, edit
   aboveWord: string; // "the journey", "its network type"
   set: (setup: ModelSlot | undefined) => void; editing: boolean; hint?: (name: string) => string | undefined;
 }) {
-  const all = modelsIn(items, world).sort((a, b) => a.name.localeCompare(b.name));
+  const all = sortedByName(modelsIn(items, world));
   const tops = all.filter((m) => isTravelModel(m) || m.measure === "package");
   const feeders = all.filter((m) => m.measure !== "package");
   const shown = own ?? above;

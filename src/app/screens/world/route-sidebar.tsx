@@ -4,12 +4,12 @@
 // Used by TreeDiagram's local mode (EventDiagramScreen).
 import { useState } from "react";
 import type { AppData } from "../../app-data";
-import { thingsIn } from "../../../world/world";
+import { thingOf } from "../../../world/lookups";
 
 export function RouteSidebar({ data, world, places, set, use }: { data: AppData; world: string; places: string[]; set: (places: string[]) => void; use: () => void }) {
   const [dragging, setDragging] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
-  const nameOf = (key: string) => thingsIn(data.items, world).find((t) => t.key === key)?.name ?? key;
+  const nameOf = (key: string) => thingOf(data.items, key, world)?.name ?? key;
   const move = (from: number, to: number) => {
     if (from === to || to < 0 || to >= places.length) return;
     const next = [...places];

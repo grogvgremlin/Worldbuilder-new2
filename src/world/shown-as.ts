@@ -3,14 +3,14 @@
 // Design: none yet: the owner's request of 8 Dec; World → Bulk.
 import type { Item, Thing } from "../items/items";
 import { kindNameFor } from "./kinds";
-import { thingsIn } from "./world";
+import { thingsIn, byName } from "./world";
 import { thingKindOf } from "./lookups";
 
 // The items of a template shown by `name` (the template's own name, or one of its other names).
 export function itemsShownAs(items: Item[], world: string, kind: string, name: string): Thing[] {
   return thingsIn(items, world)
     .filter((t) => t.kinds.includes(kind) && kindNameFor(items, t, kind) === name)
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort(byName);
 }
 
 // These items shown by `name` for that template; its own name takes the other name off.

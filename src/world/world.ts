@@ -23,10 +23,38 @@ export function worldOf(items: Item[], key: string): Sandbox | undefined {
   return s?.world ? s : undefined;
 }
 
-// The world's items, templates, link kinds and links: remembered per list of items (lookups.ts), and
-// frozen, as they're shared: copy one before sorting it.
+// The world's items of one sort (items, templates, links, models, events …): one pass over the items sorts
+// every world's into lists, remembered per list of items (lookups.ts; clean-up, 20 Dec: each list was a
+// pass of its own, and models, events, features and templates weren't remembered). Frozen, as they're
+// shared: copy one before sorting it (`sortedByName`).
+type OfKind<K extends Item["kind"]> = Extract<Item, { kind: K }>;
+const NONE: readonly Item[] = Object.freeze([]);
+export function inWorld<K extends Item["kind"]>(items: Item[], world: string, kind: K): OfKind<K>[] {
+  const lists = rememberedFor(items, "by world and sort", () => {
+    const out = new Map<string, Item[]>();
+    for (const i of items) {
+      if (!isWorldItem(i)) continue;
+      const id = `${(i as { world: string }).world}|${i.kind}`;
+      const list = out.get(id);
+      if (list) list.push(i);
+      else out.set(id, [i]);
+    }
+    for (const list of out.values()) Object.freeze(list);
+    return out;
+  });
+  return (lists.get(`${world}|${kind}`) ?? NONE) as OfKind<K>[];
+}
+
+// By name, A to Z: to sort with, and a sorted copy (a world's lists are frozen).
+export function byName(a: { name: string }, b: { name: string }): number {
+  return a.name.localeCompare(b.name);
+}
+export function sortedByName<T extends { name: string }>(list: readonly T[]): T[] {
+  return [...list].sort(byName);
+}
+
 export function thingsIn(items: Item[], world: string): Thing[] {
-  return rememberedFor(items, `things|${world}`, () => Object.freeze(items.filter((i): i is Thing => i.kind === "thing" && i.world === world)) as Thing[]);
+  return inWorld(items, world, "thing");
 }
 
 // Items whose name, other names, summary or tags contain the text (any case), by name. Find in the
@@ -35,19 +63,19 @@ export function findItems(items: Item[], world: string, text: string): Thing[] {
   const q = text.trim().toLowerCase();
   if (!q) return [];
   const words = (t: Thing) => [t.name, t.summary ?? "", ...(t.otherNames ?? []).map((n) => n.name), ...(t.tags ?? [])];
-  return thingsIn(items, world).filter((t) => words(t).some((w) => w.toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name));
+  return thingsIn(items, world).filter((t) => words(t).some((w) => w.toLowerCase().includes(q))).sort(byName);
 }
 
 export function thingKindsIn(items: Item[], world: string): ThingKind[] {
-  return rememberedFor(items, `thing kinds|${world}`, () => Object.freeze(items.filter((i): i is ThingKind => i.kind === "thing-kind" && i.world === world)) as ThingKind[]);
+  return inWorld(items, world, "thing-kind");
 }
 
 export function linkKindsIn(items: Item[], world: string): LinkKind[] {
-  return rememberedFor(items, `link kinds|${world}`, () => Object.freeze(items.filter((i): i is LinkKind => i.kind === "link-kind" && i.world === world)) as LinkKind[]);
+  return inWorld(items, world, "link-kind");
 }
 
 export function linksIn(items: Item[], world: string): Link[] {
-  return rememberedFor(items, `links|${world}`, () => Object.freeze(items.filter((i): i is Link => i.kind === "link" && i.world === world)) as Link[]);
+  return inWorld(items, world, "link");
 }
 
 // Whether an item is world content (belongs to some world).
@@ -162,7 +190,8 @@ export function newFeature(items: Item[], world: string, name: string, form: Fea
 }
 
 export function featuresIn(items: Item[], world: string, form?: Feature["form"]): Feature[] {
-  return items.filter((i): i is Feature => i.kind === "feature" && i.world === world && (!form || i.form === form));
+  const all = inWorld(items, world, "feature");
+  return form ? all.filter((f) => f.form === form) : all;
 }
 
 // A link kind with what its sort starts with: a tree its (empty) list of items at the top; a link

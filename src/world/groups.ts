@@ -8,7 +8,7 @@
 // is a group of the two.
 
 import type { Item, Link, LinkKind, Thing } from "../items/items";
-import { linksIn, newLink, newThing, thingsIn } from "./world";
+import { linksIn, newLink, newThing, thingsIn, byName } from "./world";
 import { refusal, linkKindsOf } from "./kinds";
 import { descendantsOf, firstTree } from "./places";
 import { containerOf, holdsAs, setContainer } from "./containers";
@@ -43,7 +43,7 @@ export function membersOf(items: Item[], world: string, group: string): Membersh
 // The world's groups: every item that has members, or is set as a group (an empty one, just made).
 export function groupsIn(items: Item[], world: string): Thing[] {
   const keys = new Set(groupLinks(items, world).map((g) => g.link.to));
-  return thingsIn(items, world).filter((t) => keys.has(t.key) || t.container?.type === "group").sort((a, b) => a.name.localeCompare(b.name));
+  return thingsIn(items, world).filter((t) => keys.has(t.key) || t.container?.type === "group").sort(byName);
 }
 
 // A group and nothing else: it has members but sits nowhere in the containment tree, so the tree
@@ -200,7 +200,7 @@ export function broughtOptions(items: Item[], world: string, thing: string, tree
 export function broughtRefused(items: Item[], world: string, keys: string[], trees: string[], linkKind: string): Thing[] {
   const out = new Map<string, Thing>();
   for (const key of keys) for (const tree of trees) for (const d of descendantsOf(items, world, key, tree)) if (refusal(items, world, linkKind, "from", d.key)) out.set(d.key, d);
-  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+  return [...out.values()].sort(byName);
 }
 
 // --- Group kinds (owner, 30 Nov: "what is the point of group kind … I can't seem to allocate one") --

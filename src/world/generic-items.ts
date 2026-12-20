@@ -12,7 +12,7 @@
 
 import type { Item, Thing, ThingKind } from "../items/items";
 import { kindLine } from "./kinds";
-import { thingKindsIn } from "./world";
+import { thingKindsIn, byName } from "./world";
 import { thingOf, thingKindOf } from "./lookups";
 
 // Whether a template is generic: its own tick, else the nearest template above it that says.
@@ -22,7 +22,7 @@ export function isGeneric(items: Item[], kind: ThingKind): boolean {
 
 // The generic templates in a world, by name.
 export function genericTemplates(items: Item[], world: string): ThingKind[] {
-  return thingKindsIn(items, world).filter((k) => isGeneric(items, k)).sort((a, b) => a.name.localeCompare(b.name));
+  return thingKindsIn(items, world).filter((k) => isGeneric(items, k)).sort(byName);
 }
 
 // A generic template read as an item: one of that template with nothing of its own. Not stored.

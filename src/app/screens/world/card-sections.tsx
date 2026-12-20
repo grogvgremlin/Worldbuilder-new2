@@ -12,7 +12,7 @@
 import { crossedAs, sizeOf } from "../../../world/crossings";
 import { useState, type ReactNode } from "react";
 import type { Item, Link, Thing } from "../../../items/items";
-import { linkKindsIn, linksIn, thingsIn } from "../../../world/world";
+import { linkKindsIn, linksIn, thingsIn, byName } from "../../../world/world";
 import { Locked } from "./card-edit";
 import { childrenOf, isInScope, pathOf, removeFromScope, setParent } from "../../../world/places";
 import { containerOf, CONTAINER_WORDS, heldUnder, setContainer, type ContainerType } from "../../../world/containers";
@@ -31,7 +31,7 @@ import { whenMade } from "./pending";
 import { useRemembered } from "./remembered";
 import { AlongIt, hasSitters, PositionLines, SitOnForm } from "./position-parts";
 import { fieldsAlong } from "../../../world/positions";
-import { itemName } from "../../../world/lookups";
+import { itemName, thingOf } from "../../../world/lookups";
 import { Segments } from "./segments";
 
 type Save = (items: Item[]) => Promise<void>;
@@ -284,7 +284,7 @@ function TreeHolds({ data, nav, thing, editing, save, display, tree, onDrop }: P
   const choices = thingsIn(data.items, world)
     .filter((t) => !above.has(t.key) && !children.some((c) => c.key === t.key) && !refusal(data.items, world, tree, "from", t.key))
     .map((t) => ({ key: t.key, name: t.name, note: pathOf(data.items, world, t.key, tree).slice(0, -1).map((p) => p.name).join(" › ") || undefined }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort(byName);
   const moveIn = async (keys: string[]) => {
     const result = moveSelectedInto(data.items, world, keys, thing.key, tree);
     if (result.done) await save(result.items);
@@ -329,7 +329,7 @@ function GroupHolds({ data, nav, thing, editing, save, display, kind }: Part & {
   const choices = thingsIn(data.items, world)
     .filter((t) => t.key !== thing.key && !direct.some((d) => d.thing.key === t.key) && !refusal(data.items, world, kind, "from", t.key))
     .map((t) => ({ key: t.key, name: t.name }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort(byName);
   const add = async (keys: string[], scopes: Map<string, Brings> = new Map()) => {
     const result = groupSelected(data.items, world, keys, thing.key, kind, scopes);
     if (result.done) await save(result.items);
@@ -423,7 +423,7 @@ function LinksHolds({ data, nav, thing, editing, save }: Part) {
   const choices = plainLinks(data.items, world)
     .filter((l) => !l.partOf?.includes(thing.key) && l.asThing !== thing.key && canBePartOf(data.items, world, l.key, thing.key) !== "no")
     .map((l) => ({ key: l.key, name: linkTitle(data.items, l), note: partOfMisfit(data.items, world, l.key, thing.key) ? "⚠ doesn't fit" : undefined }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort(byName);
   const addLinks = async (keys: string[]) => {
     const result = addLinksTo(data.items, keys, thing.key);
     if (result.done) await save(result.items);
@@ -570,7 +570,7 @@ function WhereIn({ data, thing, tree, save, onDone }: { data: AppData; thing: Th
     ...thingsIn(data.items, world)
       .filter((t) => t.key !== thing.key && !below.has(t.key) && !inside(t.key) && !refusal(data.items, world, tree, "to", t.key))
       .map((t) => ({ key: t.key, name: pathOf(data.items, world, t.key, tree).map((p) => p.name).join(" › ") }))
-      .sort((a, b) => a.name.localeCompare(b.name)),
+      .sort(byName),
   ];
   const place = async (key: string) => {
     const result = setParent(data.items, world, thing.key, key === "(top)" ? null : key, tree);
@@ -620,7 +620,7 @@ function InGroups({ data, nav, thing, editing, save, display }: Part & { display
       {editing && !group && choices.length > 0 && <PickOne choices={choices} onPick={(k) => (options.length ? setGroup(k) : join(k))} empty="Add to a group…" />}
       {editing && group && (
         <div className="scope-choice">
-          <span className="sub">Into {thingsIn(data.items, world).find((t) => t.key === group)?.name}, it brings:</span>
+          <span className="sub">Into {thingOf(data.items, group, world)?.name}, it brings:</span>
           <span className="chips">
             <button onClick={() => join(group)}>itself alone</button>
             {options.map((o) => <button key={o.label} onClick={() => join(group, o.scope)}>{o.label}</button>)}
@@ -678,7 +678,7 @@ export function NetworksSection({ data, nav, thing, editing, save }: Part) {
     .filter((t) => t.key !== thing.key && !rows.some((r) => r.link.linkKind === chosen.key && r.other === t.key))
     .filter((t) => offersFor(data.items, world, [[thing.key, t.key]], true).some((o) => o.kind.key === chosen.key && o.canPick))
     .map((t) => ({ key: t.key, name: t.name }))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort(byName);
   const connect = async (keys: string[]) => {
     const result = joinPairs(data.items, world, keys.map((k) => [thing.key, k] as [string, string]), type);
     if (result.links.length) await save(result.items);

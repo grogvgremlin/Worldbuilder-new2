@@ -34,24 +34,26 @@ function byKey(items: Item[]): Map<string, Item[]> {
   });
 }
 
-// The first item with this key, of this sort.
-function keyed<T extends Item>(items: Item[], key: string | undefined, kind: Item["kind"]): T | undefined {
-  return key ? (byKey(items).get(key)?.find((i) => i.kind === kind) as T | undefined) : undefined;
+// The first item with this key, of this sort; with `world`, only if it's in that world (clean-up, 20 Dec:
+// "the world's list, find by key" was written out by hand in many places).
+function keyed<T extends Item>(items: Item[], key: string | undefined, kind: Item["kind"], world?: string): T | undefined {
+  const found = key ? (byKey(items).get(key)?.find((i) => i.kind === kind) as T | undefined) : undefined;
+  return world === undefined || (found as { world?: string } | undefined)?.world === world ? found : undefined;
 }
 
 // A world item (a place, a person, a road).
-export function thingOf(items: Item[], key: string | undefined): Thing | undefined {
-  return keyed<Thing>(items, key, "thing");
+export function thingOf(items: Item[], key: string | undefined, world?: string): Thing | undefined {
+  return keyed<Thing>(items, key, "thing", world);
 }
 
 // An item template.
-export function thingKindOf(items: Item[], key: string | undefined): ThingKind | undefined {
-  return keyed<ThingKind>(items, key, "thing-kind");
+export function thingKindOf(items: Item[], key: string | undefined, world?: string): ThingKind | undefined {
+  return keyed<ThingKind>(items, key, "thing-kind", world);
 }
 
 // A link: a connector, or a link in a tree or group.
-export function linkOf(items: Item[], key: string | undefined): Link | undefined {
-  return keyed<Link>(items, key, "link");
+export function linkOf(items: Item[], key: string | undefined, world?: string): Link | undefined {
+  return keyed<Link>(items, key, "link", world);
 }
 
 // A model, or a model package.
@@ -70,8 +72,8 @@ export function eventOf(items: Item[], key: string | undefined): WorldEvent | un
 }
 
 // A link kind (a tree, a group kind, a network type) as stored; `linkKindOf` (links.ts) reads its parents'.
-export function storedLinkKind(items: Item[], key: string | undefined): LinkKind | undefined {
-  return keyed<LinkKind>(items, key, "link-kind");
+export function storedLinkKind(items: Item[], key: string | undefined, world?: string): LinkKind | undefined {
+  return keyed<LinkKind>(items, key, "link-kind", world);
 }
 
 // A feature as stored; `featureOf` (feature-flavours.ts) reads its parents'.

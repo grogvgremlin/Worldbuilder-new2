@@ -19,7 +19,7 @@ import { EventList } from "./EventScreens";
 import { ModelList } from "./model-screen";
 import { TemplateList } from "./event-template-screen";
 import { templatesIn } from "../../../world/event-layers";
-import { featuresIn, linkKindsIn, linksIn, newLinkKind, newThingKind, removeThingKind, thingKindsIn, thingsIn, worldOf } from "../../../world/world";
+import { featuresIn, linkKindsIn, linksIn, newLinkKind, newThingKind, removeThingKind, thingKindsIn, thingsIn, worldOf, byName } from "../../../world/world";
 import { SwipeRow } from "../../swipe";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
@@ -208,7 +208,6 @@ function ListOrBoard({ id, list, board, newButton, boardName = "Board (groups)",
   );
 }
 
-const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
 // Kinds of item in their flavour tree: a kind with flavours has a twisty to fold them (owner, 28 Nov:
 // "the flavours … need to be collapsible").

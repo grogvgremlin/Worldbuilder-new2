@@ -15,16 +15,17 @@ import { GroupKindChoice } from "./brings-popup";
 import { groupKindFor, groupSelected, moveSelectedInto, suggestions, type BulkResult } from "../../../world/bulk";
 import { firstTree, pathOf } from "../../../world/places";
 import { refusal, linkKindsOf } from "../../../world/kinds";
-import { linkKindsIn, thingsIn } from "../../../world/world";
+import { thingsIn, byName } from "../../../world/world";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { whenMade } from "./pending";
+import { storedLinkKind } from "../../../world/lookups";
 
 type BringsChoice = "themselves" | "branch" | "trees";
 
 export function GroupPopup({ data, nav, world, selected, tree, apply, onClose }: { data: AppData; nav: Nav; world: string; selected: string[]; tree?: string; apply: (items: Item[]) => Promise<void>; onClose: () => void }) {
   const treeKey = tree ?? firstTree(data.items, world);
-  const treeName = linkKindsIn(data.items, world).find((k) => k.key === treeKey)?.name ?? "the tree";
+  const treeName = storedLinkKind(data.items, treeKey, world)?.name ?? "the tree";
   const trees = linkKindsOf(data.items, world, "one parent");
   const [bring, setBring] = useState<BringsChoice>("themselves");
   const [chosenTrees, setChosenTrees] = useState<string[]>(treeKey ? [treeKey] : []);
@@ -33,7 +34,7 @@ export function GroupPopup({ data, nav, world, selected, tree, apply, onClose }:
   const groups = groupsIn(data.items, world).filter((g) => !selected.includes(g.key));
   const containers = thingsIn(data.items, world)
     .filter((t) => !selected.includes(t.key) && (!treeKey || !refusal(data.items, world, treeKey, "to", t.key)))
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort(byName);
   const label = (t: Thing) => pathOf(data.items, world, t.key, treeKey).map((p) => p.name).join(" › ");
   // What each brings into a group, the same for all selected.
   const broughtTrees = bring === "themselves" ? [] : bring === "branch" ? (treeKey ? [treeKey] : []) : chosenTrees;

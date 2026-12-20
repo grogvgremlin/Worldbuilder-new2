@@ -8,7 +8,7 @@ import { useState } from "react";
 import type { Item, Link, Thing } from "../../../items/items";
 import { changeEnd, fieldsOfLink, linkValue, removeLinkField, setLinkValue, type LinkDirection, changeLink, changeLinkKind, copyLink, linkKindOf, linkKindStyle, linkStyle, removeLink, swapEnds } from "../../../world/links";
 import { isStrict, misfit, linkKindLine, linkKindsOf } from "../../../world/kinds";
-import { thingKindsIn, thingsIn } from "../../../world/world";
+import { thingKindsIn, thingsIn, byName } from "../../../world/world";
 import { usualJoin } from "../../../world/features";
 import { addPartOf, asThingKinds, canBePartOf, holderKindsFor, linkTitle, makeLinkAThing, partOfMisfit, removePartOf, splitLink, unlinkThing } from "../../../world/links";
 import type { AppData } from "../../app-data";
@@ -36,7 +36,7 @@ export function LinkScreen({ data, nav, linkKey }: { data: AppData; nav: Nav; li
   const kind = linkKindOf(data.items, link.linkKind);
   const save = async (items: Item[]) => (await data.setItems(items), setChanged((n) => n + 1));
   const attempt = (result: { items: Item[]; problem?: string }) => (result.problem ? alert(result.problem) : save(result.items));
-  const things = [...thingsIn(data.items, world)].sort((a, b) => a.name.localeCompare(b.name));
+  const things = [...thingsIn(data.items, world)].sort(byName);
   const name = (key: string) => things.find((t) => t.key === key)?.name ?? key;
   const why = misfit(data.items, world, link.linkKind, "from", link.from) ?? misfit(data.items, world, link.linkKind, "to", link.to);
   const style = linkStyle(data.items, world, link);

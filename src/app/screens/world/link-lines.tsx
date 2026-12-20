@@ -12,7 +12,7 @@ import type { Item, Link, Thing } from "../../../items/items";
 import { addLinksTo, containersFitting, containLinksIn, holdsAll, linkKindStyle, linkStyle, linkTitle, removeLink, swapEnds, type LinkStyle } from "../../../world/links";
 import type { Nav } from "../../App";
 import { whenMade } from "./pending";
-import { linksIn, thingKindsIn, thingsIn } from "../../../world/world";
+import { linksIn, thingKindsIn, thingsIn, byName } from "../../../world/world";
 import { useState } from "react";
 import type { OverlayRow, OverlaySet } from "./overlays";
 import type { AppData } from "../../app-data";
@@ -378,7 +378,7 @@ type ContainerBand = { container: Thing; colour: string; links: BandPiece[] };
 export function linkContainersIn(items: Item[], world: string): Thing[] {
   return rememberedFor(items, `link containers|${world}`, () => {
     const wholes = new Set(linksIn(items, world).filter((l) => !!l.partOf).flatMap((l) => l.partOf!));
-    return Object.freeze(thingsIn(items, world).filter((t) => wholes.has(t.key)).sort((a, b) => a.name.localeCompare(b.name))) as Thing[];
+    return Object.freeze(thingsIn(items, world).filter((t) => wholes.has(t.key)).sort(byName)) as Thing[];
   });
 }
 

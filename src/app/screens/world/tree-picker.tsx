@@ -9,6 +9,7 @@ import { useState } from "react";
 import { useRemembered } from "./remembered";
 import { linkKindsOf, linkKindTree, tickWithFlavours } from "../../../world/kinds";
 import { linkOf } from "../../../world/lookups";
+import { byName } from "../../../world/world";
 
 // The tree a world's screens follow: the one chosen last (remembered), else the main tree. The
 // Diagram can also show a network (a connection link kind: owner, 27 Nov); elsewhere a network
@@ -80,7 +81,7 @@ export function drawnView(view: DiagramView): DrawnView {
 
 // The events with a route, by name.
 function journeysIn(items: Item[], world: string): WorldEvent[] {
-  return items.filter((i): i is WorldEvent => i.kind === "event" && i.world === world && (i.journey?.places.length ?? 0) > 1).sort((a, b) => a.name.localeCompare(b.name));
+  return items.filter((i): i is WorldEvent => i.kind === "event" && i.world === world && (i.journey?.places.length ?? 0) > 1).sort(byName);
 }
 
 // The network types the events' routes go along (each connector's type); none: every network type.

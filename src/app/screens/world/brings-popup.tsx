@@ -8,9 +8,9 @@
 import { useState } from "react";
 import type { Item } from "../../../items/items";
 import { broughtOptions, broughtRefused, type Brings } from "../../../world/groups";
-import { thingsIn } from "../../../world/world";
 import type { AppData } from "../../app-data";
 import { linkKindsOf } from "../../../world/kinds";
+import { thingOf } from "../../../world/lookups";
 
 // Whether any of them has something to bring beyond itself.
 export function needsBringsChoice(items: Item[], world: string, keys: string[]): boolean {
@@ -27,7 +27,7 @@ export function BringsPopup({ data, world, keys, group, kinds, onAdd, onClose }:
   const trees = linkKindsOf(data.items, world, "one parent").map((k) => ({ key: k.key, name: k.name }));
   const asking = keys.filter((k) => broughtOptions(data.items, world, k, trees).length > 0);
   const [choices, setChoices] = useState<Record<string, Choice>>({});
-  const name = (key: string) => thingsIn(data.items, world).find((t) => t.key === key)?.name ?? key;
+  const name = (key: string) => thingOf(data.items, key, world)?.name ?? key;
   const choiceOf = (key: string): Choice => choices[key] ?? { alone: true };
   const set = (key: string, c: Choice) => setChoices({ ...choices, [key]: c });
   const toggleTree = (key: string, tree: string) => {

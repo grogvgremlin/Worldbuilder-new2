@@ -7,7 +7,7 @@
 // Every function here takes the tree to follow as its last argument; left out, the main tree.
 
 import type { Item, Link, LinkKind, Thing } from "../items/items";
-import { linksIn, newLink, thingsIn } from "./world";
+import { linksIn, newLink, sortedByName, thingsIn } from "./world";
 import { rememberedFor, storedLinkKind } from "./lookups";
 import { fitsTree, refusal, linkKindsOf } from "./kinds";
 import { holdsAs } from "./containers";
@@ -120,7 +120,7 @@ export function childrenOf(items: Item[], world: string, thing: string, tree?: s
     for (const [parent, children] of keys) for (const c of children) parentsOf.set(c, (parentsOf.get(c) ?? new Set()).add(parent));
     const out = new Map<string, Thing[]>();
     for (const t of thingsIn(items, world)) for (const parent of parentsOf.get(t.key) ?? []) out.set(parent, [...(out.get(parent) ?? []), t]);
-    return new Map([...out].map(([parent, children]) => [parent, Object.freeze(byName(children)) as Thing[]]));
+    return new Map([...out].map(([parent, children]) => [parent, Object.freeze(sortedByName(children)) as Thing[]]));
   });
   return all.get(thing) ?? [];
 }
@@ -186,7 +186,7 @@ export function topPlaces(items: Item[], world: string, tree?: string): Thing[] 
   const hasParent = new Set(links.map((l) => l.from));
   const holds = new Set(links.map((l) => l.to));
   const top = new Set(scopeList(items, kind));
-  return byName(thingsIn(items, world).filter((t) => !hasParent.has(t.key) && (holds.has(t.key) || (top.has(t.key) && fitsTree(items, world, kind, t.key)))));
+  return sortedByName(thingsIn(items, world).filter((t) => !hasParent.has(t.key) && (holds.has(t.key) || (top.has(t.key) && fitsTree(items, world, kind, t.key)))));
 }
 
 // Brings an item into a tree's scope at the top (or keeps it there).
@@ -315,17 +315,13 @@ export function setParentWithBranch(items: Item[], world: string, thing: string,
   return { items: out, left };
 }
 
-function byName(things: Thing[]): Thing[] {
-  return [...things].sort((a, b) => a.name.localeCompare(b.name));
-}
-
 // Loose (owner, 30 Nov: "not attached to a scope"): in no tree (neither linked in nor brought in at its
 // top), no group, and no network (no connector at either end), and not holding links (a road).
 export function looseItems(items: Item[], world: string): Thing[] {
   const links = linksIn(items, world);
   const attached = new Set(links.flatMap((l) => [l.from, l.to, ...(l.partOf ?? []), ...(l.asThing ? [l.asThing] : [])]));
   for (const k of linkKindsOf(items, world, "one parent")) for (const key of k.inScope ?? []) attached.add(key);
-  return byName(thingsIn(items, world).filter((t) => !attached.has(t.key)));
+  return sortedByName(thingsIn(items, world).filter((t) => !attached.has(t.key)));
 }
 
 // --- Derived trees: what differs from the base, and putting it back (owner, 2 Dec) -----------------

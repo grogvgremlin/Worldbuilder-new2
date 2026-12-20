@@ -32,7 +32,7 @@ import { CardFold, useCardFolds } from "./card-fold";
 import { FeaturesSection } from "./features-viewer";
 import { rememberBeforeMade, useCardEdit } from "./card-edit";
 import { IconField, joinLook, splitLook } from "./icon-look";
-import { thingOf, itemName, thingKindOf } from "../../../world/lookups";
+import { thingOf, itemName, thingKindOf, storedLinkKind } from "../../../world/lookups";
 
 // A new item (owner, 30 Nov: "one step, not two"): this same card, open for editing, held here and saved
 // only once it has a name. What was waiting on it (put inside a box, connected, added to a group) runs
@@ -72,7 +72,7 @@ export function PlaceScreen({ data, nav, thingKey, startEditing, made }: { data:
   const viewedPath = viewed ? pathOf(data.items, world, thing.key, viewed).slice(0, -1) : [];
   const trailTree = viewedPath.length > 0 ? viewed : main;
   const path = trailTree ? pathOf(data.items, world, thing.key, trailTree).slice(0, -1) : [];
-  const trailLabel = trailTree && trailTree !== main ? linkKindsIn(data.items, world).find((k) => k.key === trailTree)?.name : undefined;
+  const trailLabel = trailTree && trailTree !== main ? storedLinkKind(data.items, trailTree, world)?.name : undefined;
 
   return (
     <article className="card place" key={folds.epoch}>

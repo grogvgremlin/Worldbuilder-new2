@@ -22,6 +22,7 @@ import { slotGives, slotsIn, slotValues, type SlotContext } from "./model-setup"
 import { namesIn, readFormula, type Formula } from "./formula";
 import { boundModel, HOW_FAST, JOURNEY, journeyPool, journeyWiring, variablesRead, WAIT, wiredModels, type Wire } from "./journey-models";
 import { modelOf } from "./lookups";
+import { modelsIn } from "./models";
 
 type CarriedFormulas = { start?: Formula; rate?: Formula; waiting?: Formula; arriving?: Formula };
 // key: the model's (or its slot's); state is kept by it. `inside`: a feature's model used in its place there
@@ -30,7 +31,7 @@ export type CarriedPlan = { key: string; name: string; model: Model; formulas: C
 export type CarriedValues = Record<string, number>; // by carried model key
 
 function carriedModelsIn(items: Item[], world: string): Model[] {
-  return items.filter((i): i is Model => i.kind === "model" && i.world === world && i.measure === "carried" && !!i.carries?.trim());
+  return modelsIn(items, world).filter((m) => m.measure === "carried" && !!m.carries?.trim());
 }
 
 // The names carried in a world (for checking formulas), each once.

@@ -9,14 +9,14 @@
 // Build log "11 Dec 2026: World — field lists and packages; template values in line; preset rows".
 
 import type { FieldPackage, Item, KindField } from "../items/items";
-import { newKey } from "./world";
+import { inWorld, newKey, sortedByName } from "./world";
 
 // A field as it can be defined anywhere (a network type's field can also run each way, or measure).
 type FieldDef = KindField & { byDirection?: boolean; measures?: boolean };
 export type KnownField = { field: FieldDef; where: string[] }; // where: the names of what has it
 
 export function fieldPackagesIn(items: Item[], world: string): FieldPackage[] {
-  return items.filter((i): i is FieldPackage => i.kind === "field-package" && i.world === world).sort((a, b) => a.name.localeCompare(b.name));
+  return sortedByName(inWorld(items, world, "field-package"));
 }
 
 // Each field defined in the world, by name (any case) once: as first defined (packages first, then

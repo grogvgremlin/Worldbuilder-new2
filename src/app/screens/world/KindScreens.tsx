@@ -73,7 +73,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
   const flavours = allFlavours.filter((f) => f.flavourOf === kind.key);
   const below = new Set(flavoursOf(data.items, kind.world, kind.key).map((k) => k.key));
   const parentChoices = kindTree(data.items, kind.world).filter(({ kind: k }) => k.key !== kind.key && !below.has(k.key));
-  const nameOf = (key: string) => thingKindsIn(data.items, kind.world).find((k) => k.key === key)?.name ?? key;
+  const nameOf = (key: string) => thingKindOf(data.items, key, kind.world)?.name ?? key;
   const newItemOf = (key: string, name: string) => nav.open({ name: "new-item", world: kind.world, kind: key, title: `A new ${name}` });
   const setParentKind = async (to: string) => {
     if (isDraft) return change({ flavourOf: to || undefined });

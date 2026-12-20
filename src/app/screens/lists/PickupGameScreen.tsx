@@ -245,7 +245,7 @@ function FaqSection({ context, items, view, save, patchesOf }: { context: Contex
     }
   }
   const choiceFor = (book: Package) => {
-    const listed = context.faqs.find((f) => (byKey.get(f.package) as Package | undefined)?.corrects === book.key);
+    const listed = context.faqs.find((f) => ((byKey.get(f.package) as Package | undefined)?.corrects ?? []).includes(book.key));
     return !listed ? "option" : listed.on ? listed.package : "none";
   };
   const inPlay = (book: Package) => faqsFor(book.key, items).find((f) => view.on.has(f.key));
@@ -302,7 +302,7 @@ function withDate(dates: Record<string, string> | undefined, bookKey: string, da
 // "(corrects Forces of Fantasy, 1.2)" for an FAQ; "(part of Forces of Fantasy)" for an army book.
 function describe(item: Item | undefined, byKey: Map<string, Item>): string {
   if (item?.kind !== "package") return "";
-  if (item.corrects) return `(corrects ${byKey.get(item.corrects)?.name ?? item.corrects}${item.version ? `, ${item.version}` : ""})`;
+  if (item.corrects?.length) return `(corrects ${item.corrects.map((k) => byKey.get(k)?.name ?? k).join(", ")}${item.version ? `, ${item.version}` : ""})`;
   if (item.partOf) return `(in ${byKey.get(item.partOf)?.name ?? item.partOf})`;
   return "";
 }

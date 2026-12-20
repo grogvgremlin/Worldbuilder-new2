@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { join } from "node:path";
 import type { Context, Equipment, Game, Item, Package, Source, Unit } from "../src/items/items";
 import { chooseFaq, copyContext, fromPreset, offered, readContext, switchOn } from "../src/context/context";
-import { planUpload } from "../src/library/library";
+import { planUpload, refreshLibrary } from "../src/library/library";
 import { AppData } from "../src/app/app-data";
 import { MemoryStore } from "../src/store/store";
 import { downloadFullYaml } from "../src/library/upload";
@@ -40,10 +40,10 @@ describe("FAQs: an option, latest by default (owner, 19 Dec)", () => {
   // Three FAQs for the Empire, each with its bibliography entry's date; one for Forces of Fantasy.
   const dated = (p: Package, published: string): Item[] => [p, { key: `tow.source.${p.key}`, kind: "source", name: p.name, homePackage: p.key, published } as Source];
   const faqs: Item[] = [
-    ...dated(pkg("tow.empire-faq-1-1", { layer: "faq", corrects: "tow.the-empire", version: "1.1" }), "2024-07-23"),
-    ...dated(pkg("tow.empire-faq-1-10", { layer: "faq", corrects: "tow.the-empire", version: "1.10" }), "2026-06-05"),
-    ...dated(pkg("tow.empire-faq-1-2", { layer: "faq", corrects: "tow.the-empire", version: "1.2" }), "2024-12-19"),
-    ...dated(pkg("tow.fof-faq", { layer: "faq", corrects: "tow.forces-of-fantasy", version: "1.5.3" }), "2026-06-05"),
+    ...dated(pkg("tow.empire-faq-1-1", { layer: "faq", corrects: ["tow.the-empire"], version: "1.1" }), "2024-07-23"),
+    ...dated(pkg("tow.empire-faq-1-10", { layer: "faq", corrects: ["tow.the-empire"], version: "1.10" }), "2026-06-05"),
+    ...dated(pkg("tow.empire-faq-1-2", { layer: "faq", corrects: ["tow.the-empire"], version: "1.2" }), "2024-12-19"),
+    ...dated(pkg("tow.fof-faq", { layer: "faq", corrects: ["tow.forces-of-fantasy"], version: "1.5.3" }), "2026-06-05"),
   ];
   const all: Item[] = [...items, ...faqs];
   const empireOn = switchOn(fromPreset("x", tow, null, all).context, "tow.the-empire", all);
@@ -80,6 +80,25 @@ describe("FAQs: an option, latest by default (owner, 19 Dec)", () => {
     const asOf = { ...fromPreset("x", tow, null, withLater).context, rulesAsOf: "2025-08-02" };
     expect([...offered(asOf, withLater).values()].flat().map((p) => p.key)).not.toContain("tow.later-book");
     expect(readContext(switchOn(asOf, "tow.later-book", withLater), withLater).warnings).toContain("Later Book was published after 2025-08-02 (rules as of 2025-08-02)");
+  });
+
+  it("an FAQ correcting several books (one document, its journals too) comes in with any of them, and brings none of the others", () => {
+    const journal = pkg("tow.empire-journal", { name: "Empire journal" });
+    const both = dated(pkg("tow.fof-faq-2", { layer: "faq", corrects: ["tow.forces-of-fantasy", "tow.empire-journal"], version: "1.6" }), "2026-07-01");
+    const withJournal: Item[] = [...items, journal, ...both];
+    const journalOn = switchOn(fromPreset("x", tow, null, withJournal).context, "tow.empire-journal", withJournal);
+    const view = readContext(journalOn, withJournal);
+    expect(view.on.has("tow.fof-faq-2")).toBe(true);
+    expect(view.on.has("tow.forces-of-fantasy")).toBe(false);
+    expect(view.on.has("tow.the-empire")).toBe(false);
+  });
+  it("an FAQ uploaded before a book it corrects names it by its id, and is linked when the book comes", () => {
+    const faq = pkg("tow.fof-faq-2", { layer: "faq", corrects: ["tow.forces-of-fantasy", "tow-empire-journal"] });
+    const before = refreshLibrary([...items, faq]).items;
+    expect((before.find((i) => i.key === "tow.fof-faq-2") as Package).corrects).toEqual(["tow.forces-of-fantasy", "tow-empire-journal"]);
+    const journal = pkg("tow.empire-journal", { name: "Empire journal", bookId: "tow-empire-journal" });
+    const after = planUpload(before, [journal]).library;
+    expect((after.find((i) => i.key === "tow.fof-faq-2") as Package).corrects).toEqual(["tow.forces-of-fantasy", "tow.empire-journal"]);
   });
 
   it("a preset can say the option and the date", () => {

@@ -269,10 +269,10 @@ export const Package = z.strictObject({
   members: z.array(z.string()), // item keys, in order
   includes: z.array(z.string()), // other packages included whole
   needsStated: z.array(z.string()), // package keys it needs that references can't show
-  corrects: z.string().optional(), // an FAQ: the package it corrects
+  corrects: z.array(z.string()).optional(), // an FAQ: the packages it corrects (a book and the journals its document covers)
   stubsFor: z.string().optional(), // made by the app: stubs for names in this package that match nothing
   section: z.string().optional(), // a heading it's shown under in the Library ("App specific")
-  version: z.string().optional(), // an FAQ's version ("1.2"): the latest is switched on with its book
+  version: z.string().optional(), // an FAQ's version ("1.2"): the set-up's FAQ option takes the latest
   bookId: z.string().optional(), // the id its book.yaml gives (tow-forces-of-fantasy): how other books name it
   bookKind: z.string().optional(), // its book.yaml kind: rulebook, app, army book, supplement, journal, faq, house rules, campaign (an army: absent)
   setIn: z.string().optional(), // a composition set: the book (package key) whose army-building.csv holds its rows

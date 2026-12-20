@@ -14,13 +14,24 @@ export type Refreshed = { items: Item[]; stubbed: Unmatched[] };
 
 // Names matched across everything; a stub for each name that still matches nothing.
 export function refreshLibrary(all: Item[]): Refreshed {
-  const items = all.filter((i) => keptOnRefresh(i, all));
+  const items = linkCorrected(all.filter((i) => keptOnRefresh(i, all)));
   const firstPass = resolveNames(items, new NameIndex(items));
   const stubs = makeStubs(firstPass, items);
   const withStubs = [...items, ...stubs];
   resolveNames(withStubs, new NameIndex(withStubs));
   // Units' printed stats kept as differences from their race, now every name is matched.
   return { items: unitsToDifferences(withStubs), stubbed: firstPass };
+}
+
+// An FAQ's corrected books by key: one uploaded before the book it corrects names it by the book's id
+// until the book comes.
+function linkCorrected(items: Item[]): Item[] {
+  const keys = new Set(items.map((i) => i.key));
+  const byBookId = new Map(items.filter((i): i is Package => i.kind === "package" && !!i.bookId).map((p) => [p.bookId!, p.key]));
+  return items.map((i) => {
+    if (i.kind !== "package" || !i.corrects?.some((k) => !keys.has(k) && byBookId.has(k))) return i;
+    return { ...i, corrects: i.corrects.map((k) => (keys.has(k) ? k : byBookId.get(k) ?? k)) };
+  });
 }
 
 // Everything except what the app made last time: stub packages and the stubs in them.

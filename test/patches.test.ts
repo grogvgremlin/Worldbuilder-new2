@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { join } from "node:path";
 import type { CompositionRule, Context, Game, Item, Package, Patch, Roster, Unit } from "../src/items/items";
-import { newContext, switchOn } from "../src/context/context";
+import { newContext, readContext, switchOn } from "../src/context/context";
 import { addUnit, armyListsIn, inReach, newRoster, viewRoster } from "../src/lists/roster";
 import { patchesInPlay } from "../src/rules/patches";
 import { foundNeeds } from "../src/packages/resolve";
@@ -61,6 +61,22 @@ describe("patches from a sheet", () => {
   it("finds that house rules need the Empire (what the patches change)", () => {
     const pkg = items.find((i): i is Package => i.key === "tow.house-rules")!;
     expect([...foundNeeds(pkg, items).keys()]).toContain("tow.the-empire");
+  });
+
+  it("draws nothing in: switched on alone, the house rules don't bring the Empire; their patches just have nothing to change (owner, 20 Dec)", () => {
+    const tow = items.find((i): i is Game => i.kind === "game")!;
+    const context = switchOn(newContext("x", tow, items), "tow.house-rules", items);
+    const view = readContext(context, items);
+    expect(view.on.has("tow.the-empire")).toBe(false);
+    expect(patchesInPlay(context, items).problems).toEqual([]);
+    expect(armyListsIn(context, [...items, context])).toEqual([]);
+  });
+
+  it("brings what it says it needs, though", () => {
+    const tow = items.find((i): i is Game => i.kind === "game")!;
+    const stated = items.map((i) => (i.key === "tow.house-rules" ? { ...(i as Package), needsStated: ["tow.the-empire"] } : i));
+    const context = switchOn(newContext("x", tow, stated), "tow.house-rules", stated);
+    expect(readContext(context, stated).on.has("tow.the-empire")).toBe(true);
   });
 
   it("writes the same cells back", () => {

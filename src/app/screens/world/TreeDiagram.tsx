@@ -16,7 +16,7 @@
 // canvas as another view on the same structure). Layout: src/world/diagram.ts.
 import { keepSpansAt } from "../../../world/spans";
 import { RenamePopup } from "./rename-popup";
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from "react";
 import type { Item, Link, Thing } from "../../../items/items";
 import { bringIntoScope, descendantsOf, differencesOf, holdersOf, isInScope, looseItems, pathOf, removeBranchFromScope, removeFromScope, setParent, setParentWithBranch } from "../../../world/places";
 import { elsewhereOf, groupOfBox, kindsOfView, memberOfBox, networkOfThing, outOfScope, treesOfView } from "../../../world/views";
@@ -86,7 +86,10 @@ type Gesture =
   | null;
 // A drag under way: the boxes dragged, those drawn moving (with their branches, if they follow), by
 // how much, and (Move inside) the box it would drop into, or one it's over that can't take it.
-type Drag = { key: string; dragged: string[]; moving: string[]; dx: number; dy: number; over: string | null; refused: string | null };
+// While dragging, dx and dy stay 0 in the state and the moving pieces are shifted directly (paintDrag): a
+// pointer move doesn't work the whole Diagram out again (owner, 20 Dec: "the pieces that are moving and their
+// visible connections"). `frame`: on a group view, the frame its middle is over.
+type Drag = { key: string; dragged: string[]; moving: string[]; dx: number; dy: number; over: string | null; refused: string | null; frame?: string | null };
 
 // `local`: the diagram opened on an event's card (owner, 12 Dec: "the show on a diagram section should
 // either open it locally … The route should also be able to be built on this local copy of the diagram by
@@ -146,7 +149,34 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
   // Never a pan or zoom that can't be drawn (a pinch from one point, a size of 0): back to Fit instead.
   const setView = (v: View | null) => setViewRaw(v && [v.k, v.tx, v.ty].every(Number.isFinite) && v.k > 0 ? v : null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
-  const [drag, setDrag] = useState<Drag | null>(null);
+  // `drag`: what the drawing shows (only what's over, refused, the frame); `dragNow`: the drag itself.
+  const [drag, setDragState] = useState<Drag | null>(null);
+  const dragNow = useRef<Drag | null>(null);
+  // Where the drag is now (diagram units), and what paintDrag has changed by hand, to put back.
+  const dragAt = useRef({ dx: 0, dy: 0 });
+  const svgRef = useRef<SVGSVGElement | null>(null);
+  const dragLayer = useRef<SVGGElement | null>(null);
+  const dragHidden = useRef<SVGElement[]>([]);
+  const painted = useRef<Drag | null>(null);
+  const found = useRef<{ drag: Drag | null; nodes: Map<string, Element>; edges: { el: Element; b: Box; parent: Box }[] }>({ drag: null, nodes: new Map(), edges: [] });
+  const carriedFor = useRef<{ drag: Drag | null; lines: { l: { link: { key: string; from: string; to: string }; a: Point; b: Point; style: { colour: string; line?: string } }; a: boolean; b: boolean }[] }>({ drag: null, lines: [] });
+  // A new drag state only when what it shows changes (what's over, refused, the frame), not on every move.
+  const setDrag = (next: Drag | null) => {
+    if (!next) {
+      dragAt.current = { dx: 0, dy: 0 };
+      unpaintDrag();
+      dragNow.current = null;
+      return setDragState(null);
+    }
+    dragAt.current = { dx: next.dx, dy: next.dy };
+    const prev = dragNow.current;
+    const same = !!prev && prev.key === next.key && prev.over === next.over && prev.refused === next.refused && (prev.frame ?? null) === (next.frame ?? null);
+    const now = same ? prev! : { ...next, dx: 0, dy: 0 };
+    dragNow.current = now;
+    // Drawn again only for a box or frame to light up (or go out): a plain move draws nothing.
+    if (!same && (now.over || now.refused || now.frame || (prev && (prev.over || prev.refused || prev.frame)))) setDragState(now);
+    paintDrag(now);
+  };
   const [selected, setSelected] = useState<string[]>(() => takeRouteToShow(world) ?? []); // a route shown from its event comes up selected, in order
   // Kept while the app is open, for World → Bulk (owner, 8 Dec: "all could be a selection").
   useEffect(() => remember(`${world}|selected`, [...new Set(selected.map((k) => (k.includes("::") ? k.slice(k.lastIndexOf("::") + 2) : k)))]), [selected, world]);
@@ -556,19 +586,20 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
       const dy = (at.y - g.start.y) / view.k;
       // A tree's box (several trees: owner, 2 Dec, "all the trees move together"): its whole tree moves.
       if (isRoot(g.key)) return setDrag({ key: g.key, dragged: [g.key], moving: boxes.filter((b) => treeOfBox(b.key) === treeOfBox(g.key) && !isLooseBox(b.key)).map((b) => b.key), dx, dy, over: null, refused: null });
-      const dragged = selected.includes(g.key) ? selected : [g.key]; // a selected box brings the rest of the selection
-      // In a group's frame, a box in a tree drawn there brings its branch too (owner, 1 Dec).
-      const moving = [...new Set(dragged.flatMap((k) => (groupView ? (isFrame(k) ? [k, ...boxes.filter((b) => b.key.startsWith(`${k}::`)).map((b) => b.key)] : branchIn(k)) : boxesThatMove(data.items, world, tree, k, withBranch))))];
+      const held = dragNow.current?.key === g.key ? dragNow.current : null;
+      const dragged = held ? held.dragged : selected.includes(g.key) ? selected : [g.key]; // a selected box brings the rest of the selection
+      // In a group's frame, a box in a tree drawn there brings its branch too (owner, 1 Dec). Worked out once a drag.
+      const moving = held ? held.moving : [...new Set(dragged.flatMap((k) => (groupView ? (isFrame(k) ? [k, ...boxes.filter((b) => b.key.startsWith(`${k}::`)).map((b) => b.key)] : branchIn(k)) : boxesThatMove(data.items, world, tree, k, withBranch))))];
       // A network (owner, 29 Nov: "drag and drop to connect"): dropped on another box, they connect,
       // whichever mode; on empty space, it's arranged.
-      if (mode === "arrange" && !network) return setDrag({ key: g.key, dragged, moving, dx, dy, over: null, refused: null });
+      if (mode === "arrange" && !network) return setDrag({ key: g.key, dragged, moving, dx, dy, over: null, refused: null, frame: groupView ? frameAt(dragCentre({ key: g.key, dragged, moving, dx, dy, over: null, refused: null })) : null });
       const joins = mode === "join" || network;
       // Connect: any box but the one held takes the drop, even another selected one (owner, 30 Nov:
       // "nothing came up connecting Kleindorf to Heideck"); Move inside: not what's moving.
       const target = dropAt(toDiagram(at, view), joins ? [g.key] : moving, e.pointerType === "mouse" ? 0 : FINGER / view.k);
       // Join: any other item's box (not the world's) takes the drop; the choices say what fits.
       const fits = joins ? !!target && !isRoot(target) : !!target && dragged.every((k) => canDropIn(k, target));
-      setDrag({ key: g.key, dragged, moving, dx, dy, over: fits ? target! : null, refused: target && !fits ? target : null });
+      setDrag({ key: g.key, dragged, moving, dx, dy, over: fits ? target! : null, refused: target && !fits ? target : null, frame: groupView ? frameAt(dragCentre({ key: g.key, dragged, moving, dx, dy, over: null, refused: null })) : null });
     }
   };
 
@@ -592,7 +623,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
     }
     if (g?.kind !== "box") return;
     if (!g.moved) return tapBox(g.key);
-    const done = drag;
+    const done = dragNow.current ? { ...dragNow.current, ...dragAt.current } : null;
     setDrag(null);
     if (!done) return;
     // Dropped on the Out of scope panel: out of scope (owner, 28 Nov).
@@ -1192,6 +1223,89 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
     const [x1, y1, x2, y2] = [parent.x + NODE_W / 2, parent.y + NODE_H, child.x + NODE_W / 2, child.y];
     return `M${x1} ${y1} C${x1} ${(y1 + y2) / 2}, ${x2} ${(y1 + y2) / 2}, ${x2} ${y2}`;
   };
+  // --- The light drag (owner, 20 Dec: "Build B+ with the connectors following") ---------------------------
+  // Each move shifts by hand what's carried: its boxes, a group's frame and handle, the tree's edges to and
+  // from them, and the connectors with an end on them (drawn plain, in their colour, until the drop). The
+  // rest of the Diagram is left as it is; one full drawing on the drop.
+  function paintDrag(d: Drag) {
+    const root = svgRef.current;
+    if (!root) return;
+    painted.current = d;
+    root.classList.add("dragging");
+    const { dx, dy } = dragAt.current;
+    const moving = new Set(d.moving);
+    const at = (b: Box): Point => (moving.has(b.key) ? { x: b.x + dx, y: b.y + dy } : { x: b.x, y: b.y });
+    // The elements each move changes, found once a drag (a branch can carry hundreds).
+    if (found.current.drag !== d) {
+      const nodes = new Map<string, Element>();
+      root.querySelectorAll("[data-node]").forEach((el) => nodes.set(el.getAttribute("data-node")!, el));
+      const edges: { el: Element; b: Box; parent: Box }[] = [];
+      root.querySelectorAll("[data-edge]").forEach((el) => {
+        const b = byKey.get(el.getAttribute("data-edge")!);
+        const parent = b?.parent ? byKey.get(b.parent) : undefined;
+        if (b && parent && (moving.has(b.key) || moving.has(parent.key))) edges.push({ el, b, parent });
+      });
+      found.current = { drag: d, nodes, edges };
+    }
+    const node = (key: string) => found.current.nodes.get(key);
+    for (const k of d.moving) {
+      const b = byKey.get(k);
+      const el = b && node(k);
+      if (!el) continue;
+      el.setAttribute("transform", `translate(${b.x + dx} ${b.y + dy})`);
+      el.classList.add("moving");
+    }
+    for (const f of frames) {
+      if (!d.dragged.includes(f.group.key)) continue;
+      const tab = tabOf(f);
+      node(f.group.key)?.setAttribute("transform", `translate(${tab.x + dx} ${tab.y + dy})`);
+      node(f.group.key)?.classList.add("moving");
+      const rect = root.querySelector(`[data-frame="${CSS.escape(f.group.key)}"] > rect`);
+      rect?.setAttribute("x", String(f.x + dx));
+      rect?.setAttribute("y", String(f.y + dy));
+    }
+    for (const { el, b, parent } of found.current.edges) el.setAttribute("d", edge(at(parent), at(b)));
+    const layer = dragLayer.current;
+    if (!layer) return;
+    // Which connectors are carried, and which of their ends move: worked out once a drag.
+    if (carriedFor.current.drag !== d) {
+      const moves = (t: string) => { const s = shownBox(t); return !!s && moving.has(s.box.key); };
+      carriedFor.current = { drag: d, lines: lines.map((l) => ({ l, a: moves(l.link.from), b: moves(l.link.to) })).filter((x) => x.a || x.b) };
+    }
+    const carried = carriedFor.current.lines;
+    if (!dragHidden.current.length) {
+      for (const { l } of carried) root.querySelectorAll<SVGElement>(`.link-lines [data-link="${CSS.escape(l.link.key)}"]`).forEach((el) => {
+        el.style.visibility = "hidden";
+        dragHidden.current.push(el);
+      });
+    }
+    const shift = (moves: boolean, p: Point): Point => (moves ? { x: p.x + dx, y: p.y + dy } : p);
+    layer.innerHTML = carried.map(({ l, a: am, b: bm }) => {
+      const a = shift(am, l.a);
+      const b = shift(bm, l.b);
+      const dash = l.style.line === "dashed" ? "8 5" : l.style.line === "dotted" ? "1.5 4" : "";
+      return `<path d="M${a.x} ${a.y}L${b.x} ${b.y}" stroke="${l.style.colour}" stroke-width="2.2" fill="none"${dash ? ` stroke-dasharray="${dash}"` : ""}/>`;
+    }).join("");
+  }
+  // Back where React drew them (it doesn't redo what it drew the same), then the hidden connectors shown.
+  function unpaintDrag() {
+    if (painted.current) {
+      dragAt.current = { dx: 0, dy: 0 };
+      paintDrag(painted.current);
+      svgRef.current?.querySelectorAll(".diagram-node.moving").forEach((el) => el.classList.remove("moving"));
+      svgRef.current?.classList.remove("dragging");
+      painted.current = null;
+      found.current = { drag: null, nodes: new Map(), edges: [] };
+      carriedFor.current = { drag: null, lines: [] };
+    }
+    for (const el of dragHidden.current) el.style.visibility = "";
+    dragHidden.current = [];
+    if (dragLayer.current) dragLayer.current.innerHTML = "";
+  }
+  // After any drawing while a drag is under way, what's carried is put where the drag is.
+  useLayoutEffect(() => {
+    if (dragNow.current) paintDrag(dragNow.current);
+  });
   // Where a link's end is drawn: its box, else the nearest box above it that's showing (its branch is
   // folded: the line is marked "via"); not in this tree at all: not drawn (owner, 27 Nov).
   // The box an item is drawn in: its own, else (folded away in a tree) the nearest box above it.
@@ -1580,7 +1694,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
           <p className="nothing-in-view">Nothing in view · <button className="link" onClick={() => setView(fit())}>Fit</button></p>
         )}
         {size && view && (
-          <svg style={network || groupView ? undefined : selectedLook(storedLinkKind(data.items, tree, world))} width={size.w} height={size.h} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+          <svg ref={svgRef} style={network || groupView ? undefined : selectedLook(storedLinkKind(data.items, tree, world))} width={size.w} height={size.h} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
             <g transform={`translate(${view.tx} ${view.ty}) scale(${view.k})`}>
               {/* Each outlined member's box gets a border (offset per outline, so several nest), joined by a
                   line to the next member, the name on the first: no shape round boxes that aren't in it. */}
@@ -1601,8 +1715,8 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
                 );
               }))}
               {frames.map((f) => (
-                <g key={f.group.key} data-frame={f.group.key} className={"group-frame" + (drag && groupView && frameAt(dragCentre(drag)) === f.group.key && groupAt(drag.key) !== f.group.key ? " target" : "")}>
-                  <rect x={f.x + (drag?.dragged.includes(f.group.key) ? drag.dx : 0)} y={f.y + (drag?.dragged.includes(f.group.key) ? drag.dy : 0)} width={f.w} height={f.h} rx={12} style={drag && groupView && frameAt(dragCentre(drag)) === f.group.key && groupAt(drag.key) !== f.group.key ? undefined : frameBorder(lookOf(f.group))} />
+                <g key={f.group.key} data-frame={f.group.key} className={"group-frame" + (drag && groupView && drag.frame === f.group.key && groupAt(drag.key) !== f.group.key ? " target" : "")}>
+                  <rect x={f.x + (drag?.dragged.includes(f.group.key) ? drag.dx : 0)} y={f.y + (drag?.dragged.includes(f.group.key) ? drag.dy : 0)} width={f.w} height={f.h} rx={12} style={drag && groupView && drag.frame === f.group.key && groupAt(drag.key) !== f.group.key ? undefined : frameBorder(lookOf(f.group))} />
                 </g>
               ))}
               {frames.map((f) => {
@@ -1617,7 +1731,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
                 );
               })}
               {boxes.filter((b) => b.parent).map((b) => (
-                <path key={`edge-${b.key}`} className="diagram-edge" d={edge(drawnAt(byKey.get(b.parent!)!), drawnAt(b))} />
+                <path key={`edge-${b.key}`} data-edge={b.key} className="diagram-edge" d={edge(drawnAt(byKey.get(b.parent!)!), drawnAt(b))} />
               ))}
               {/* A group view's rings (owner, 30 Nov): dotted round an item's copies, and round a group in the
                   group with the members it brings; each in its own frame. */}
@@ -1679,6 +1793,8 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
                   </g>
                 );
               })}
+              {/* The connectors of what's being dragged, drawn plain while it moves (paintDrag). */}
+              <g ref={dragLayer} className="drag-lines" />
               <SitterMarks lines={lines} marks={marks} k={1} gap={14} bulge={bulge} />
               {eventsView && (
                 <EventDots runs={runs} t={eventsT} onOpen={(key) => nav.open({ name: "event", key })} geometry={eventGeometry} nameOf={thingNamed} />

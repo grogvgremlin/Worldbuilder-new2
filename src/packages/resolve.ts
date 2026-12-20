@@ -3,6 +3,7 @@
 // and stated). Build-log Part B decisions 8–9: names match within the kind a column expects; a plain
 // trailing "s" matches the name without it (Halberds -> Halberd); an item's aliases match too.
 
+import { basisOf } from "../library/based-on";
 import type { AliasList, Item, Option, Options, Package, Term, Unit } from "../items/items";
 import { itemKey, matchName } from "../items/keys";
 import type { RaceDimension } from "../items/items";
@@ -150,6 +151,9 @@ export function resolveNames(items: Item[], index: NameIndex): Unmatched[] {
   for (const item of items) {
     const where = item.name;
     inPackage = item.homePackage;
+    // An item based on another names an item of its own kind (Based On).
+    const basis = basisOf(item);
+    if (basis) look(basis, [item.kind as Kind], where + ", based on");
     if (item.kind === "unit") {
       if (item.inherits) look(item.inherits, ["unit"], where + ", inherits");
       for (const row of item.rows) {
@@ -255,6 +259,7 @@ export function referencesOf(item: Item, dims: RaceDimension[] = DEFAULT_DIMENSI
     cell?.removeInherited?.forEach((t) => out.push(t.item));
     cell?.groups.forEach((g) => g.options.forEach((o) => (out.push(o.item), terms(o.grants), terms(o.replaces))));
   };
+  out.push(basisOf(item)?.item);
   if (item.kind === "unit") {
     out.push(item.inherits?.item);
     for (const row of (item as Unit).rows) {

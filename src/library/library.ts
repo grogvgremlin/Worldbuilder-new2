@@ -10,6 +10,7 @@ import { itemKey, matchName } from "../items/keys";
 import { NameIndex, resolveNames, type Unmatched } from "../packages/resolve";
 import { unitsToDifferences } from "../rules/race-deltas";
 import { aliasesFor, looksLike, statsOf } from "./same-thing";
+import { fillFromBasis } from "./based-on";
 
 export type Refreshed = { items: Item[]; stubbed: Unmatched[] };
 
@@ -20,8 +21,9 @@ export function refreshLibrary(all: Item[]): Refreshed {
   const stubs = makeStubs(firstPass, items);
   const withStubs = [...items, ...stubs];
   resolveNames(withStubs, new NameIndex(withStubs));
-  // Units' printed stats kept as differences from their race, now every name is matched.
-  return { items: unitsToDifferences(withStubs), stubbed: firstPass };
+  // Units' printed stats kept as differences from their race, and items based on another filled from
+  // their basis, now every name is matched.
+  return { items: fillFromBasis(unitsToDifferences(withStubs)), stubbed: firstPass };
 }
 
 // An FAQ's corrected books by key: one uploaded before the book it corrects names it by the book's id

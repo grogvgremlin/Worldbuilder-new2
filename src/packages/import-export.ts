@@ -2,6 +2,7 @@
 // Data structure: rebuild/data-structure.md §2–5. Names are matched afterwards, across the whole
 // library, by `refreshLibrary` (library.ts), which also makes the stubs.
 
+import { readBasedOn, writeBasedOn } from "../library/based-on";
 import type { AliasList, ArmyList, CompositionRule, Equipment, Game, GamePreset, GameSetting, Item, Lore, MagicItem, Spell, Package, Patch, RaceProfile, SettingValue, SlotKind, Source, SpecialRule, TroopType, Unit } from "../items/items";
 import { slug } from "../items/keys";
 import { dimensionsOf } from "../items/race-dimensions";
@@ -37,7 +38,7 @@ export function importSheets(sheets: GameSheets, known: Item[] = []): ImportResu
     }
     const pkg = readPackageInfo(sheet, gameHere);
     packages.push({ pkg, info: sheet.info });
-    items.push(pkg, ...readPackageTabs(sheet, pkg, gameHere, problems));
+    items.push(pkg, ...readPackageTabs(sheet, pkg, gameHere, problems).map(readBasedOn));
   }
 
   // Package names (core, part of, needs) to keys.
@@ -258,7 +259,8 @@ export function exportSheets(items: Item[], onlyPackages?: string[]): GameSheets
 }
 
 export function exportPackage(pkg: Package, byKey: Map<string, Item>): PackageSheets {
-  const members = pkg.members.map((k) => byKey.get(k)).filter((i): i is Item => i !== undefined);
+  // A based-on item is written with only its own cells filled, and its basis named.
+  const members = pkg.members.map((k) => byKey.get(k)).filter((i): i is Item => i !== undefined).map(writeBasedOn);
   const ofKind = <K extends Item["kind"]>(kind: K) => members.filter((i): i is Extract<Item, { kind: K }> => i.kind === kind);
   const parent = pkg.partOf ? (byKey.get(pkg.partOf) as Package | undefined) : undefined;
   const columns: tabs.PackageColumns = parent ? { Package: parent.name, SubPackage: pkg.name } : { Package: pkg.name, SubPackage: "Common" };

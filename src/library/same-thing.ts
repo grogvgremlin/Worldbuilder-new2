@@ -4,6 +4,7 @@
 // the same words; special rules must say the same words. Used by the duplicates list and uploads.
 // Build log, 20 Dec.
 
+import { basisOf } from "./based-on";
 import type { AliasList, Item } from "../items/items";
 import { itemKey, matchName } from "../items/keys";
 
@@ -11,13 +12,17 @@ import { itemKey, matchName } from "../items/keys";
 export const KINDS = new Set<Item["kind"]>(["equipment", "magic-item", "special-rule", "spell"]);
 
 // What doesn't count when comparing copies: what it's called, where it lives, its links, its wording.
-const NOT_CONTENT = new Set(["key", "name", "homePackage", "item", "reference", "text", "aliases", "notes", "otherColumns", "status"]);
+const NOT_CONTENT = new Set(["key", "name", "homePackage", "item", "reference", "text", "aliases", "notes", "otherColumns", "status", "basedOn", "ownFields"]);
+
+function isBasedOn(item: Item): boolean {
+  return !!basisOf(item);
+}
 
 // Two copies are the same thing when they hold the same stats and rules and either go by the same
 // name (or alias), or say it in the same words. Special rules are mostly words: theirs must match.
 // Each key below is one way of being the same; copies that share a key are grouped.
 export function sameKeys(item: Item): string[] {
-  if (!KINDS.has(item.kind) || item.status === "stub") return [];
+  if (!KINDS.has(item.kind) || item.status === "stub" || isBasedOn(item)) return []; // a variant is linked already
   const { stats, blank, words } = held(item);
   if (item.kind === "special-rule") return words ? [`${stats}|words|${words}`] : [];
   const keys = namesOf(item).map((n) => `${stats}|name|${matchName(n)}`);
@@ -47,7 +52,7 @@ export function isWordless(item: Item): boolean {
 
 // What an item holds apart from its name and words, to look lookalikes up by; undefined if not compared.
 export function statsOf(item: Item): string | undefined {
-  return KINDS.has(item.kind) && item.status !== "stub" ? held(item).stats : undefined;
+  return KINDS.has(item.kind) && item.status !== "stub" && !isBasedOn(item) ? held(item).stats : undefined;
 }
 
 // What an item holds, apart from its name and words; whether that's nothing; and its words.

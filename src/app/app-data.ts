@@ -2,6 +2,7 @@
 // accepted), downloading, and wiping. Screens only show things and call these.
 // Data structure: rebuild/data-structure.md §9.
 
+import { makeIndependent, splitOff, type SplitHow } from "../library/split";
 import { makeOne, type DuplicateGroup } from "../library/duplicates";
 import { upgradeItem, upgradeItems } from "../items/race-dimensions";
 import { unitsToDifferences } from "../rules/race-deltas";
@@ -94,6 +95,16 @@ export class AppData {
   // the other names become aliases, and every name then matches it.
   async makeOne(group: DuplicateGroup, toPackage: string, name?: string): Promise<void> {
     await this.setItems(makeOne(this.items, group, toPackage, name));
+  }
+
+  // Split: one of an item's other names made its own item again, based on it or independent.
+  async splitOff(fromKey: string, name: string, toPackage: string, how: SplitHow): Promise<void> {
+    await this.setItems(splitOff(this.items, fromKey, name, toPackage, how));
+  }
+
+  // An item based on another stops following it, keeping what it holds now.
+  async makeIndependent(key: string): Promise<void> {
+    await this.setItems(makeIndependent(this.items, key));
   }
 
   async removePackage(key: string): Promise<void> {

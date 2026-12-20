@@ -87,7 +87,7 @@ describe("blocks", () => {
     expect(r.end).toBeCloseTo(4.25, 3);
   });
 
-  it("a place's feature: waits there before setting off", () => {
+  it("a place's feature: waits at the gate on arriving (owner, 20 Dec: \"Check it when arriving\")", () => {
     const w = world();
     w.atPlace("hof", w.gate.key);
     const r = workOutJourney(w.items, w.journey());
@@ -95,8 +95,8 @@ describe("blocks", () => {
     expect(r.legs[2].wait).toBe(0);
     w.items = w.items.map((i) => (i.key === w.gate.key ? { ...(i as Feature), openWhen: "mod(t, 1) < 0.25" } : i));
     const r2 = workOutJourney(w.items, w.journey());
-    expect(r2.legs[2].wait).toBeCloseTo(0.5, 3);
-    expect(r2.legs[2].block?.features).toEqual(["Town gate"]);
+    expect(r2.legs[2].wait).toBeCloseTo(0.5, 3); // all waited at Hof, the gate included
+    expect(r2.nodes[2].block?.features).toEqual(["Town gate"]);
     // Going straight past it: not read.
     const r3 = workOutJourney(w.items, w.journey({ stops: [{ place: key("hof"), interact: "no" }] }));
     expect(r3.legs[2].wait).toBe(0);
@@ -132,16 +132,35 @@ describe("blocks", () => {
     expect(r2.end).toBeCloseTo(4.5, 3);
   });
 
-  it("at a place, the transport it sets off with (owner, 20 Dec: \"Use the next leg's transport\")", () => {
+  it("on arriving, the transport it came by", () => {
     const w = world();
     w.atPlace("kleindorf", w.pass.key);
-    // By cart only to Kleindorf: it leaves on foot, so the place lets it through.
+    // By cart only to Kleindorf: it can't get in.
     const r = workOutJourney(w.items, w.journey({ stretches: [{ link: w.links[0], transport: key("bessie") }] }));
-    expect(r.end).toBeCloseTo(4);
-    // By cart only from Kleindorf: closed there.
+    expect(r.end).toBeUndefined();
+    expect(r.flags.find((f) => f.level === "break")?.why).toMatch(/^Mountain Pass \(kleindorf\): closed/);
+    // By cart only from Kleindorf: in on foot.
     const r2 = workOutJourney(w.items, w.journey({ stretches: [{ link: w.links[1], transport: key("bessie") }] }));
+    expect(r2.end).toBeCloseTo(4);
+  });
+
+  it("the last place too: a gate shut at the end is waited at; one that never opens, not reached", () => {
+    const w = world();
+    w.items = w.items.map((i) => (i.key === w.gate.key ? { ...(i as Feature), openWhen: "t >= 4.5" } : i));
+    w.atPlace("streissen", w.gate.key);
+    const r = workOutJourney(w.items, w.journey());
+    expect(r.end).toBeCloseTo(4.5, 3);
+    expect(r.endBlock?.features).toEqual(["Town gate"]);
+    w.atPlace("streissen", w.pass.key);
+    const r2 = workOutJourney(w.items, w.journey({ transport: key("bessie") }));
     expect(r2.end).toBeUndefined();
-    expect(r2.flags.find((f) => f.level === "break")?.why).toMatch(/^Mountain Pass \(kleindorf\): closed/);
+    expect(r2.arrivals.at(-1)?.time).toBeUndefined();
+  });
+
+  it("the first place isn't checked: it sets off from inside", () => {
+    const w = world();
+    w.atPlace("averheim", w.pass.key);
+    expect(workOutJourney(w.items, w.journey({ transport: key("bessie") })).end).toBeCloseTo(4);
   });
 
   it("the traveller: closed to this traveller", () => {

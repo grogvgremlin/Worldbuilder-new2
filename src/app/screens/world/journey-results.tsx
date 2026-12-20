@@ -9,7 +9,7 @@ import { useRemembered } from "./remembered";
 import { IconMark } from "./icon-look";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
-import { carriedAtTime, legBreakdown, MAX_ROWS, type JourneyResult, type Leg } from "../../../world/journeys";
+import { carriedAtTime, legBreakdown, MAX_ROWS, type Block, type JourneyResult, type Leg } from "../../../world/journeys";
 import { sliceWords } from "../../../world/slices";
 import { timeWords, positionAt } from "../../../world/journey-reading";
 import { OpenName, SourceWords } from "./journey-settings";
@@ -82,7 +82,7 @@ export function JourneyResults({ data, nav, result, nameOf, dot }: { data: AppDa
                       <div>{leg.model ? <OpenName nav={nav} screen="model" item={leg.model} /> : "—"}</div>
                       {leg.track?.length ? <button className="link breakdown-toggle" aria-expanded={openLegs.includes(leg.index)} onClick={() => flipLeg(leg.index)}>{openLegs.includes(leg.index) ? "▾" : "▸"} Breakdown</button> : null}
                     </td>
-                    <td>{leg.wait ? <>{plain(leg.wait)}{result.nodes[leg.index]?.how === "worked out" ? <div className="sub">{result.nodes[leg.index].model?.name}: {result.nodes[leg.index].rateText}</div> : null}{result.nodes[leg.index]?.until?.waited ? <div className="sub">until {result.nodes[leg.index].until!.words}</div> : null}{leg.block ? <div className="sub">{leg.block.features.join(", ")} closed{leg.block.until.met ? ` until ${leg.block.until.words}` : ""}</div> : null}</> : leg.block ? <div className="sub">{leg.block.features.join(", ")} closed</div> : ""}</td>
+                    <td>{leg.wait ? <>{plain(leg.wait)}{result.nodes[leg.index]?.how === "worked out" ? <div className="sub">{result.nodes[leg.index].model?.name}: {result.nodes[leg.index].rateText}</div> : null}{result.nodes[leg.index]?.until?.waited ? <div className="sub">until {result.nodes[leg.index].until!.words}</div> : null}{[result.nodes[leg.index]?.block, leg.block].map((b, k) => (b ? <div key={k} className="sub">{blockWords(b)}</div> : null))}</> : [result.nodes[leg.index]?.block, leg.block].map((b, k) => (b ? <div key={k} className="sub">{blockWords(b)}</div> : null))}</td>
                     <td>{leg.start !== undefined && leg.end !== undefined ? plain(leg.end - leg.start) : "?"}</td>
                     <td>{leg.end !== undefined ? timeWords(result, leg.end) : "?"}</td>
                     {carriedCols.map(({ key: n }) => <td key={n}>{num(carriedAt(leg.index)?.left?.[n])} → {num(carriedAt(leg.index + 1)?.arrived?.[n])}</td>)}
@@ -92,7 +92,7 @@ export function JourneyResults({ data, nav, result, nameOf, dot }: { data: AppDa
                   )}
                   </Fragment>
                 ))}
-                <tr className="sub-row"><td>Total</td><td>{plain(result.legs.reduce((s, l) => s + l.wait, 0)) || ""}</td><td>{result.end !== undefined ? plain(result.end) : "?"}</td><td>{result.end !== undefined ? timeWords(result, result.end) : "?"}</td>{carriedCols.map(({ key: n }) => <td key={n}>{num(result.carried.end?.[n])}</td>)}</tr>
+                <tr className="sub-row"><td>Total</td><td>{plain(result.legs.reduce((s, l) => s + l.wait, 0) + (result.endBlock?.until.waited ?? 0)) || ""}{result.endBlock ? <div className="sub">at the end: {blockWords(result.endBlock)}</div> : null}</td><td>{result.end !== undefined ? plain(result.end) : "?"}</td><td>{result.end !== undefined ? timeWords(result, result.end) : "?"}</td>{carriedCols.map(({ key: n }) => <td key={n}>{num(result.carried.end?.[n])}</td>)}</tr>
               </tbody>
             </table>
           </div>
@@ -195,4 +195,9 @@ function RouteStrip({ result, t, nameOf, dot }: { result: JourneyResult; t: numb
 // The dot showing where it is, drawn with the one icon look (owner, 12 Dec); a circle unless shaped.
 export function JourneyDot({ x, y, dot, r = 8 }: { x: number; y: number; dot?: Journey["dot"]; r?: number }) {
   return <IconMark x={x} y={y} look={dot} r={r} fallback="circle" className="journey-dot" />;
+}
+
+// A feature closed where the traveller came to it (owner, 20 Dec): "Town gate closed until t is at least 4.5".
+function blockWords(b: Block): string {
+  return `${b.features.join(", ")} closed${b.until.met ? ` until ${b.until.words}` : ""}`;
 }

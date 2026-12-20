@@ -5,7 +5,7 @@
 // item: what, the route, general, network and per-stretch settings), §7 (where each value comes from),
 // §9 (what the item must show: started here, is here now, the evolution, how it adds up).
 import { useState } from "react";
-import type { EventTemplate, Item, Journey, Link, Model, WorldEvent } from "../../../items/items";
+import type { EventTemplate, Item, Journey, Model, WorldEvent } from "../../../items/items";
 import { journeyLiveSetup } from "../../../world/model-setup";
 import { routeColour } from "./events-on-diagram";
 import { IconField } from "./icon-look";

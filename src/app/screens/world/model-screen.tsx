@@ -26,7 +26,7 @@ import { amountName, fixClash, outputClash, outputOf, travelOutputsIn } from "..
 import { JourneyModels } from "./journey-models-fold";
 import { useFollowersAsk } from "./followers-popup";
 import { worldSettings, worldVariableNames } from "../../../world/world-settings";
-import { sameTemplates as sameTemplatesIn, packageJourney, TOP_FIELDS, usesModel } from "../../../world/event-layers";
+import { packageJourney, TOP_FIELDS, usesModel } from "../../../world/event-layers";
 import { modelOf } from "../../../world/lookups";
 import { useDraftCard } from "./EventScreens";
 
@@ -68,7 +68,7 @@ export function ModelList({ data, nav, world, show = "models" }: { data: AppData
 
 // A package in a line: its top model, and what's set in its top box.
 function packageWords(items: Item[], m: Model): string {
-  const j = packageJourney(items, m);
+  const j = packageJourney(m);
   const top = items.find((i) => i.key === (j.setupFrom ?? j.setup?.model))?.name;
   const wait = modelOf(items, j.waitModel)?.name;
   return [top ? `top box: ${top}` : "top box: no model yet", wait ? `wait: ${wait}` : "", j.splitAll ? "stops on the way" : "", j.slice ? `slices ${j.slice}` : ""].filter(Boolean).join(" · ");
@@ -219,10 +219,10 @@ export function ModelScreen({ data, nav, modelKey, world, copyOf, startEditing, 
 // A package is the event card's top box (owner, 12 Dec: "the top box on an event card, this is basically the
 // packages, so let's make them equivalent"): the same box, kept on the package (`box`).
 function PackageBox({ data, nav, model, change, editing }: { data: AppData; nav: Nav; model: Model; change: (patch: Partial<Model>) => void; editing: boolean }) {
-  const j = packageJourney(data.items, model);
+  const j = packageJourney(model);
   const result = workOutJourney(data.items, j);
   const set = (patch: Partial<Journey>) => {
-    const next: Record<string, unknown> = { ...packageJourney(data.items, model), ...patch };
+    const next: Record<string, unknown> = { ...packageJourney(model), ...patch };
     const box: Record<string, unknown> = {};
     for (const f of TOP_FIELDS) if (next[f] !== undefined) box[f] = next[f];
     change({ box: box as Model["box"], splitAll: undefined });

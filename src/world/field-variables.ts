@@ -26,7 +26,7 @@ function fieldHoldersIn(items: Item[], world: string): Holder[] {
 }
 
 // The variables a field is read as, as typed ("weariness, tiredness").
-export function variablesOf(field: { variables?: string[] }): string[] {
+function variablesOf(field: { variables?: string[] }): string[] {
   return (field.variables ?? []).map((v) => v.trim()).filter(Boolean);
 }
 

@@ -32,7 +32,7 @@ export function templatesIn(items: Item[], world: string): EventTemplate[] {
 }
 
 // A package's top box as a journey (no route).
-export function packageJourney(items: Item[], pkg: Model): Journey {
+export function packageJourney(pkg: Model): Journey {
   return { places: [], links: [], ...structuredClone(pkg.box ?? {}) };
 }
 
@@ -41,7 +41,7 @@ export function packageJourney(items: Item[], pkg: Model): Journey {
 export type Parent = { journey: Journey; key: string; name: string; via: "package" | "template" };
 export function topParent(items: Item[], j: Journey): Parent | undefined {
   const own = modelOf(items, j.setupFrom);
-  if (own?.measure === "package") return { journey: packageJourney(items, own), key: own.key, name: own.name, via: "package" };
+  if (own?.measure === "package") return { journey: packageJourney(own), key: own.key, name: own.name, via: "package" };
   if (j.setupFrom) return undefined;
   const t = templateOf(items, j.template);
   return t ? { journey: t.journey, key: t.key, name: t.name, via: "template" } : undefined;
@@ -304,7 +304,7 @@ export function samePackages(items: Item[], j: Journey, world: string, self?: st
   const ownTop = TOP_FIELDS.some((f) => f !== "setupFrom" && j[f] !== undefined);
   return items.filter((i): i is Model => i.kind === "model" && i.world === world && i.measure === "package" && i.key !== self)
     .filter((p) => !(following?.via === "package" && following.key === p.key && !ownTop))
-    .filter((p) => topSignature(items, packageJourney(items, p)) === mine);
+    .filter((p) => topSignature(items, packageJourney(p)) === mine);
 }
 
 // The templates this level works out the same as, top box and lower part (not the one it follows as it is).
@@ -326,8 +326,8 @@ export type FollowerChoice = "keep-differences" | "exact" | "as-it-was";
 export type Follower = Model | EventTemplate | WorldEvent;
 
 // The journey a follower holds: an event's or template's, a package's box.
-function followerJourney(items: Item[], f: Follower): Journey | undefined {
-  if (f.kind === "model") return packageJourney(items, f);
+function followerJourney(f: Follower): Journey | undefined {
+  if (f.kind === "model") return packageJourney(f);
   return f.journey;
 }
 
@@ -348,7 +348,7 @@ function cleared(j: Journey, fields: readonly (keyof Journey)[]): Journey {
 // A plain model's event, dropping its differences: they go; it keeps following the model. (Kept as it was,
 // it's detached onto a copy of the model: applyChoices.)
 export function applyChoice(before: Item[], f: Follower, key: string, choice: FollowerChoice): Follower {
-  const j = followerJourney(before, f);
+  const j = followerJourney(f);
   if (!j || choice === "keep-differences") return f;
   if (isPlainModel(before, key)) return choice === "exact" && follows(j) ? withJourney(f, { ...j, setupDiffs: [], setup: undefined }) : f;
   const viaTemplate = j.template === key;
@@ -363,7 +363,7 @@ export function applyChoice(before: Item[], f: Follower, key: string, choice: Fo
 
 // Whether a follower sets anything itself over what it follows (so "exact" would change it).
 export function hasDifferences(items: Item[], f: Follower, key: string): boolean {
-  const j = followerJourney(items, f);
+  const j = followerJourney(f);
   if (!j) return false;
   if (isPlainModel(items, key)) return follows(j) && journeyDiffs(items, j).length > 0;
   const fields = j.template === key ? [...TOP_FIELDS, ...LOWER_FIELDS] : TOP_FIELDS.filter((x) => x !== "setupFrom");

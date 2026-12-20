@@ -21,8 +21,8 @@ const thing = (items: Item[], name: string) => thingsIn(items, W).find((t) => t.
 describe("known as", () => {
   it("the other template name an item was given; none when it goes by the template's own", () => {
     const { items } = setUp();
-    expect(knownAs(items, thing(items, "Drakenhof"))).toEqual(["Barony"]);
-    expect(knownAs(items, thing(items, "Sylvania"))).toEqual([]);
+    expect(knownAs(thing(items, "Drakenhof"))).toEqual(["Barony"]);
+    expect(knownAs(thing(items, "Sylvania"))).toEqual([]);
   });
 });
 
@@ -33,8 +33,8 @@ describe("changing what items are shown as, in bulk", () => {
     items = quickAdd(items, W, "@Mousillon :Barony").items;
     expect(itemsShownAs(items, W, area.key, "Barony").map((t) => t.name)).toEqual(["Drakenhof", "Mousillon"]);
     const some = setShownAs(items, area.key, [thing(items, "Drakenhof").key], "Country");
-    expect(knownAs(some, thing(some, "Drakenhof"))).toEqual(["Country"]);
-    expect(knownAs(some, thing(some, "Mousillon"))).toEqual(["Barony"]);
+    expect(knownAs(thing(some, "Drakenhof"))).toEqual(["Country"]);
+    expect(knownAs(thing(some, "Mousillon"))).toEqual(["Barony"]);
     const all = setShownAs(items, area.key, itemsShownAs(items, W, area.key, "Barony").map((t) => t.key), "Political area");
     expect(itemsShownAs(all, W, area.key, "Political area").map((t) => t.name)).toEqual(["Drakenhof", "Mousillon", "Sylvania"]);
     expect(thing(all, "Drakenhof").kindNames).toBeUndefined();

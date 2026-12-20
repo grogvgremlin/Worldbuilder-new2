@@ -15,8 +15,6 @@ import { rememberedFor } from "./lookups";
 
 const WORD = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
-export { outputOf } from "./journey-models";
-
 // "pace = speed * 2" → pace, "speed * 2". The first "=" outside brackets that isn't part of <=, >=, ==
 // or != splits it (so "if(w = 3, 1, 2)" is all formula: owner, 15 Dec, conditions); none: all formula, the
 // output as it was. A name that isn't one plain word is a problem.

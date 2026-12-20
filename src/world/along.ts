@@ -92,8 +92,7 @@ export function endOf(entry: AlongEntry, startFrom?: string): AlongEnd {
   return {};
 }
 
-// What an end is placed from: its anchor, else its own start.
-export const START = "@start";
+// A range's end measured towards the next point along, whichever that is.
 export const NEXT = "@next";
 
 // Changes a range's end (fields as given; empty parts dropped); the first-built `to` and `toFields` go.

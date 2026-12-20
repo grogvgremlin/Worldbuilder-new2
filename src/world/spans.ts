@@ -13,7 +13,7 @@ import { itemName } from "./lookups";
 const round = (n: number) => String(Math.round(n * 1000) / 1000);
 
 // Where an entry's end is now, along the whole from where it reads, per field that places it.
-export function endNow(items: Item[], world: string, whole: string, entry: AlongEntry): LinkValue[] {
+function endNow(items: Item[], world: string, whole: string, entry: AlongEntry): LinkValue[] {
   return endAt(items, world, whole, alongKey(alongHolder(items, whole), entry.id));
 }
 
@@ -21,15 +21,6 @@ export function endNow(items: Item[], world: string, whole: string, entry: Along
 function endAt(items: Item[], world: string, whole: string, key: string): LinkValue[] {
   return measuresAlong(items, world, whole).flatMap((m) => {
     const at = m.spans.find((s) => s.key === key)?.at;
-    return at === undefined ? [] : [{ field: m.field, value: round(at) }];
-  });
-}
-
-// Where an entry's start is now, the same way.
-function startNow(items: Item[], world: string, whole: string, entry: AlongEntry): LinkValue[] {
-  const key = alongKey(alongHolder(items, whole), entry.id);
-  return measuresAlong(items, world, whole).flatMap((m) => {
-    const at = m.sitting.find((s) => s.link.key === key)?.at;
     return at === undefined ? [] : [{ field: m.field, value: round(at) }];
   });
 }
@@ -53,7 +44,7 @@ function anchorOf(items: Item[], world: string, whole: string, key: string): str
 }
 
 // The anchors above one, nearest first (its anchor's anchor, and so on), never `self`.
-export function chainAbove(items: Item[], world: string, whole: string, key: string, self?: string): string[] {
+function chainAbove(items: Item[], world: string, whole: string, key: string, self?: string): string[] {
   const out: string[] = [];
   let at = anchorOf(items, world, whole, key);
   while (at && at !== self && !out.includes(at) && at !== key && out.length < 20) {

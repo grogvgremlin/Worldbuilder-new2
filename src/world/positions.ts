@@ -213,7 +213,7 @@ function measuresWorkedOut(items: Item[], world: string, whole: string): Measure
 function measureOne(items: Item[], world: string, whole: string, field: string): Measure {
   const { runs, gap } = runsOf(items, world, whole);
   const flags: Flag[] = [];
-  const lengths = stretchLengths(items, world, whole, field, runs, gap, flags);
+  const lengths = stretchLengths(items, whole, field, runs, gap, flags);
   const points = pointPositions(runs, lengths);
   const all = runs.flatMap((r) => r.links);
   const known = all.every((l) => lengths.get(l.key)?.value !== undefined);
@@ -232,7 +232,7 @@ function measureOne(items: Item[], world: string, whole: string, field: string):
 
 // Each stretch's length: its own value, else its item's field of the same name; one missing stretch
 // is triangulated from the whole's stated length.
-function stretchLengths(items: Item[], world: string, whole: string, field: string, runs: Run[], gap: boolean, flags: Flag[]): Map<string, { value?: number; derived: boolean }> {
+function stretchLengths(items: Item[], whole: string, field: string, runs: Run[], gap: boolean, flags: Flag[]): Map<string, { value?: number; derived: boolean }> {
   const out = new Map<string, { value?: number; derived: boolean }>();
   for (const l of runs.flatMap((r) => r.links)) {
     const own = numberIn(linkValue(l, field));
@@ -620,7 +620,7 @@ export function spansNear(items: Item[], stretch: Link): string[] {
 
 // A range's end as stored, from its sitting link: an item's own (owner, 13 Dec: the marsh as an item), or
 // the entry's it stands in for; undefined when it sits as a point.
-export function rangeEndOf(items: Item[], link: Link): AlongEnd | undefined {
+function rangeEndOf(items: Item[], link: Link): AlongEnd | undefined {
   if (isAlongKey(link.key)) {
     const entry = alongEntryOf(items, link.key);
     return entry && isRange(items, entry) ? endOf(entry, link.measuredFrom) : undefined;

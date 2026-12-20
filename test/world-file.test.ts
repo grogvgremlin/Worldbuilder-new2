@@ -1,7 +1,7 @@
 // A world to a file and back, and a copy of a world (owner, 1 Dec).
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
-import type { Item, Link, Thing } from "../src/items/items";
+import type { Link, Thing } from "../src/items/items";
 import { copyWorld, newWorld, thingsIn, worldItems } from "../src/world/world";
 import { addWorld, readWorldFile, worldFile } from "../src/packages/world-file";
 import { writeFullYaml } from "../src/packages/full-yaml";

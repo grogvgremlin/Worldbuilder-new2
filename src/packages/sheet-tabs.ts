@@ -4,7 +4,7 @@
 //
 // Reading only reads cells: names are matched to items afterwards (resolve.ts).
 
-import type { ArmyList, CompositionRule, Equipment, Lore, MagicItem, RaceProfile, Spell, WeaponProfile, SettingValue, SlotKind, Source, SpecialRule, Stats, TroopType, Unit, UnitRow } from "../items/items";
+import type { AliasList, ArmyList, CompositionRule, Equipment, Lore, MagicItem, RaceProfile, Spell, WeaponProfile, SettingValue, SlotKind, Source, SpecialRule, Stats, TroopType, Unit, UnitRow } from "../items/items";
 import { itemKey } from "../items/keys";
 import type { Row } from "../sheets/csv";
 import { readOptions, writeOptions } from "../notation/options";
@@ -51,6 +51,7 @@ export const COLUMNS = {
   spells: ["Spell", "Type", "Casting Value", "Range", "Rules", "Rules 2", "Reference"],
   lores: ["Lore", "Spell", "Signature", "Group", "Rules 2", "Reference"],
   commonLinks: ["Link Key", "Name", "Equipment", "Alias", "Reference"],
+  aliases: ["Name", "Kind", "Also Called", "Reference", "Notes"],
   troopTypes: ["Troop Type", "Also Called", "Category", "Models per Rank", "Maximum Rank Bonus", "Unit Strength per Model", "Rules", "Reference", "Notes"],
   armyEntry: [
     "Package", "SubPackage", "Rule Type", "Unit", "Key", "Type", "Link Key", "Name", "Tier", ...STATS,
@@ -385,6 +386,43 @@ export function writeCommonLinkRow(item: SlotKind): Row {
 }
 
 // --- Troop types ------------------------------------------------------------------------------
+
+// Aliases: more names for an item, perhaps in another book. Kind is the item's kind, in the app's words.
+const ALIAS_KINDS = ["equipment", "magic-item", "special-rule", "spell", "unit"] as const;
+
+export function readAliasRows(rows: Row[], ctx: TabContext): AliasList[] {
+  return rows.flatMap((row, n) => {
+    const name = (row["Name"] ?? "").trim();
+    const of = (row["Kind"] ?? "").trim() as AliasList["of"];
+    if (!ALIAS_KINDS.includes(of)) {
+      ctx.problems.push({ where: `${ctx.file} row ${n + 2}, Kind`, message: `"${row["Kind"]}" isn't a kind an alias can name (${ALIAS_KINDS.join(", ")})` });
+      return [];
+    }
+    return [
+      compact<AliasList>({
+        key: itemKey(ctx.game, "alias", ctx.packageKey.split(".").slice(1).join("-"), of, name),
+        kind: "alias",
+        name,
+        homePackage: ctx.packageKey,
+        of,
+        names: v.readNameList(row["Also Called"]),
+        reference: v.readReference(row["Reference"]),
+        notes: v.readText(row["Notes"]),
+        otherColumns: readOtherColumns(row, COLUMNS.aliases, ctx),
+      }),
+    ];
+  });
+}
+
+export function writeAliasRow(item: AliasList): Row {
+  return writeOtherColumns(item, {
+    Name: item.name,
+    Kind: item.of,
+    "Also Called": v.writeNameList(item.names),
+    Reference: v.writeReference(item.reference),
+    Notes: item.notes ?? "",
+  });
+}
 
 export function readTroopTypeRows(rows: Row[], ctx: TabContext): TroopType[] {
   return rows.map((row) => {

@@ -2,7 +2,7 @@
 // Data structure: rebuild/data-structure.md §2–5. Names are matched afterwards, across the whole
 // library, by `refreshLibrary` (library.ts), which also makes the stubs.
 
-import type { ArmyList, CompositionRule, Equipment, Game, GamePreset, GameSetting, Item, Lore, MagicItem, Spell, Package, Patch, RaceProfile, SettingValue, SlotKind, Source, SpecialRule, TroopType, Unit } from "../items/items";
+import type { AliasList, ArmyList, CompositionRule, Equipment, Game, GamePreset, GameSetting, Item, Lore, MagicItem, Spell, Package, Patch, RaceProfile, SettingValue, SlotKind, Source, SpecialRule, TroopType, Unit } from "../items/items";
 import { slug } from "../items/keys";
 import { dimensionsOf } from "../items/race-dimensions";
 import type { Row } from "../sheets/csv";
@@ -106,6 +106,7 @@ function readTab(id: TabId, rows: Row[], ctx: tabs.TabContext, categories: strin
   if (id === "races") return tabs.readRaceRows(rows, ctx);
   if (id === "common links") return tabs.readCommonLinkRows(rows, ctx);
   if (id === "troop types") return tabs.readTroopTypeRows(rows, ctx);
+  if (id === "aliases") return tabs.readAliasRows(rows, ctx);
   if (id === "rules") return tabs.readRuleRows(rows, ctx);
   if (id === "equipment") return tabs.readEquipmentRows(rows, ctx);
   if (id === "magic items") return tabs.readMagicItemRows(rows, ctx);
@@ -274,6 +275,7 @@ export function exportPackage(pkg: Package, byKey: Map<string, Item>): PackageSh
   put("settings", ofKind("setting").map((i) => tabs.writeSettingRow(i as SettingValue)));
   put("races", ofKind("race-profile").map((i) => tabs.writeRaceRow(i as RaceProfile)));
   put("troop types", ofKind("troop-type").map((i) => tabs.writeTroopTypeRow(i as TroopType)));
+  put("aliases", ofKind("alias").map((i) => tabs.writeAliasRow(i as AliasList)));
   put("common links", ofKind("slot-kind").map((i) => tabs.writeCommonLinkRow(i as SlotKind)));
   put("rules", ofKind("special-rule").map((i) => tabs.writeRuleRow(i as SpecialRule)));
   put("equipment", ofKind("equipment").flatMap((i) => [tabs.writeEquipmentRow(i as Equipment), ...tabs.profileRows(i as Equipment)]));

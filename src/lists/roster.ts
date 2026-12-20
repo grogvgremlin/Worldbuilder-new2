@@ -9,6 +9,7 @@
 // Pure: a roster and the library in, a view out. Magic items are picked through allowances
 // (src/lists/magic-items.ts).
 
+import { fillFromBasis } from "../library/based-on";
 import type { ArmyList, CompositionRule, Context, Cost, Game, Item, Limit, MagicItem, OptionGroup, Patch, Roster, RosterUnit, SlotKind, Term, Unit } from "../items/items";
 import { applyScaling, limitMode, settingForLimit, settingValue, type LimitMode } from "../settings/settings";
 import { matchName } from "../items/keys";
@@ -67,7 +68,8 @@ export type RosterView = {
 export function inReach(context: Context, items: Item[], patches: Patch[] = patchesInPlay(context, items).applied): Item[] {
   const on = readContext(context, items).on;
   const off = new Set(context.off ?? []);
-  return items.filter((i) => i.homePackage !== undefined && on.has(i.homePackage) && !off.has(i.key)).map((i) => patched(i, patches));
+  // Patched first, then items based on another filled again, so a patch to a basis reaches its variants.
+  return fillFromBasis(items.filter((i) => i.homePackage !== undefined && on.has(i.homePackage) && !off.has(i.key)).map((i) => patched(i, patches)));
 }
 
 // The army lists a context offers.

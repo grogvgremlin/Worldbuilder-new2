@@ -341,9 +341,19 @@ export const WeaponProfile = z.strictObject({
 });
 export type WeaponProfile = z.infer<typeof WeaponProfile>;
 
+// An item based on another (owner, 20 Dec): it names its basis and lists the fields it sets itself;
+// every other field is the basis's, filled in whenever the library changes, so a change to the basis
+// flows to it (as a unit's stats flow from its race). An alias is the case with no fields of its own.
+// Build log, 20 Dec; src/library/based-on.ts.
+const basedOnFields = {
+  basedOn: Term.optional(), // "Based On": the item it's a variant of
+  ownFields: z.array(z.string()).optional(), // the fields it sets itself, as stored field names
+};
+
 export const Equipment = z.strictObject({
   ...common,
   kind: z.literal("equipment"),
+  ...basedOnFields,
   type: z.string().optional(), // weapon, armour, magic weapon, magic standard …
   countsAs: z.array(Term), // Match Key: Iron Shod Hooves counts as Hand Weapon
   aliases: z.array(z.string()), // Hand Weapon <- Sword, Axe
@@ -366,6 +376,7 @@ export type Equipment = z.infer<typeof Equipment>;
 export const MagicItem = z.strictObject({
   ...common,
   kind: z.literal("magic-item"),
+  ...basedOnFields,
   type: z.string(),
   extremelyCommon: z.boolean(),
   // May be taken more than once by one bearer, adding up (the Dwarfs' Rule of Duplication: runes
@@ -388,6 +399,7 @@ export type MagicItem = z.infer<typeof MagicItem>;
 export const SpecialRule = z.strictObject({
   ...common,
   kind: z.literal("special-rule"),
+  ...basedOnFields,
   ruleType: z.string().optional(), // psychology, movement, magic … (for grouping and the quick reference)
   text: z.string().optional(),
   effectsAsWritten: z.string().optional(), // the sheet's programmatic Rules column; not read yet
@@ -399,6 +411,7 @@ export type SpecialRule = z.infer<typeof SpecialRule>;
 export const Spell = z.strictObject({
   ...common,
   kind: z.literal("spell"),
+  ...basedOnFields,
   spellType: z.string().optional(), // Enchantment, Hex, Magic Missile … (the game's own words)
   castingValue: z.string().optional(), // "7+ / 11+", as printed
   range: z.string().optional(), // 24", Self

@@ -14,6 +14,8 @@ import type { AppData } from "../app-data";
 import type { Nav } from "../App";
 import * as words from "../words";
 import { nameOf } from "./GameScreen";
+import { basisOf } from "../../library/based-on";
+import { booksUsing, otherNames, type SplitHow } from "../../library/split";
 
 type Ctx = { items: Item[]; byKey: Map<string, Item>; nav: Nav };
 type View = "entered" | "stored";
@@ -49,6 +51,8 @@ export function ItemScreen({ data, nav, itemKey }: { data: AppData; nav: Nav; it
       </nav>
       {view === "stored" ? <pre className="text">{YAML.stringify(item, { lineWidth: 0 })}</pre> : <Card item={item} ctx={ctx} view={view} />}
       {item.notes && <p className="hint">{item.notes}</p>}
+      <BasedOn item={item} data={data} ctx={ctx} onChanged={() => setMoved((n) => n + 1)} />
+      <SplitNames item={item} data={data} onChanged={() => setMoved((n) => n + 1)} />
       <UsedBy item={item} ctx={ctx} />
       {item.homePackage && item.status !== "stub" && <MoveToBook item={item} data={data} onMoved={() => setMoved((n) => n + 1)} />}
     </section>
@@ -584,5 +588,103 @@ function UsedBy({ item, ctx }: { item: Item; ctx: Ctx }) {
         </div>
       )}
     </>
+  );
+}
+
+// --- Based on, variants and Split (owner, 20 Dec; src/library/based-on.ts, split.ts) ---------------
+
+// Plain words for the fields a variant sets itself.
+const FIELD_WORDS: Record<string, string> = {
+  type: "type", stats: "stats", save: "armour value", range: "range", armourPiercing: "AP", rules: "special rules",
+  countsAs: "counts as", text: "text", cost: "points", extremelyCommon: "extremely common", repeats: "repeats",
+  profileName: "profile", otherProfiles: "other profiles", ruleType: "category", effectsAsWritten: "effects",
+  spellType: "type", castingValue: "casting value",
+};
+
+// What this item is based on (and what it sets itself), and the items based on it.
+function BasedOn({ item, data, ctx, onChanged }: { item: Item; data: AppData; ctx: Ctx; onChanged: () => void }) {
+  const basis = basisOf(item);
+  const variants = data.items.filter((i) => basisOf(i)?.item === item.key);
+  if (!basis && variants.length === 0) return null;
+  // Type is always written in a row, so it's always "its own": shown only where it differs.
+  const basisItem = ctx.byKey.get(basis?.item ?? "") as Record<string, unknown> | undefined;
+  const fields = item as unknown as Record<string, unknown>;
+  const own = ("ownFields" in item ? item.ownFields ?? [] : []).filter((f) => !["type", "extremelyCommon"].includes(f) || JSON.stringify(fields[f]) !== JSON.stringify(basisItem?.[f]));
+  const independent = async () => {
+    if (!confirm(`Make ${item.name} independent? It keeps what it holds now and no longer follows ${basis!.name}.`)) return;
+    await data.makeIndependent(item.key);
+    onChanged();
+  };
+  return (
+    <>
+      {basis && (
+        <p>
+          Based on {basis.item ? <button className="link" onClick={() => ctx.nav.open({ name: "item", key: basis.item! })}>{basis.name}</button> : <span className="stub">{basis.name}</span>}
+          <span className="sub"> · its own: {own.length ? own.map((f) => FIELD_WORDS[f] ?? f).join(", ") : "nothing yet (the same)"}</span>{" "}
+          <button onClick={independent}>Make independent</button>
+        </p>
+      )}
+      {variants.length > 0 && (
+        <p>
+          Based on this:{" "}
+          {variants.map((v, n) => (
+            <span key={v.key}>
+              {n > 0 && ", "}
+              <button className="link" onClick={() => ctx.nav.open({ name: "item", key: v.key })}>{v.name}</button>
+              <span className="sub"> ({nameOf(v.homePackage ?? "", data.items)})</span>
+            </span>
+          ))}
+        </p>
+      )}
+    </>
+  );
+}
+
+// Each of the item's other names, with Split: made its own item again in a book that uses the name.
+function SplitNames({ item, data, onChanged }: { item: Item; data: AppData; onChanged: () => void }) {
+  const names = item.status === "stub" ? [] : otherNames(item, data.items);
+  if (names.length === 0) return null;
+  return (
+    <>
+      <h2>Also called</h2>
+      {names.map((name) => <SplitName key={name} item={item} name={name} data={data} onChanged={onChanged} />)}
+    </>
+  );
+}
+
+function SplitName({ item, name, data, onChanged }: { item: Item; name: string; data: AppData; onChanged: () => void }) {
+  const using = booksUsing(name, data.items);
+  const books = [...new Set([...using, item.homePackage ?? ""])].filter(Boolean);
+  const [book, setBook] = useState(books[0]);
+  const [how, setHow] = useState<SplitHow>("based-on");
+  const split = async () => {
+    const kept = how === "based-on" ? `based on ${item.name}, following it` : `a copy of ${item.name} that no longer follows it`;
+    if (!confirm(`Split ${name} off into ${nameOf(book, data.items)}?\n\nIt becomes its own item, ${kept}; ${item.name} is no longer called ${name}.`)) return;
+    await data.splitOff(item.key, name, book, how);
+    onChanged();
+  };
+  return (
+    <div className="clash">
+      <b>{name}</b>
+      <span className="sub"> {using.length ? `used in ${using.map((k) => nameOf(k, data.items)).join(", ")}` : "not used by name in any book"}</span>
+      <p>
+        Split off into{" "}
+        <select value={book} onChange={(e) => setBook(e.target.value)}>
+          {books.map((k) => <option key={k} value={k}>{nameOf(k, data.items)}</option>)}
+        </select>
+      </p>
+      {(
+        [
+          ["based-on", `Based on ${item.name}: the same for now, and follows it`],
+          ["independent", "Independent: a copy of its own"],
+        ] as [SplitHow, string][]
+      ).map(([value, label]) => (
+        <label key={value} className="choice">
+          <input type="radio" name={`split-${name}`} checked={how === value} onChange={() => setHow(value)} />
+          <span>{label}</span>
+        </label>
+      ))}
+      <button onClick={split}>Split</button>
+    </div>
   );
 }

@@ -5,7 +5,7 @@
 // "^0.5 per hour is valid"; 11: "keep formula meaning with at most/at least"; 14: "yellow flag, whole
 // connection".
 import { describe, expect, it } from "vitest";
-import type { Item, Journey, Link, Thing } from "../src/items/items";
+import type { Item, Journey, Link, Model, Thing } from "../src/items/items";
 import { spansAlong } from "../src/world/span-sections";
 import { linkKindsIn, newFeature, newWorld, thingKindsIn } from "../src/world/world";
 import { join, setLinkValue } from "../src/world/links";
@@ -194,6 +194,18 @@ describe("a span with settings of its own is a section", () => {
     expect(r.legs[1].wait).toBe(1);
     const plain = workOutJourney(w.items, w.journey({ model: speed }));
     expect(r.end).toBeCloseTo(plain.end! + 1, 6);
+  });
+
+  it("its set wait runs the waiting models, as any wait does (owner, 20 Dec: \"Make the span's set wait run the waiting models\")", () => {
+    const { w, bog } = withBog();
+    const travel: Model = { key: `${W}.model.pace`, kind: "model", world: W, name: "Pace", measure: "length", rate: "10 + weariness * 0", inputs: [] };
+    const tiring: Model = { key: `${W}.model.tiring`, kind: "model", world: W, name: "Tiring", measure: "carried", carries: "weariness", rate: "1", waiting: "-0.5", inputs: [] };
+    w.items = [...w.items, travel, tiring];
+    const plain = workOutJourney(w.items, w.journey({ models: [travel.key, tiring.key] }));
+    const r = workOutJourney(w.items, w.journey({ models: [travel.key, tiring.key], showSpans: true, spans: [{ link: w.links[0], span: bog, stop: true, wait: "1" }] }));
+    expect(r.legs[1].wait).toBe(1);
+    // The same moving; 1 waiting at -0.5 a unit.
+    expect(r.carried.end![tiring.key]).toBeCloseTo(plain.carried.end![tiring.key] - 0.5, 3);
   });
 
   it("not shown: still applied, with a yellow flag on the leg", () => {

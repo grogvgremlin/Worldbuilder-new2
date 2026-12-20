@@ -64,6 +64,7 @@ export function JourneyResults({ data, nav, result, nameOf, dot }: { data: AppDa
           {nowCarried && <p className="sub journey-carried">{carriedCols.map((c) => `${c.label} ${num(nowCarried[c.key])}`).join(" · ")}</p>}
           <RouteStrip result={result} t={t} nameOf={nameOf} dot={dot} />
           <p className="sub">{result.end !== undefined ? `Started ${nameOf(result.arrivals[0]?.place)}, at time 0 · arrives ${nameOf(result.arrivals[result.arrivals.length - 1]?.place)}, ${timeWords(result, result.end)}.` : "The arrival isn't known: see the flags."}</p>
+          {result.ranges && <p className="sub journey-ranges">Within its ranges, {result.ranges.rule === "needed" ? "no faster than it needs" : "as fast as it can"}{result.ranges.rule === "needed" ? ` (paces ${result.ranges.paces.map((p) => `${Math.round(p * 100)}%`).join(", ")})` : ""} · all fastest: arrives {result.ranges.compare.fastest !== undefined ? plain(result.ranges.compare.fastest) : "never"} · all slowest: arrives {result.ranges.compare.slowest !== undefined ? plain(result.ranges.compare.slowest) : "never"}</p>}
         </section>
       )}
       {result.legs.length > 0 && (

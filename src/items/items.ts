@@ -1378,6 +1378,9 @@ export const Journey = z.strictObject({
   dot: IconLook.optional(),
   // Its route's colour on the Diagram and the event card (owner, 12 Dec); absent: the dot's colour.
   routeColour: z.string().optional(),
+  // Where the traveller's values are ranges ("speed 5-10", owner 20 Dec): how it chooses within them, as
+  // fast as it can (absent) or no faster than it needs (ending no later). ranges.ts.
+  rangeRule: z.enum(["fastest", "needed"]).optional(),
 });
 export type Journey = z.infer<typeof Journey>;
 

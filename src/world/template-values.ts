@@ -23,7 +23,7 @@ export type TemplateValue = { value: string; word?: string; from: "preset" | "te
 type FieldValue = { value: string; word?: string; own: boolean; inherited?: TemplateValue };
 
 // An item's templates and their lines, nearest first, each once.
-function templatesAbove(items: Item[], thing: Thing): ThingKind[] {
+export function templatesAbove(items: Item[], thing: Thing): ThingKind[] {
   return kindLines(items, thing.world, thing.kinds);
 }
 

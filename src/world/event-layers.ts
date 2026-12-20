@@ -24,7 +24,7 @@ import { modelOf, templateOf, itemOf } from "./lookups";
 export const TOP_FIELDS = ["setupFrom", "setup", "setupFollows", "setupDiffs", "models", "bindings", "waitModel", "values", "splitAll", "slice", "sliceBy"] as const;
 const LOWER_FIELDS = ["what", "transport", "networks", "kinds"] as const;
 // The top box's single choices, taken from above where a level leaves them unset.
-const TOP_CHOICES = ["waitModel", "splitAll", "slice", "sliceBy", "applyModifiers", "unwind"] as const;
+const TOP_CHOICES = ["waitModel", "splitAll", "slice", "sliceBy", "applyModifiers", "unwind", "rangeRule"] as const;
 const DEPTH = 8; // a package following a package following …: stop there (a loop)
 
 export function templatesIn(items: Item[], world: string): EventTemplate[] {

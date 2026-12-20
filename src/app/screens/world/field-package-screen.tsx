@@ -3,15 +3,14 @@
 // ("+ Add a package of fields…" under its fields). Copied in as a starting list. src/world/field-lists.ts.
 
 import { useState } from "react";
-import type { FieldPackage, Item } from "../../../items/items";
+import type { FieldPackage } from "../../../items/items";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
 import { fieldPackagesIn, knownFields, newFieldPackage } from "../../../world/field-lists";
-import { newKey } from "../../../world/world";
 import { SwipeRow } from "../../swipe";
 import { FieldRows } from "./field-popup";
 import { TextBox } from "./text-box";
-import { Locked, rememberBeforeMade, useCardEdit } from "./card-edit";
+import { Locked, useCardEdit, useDraftCard } from "./card-edit";
 import { CardFold } from "./card-fold";
 
 export function FieldPackageList({ data, nav, world }: { data: AppData; nav: Nav; world: string }) {
@@ -40,22 +39,10 @@ export function FieldPackageList({ data, nav, world }: { data: AppData; nav: Nav
 
 export function FieldPackageScreen({ data, nav, packageKey, world, startEditing }: { data: AppData; nav: Nav; packageKey?: string; world?: string; startEditing?: boolean }) {
   // Held until it has a name, then saved (as models and kinds are).
-  const [draft, setDraft] = useState<FieldPackage | undefined>(() => (packageKey ? undefined : newFieldPackage(data.items, world ?? "", "")));
-  const saved = packageKey ? data.items.find((i): i is FieldPackage => i.kind === "field-package" && i.key === packageKey) : undefined;
-  const p = saved ?? draft;
-  const isDraft = !saved;
+  const [draft] = useState<FieldPackage | undefined>(() => (packageKey ? undefined : newFieldPackage(data.items, world ?? "", "")));
+  const { item: p, isDraft, change } = useDraftCard<FieldPackage>(data, nav, packageKey, draft);
   const { editing, bar } = useCardEdit(data, isDraft, startEditing, packageKey, () => nav.back());
   if (!p) return <p className="hint">This field package isn't in the world any more.</p>;
-  const change = async (patch: Partial<FieldPackage>) => {
-    const next = { ...p, ...patch };
-    if (saved) return data.setItems(data.items.map((i): Item => (i.key === saved.key ? next : i)));
-    if (!next.name.trim()) return setDraft(next);
-    const made = { ...next, key: newKey(data.items, next.world, "field-package", next.name), name: next.name.trim() };
-    rememberBeforeMade(made.key, data.items);
-    await data.setItems([...data.items, made]);
-    nav.back();
-    nav.open({ name: "field-package", key: made.key, edit: true });
-  };
   return (
     <article className="card">
       <p className="sub">{isDraft ? "A new field package: nothing is saved until it has a name." : "A field package: fields to add in one go."}</p>

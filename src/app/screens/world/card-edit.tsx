@@ -9,8 +9,12 @@
 // - <NavLink> is a link that goes somewhere, for use inside a locked part: an <a>, which a disabled
 //   fieldset leaves working.
 import { useEffect, useState, type ReactNode } from "react";
-import type { Item } from "../../../items/items";
+import type { EventTemplate, Feature, FieldPackage, Item, LinkKind, Model, ThingKind, WorldEvent } from "../../../items/items";
 import type { AppData } from "../../app-data";
+import type { Nav } from "../../App";
+import { newKey } from "../../../world/world";
+import { itemOf } from "../../../world/lookups";
+import { heldDraft, holdDraft, settle } from "./pending";
 
 // `startEditing`: open for editing (a card just made, or opened with Edit); Cancel then puts back
 // what was there as it opened.
@@ -97,4 +101,51 @@ export function NavLink({ onClick, className, children }: { onClick: () => void;
 // NavLink, so a locked card still has it.
 export function OpenParent({ name, open }: { name: string | undefined; open: () => void }) {
   return name ? <NavLink className="open-parent" onClick={open}>Open {name} ↑</NavLink> : null;
+}
+
+// --- A card held until it has a name, then saved (clean-up, 20 Dec: one for every card) ---------------
+// Owner, 28 Nov: "just have the button go straight to the card … don't create/save unless the name box is
+// filled". Item templates, network types, features, field packages, models, events and event templates
+// alike: held here until named, then saved and opened again as itself, in Edit.
+//   - `holder`: unsaved, it's held against its screen, so going to a model and back finds it as it was
+//     (owner, 11 Dec).
+//   - `token`: what was waiting on it (connect two items with a new network type; picked on an event) runs
+//     as it's first saved.
+//   - `adding`: how it goes into the items when first saved (a network type keeps the colours; a matching
+//     item template is made with it). Absent: added at the end.
+// Each change is made to the item as it is now, not as the screen last drew it (owner, 12 Dec: "every key
+// press it flicks on and off and doesn't always register"), and drawn at once: the items change before
+// they're written to the device, so the box keeps up.
+type CardItem = ThingKind | LinkKind | Feature | FieldPackage | Model | WorldEvent | EventTemplate;
+export function useDraftCard<T extends CardItem>(data: AppData, nav: Nav, key: string | undefined, draft: T | undefined, { token, holder, adding }: { token?: string; holder?: object; adding?: (items: Item[], made: T) => Item[] } = {}) {
+  const [, setChanged] = useState(0);
+  const [local, setKept] = useState<T | undefined>(() => {
+    if (key || !draft) return draft;
+    const held = heldDraft<T>(holder) ?? draft;
+    holdDraft(holder, held); // held from the start, so what's made elsewhere can be picked on it
+    return held;
+  });
+  const setLocal = (next: T) => (holdDraft(holder, next), setKept(next));
+  const saved = itemOf(data.items, key) as T | undefined;
+  const item = saved ?? local;
+  const save = async (items: Item[]) => {
+    const writing = data.setItems(items);
+    setChanged((n) => n + 1);
+    await writing;
+  };
+  // Replaces the item with `next`: kept here until it has a name, then saved and opened as itself.
+  const replace = async (next: T): Promise<void> => {
+    if (saved) return save(data.items.map((i) => (i.key === saved.key ? next : i)));
+    if (!next.name.trim()) return setLocal(next);
+    const made = { ...next, key: newKey(data.items, next.world, next.kind, next.name), name: next.name.trim() } as T;
+    rememberBeforeMade(made.key, data.items);
+    await data.setItems(settle(token, adding ? adding(data.items, made) : [...data.items, made], made.key));
+    nav.back();
+    nav.open({ name: made.kind, key: made.key, edit: true });
+  };
+  const change = async (patch: Partial<T>): Promise<void> => {
+    const current = saved ? ((itemOf(data.items, saved.key) as T | undefined) ?? item) : item;
+    if (current) await replace({ ...current, ...patch } as T);
+  };
+  return { item, isDraft: !saved, change, replace, save };
 }

@@ -16,6 +16,8 @@ import { onCurve, type Curve } from "./link-lines";
 import { IconPreview } from "./icon-look";
 import { playSpeeds, playSteps, playTick, type WorldSettings } from "../../../world/world-settings";
 import { useRemembered } from "./remembered";
+import { counted } from "../../words";
+import { Segments } from "./segments";
 
 export type EventRun = { event: WorldEvent; result: JourneyResult; places: string[] };
 type Point = { x: number; y: number };
@@ -187,10 +189,8 @@ export function EventsSlider({ runs, t, set, settings }: { runs: EventRun[]; t: 
         </nav>
       </div>
       <div className="events-slider-row">
-        <nav className="segments small" aria-label="Speed">
-          {speeds.map((x) => <button key={x} className={speed === x ? "on" : ""} onClick={() => setSpeed(x)}>{x}×</button>)}
-        </nav>
-        <span className="sub">1× = {tick} unit{tick === 1 ? "" : "s"} of time a second (World → Settings)</span>
+        <Segments label="Speed" value={speed} options={speeds.map((x) => [x, `${x}×`] as const)} onChange={setSpeed} />
+        <span className="sub">1× = {counted(tick, "unit")} of time a second (World → Settings)</span>
       </div>
     </div>
   );

@@ -10,7 +10,7 @@ import { MultiPick } from "./multi-pick";
 import { ChildCards } from "./child-cards";
 import { useEffect, useRef, useState } from "react";
 import type { Feature, Item, LinkKind, ThingKind } from "../../../items/items";
-import { featuresIn, linkKindsIn, linksIn, newKey, removeThingKind, thingKindsIn, thingsIn } from "../../../world/world";
+import { featuresIn, linkKindsIn, linksIn, removeThingKind, thingKindsIn, thingsIn } from "../../../world/world";
 import { changeLinkField, linkFieldOwner, cloneLinkKind, directionOf, fieldsOffered, flavoursOf, hasKind, kindLine, kindTree, flagsIn, linkKindLine, linkKindAsRead, linkKindIs, linkKindTree, makeMatchingKind, removeLinkKind, setEndsDiffer, setFlavourOf, setLinkFlavourOf, setsTakes, takesSetBy, withoutOwnTakes } from "../../../world/kinds";
 import { MisfitList } from "./misfit-list";
 import type { AppData } from "../../app-data";
@@ -28,43 +28,28 @@ import { shownValue } from "../../../world/kinds";
 import { ValueBox } from "./text-box";
 import { TextBox, asList } from "./text-box";
 import { SELECTED_COLOUR } from "./selected-look";
-import { settle, whenMade } from "./pending";
+import { whenMade } from "./pending";
 import { useFoldAll } from "./fold-all";
 import { CardFold, useCardFolds } from "./card-fold";
 import { FeaturesSection } from "./features-viewer";
-import { Locked, NavLink, OpenParent, rememberBeforeMade, useCardEdit } from "./card-edit";
+import { Locked, NavLink, OpenParent, useCardEdit, useDraftCard } from "./card-edit";
 import { GroupLookFields } from "./group-look";
 import { isGeneric } from "../../../world/generic-items";
 import { IconField, joinLook, splitLook } from "./icon-look";
 import { thingKindOf, itemName, itemOf, storedLinkKind } from "../../../world/lookups";
+import { counted } from "../../words";
+import { Segments } from "./segments";
 
-// A kind being made is its own card from the start, held here and saved only once it has a name
-// (owner, 28 Nov: "just have the button go straight to the card … don't create/save unless the name
-// box is filled"). Saved, the card carries on as the kind's own.
-// `onNamed`: what else happens as a new kind is first saved (a matching kind of item made with it).
+// A kind being made is its own card until it has a name (useDraftCard). As it's first saved, a network
+// type keeps the colours the others are drawn in; `onNamed`: what else happens (a matching kind of item
+// made with it).
 function useKindCard<T extends ThingKind | LinkKind>(data: AppData, nav: Nav, kindKey: string | undefined, draft: T | undefined, token?: string, onNamed?: (items: Item[], made: T) => Item[]) {
-  const [, setChanged] = useState(0);
-  const [local, setLocal] = useState<T | undefined>(draft);
-  const saved = kindKey ? (data.items.find((i) => i.key === kindKey) as T | undefined) : undefined;
-  const kind = saved ?? local;
-  const save = async (items: Item[]) => (await data.setItems(items), setChanged((n) => n + 1));
-  // Replaces the kind with `next`: kept here until it has a name, then saved and opened as itself.
-  const replace = async (next: T) => {
-    if (saved) return save(data.items.map((i) => (i.key === saved.key ? next : i)));
-    if (!next.name.trim()) return setLocal(next);
-    const key = newKey(data.items, next.world, next.kind, next.name);
-    // What was waiting on it (connect two items with this new network type …) runs as it's saved.
-    const made = { ...next, key, name: next.name.trim() } as T;
-    const withIt = made.kind === "link-kind" ? withColoursKept(data.items, made.world, made as LinkKind) : [...data.items, made];
-    rememberBeforeMade(key, data.items);
-    await data.setItems(settle(token, onNamed ? onNamed(withIt, made) : withIt, key));
-    nav.back();
-    nav.open({ name: next.kind === "thing-kind" ? "thing-kind" : "link-kind", key, edit: true });
+  const adding = (items: Item[], made: T) => {
+    const withIt = made.kind === "link-kind" ? withColoursKept(items, made.world, made as LinkKind) : [...items, made];
+    return onNamed ? onNamed(withIt, made) : withIt;
   };
-  const change = async (patch: Partial<T>): Promise<void> => {
-    if (kind) await replace({ ...kind, ...patch } as T);
-  };
-  return { kind, isDraft: !saved, save, change, replace };
+  const { item: kind, ...rest } = useDraftCard<T>(data, nav, kindKey, draft, { token, adding });
+  return { kind, ...rest };
 }
 
 export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing }: { data: AppData; nav: Nav; kindKey?: string; draft?: ThingKind; token?: string; startEditing?: boolean }) {
@@ -219,7 +204,7 @@ export function ThingKindScreen({ data, nav, kindKey, draft, token, startEditing
       {editing && <div className="buttons">
         <button className="danger" onClick={async () => {
           const only = used.filter((t) => t.kinds.length === 1 && t.kinds[0] === kind.key).length;
-          if (only) return alert(`${only} item${only === 1 ? " has" : "s have"} no other item template than ${kind.name}: every item needs one, so give ${only === 1 ? "it" : "them"} another first.`);
+          if (only) return alert(`${counted(only, "item has", "items have")} no other item template than ${kind.name}: every item needs one, so give ${only === 1 ? "it" : "them"} another first.`);
           if (!confirm(`Remove the item template ${kind.name}?${used.length ? ` ${used.length} item${used.length > 1 ? "s" : ""} lose it; their fields stay as their own.` : ""}`)) return;
           await data.setItems(removeThingKind(data.items, kind.key));
           nav.back();
@@ -350,20 +335,14 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token, startEditing 
         <ul className="plain does">{whatItDoes(kind, wayOf(data.items, kind), isTree).map((line) => <li key={line}>{line}</li>)}</ul>
       </CardFold>
       <CardFold card="link-kind" id="takes" title="What it takes">
-      <nav className="segments small">
-        <button className={strict ? "on" : ""} onClick={() => change({ strictness: undefined })}>Strict</button>
-        <button className={!strict ? "on" : ""} onClick={() => change({ strictness: "warn" })}>Warn only</button>
-      </nav>
+      <Segments value={strict} options={[[true, "Strict"], [false, "Warn only"]]} onChange={(on) => change({ strictness: on ? undefined : "warn" })} />
       <p className="sub">
         {strict ? "Strict: an item that doesn't fit isn't offered and can't be put in." : "Warn only: anything can be put in; what doesn't fit is flagged (the Diagram's ⚠ button)."} An item template's flavours count too, even ones added later; the nearest template decides, so a flavour can be put back after its template is left out.
       </p>
       {kind.hierarchy !== "links" && (
         <>
           <div className="sub field-group">New items made in its view on the Diagram</div>
-          <nav className="segments small">
-            <button className={kind.newItems !== "any" ? "on" : ""} onClick={() => change({ newItems: undefined })}>Only templates it takes</button>
-            <button className={kind.newItems === "any" ? "on" : ""} onClick={() => change({ newItems: "any" })}>Any template</button>
-          </nav>
+          <Segments value={kind.newItems === "any"} options={[[false, "Only templates it takes"], [true, "Any template"]]} onChange={(any) => change({ newItems: any ? "any" : undefined })} />
         </>
       )}
       {/* A link container: the connections it holds, and the items that hold them (owner, 27 Nov: "uses
@@ -397,10 +376,7 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token, startEditing 
           </button>
         </p>
       ))}
-      <nav className="segments small">
-        <button className={!takes.endsDiffer ? "on" : ""} onClick={() => replace(setEndsDiffer({ ...kind, ...inherited }, false))}>Same at both ends</button>
-        <button className={takes.endsDiffer ? "on" : ""} onClick={() => replace(setEndsDiffer({ ...kind, ...inherited }, true))}>Ends differ</button>
-      </nav>
+      <Segments value={!!takes.endsDiffer} options={[[false, "Same at both ends"], [true, "Ends differ"]]} onChange={(differ) => replace(setEndsDiffer({ ...kind, ...inherited }, differ))} />
       {takes.endsDiffer ? (
         <>
           <KindChips label={kind.hierarchy === "none" ? "From takes" : "Inside takes"} hint="Nothing ticked: every item template not left out." kinds={thingKinds} on={takes.expectsFrom} onToggle={(k) => change({ ...inherited, expectsFrom: toggle(takes.expectsFrom, k) })} />
@@ -450,14 +426,14 @@ export function LinkKindScreen({ data, nav, kindKey, draft, token, startEditing 
           // Its links too, between the same items, if wanted (owner, 2 Dec: copy a tree into a new one).
           // A tree can be derived instead: it follows this one, storing only where it differs (owner, 2 Dec).
           const derive = kind.hierarchy === "one parent" && confirm(`Derive it: it follows ${kind.name}, and changes made in it stay in it? (Cancel: an independent copy.)`);
-          const withLinks = !derive && count > 0 && confirm(`Copy its ${count} link${count === 1 ? "" : "s"} too, between the same items? (Cancel: its settings only.)`);
+          const withLinks = !derive && count > 0 && confirm(`Copy its ${counted(count, "link")} too, between the same items? (Cancel: its settings only.)`);
           const result = cloneLinkKind(data.items, kind.world, kind.key, name, withLinks ? "all" : "none", derive);
           if (result.problem) return alert(result.problem);
           await data.setItems(result.items);
           nav.open({ name: "link-kind", key: result.key! });
         }}>Copy this link kind…</button>
         {editing && <button className="danger" onClick={async () => {
-          if (!confirm(`Remove the link kind ${kind.name}?${count ? ` Its ${count} link${count === 1 ? "" : "s"} go too.` : ""}${isTree ? " It's the first tree in the order: the next one takes its place." : ""}`)) return;
+          if (!confirm(`Remove the link kind ${kind.name}?${count ? ` Its ${counted(count, "link")} go too.` : ""}${isTree ? " It's the first tree in the order: the next one takes its place." : ""}`)) return;
           await data.setItems(removeLinkKind(data.items, kind.world, kind.key));
           nav.back();
         }}>Remove this link kind</button>}
@@ -646,7 +622,7 @@ function LinkContainersOf({ data, nav, kind }: { data: AppData; nav: Nav; kind: 
           <li key={t.key}>
             <button onClick={() => nav.open({ name: "place", key: t.key })}>
               <span className="title">{t.name}</span>
-              <span className="sub">{links.length} link{links.length === 1 ? "" : "s"}</span>
+              <span className="sub">{counted(links.length, "link")}</span>
             </button>
           </li>
         ))}

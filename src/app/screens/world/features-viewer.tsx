@@ -24,6 +24,8 @@ import { CardFold, type Card } from "./card-fold";
 import { useRemembered } from "./remembered";
 import { TextBox, ValueBox } from "./text-box";
 import { itemOf } from "../../../world/lookups";
+import { counted } from "../../words";
+import { Segments } from "./segments";
 
 type Holder = Thing | ThingKind | Link; // a connector too (F4)
 // A holder's name as a heading: a connector has none of its own, so its ends.
@@ -98,11 +100,7 @@ type Tools = { data: AppData; nav?: Nav; holder: Holder; editing: boolean; save:
 
 function ViewSwitch({ view, setView, connectors }: { view: View; setView: (v: View) => void; connectors?: boolean }) {
   return (
-    <nav className="segments small">
-      <button className={view === "package" ? "on" : ""} onClick={() => setView("package")}>By package</button>
-      <button className={view === "type" ? "on" : ""} onClick={() => setView("type")}>By type</button>
-      {connectors && <button className={view === "connectors" ? "on" : ""} onClick={() => setView("connectors")}>Connectors</button>}
-    </nav>
+    <Segments value={view} options={[["package", "By package"], ["type", "By type"], connectors && ["connectors", "Connectors"]]} onChange={setView} />
   );
 }
 
@@ -166,7 +164,7 @@ function ByConnector({ reads, tools }: { reads: FeatureRead[]; tools: Tools }) {
         const name = r?.feature.name ?? itemOf(tools.data.items, j.feature)?.name ?? "?";
         return (
           <details key={j.feature} className="fold feature-box" open>
-            <summary><span className="title">⚓ {name}</span><span className="sub"> · {j.links.length} connector{j.links.length === 1 ? "" : "s"}</span></summary>
+            <summary><span className="title">⚓ {name}</span><span className="sub"> · {counted(j.links.length, "connector")}</span></summary>
             {r && (tools.editing || r.values.some((v) => v.value)) && <FeatureRow r={r} tools={tools} />}
             <ul className="plain joins-list">
               {j.links.map((k) => {
@@ -407,7 +405,7 @@ function FeaturePicker({ data, holder, view, setView, save, onClose }: { data: A
             )}
             {presets.length > 0 && (
               <details className="fold">
-                <summary className="sub">{presets.length} preset{presets.length === 1 ? "" : "s"}</summary>
+                <summary className="sub">{counted(presets.length, "preset")}</summary>
                 <ul className="list picker-rows">
                   {presets.map((p) => (
                     <li key={p.key}>

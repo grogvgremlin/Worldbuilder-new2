@@ -13,7 +13,7 @@ import { ChildCards } from "./child-cards";
 import { useState } from "react";
 import type { Feature, Item, Model } from "../../../items/items";
 import { MultiPick } from "./multi-pick";
-import { featuresIn, newKey } from "../../../world/world";
+import { featuresIn } from "../../../world/world";
 import { appliesTo, differencesFrom, featureTypes, featuresOf, relinkTo, setFeatureTypes, removeFeature, withAppliesTo } from "../../../world/features";
 import { featureAsRead, featureFieldsOffered, featureFlavours, featureLine, makeFeatureItsOwn, setFeatureFlavourOf } from "../../../world/feature-flavours";
 import type { AppData } from "../../app-data";
@@ -21,11 +21,11 @@ import type { Nav } from "../../App";
 import { FieldRows } from "./field-popup";
 import { TextBox, ValueBox, asList } from "./text-box";
 import { CardFold } from "./card-fold";
-import { settle } from "./pending";
 import { SwipeRow } from "../../swipe";
-import { Locked, NavLink, OpenParent, rememberBeforeMade, useCardEdit } from "./card-edit";
+import { Locked, NavLink, OpenParent, useCardEdit, useDraftCard } from "./card-edit";
 import { itemName, modelOf } from "../../../world/lookups";
 import { carriedNamesIn } from "../../../world/carried";
+import { counted } from "../../words";
 
 const FORM_WORDS: Record<Feature["form"], string> = { group: "type of feature", feature: "feature", preset: "preset", package: "package" };
 
@@ -95,12 +95,14 @@ function GroupRows({ data, nav, all, group, depth }: { data: AppData; nav: Nav; 
   );
 }
 
-// Swipe left to remove (owner, 6 Dec: as kinds are): asks first, saying what goes with it.
+// Swipe left to remove (owner, 6 Dec: as kinds are), or Remove on its card: asks first, saying what goes
+// with it. True when it's gone.
 function useRemoveFeature(data: AppData) {
-  return async (f: Feature) => {
+  return async (f: Feature): Promise<boolean> => {
     const presets = featuresIn(data.items, f.world).filter((p) => p.of === f.key).length;
-    if (!confirm(`Remove ${f.name}?${presets ? ` Its ${presets} preset${presets === 1 ? "" : "s"} go too.` : ""} Items keep their own values, as fields of their own.`)) return;
+    if (!confirm(`Remove ${f.name}?${presets ? ` Its ${counted(presets, "preset")} go too.` : ""} Items keep their own values, as fields of their own.`)) return false;
     await data.setItems(removeFeature(data.items, f.key));
+    return true;
   };
 }
 
@@ -118,7 +120,7 @@ function FeatureRow({ data, nav, all, feature, depth }: { data: AppData; nav: Na
         <SwipeRow action="Remove" onAction={() => remove(feature)}>
           <button onClick={() => nav.open({ name: "feature", key: feature.key })}>
             <span className="title">{depth > 0 && feature.flavourOf ? "↳ " : ""}{feature.name}</span>
-            <span className="sub">{[presets.length ? `${presets.length} preset${presets.length === 1 ? "" : "s"}` : "", (read.fields ?? []).map((f) => f.name).join(", ") || "no fields yet", whereItGoes(data.items, read)].filter(Boolean).join(" · ")}</span>
+            <span className="sub">{[presets.length ? counted(presets.length, "preset") : "", (read.fields ?? []).map((f) => f.name).join(", ") || "no fields yet", whereItGoes(data.items, read)].filter(Boolean).join(" · ")}</span>
           </button>
         </SwipeRow>
       </div>
@@ -146,24 +148,10 @@ function FeatureRow({ data, nav, all, feature, depth }: { data: AppData; nav: Na
 
 // A new one is its own card from the start, saved once it has a name (as kinds are: owner, 28 Nov).
 export function FeatureScreen({ data, nav, featureKey, draft, token, startEditing }: { data: AppData; nav: Nav; featureKey?: string; draft?: Feature; token?: string; startEditing?: boolean }) {
-  const [, setChanged] = useState(0);
-  const [local, setLocal] = useState<Feature | undefined>(draft);
-  const saved = featureKey ? data.items.find((i): i is Feature => i.kind === "feature" && i.key === featureKey) : undefined;
-  const feature = saved ?? local;
-  const { editing, bar } = useCardEdit(data, !saved, startEditing, featureKey, () => nav.back());
+  const { item: feature, isDraft, change, save } = useDraftCard<Feature>(data, nav, featureKey, draft, { token });
+  const { editing, bar } = useCardEdit(data, isDraft, startEditing, featureKey, () => nav.back());
+  const removeIt = useRemoveFeature(data);
   if (!feature) return <p className="hint">This feature isn't in the world any more.</p>;
-  const isDraft = !saved;
-  const save = async (items: Item[]) => (await data.setItems(items), setChanged((n) => n + 1));
-  const change = async (patch: Partial<Feature>) => {
-    const next = { ...feature, ...patch } as Feature;
-    if (saved) return save(data.items.map((i) => (i.key === saved.key ? next : i)));
-    if (!next.name.trim()) return setLocal(next);
-    const key = newKey(data.items, next.world, "feature", next.name);
-    rememberBeforeMade(key, data.items);
-    await data.setItems(settle(token, [...data.items, { ...next, key, name: next.name.trim() }], key));
-    nav.back();
-    nav.open({ name: "feature", key, edit: true });
-  };
   // One sort of feature (owner, 7 Dec): types, rules and presets from all of them, whatever they're on.
   const all = featuresIn(data.items, feature.world);
   const nameOf = (key: string) => itemName(data.items, key, "?");
@@ -186,12 +174,7 @@ export function FeatureScreen({ data, nav, featureKey, draft, token, startEditin
   };
   const sitsOn = featureAsRead(data.items, feature).sitsOn;
   const setFields = (next: Feature["fields"]) => change({ fields: next?.length ? next : undefined });
-  const remove = async () => {
-    const presets = all.filter((p) => p.of === feature.key).length;
-    if (!confirm(`Remove ${feature.name}?${presets ? ` Its ${presets} preset${presets === 1 ? "" : "s"} go too.` : ""} Items keep their own values, as fields of their own.`)) return;
-    await save(removeFeature(data.items, feature.key));
-    nav.back();
-  };
+  const remove = async () => (await removeIt(feature)) && nav.back();
 
   return (
     <article className="card">

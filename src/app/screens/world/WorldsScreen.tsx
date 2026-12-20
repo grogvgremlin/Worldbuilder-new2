@@ -10,6 +10,7 @@ import { saveFile } from "../../save-file";
 import type { AppData } from "../../app-data";
 import { SwipeRow } from "../../swipe";
 import { itemOf } from "../../../world/lookups";
+import { counted } from "../../words";
 
 export function WorldsScreen({ data, onOpen }: { data: AppData; onOpen: (world: string) => void }) {
   const [, setChanged] = useState(0);
@@ -101,7 +102,7 @@ function ImportWorld({ data, onMade }: { data: AppData; onMade: (world: string) 
     const clash = here && confirm(`${here.name} is here already.\n\nOK: replace it with the file.\nCancel: add the file as a copy beside it.`) ? "replace" : "copy";
     const made = addWorld(data.items, got.items, got.world, clash);
     await data.setItems(made.items);
-    if (got.problems.length) alert(`Imported, but ${got.problems.length} item${got.problems.length === 1 ? " was" : "s were"} left out:\n${got.problems.slice(0, 10).join("\n")}`);
+    if (got.problems.length) alert(`Imported, but ${counted(got.problems.length, "item was", "items were")} left out:\n${got.problems.slice(0, 10).join("\n")}`);
     if (input.current) input.current.value = "";
     onMade(made.key);
   };

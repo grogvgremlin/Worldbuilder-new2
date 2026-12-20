@@ -107,9 +107,7 @@ export function allOfView(data: AppData, world: string, type: ViewType): Partial
 }
 
 export function ViewPicker({ data, world, view, onChange, onOpen }: { data: AppData; world: string; view: DiagramView; onChange: (v: Partial<DiagramView>) => void; onOpen: (key: string) => void }) {
-  const [open, setOpen] = useState(false);
   const trees = linkKindsOf(data.items, world, "one parent");
-  const networks = linkKindsOf(data.items, world, "none");
   const groups = groupsIn(data.items, world);
   // Network types with their flavours under them (owner, 1 Dec).
   const list = view.type === "tree" || view.type === "network" ? linkKindTree(data.items, world, view.type === "tree" ? "one parent" : "none").map((t) => ({ key: t.kind.key, name: `${t.depth ? `${"\u00a0\u00a0".repeat(t.depth)}↳ ` : ""}${t.kind.name}` })) : groups.map((g) => ({ key: g.key, name: g.name }));
@@ -123,34 +121,54 @@ export function ViewPicker({ data, world, view, onChange, onOpen }: { data: AppD
   const summary = chosen.length === 0 ? "choose…" : chosen.length === 1 ? (list.find((c) => c.key === chosen[0])?.name ?? "1").replace(/^[\u00a0 ]*↳ /, "") : `${chosen.length} shown`;
   return (
     <span className="tree-picker">
-      <select value={view.type} onChange={(e) => onChange({ type: e.target.value as ViewType })}>
-        <option value="tree">Tree</option>
-        {networks.length > 0 && <option value="network">Network</option>}
-        {groups.length > 0 && <option value="group">Group</option>}
-        <option value="loose">Loose</option>
-        {networks.length > 0 && journeysIn(data.items, world).length > 0 && <option value="events">Events</option>}
-      </select>
+      <ViewTypeSelect data={data} world={world} view={view} onChange={onChange} />
       {view.type === "loose" ? null : (
-        <span className="areas-menu">
-          <button className="tool" onClick={() => setOpen(!open)}>{summary} ▾</button>
-          {/* Its settings card, as for a tree (owner, 29 Nov); several shown: each has its ⚙ in the list. */}
-          {chosen.length === 1 && <button className="tool" aria-label="Its settings" title="Its settings" onClick={() => onOpen(chosen[0])}>⚙</button>}
-          {open && (
-            <>
-              <div className="menu-catcher" onClick={() => setOpen(false)} />
-              <div className="filter-panel view-choices">
-                <div className="sub">{view.type === "tree" ? "Trees shown together" : view.type === "network" ? "Network types shown together" : "Groups shown together"}</div>
-                <div className="sub"><button className="link" onClick={() => onChange(allOfView(data, world, view.type))}>Show all</button></div>
-                {list.map((c) => (
-                  <div key={c.key} className="view-choice">
-                    <label className="choice"><input type="checkbox" checked={chosen.includes(c.key)} onChange={() => toggle(c.key)} /> {c.name}</label>
-                    <button className="link" aria-label="Open" onClick={() => onOpen(c.key)}>⚙</button>
-                  </div>
-                ))}
+        // Its settings card, as for a tree (owner, 29 Nov); several shown: each has its ⚙ in the list.
+        <ChoiceMenu summary={summary} heading={view.type === "tree" ? "Trees shown together" : view.type === "network" ? "Network types shown together" : "Groups shown together"} choices={list} chosen={chosen} onToggle={toggle} onAll={() => onChange(allOfView(data, world, view.type))} onOpen={onOpen} />
+      )}
+    </span>
+  );
+}
+
+// The view's type: Network and Group only where the world has them; Events where it has events to show
+// (or it's the view's type already).
+function ViewTypeSelect({ data, world, view, onChange }: { data: AppData; world: string; view: DiagramView; onChange: (v: Partial<DiagramView>) => void }) {
+  const networks = linkKindsOf(data.items, world, "none");
+  const groups = groupsIn(data.items, world);
+  const events = view.type === "events" || (networks.length > 0 && journeysIn(data.items, world).length > 0);
+  return (
+    <select value={view.type} onChange={(e) => onChange({ type: e.target.value as ViewType })}>
+      <option value="tree">Tree</option>
+      {networks.length > 0 && <option value="network">Network</option>}
+      {groups.length > 0 && <option value="group">Group</option>}
+      <option value="loose">Loose</option>
+      {events && <option value="events">Events</option>}
+    </select>
+  );
+}
+
+// What's shown together, as a menu of ticks with Show all (owner, 10 Dec). `onOpen`: each choice's ⚙, and
+// one beside the menu while only one is shown.
+function ChoiceMenu({ summary, heading, choices, chosen, onToggle, onAll, onOpen }: { summary: string; heading: string; choices: { key: string; name: string }[]; chosen: string[]; onToggle: (key: string) => void; onAll: () => void; onOpen?: (key: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="areas-menu">
+      <button className="tool" onClick={() => setOpen(!open)}>{summary} ▾</button>
+      {onOpen && chosen.length === 1 && <button className="tool" aria-label="Its settings" title="Its settings" onClick={() => onOpen(chosen[0])}>⚙</button>}
+      {open && (
+        <>
+          <div className="menu-catcher" onClick={() => setOpen(false)} />
+          <div className="filter-panel view-choices">
+            <div className="sub">{heading}</div>
+            <div className="sub"><button className="link" onClick={onAll}>Show all</button></div>
+            {choices.map((c) => (
+              <div key={c.key} className="view-choice">
+                <label className="choice"><input type="checkbox" checked={chosen.includes(c.key)} onChange={() => onToggle(c.key)} /> {c.name}</label>
+                {onOpen && <button className="link" aria-label="Open" onClick={() => onOpen(c.key)}>⚙</button>}
               </div>
-            </>
-          )}
-        </span>
+            ))}
+          </div>
+        </>
       )}
     </span>
   );
@@ -159,38 +177,13 @@ export function ViewPicker({ data, world, view, onChange, onOpen }: { data: AppD
 // The Events view's picker: the view type, the events shown (each with a route), and whether the whole of
 // their networks shows or only the places on their routes.
 function EventsPicker({ data, world, view, onChange }: { data: AppData; world: string; view: DiagramView; onChange: (v: Partial<DiagramView>) => void }) {
-  const [open, setOpen] = useState(false);
   const events = journeysIn(data.items, world);
-  const networks = linkKindsOf(data.items, world, "none");
-  const groups = groupsIn(data.items, world);
   const summary = view.events.length === 0 ? "choose…" : view.events.length === 1 ? events.find((e) => e.key === view.events[0])?.name ?? "1" : `${view.events.length} events`;
   const flip = (key: string) => onChange({ events: view.events.includes(key) ? view.events.filter((k) => k !== key) : [...view.events, key] });
   return (
     <span className="tree-picker">
-      <select value={view.type} onChange={(e) => onChange({ type: e.target.value as ViewType })}>
-        <option value="tree">Tree</option>
-        {networks.length > 0 && <option value="network">Network</option>}
-        {groups.length > 0 && <option value="group">Group</option>}
-        <option value="loose">Loose</option>
-        <option value="events">Events</option>
-      </select>
-      <span className="areas-menu">
-        <button className="tool" onClick={() => setOpen(!open)}>{summary} ▾</button>
-        {open && (
-          <>
-            <div className="menu-catcher" onClick={() => setOpen(false)} />
-            <div className="filter-panel view-choices">
-              <div className="sub">Events shown together</div>
-              <div className="sub"><button className="link" onClick={() => onChange({ events: events.map((e) => e.key) })}>Show all</button></div>
-              {events.map((e) => (
-                <div key={e.key} className="view-choice">
-                  <label className="choice"><input type="checkbox" checked={view.events.includes(e.key)} onChange={() => flip(e.key)} /> {e.name}</label>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-      </span>
+      <ViewTypeSelect data={data} world={world} view={view} onChange={onChange} />
+      <ChoiceMenu summary={summary} heading="Events shown together" choices={events} chosen={view.events} onToggle={flip} onAll={() => onChange({ events: events.map((e) => e.key) })} />
       <select className="events-whole" aria-label="How much of the network" value={view.whole ? "whole" : "routes"} onChange={(e) => onChange({ whole: e.target.value === "whole" })}>
         <option value="routes">Only the routes</option>
         <option value="whole">The whole network</option>

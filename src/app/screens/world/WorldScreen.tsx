@@ -33,6 +33,8 @@ import { directionOf, inOrder, linkKindTree, moveInOrder, removeLinkKind } from 
 import { KindLead } from "./icon-look";
 import { itemName, itemOf } from "../../../world/lookups";
 import { DragHandle, useDragOrder } from "./drag-order";
+import { counted } from "../../words";
+import { Segments } from "./segments";
 
 export function WorldScreen({ data, nav, worldKey }: { data: AppData; nav: Nav; worldKey: string }) {
   // Which section is open: chosen in the World bar (src/app/screens/world/Trail.tsx), read here.
@@ -91,14 +93,14 @@ function Kinds({ data, nav, world, save }: Part) {
   const forConnectors = new Set(of("none").map((k) => k.itemKind).filter((k): k is string => !!k));
   const removeKind = async (key: string, name: string) => {
     const only = thingsIn(data.items, world).filter((t) => t.kinds.length === 1 && t.kinds[0] === key).length;
-    if (only) return alert(`${only} item${only === 1 ? " has" : "s have"} no other template than ${name}: every item needs one, so give ${only === 1 ? "it" : "them"} another first.`);
+    if (only) return alert(`${counted(only, "item has", "items have")} no other template than ${name}: every item needs one, so give ${only === 1 ? "it" : "them"} another first.`);
     const count = thingsIn(data.items, world).filter((t) => t.kinds.includes(key)).length;
-    if (!confirm(`Remove the item template ${name}?${count ? ` ${count} item${count === 1 ? "" : "s"} lose it; their fields stay as their own.` : ""}`)) return;
+    if (!confirm(`Remove the item template ${name}?${count ? ` ${counted(count, "item")} lose it; their fields stay as their own.` : ""}`)) return;
     await save(removeThingKind(data.items, key));
   };
   const removeLink = async (key: string, name: string) => {
     const count = linksIn(data.items, world).filter((l) => l.linkKind === key).length;
-    if (!confirm(`Remove ${name}?${count ? ` Its ${count} connector${count === 1 ? "" : "s"} go too.` : ""}`)) return;
+    if (!confirm(`Remove ${name}?${count ? ` Its ${counted(count, "connector")} go too.` : ""}`)) return;
     await save(removeLinkKind(data.items, world, key));
   };
   const add = (what: NewKindWhat) => nav.open({ name: "new-kind", world, what });
@@ -111,23 +113,13 @@ function Kinds({ data, nav, world, save }: Part) {
   return (
     <>
       <p className="sub">The world's settings: its own, change them freely. Swipe one left to remove it; drag ⠿ to set the order.</p>
-      <nav className="segments">
-        <button className={side === "items" ? "on" : ""} onClick={() => setTab("templates")}>Items</button>
-        <button className={side === "connectors" ? "on" : ""} onClick={() => setTab("networks")}>Connectors</button>
-        <button className={side === "features" ? "on" : ""} onClick={() => setTab("features")}>Features</button>
-        <button className={side === "events" ? "on" : ""} onClick={() => setTab("events")}>Events</button>
-      </nav>
-      <nav className="segments small kinds-tabs">
-        {tabs.map(([t, label]) => <button key={t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>{label}</button>)}
-      </nav>
+      <Segments<Side> small={false} value={side} options={[["items", "Items"], ["connectors", "Connectors"], ["features", "Features"], ["events", "Events"]]} onChange={(s) => setTab(TABS[s][0][0])} />
+      <Segments className="kinds-tabs" value={tab} options={tabs} onChange={setTab} />
       {tab === "templates" && (
         <>
           <p className="sub">What an item is (a settlement, a landscape): each with its fields; a template can be a flavour of another (set on its card), folding under it here.</p>
           <div className="buttons kinds-view">
-            <nav className="segments small">
-              <button className={layout === "list" ? "on" : ""} onClick={() => setLayout("list")}>List</button>
-              <button className={layout === "board" ? "on" : ""} onClick={() => setLayout("board")}>Board (groups)</button>
-            </nav>
+            <Segments value={layout} options={[["list", "List"], ["board", "Board (groups)"]]} onChange={setLayout} />
             {tuckedCount > 0 && <label className="choice"><input type="checkbox" checked={showTucked} onChange={() => setShowTucked(!showTucked)} /> Show tucked away ({tuckedCount})</label>}
           </div>
           {layout === "board" ? <TemplateBoard data={data} nav={nav} world={world} save={save} showTucked={showTucked} /> : templates("ordinary")}
@@ -204,10 +196,7 @@ function ListOrBoard({ id, list, board, newButton, boardName = "Board (groups)",
   return (
     <>
       <div className="buttons kinds-view">
-        <nav className="segments small">
-          <button className={layout === "list" ? "on" : ""} onClick={() => setLayout("list")}>List</button>
-          <button className={layout === "board" ? "on" : ""} onClick={() => setLayout("board")}>{boardName}</button>
-        </nav>
+        <Segments value={layout} options={[["list", "List"], ["board", boardName]]} onChange={setLayout} />
       </div>
       {layout === "list" ? list : (
         <>
@@ -251,7 +240,7 @@ function ItemKindRow({ data, nav, world, save, kind: k, depth, onRemove, showTuc
         <SwipeRow action="Remove" onAction={() => onRemove(k.key, k.name)}>
           <button onClick={() => nav.open({ name: "thing-kind", key: k.key })}>
             <span className="title"><KindLead icon={k.icon} look={k.look} />{depth > 0 ? "↳ " : ""}{k.name}{k.flavourOf && <FromMark name={itemOf(data.items, k.flavourOf)?.name} />}{k.tucked ? <span className="sub"> · tucked away</span> : null}</span>
-            <span className="sub">{[flavours.length ? `${flavours.length} flavour${flavours.length === 1 ? "" : "s"}` : "", k.about, k.fields.map((f) => f.name).join(", ")].filter(Boolean).join(" · ") || (depth > 0 ? "its parent's fields" : "no fields yet")}</span>
+            <span className="sub">{[flavours.length ? counted(flavours.length, "flavour") : "", k.about, k.fields.map((f) => f.name).join(", ")].filter(Boolean).join(" · ") || (depth > 0 ? "its parent's fields" : "no fields yet")}</span>
           </button>
         </SwipeRow>
         {/* A new item of this template, straight from the list (owner, 11 Dec). */}

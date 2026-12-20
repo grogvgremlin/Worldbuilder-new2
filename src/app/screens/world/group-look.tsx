@@ -4,6 +4,7 @@
 // own card, where changes are a preview until saved as a new template.
 // Holds only what differs from the defaults, as stored on the link kind (groupLook).
 import type { LinkKind } from "../../../items/items";
+import { Segments } from "./segments";
 
 export type StoredLook = NonNullable<LinkKind["groupLook"]>;
 
@@ -17,10 +18,7 @@ export function GroupLookFields({ value, onChange }: { value: StoredLook | undef
   return (
     <>
       <div className="sub field-group">What members bring from a tree</div>
-      <nav className="segments small">
-        <button className={trees ? "on" : ""} onClick={() => set({ broughtTrees: undefined })}>As trees</button>
-        <button className={!trees ? "on" : ""} onClick={() => set({ broughtTrees: "as items" })}>As items</button>
-      </nav>
+      <Segments value={trees} options={[[true, "As trees"], [false, "As items"]]} onChange={(asTrees) => set({ broughtTrees: asTrees ? undefined : "as items" })} />
       <p className="sub">{trees ? "As trees: drawn as the tree it comes from, labelled with the tree; brought from two trees, it's two roots." : "As items: every member once, in a grid."}</p>
       <label className="choice"><input type="checkbox" checked={look.repeatLines !== false} onChange={() => set({ repeatLines: look.repeatLines === false ? undefined : false })} /> Ring an item's copies</label>
       <label className="choice"><input type="checkbox" checked={look.nestedLines !== false} onChange={() => set({ nestedLines: look.nestedLines === false ? undefined : false })} /> Highlight groups</label>

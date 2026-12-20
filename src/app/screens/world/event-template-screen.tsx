@@ -16,14 +16,14 @@ import { journeyLiveSetup } from "../../../world/model-setup";
 import { JourneyModels } from "./journey-models-fold";
 import { KindSettings, NetworkSettings } from "./journey-settings";
 import { ItemPickField } from "./item-pick-popup";
-import { useDraftCard } from "./EventScreens";
-import { Locked, useCardEdit } from "./card-edit";
+import { Locked, useCardEdit, useDraftCard } from "./card-edit";
 import { CardFold } from "./card-fold";
 import { TextBox } from "./text-box";
 import { SwipeRow } from "../../swipe";
 import { useFollowersAsk } from "./followers-popup";
 import { templateOf, itemName } from "../../../world/lookups";
 import { isTravelModel } from "../../../world/journey-models";
+import { counted } from "../../words";
 
 function newTemplate(world: string, extra: Partial<EventTemplate> = {}): EventTemplate {
   return { key: "", kind: "event-template", world, name: "", journey: { places: [], links: [] }, ...extra };
@@ -37,9 +37,9 @@ function templateWords(data: AppData, t: EventTemplate): string {
   return [
     j.what ? nameOf(j.what) : "",
     j.setupFrom ? `top box: ${nameOf(j.setupFrom)}` : j.setup ? `top box: ${nameOf(j.setup.model)}` : "no top box yet",
-    j.networks?.length ? `${j.networks.length} network type${j.networks.length === 1 ? "" : "s"}` : "",
-    j.kinds?.length ? `${j.kinds.length} item type${j.kinds.length === 1 ? "" : "s"}` : "",
-    users ? `${users} event${users === 1 ? "" : "s"}` : "",
+    j.networks?.length ? counted(j.networks.length, "network type") : "",
+    j.kinds?.length ? counted(j.kinds.length, "item type") : "",
+    users ? counted(users, "event") : "",
   ].filter(Boolean).join(" · ");
 }
 
@@ -47,7 +47,7 @@ export function TemplateList({ data, nav, world }: { data: AppData; nav: Nav; wo
   const templates = templatesIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
   const remove = async (t: EventTemplate) => {
     const n = followersOf(data.items, t.key).length;
-    if (!confirm(`Remove the template ${t.name}?${n ? ` ${n} event${n === 1 ? " follows" : "s follow"} it: they keep only their own settings.` : ""}`)) return;
+    if (!confirm(`Remove the template ${t.name}?${n ? ` ${counted(n, "event follows", "events follow")} it: they keep only their own settings.` : ""}`)) return;
     await data.setItems(data.items.filter((i) => i.key !== t.key).map((i) => (i.kind === "event" && i.journey?.template === t.key ? { ...i, journey: { ...i.journey, template: undefined } } : i)));
   };
   return (
@@ -73,7 +73,7 @@ export function TemplateList({ data, nav, world }: { data: AppData; nav: Nav; wo
 
 export function EventTemplateScreen({ data, nav, templateKey, world, draft: given, startEditing, holder }: { data: AppData; nav: Nav; templateKey?: string; world?: string; draft?: Partial<EventTemplate>; startEditing?: boolean; holder?: object }) {
   const [draft] = useState<EventTemplate | undefined>(() => (templateKey ? undefined : newTemplate(world ?? "", given)));
-  const { item: t, isDraft, change } = useDraftCard<EventTemplate>(data, nav, templateKey, draft, "event-template", undefined, holder);
+  const { item: t, isDraft, change } = useDraftCard<EventTemplate>(data, nav, templateKey, draft, { holder });
   // Changed: each event following it chosen in a list (owner, 12 Dec: "some configurability").
   const followers = useFollowersAsk(data);
   const { editing, bar } = useCardEdit(data, isDraft, startEditing, templateKey, () => nav.back(), undefined, (before) => t && followers.ask(t.name, t.key, before));

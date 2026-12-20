@@ -22,6 +22,7 @@ import type { KnownField } from "../../../world/field-lists";
 import { addFields } from "../../../world/field-lists";
 import { ValueBox, asList } from "./text-box";
 import { SuggestInput, useVariableSuggestions } from "./suggest-box";
+import { counted } from "../../words";
 
 // Everything a field can say; each place uses the parts it has.
 export type FieldShape = { name: string; about?: string; otherNames?: string[]; words?: string[]; choices?: string[]; variables?: string[]; per?: "time" | "distance"; persists?: boolean; whilstHere?: boolean; unwind?: "left" | "given"; byDirection?: boolean; measures?: boolean };
@@ -194,7 +195,7 @@ export function fieldSummary(f: FieldShape): string {
     f.about,
     f.otherNames?.length ? `also ${f.otherNames.join(", ")}` : "",
     f.words?.length ? `words ${f.words.join(", ")}` : "",
-    f.choices?.length ? `${f.choices.length} allowed value${f.choices.length === 1 ? "" : "s"}` : "",
+    f.choices?.length ? counted(f.choices.length, "allowed value") : "",
     f.variables?.length ? `feeds ${f.variables.join(", ")}` : "",
     f.per ? `per unit of ${f.per}` : "",
     f.whilstHere ? `whilst here${f.unwind === "given" ? ", undone by the amount given" : f.unwind === "left" ? ", undone by what's left" : ""}` : "",

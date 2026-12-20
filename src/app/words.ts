@@ -97,3 +97,9 @@ export function slotText(slot: Slot, ownRow: { name?: string; cost?: Cost } | un
   const cost = costText(ownRow?.cost ?? slot.cost);
   return cost ? `${name} ${cost}` : name;
 }
+
+// A count and its noun, one or many (clean-up, 20 Dec: written out by hand in many places): "1 preset",
+// "3 presets"; `many` where it isn't the noun plus s ("2 items have").
+export function counted(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}

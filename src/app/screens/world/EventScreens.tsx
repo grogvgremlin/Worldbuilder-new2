@@ -23,16 +23,17 @@ import { KindSettings, NetworkSettings, NodeFold, PickField, StretchRow, sourceW
 import { plain } from "../../../world/formula";
 import { SwipeRow } from "../../swipe";
 import { TextBox } from "./text-box";
-import { Locked, rememberBeforeMade, useCardEdit } from "./card-edit";
+import { Locked, useCardEdit, useDraftCard } from "./card-edit";
 import { CardFold } from "./card-fold";
 import { openDiagramOnNetworks, showRoute } from "./route-pick";
-import { heldDraft, holdDraft, settle, whenMade } from "./pending";
+import { heldDraft, holdDraft, whenMade } from "./pending";
 import { addJourneyModel, journeyModelKeys, isTravelModel } from "../../../world/journey-models";
 import { derivedSetup, JourneyModels } from "./journey-models-fold";
 import { useFollowersAsk } from "./followers-popup";
 import { sameTemplates as sameTemplatesIn, copyToTemplate, ownOverTemplate, differsHere, effectiveJourney, linkedToTemplate, ownPatch, templateJourneyFrom, templatesIn } from "../../../world/event-layers";
 import { templateOf, eventOf, itemName, linkOf } from "../../../world/lookups";
 import { JourneyResults } from "./journey-results";
+import { counted } from "../../words";
 
 // --- The lists, under Kinds → Events --------------------------------------------------------------
 
@@ -69,47 +70,11 @@ export function EventList({ data, nav, world }: { data: AppData; nav: Nav; world
   );
 }
 
-// A card held until it has a name, then saved (as kinds and features are: owner, 28 Nov).
-// Unsaved, it's held against its screen (`holder`), so going to a model and back finds it as it was.
-export function useDraftCard<T extends Model | WorldEvent | EventTemplate>(data: AppData, nav: Nav, key: string | undefined, draft: T | undefined, screen: "model" | "event" | "event-template", token?: string, holder?: object) {
-  const [, setChanged] = useState(0);
-  const [local, setKept] = useState<T | undefined>(() => {
-    if (key || !draft) return draft;
-    const held = heldDraft<T>(holder) ?? draft;
-    holdDraft(holder, held); // held from the start, so what's made elsewhere can be picked on it
-    return held;
-  });
-  const setLocal = (next: T) => (holdDraft(holder, next), setKept(next));
-  const saved = key ? (data.items.find((i) => i.key === key && i.kind === screen) as T | undefined) : undefined;
-  const item = saved ?? local;
-  const change = async (patch: Partial<T>) => {
-    // From the item as it is now, not as this screen last drew it (owner, 12 Dec: "every key press it
-    // flicks on and off and doesn't always register"; a sub-model just chosen was lost the same way).
-    const current = saved ? ((data.items.find((i) => i.key === saved.key && i.kind === screen) as T | undefined) ?? item) : item;
-    if (!current) return;
-    const next = { ...current, ...patch } as T;
-    if (saved) {
-      // Drawn at once: the items change before they're written to the device, so the box keeps up.
-      const writing = data.setItems(data.items.map((i) => (i.key === saved.key ? next : i)));
-      setChanged((n) => n + 1);
-      await writing;
-      return;
-    }
-    if (!next.name.trim()) return setLocal(next);
-    const made = { ...next, key: newKey(data.items, next.world, screen, next.name), name: next.name.trim() } as T;
-    rememberBeforeMade(made.key, data.items);
-    await data.setItems(settle(token, [...data.items, made], made.key)); // what waited on it (picked on an event)
-    nav.back();
-    nav.open({ name: screen, key: made.key, edit: true });
-  };
-  return { item, isDraft: !saved, change };
-}
-
 // --- An event's card, with its journey -----------------------------------------------------------------
 
 export function EventScreen({ data, nav, eventKey, world, draft: given, startEditing, holder }: { data: AppData; nav: Nav; eventKey?: string; world?: string; draft?: Partial<WorldEvent>; startEditing?: boolean; holder?: object }) {
   const [draft] = useState<WorldEvent | undefined>(() => (eventKey ? undefined : newEvent(data.items, world ?? "", "", { journey: { places: [], links: [] }, ...given })));
-  const { item: event, isDraft, change } = useDraftCard<WorldEvent>(data, nav, eventKey, draft, "event", undefined, holder);
+  const { item: event, isDraft, change } = useDraftCard<WorldEvent>(data, nav, eventKey, draft, { holder });
   const followers = useFollowersAsk(data);
   // Copied up to its template (owner, 12 Dec: "give the option to port to the template - if update is
   // clicked then flag existing links, and ask to update or detach"): the template takes the event's ◆, the
@@ -225,7 +190,7 @@ function JourneyPart({ data, nav, event, journey: own, set: setStored, editing, 
         <KindSettings data={data} nav={nav} world={world} journey={j} set={set} editing={editing} waitModels={waitModels} nodes={nodes} layering={layering} />
       </CardFold>
 
-      <CardFold card="event" id="journey-route" title={`Route (${j.places.length} place${j.places.length === 1 ? "" : "s"})`} startOpen>
+      <CardFold card="event" id="journey-route" title={`Route (${counted(j.places.length, "place")})`} startOpen>
         <RouteEditor data={data} nav={nav} event={event} journey={j} set={set} result={result} editing={editing} models={models} waitModels={waitModels} />
       </CardFold>
 

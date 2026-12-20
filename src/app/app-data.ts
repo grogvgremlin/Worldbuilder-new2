@@ -2,6 +2,7 @@
 // accepted), downloading, and wiping. Screens only show things and call these.
 // Data structure: rebuild/data-structure.md §9.
 
+import { makeOne, type DuplicateGroup } from "../library/duplicates";
 import { upgradeItem, upgradeItems } from "../items/race-dimensions";
 import { unitsToDifferences } from "../rules/race-deltas";
 import type { Item } from "../items/items";
@@ -86,6 +87,11 @@ export class AppData {
   async moveItem(key: string, toPackage: string): Promise<void> {
     this.items = moveItem(this.items, key, toPackage);
     await this.persist(this.items);
+  }
+
+  // Same in several books: one copy kept (in core, else the app's additions); names then match it.
+  async makeOne(group: DuplicateGroup, toPackage: string): Promise<void> {
+    await this.setItems(makeOne(this.items, group, toPackage));
   }
 
   async removePackage(key: string): Promise<void> {

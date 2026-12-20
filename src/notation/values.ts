@@ -163,15 +163,25 @@ export function writeTroopType(tt: { type: string; character: boolean; named?: b
 
 // --- Plain lists: "Sword,Axe" ------------------------------------------------------------------
 
+// Names separated by commas. A name with a comma in it is written in double quotes, as in a CSV
+// ("Sword,\"Claws, Fangs, Tusks and Teeth\"").
 export function readNameList(text: string | undefined): string[] {
-  return clean(text)
-    .split(",")
-    .map((s) => s.trim())
-    .filter((s) => s !== "");
+  const names: string[] = [];
+  let name = "";
+  let quoted = false;
+  for (const ch of clean(text)) {
+    if (ch === '"') quoted = !quoted;
+    else if (ch === "," && !quoted) {
+      names.push(name);
+      name = "";
+    } else name += ch;
+  }
+  names.push(name);
+  return names.map((s) => s.trim()).filter((s) => s !== "");
 }
 
 export function writeNameList(names: string[]): string {
-  return names.join(",");
+  return names.map((n) => (n.includes(",") ? `"${n}"` : n)).join(",");
 }
 
 export function readText(text: string | undefined): string | undefined {

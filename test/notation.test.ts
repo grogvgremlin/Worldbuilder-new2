@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { readOptions, writeOptions } from "../src/notation/options";
 import { readLimits, readSlots, writeLimits, writeSlots } from "../src/notation/slots-and-limits";
 import { readTerms, writeTerms } from "../src/notation/terms";
-import { readCost, readRange, readStat, writeCost, writeRange, writeStat } from "../src/notation/values";
+import { readCost, readNameList, readRange, readStat, writeCost, writeNameList, writeRange, writeStat } from "../src/notation/values";
 
 const both = <T>(read: (t: string, p: string[]) => T, write: (v: T) => string) => (cell: string) => {
   const problems: string[] = [];
@@ -111,5 +111,14 @@ describe("slot sections (owner, 24 Nov)", () => {
     expect(cell.slots[2]).toMatchObject({ count: { min: 0, max: 1 }, type: "upgrade" });
     expect(writeSlots(cell)).toBe(text);
     expect(writeSlots(readSlots("C(slots);SB(slots)", [])!)).toBe("C(slots);SB(slots)");
+  });
+});
+
+describe("name lists", () => {
+  it("are names separated by commas; a name with a comma in it is in double quotes", () => {
+    expect(readNameList("Sword, Axe")).toEqual(["Sword", "Axe"]);
+    expect(readNameList('Sword,"Claws, Fangs, Tusks and Teeth"')).toEqual(["Sword", "Claws, Fangs, Tusks and Teeth"]);
+    expect(writeNameList(["Sword", "Claws, Fangs, Tusks and Teeth"])).toBe('Sword,"Claws, Fangs, Tusks and Teeth"');
+    expect(readNameList(undefined)).toEqual([]);
   });
 });

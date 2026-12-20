@@ -88,6 +88,21 @@ describe("the upload layout", () => {
     expect(items.find((i) => i.kind === "special-rule" && i.name === "Armour Bane")).toBeDefined();
   });
 
+  it("takes a name with a comma in it as one alias, and writes it back the same", () => {
+    const files = {
+      ...clean,
+      "rulebook/weapons.csv":
+        "Weapon,Type,Range,Strength,AP,Special Rules,Also Called,Who may take,Text,Book,Page,Notes\n" +
+        'Hand Weapon,hand weapon,Combat,S,-,,"Sword; Claws, Fangs, Tusks and Teeth",,,tow-rulebook,213,\n',
+    };
+    const { items, problems } = readClean(files);
+    expect(problems).toEqual([]);
+    expect((byKey(items, "tow.equipment.hand-weapon") as Equipment).aliases).toEqual(["Sword", "Claws, Fangs, Tusks and Teeth"]);
+    const written = sheetsToCleanFolder(exportSheets(items));
+    expect(written["rulebook/weapons.csv"]).toContain('"Sword; Claws, Fangs, Tusks and Teeth"');
+    expect(readClean(written).items).toEqual(items);
+  });
+
   it("says when a row's Book isn't its folder's book, and when a file isn't a kind it reads", () => {
     const files = {
       ...clean,

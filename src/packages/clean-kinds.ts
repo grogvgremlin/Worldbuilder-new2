@@ -11,6 +11,7 @@ import { COLUMNS, STATS } from "./sheet-tabs";
 import { PATCH_COLUMNS } from "./patch-tabs";
 import type { TabId } from "./package-sheets";
 import * as cells from "./clean-cells";
+import { readNameList, writeNameList } from "../notation/values";
 
 // What a file's reader may add to: its package's tabs, a composition set, the game's lists.
 export type ReadContext = {
@@ -68,7 +69,7 @@ export const FILE_KINDS: FileKind[] = [
     reads: ["Troop Type", "Also Called"],
     read: (rows, c) => {
       for (const r of rows) c.troopTypes.push(r["Troop Type"].trim(), ...cells.splitList(r["Also Called"]));
-      c.add("troop types", rows.map((r) => keep(r, ["Troop Type", "Also Called"], { "Troop Type": r["Troop Type"].trim(), "Also Called": cells.splitList(r["Also Called"]).join(","), Reference: c.ref(r) })));
+      c.add("troop types", rows.map((r) => keep(r, ["Troop Type", "Also Called"], { "Troop Type": r["Troop Type"].trim(), "Also Called": writeNameList(cells.splitList(r["Also Called"])), Reference: c.ref(r) })));
     },
   },
   {
@@ -195,7 +196,7 @@ function command(rows: Row[], c: ReadContext): void {
     const kind = (r["Kind"] ?? "").trim();
     const carries = cells.splitList(r["Carries"]);
     if (kind === "role") c.roles.push(name);
-    const also = (r["Also Called"] ?? "").trim() === "" ? (kind === "unit model" ? "" : name) : cells.splitList(r["Also Called"]).join(",");
+    const also = (r["Also Called"] ?? "").trim() === "" ? (kind === "unit model" ? "" : name) : writeNameList(cells.splitList(r["Also Called"]));
     const row = keep(r, FILE_READS["command.csv"], { "Link Key": (r["Link Key"] ?? "").trim(), Name: name, Equipment: carries.map((e) => "+" + e).join(";"), Alias: also, Reference: c.ref(r) });
     if (kind === usualKind(also)) delete row["Kind"];
     return row;
@@ -219,7 +220,7 @@ function weaponIn(r: Row, c: ReadContext): Row {
     AP: cells.chargingIn(r["AP"]),
     Save: cells.armourValueIn(r["Armour Value"]),
     Rules: joinTerms(cells.rulesIn(r["Special Rules"]), cells.whoIn(r["Who may take"])),
-    Alias: cells.splitList(r["Also Called"]).join(","),
+    Alias: writeNameList(cells.splitList(r["Also Called"])),
     "Match Key": cells.splitList(r["Counts As"]).join(";"),
     Cost: r["Points"] ?? "",
     "Rules 2": r["Text"] ?? "",
@@ -340,7 +341,7 @@ export function writeTabs(tabs: Partial<Record<TabId, Row[]>>, c: WriteContext):
     if (r["Type"] === "Spell type") put("spell-types.csv", pass(r, USES.rules, { "Spell Type": r["Rule"], Text: r["Rules 2"] ?? "" }));
     else put("special-rules.csv", pass(r, USES.rules, { Rule: r["Rule As Printed"] || r["Rule"], Category: r["Type"] ?? "", Effects: r["Rules"] ?? "", Text: r["Rules 2"] ?? "" }));
   }
-  for (const r of tabs["troop types"] ?? []) put("troop-types.csv", pass(r, USES["troop types"], { "Troop Type": r["Troop Type"], "Also Called": cells.listOut(r["Also Called"], /\s*,\s*/) }));
+  for (const r of tabs["troop types"] ?? []) put("troop-types.csv", pass(r, USES["troop types"], { "Troop Type": r["Troop Type"], "Also Called": readNameList(r["Also Called"]).join("; ") }));
   for (const r of tabs["common links"] ?? []) put("command.csv", commandOut(r));
   writeEquipment(tabs.equipment ?? [], c, put);
   for (const r of tabs["magic items"] ?? []) put("magic-items.csv", magicItemOut(r, c));
@@ -368,7 +369,7 @@ function pass(r: Row, uses: string[], mapped: Row): Row {
 
 function commandOut(r: Row): Row {
   const name = r["Name"];
-  const aliases = (r["Alias"] ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const aliases = readNameList(r["Alias"]);
   const kind = r["Kind"] || usualKind(aliases.join(","));
   const usual = kind === "unit model" ? [] : [name];
   const out = pass(r, USES["common links"], { Command: name, "Link Key": r["Link Key"] ?? "", Kind: kind, Carries: cells.splitList(r["Equipment"]).map((e) => e.replace(/^\+/, "")).join("; ") });
@@ -424,7 +425,7 @@ function weaponOut(r: Row, c: WriteContext): Row {
     AP: cells.chargingOut(r["AP"]),
     Modifiers: cells.modifiersOut(r, c.stats, ["S"]),
     "Special Rules": who.rules,
-    "Also Called": cells.listOut(r["Alias"], /\s*,\s*/),
+    "Also Called": readNameList(r["Alias"]).join("; "),
     "Counts As": cells.listOut(r["Match Key"]),
     "Who may take": who.who,
     Points: r["Cost"] ?? "",

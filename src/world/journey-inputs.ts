@@ -55,7 +55,7 @@ function same(a: string, b: string): boolean {
 
 // The transport for one stretch: its own, else its network type's, else the trip's (owner, 9 Dec: "each
 // leg may have its own as well").
-function transportFor(items: Item[], journey: Journey, link: Link): string | undefined {
+export function transportFor(items: Item[], journey: Journey, link: Link): string | undefined {
   return stretchOf(journey, link)?.transport || networkOf(items, journey, link)?.transport || journey.transport;
 }
 

@@ -4,12 +4,16 @@
 // formula — never another model").
 //
 // What it reads: numbers (12, 0.5), names (speed, t), + - * / ^ (× and ÷ too), brackets, and
-// functions: min, max, floor, ceil, round, abs, sqrt, exp, ln. Names are plain words (letters, digits
+// functions: min, max, floor, ceil, round, abs, sqrt, exp, ln, mod. Names are plain words (letters, digits
 // and _, starting with a letter).
 // Conditions (owner, 15 Dec: "Also add conditions to the models - if/or/and >< etc."; build log "15 Dec:
 // the traveller's models, and models on features", point 6): if(condition, then, else), else left off
 // being 0; comparisons < > <= >= = != (≤ ≥ ≠ and == too); and, or, not. Comparisons are read before not,
 // then and, then or. A comparison on its own is 1 or 0, so speed * (weariness < 5) works. Numbers only.
+// What something is (owner, 20 Dec: "Name who then is, with here"): `traveller is Dwarf`, `transport is
+// Cart`, `here is Town`, true when that one has that name or is that kind (or a flavour of it); a name with
+// spaces in quotes (`traveller is "Mountain dwarf"`); `is not` too. The answer is given with the values, by
+// `isKey` (what-it-is.ts works them out). And `mod(a, b)`, the remainder: `mod(t, 1) >= 0.25` (dawn).
 // Read once into a tree (`readFormula`), then worked out as often as needed (`workOut`); read back in
 // words on the cards (`formulaWords`: "0 if weariness is over 8, else speed").
 
@@ -22,7 +26,16 @@ export type Formula =
   | { type: "compare"; op: Comparison; left: Formula; right: Formula }
   | { type: "logic"; op: "and" | "or"; left: Formula; right: Formula }
   | { type: "not"; of: Formula }
-  | { type: "if"; condition: Formula; then: Formula; else?: Formula };
+  | { type: "if"; condition: Formula; then: Formula; else?: Formula }
+  | { type: "is"; who: Who; what: string; not?: boolean };
+
+export type Who = "traveller" | "transport" | "here";
+export const WHO: Who[] = ["traveller", "transport", "here"];
+
+// The name an answer to "who is what" goes by among the values: "transport is cart" (any case).
+export function isKey(who: Who, what: string): string {
+  return `${who} is ${what.trim().toLowerCase()}`;
+}
 
 type Comparison = "<" | ">" | "<=" | ">=" | "=" | "!=";
 const COMPARISONS: Comparison[] = ["<=", ">=", "!=", "<", ">", "="];
@@ -38,9 +51,10 @@ const FUNCTIONS: Record<string, (...xs: number[]) => number> = {
   sqrt: (x) => Math.sqrt(x),
   exp: (x) => Math.exp(x),
   ln: (x) => Math.log(x),
+  mod: (a, b) => a - b * Math.floor(a / b),
 };
 
-type Token = { kind: "number" | "name" | "symbol"; text: string; at: number };
+type Token = { kind: "number" | "name" | "symbol" | "quoted"; text: string; at: number };
 
 // The text cut into numbers, names and symbols; or the first character it can't read.
 function tokens(text: string): { tokens: Token[]; problem?: string } {
@@ -62,6 +76,13 @@ function tokens(text: string): { tokens: Token[]; problem?: string } {
     if (name) {
       out.push({ kind: "name", text: name[0], at: i });
       i += name[0].length;
+      continue;
+    }
+    // Words in quotes: a name with spaces, after is.
+    const quoted = text.slice(i).match(/^"([^"]*)"|^“([^”]*)”|^'([^']*)'|^‘([^’]*)’/);
+    if (quoted) {
+      out.push({ kind: "quoted", text: (quoted[1] ?? quoted[2] ?? quoted[3] ?? quoted[4]).trim(), at: i });
+      i += quoted[0].length;
       continue;
     }
     // Two-character comparisons first (<=, >=, !=, == read as =), then the one-character signs.
@@ -116,8 +137,20 @@ export function readFormula(text: string): { formula?: Formula; problem?: string
   };
   // negated := not negated | comparison
   const negated = (): Formula => (word("not") ? { type: "not", of: negated() } : comparison());
-  // comparison := sum (< > <= >= = != sum)?, one at a time
+  // comparison := who is [not] what | sum (< > <= >= = != sum)?, one at a time
   const comparison = (): Formula => {
+    const who = peek();
+    const next = list[at + 1];
+    if (who?.kind === "name" && WHO.includes(who.text as Who) && next?.kind === "name" && next.text === "is") {
+      at += 2;
+      const not = word("not");
+      const what = peek();
+      if (!what || (what.kind !== "name" && what.kind !== "quoted") || !what.text) fail(`after "${who.text} is", what it might be: ${who.text} is Dwarf, or "Mountain dwarf" in quotes`);
+      at++;
+      const more = peek();
+      if (more?.kind === "name" && !KEYWORDS.includes(more.text)) fail(`a name with spaces goes in quotes: ${who.text} is "${what!.text} ${more.text}"`);
+      return { type: "is", who: who.text as Who, what: what!.text, ...(not ? { not: true } : {}) };
+    }
     const left = sum();
     const op = COMPARISONS.find((c) => take(c));
     if (!op) return left;
@@ -179,6 +212,7 @@ export function readFormula(text: string): { formula?: Formula; problem?: string
       }
       return { type: "call", fn: t.text, args };
     }
+    if (t.kind === "quoted") fail(`words in quotes go after is: traveller is "${t.text}"`);
     if (take("(")) {
       const inside = either();
       if (!take(")")) fail(`a ")" is missing`);
@@ -210,6 +244,26 @@ export function namesIn(formula: Formula): string[] {
   };
   visit(formula);
   return out;
+}
+
+// The "who is what" questions a formula asks, each once, by `isKey`.
+export function questionsIn(formula: Formula): { who: Who; what: string; key: string }[] {
+  const out: { who: Who; what: string; key: string }[] = [];
+  const visit = (f: Formula) => {
+    if (f.type === "is" && !out.some((q) => q.key === isKey(f.who, f.what))) out.push({ who: f.who, what: f.what, key: isKey(f.who, f.what) });
+    for (const g of partsOf(f)) visit(g);
+  };
+  visit(formula);
+  return out;
+}
+
+// The formulas directly inside one.
+function partsOf(f: Formula): Formula[] {
+  if (f.type === "negative" || f.type === "not") return [f.of];
+  if (f.type === "operation" || f.type === "compare" || f.type === "logic") return [f.left, f.right];
+  if (f.type === "call") return f.args;
+  if (f.type === "if") return [f.condition, f.then, ...(f.else ? [f.else] : [])];
+  return [];
 }
 
 // Works a formula out with the values given; NaN when a name has no value.
@@ -251,6 +305,11 @@ export function workOut(formula: Formula, values: Record<string, number>): numbe
       if (Number.isNaN(c)) return NaN;
       return c !== 0 ? workOut(formula.then, values) : formula.else ? workOut(formula.else, values) : 0;
     }
+    case "is": {
+      const key = isKey(formula.who, formula.what);
+      if (!(key in values)) return NaN;
+      return Number((values[key] !== 0) !== !!formula.not);
+    }
   }
 }
 
@@ -271,7 +330,7 @@ export function hasConditions(text: string | undefined): boolean {
   if (!read.formula) return false;
   let found = false;
   const visit = (f: Formula) => {
-    if (f.type === "compare" || f.type === "logic" || f.type === "not" || f.type === "if") found = true;
+    if (f.type === "compare" || f.type === "logic" || f.type === "not" || f.type === "if" || f.type === "is") found = true;
     if (f.type === "negative") visit(f.of);
     if (f.type === "operation") (visit(f.left), visit(f.right));
     if (f.type === "call") f.args.forEach(visit);
@@ -287,13 +346,18 @@ const OP_RANK = { "+": 5, "-": 5, "*": 6, "/": 6, "^": 8 };
 
 // A formula in words: "0 if weariness is over 8, else speed"; a comparison inside a sum, "(1 if weariness is
 // under 5, else 0)". With `values`, each name is followed by its value ("weariness 9"). Unreadable: as typed.
-export function formulaWords(text: string, values: Record<string, number | string> = {}): string {
+// `proper`: whether a name is an item's (Bob), said without "a" ("the traveller is Bob", "… is a Dwarf").
+export type WordsOptions = { proper?: (name: string) => boolean };
+
+export function formulaWords(text: string, values: Record<string, number | string> = {}, options: WordsOptions = {}): string {
   const read = readFormula(text);
-  return read.formula ? words(read.formula, values) : text;
+  return read.formula ? words(read.formula, values, 0, options) : text;
 }
 
-function words(f: Formula, values: Record<string, number | string>, within = 0): string {
-  const inner = (g: Formula, at: number) => words(g, values, at);
+const WHO_WORDS: Record<Who, string> = { traveller: "the traveller", transport: "the transport", here: "here" };
+
+function words(f: Formula, values: Record<string, number | string>, within = 0, options: WordsOptions = {}): string {
+  const inner = (g: Formula, at: number) => words(g, values, at, options);
   const bracket = (s: string, mine: number) => (mine < within ? `(${s})` : s);
   switch (f.type) {
     case "number":
@@ -323,6 +387,8 @@ function words(f: Formula, values: Record<string, number | string>, within = 0):
       return within >= 5 ? `(1 if ${said}, else 0)` : bracket(said, mine);
     }
     case "not": {
+      // not (the transport is a Cart): the transport isn't a Cart.
+      if (f.of.type === "is") return inner({ ...f.of, not: !f.of.not }, within);
       const of = f.of.type === "compare" || f.of.type === "logic" ? `(${inner(f.of, 0)})` : inner(f.of, 3);
       const said = `not ${of}`;
       return within >= 5 ? `(1 if ${said}, else 0)` : bracket(said, 3);
@@ -331,14 +397,21 @@ function words(f: Formula, values: Record<string, number | string>, within = 0):
       const said = `${inner(f.then, 1)} if ${inner(f.condition, 0)}, else ${f.else ? inner(f.else, 1) : "0"}`;
       return within > 0 ? `(${said})` : said;
     }
+    case "is": {
+      const article = options.proper?.(f.what) ? "" : /^[aeiou]/i.test(f.what) ? "an " : "a ";
+      const key = isKey(f.who, f.what);
+      const answer = key in values ? (Number(values[key]) !== 0 ? " (yes)" : " (no)") : "";
+      const said = `${WHO_WORDS[f.who]} ${f.not ? "isn't" : "is"} ${article}${f.what}${answer}`;
+      return within >= 5 ? `(1 if ${said}, else 0)` : bracket(said, 4);
+    }
   }
 }
 
 // The formula read back in words, each name followed by its value (§5: "a per-stretch explanation on
 // the card": "speed 30 × mud 0.8"). Names without a value are left as they are.
 // With a condition in it: in words, with the values ("0 if weariness 9 is over 8, else speed 30").
-export function readBack(text: string, values: Record<string, number | string>): string {
-  if (hasConditions(text)) return formulaWords(text, values);
+export function readBack(text: string, values: Record<string, number | string>, options: WordsOptions = {}): string {
+  if (hasConditions(text)) return formulaWords(text, values, options);
   const cut = tokens(text);
   if (cut.problem) return text;
   return cut.tokens

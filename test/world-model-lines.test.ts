@@ -42,7 +42,7 @@ describe("names to hand", () => {
     const names = namesToHand(items, W, slowed);
     const group = (g: string) => names.filter((n) => n.group === g).map((n) => n.name);
     expect(group("Its inputs")).toEqual(["base_speed", "slowing", "lowest"]);
-    expect(group("Built in")).toEqual(["t", "length"]);
+    expect(group("Built in")).toEqual(["t", "length", "traveller", "transport", "here"]); // what something is (20 Dec)
     expect(group("Running totals")).toEqual(["weariness"]);
     expect(group("Other models' inputs")).toContain("tiring");
     expect(names.filter((n) => n.name === "base_speed")).toHaveLength(1); // each name once

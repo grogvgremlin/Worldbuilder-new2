@@ -2,14 +2,14 @@
 // Nothing reaches the library until it's added.
 import YAML from "yaml";
 import type { Item } from "../../items/items";
-import type { ClashChoice } from "../../library/library";
+import type { ClashChoice, LookalikeChoice } from "../../library/library";
 import type { Draft } from "../app-data";
 
-type Props = { draft: Draft; onAccept: () => void; onDiscard: () => void; onChoose: (key: string, choice: ClashChoice) => void };
+type Props = { draft: Draft; onAccept: () => void; onDiscard: () => void; onChoose: (keys: string | string[], choice: ClashChoice | LookalikeChoice) => void };
 
 export function DraftScreen({ draft, onAccept, onDiscard, onChoose }: Props) {
   const { plan, problems } = draft;
-  const nothing = plan.added.length + plan.changed.length + plan.removed.length === 0 && plan.clashes.length === 0;
+  const nothing = plan.added.length + plan.changed.length + plan.removed.length === 0 && plan.clashes.length === 0 && plan.lookalikes.length === 0;
   return (
     <section>
       <h1>Upload to review</h1>
@@ -56,6 +56,7 @@ export function DraftScreen({ draft, onAccept, onDiscard, onChoose }: Props) {
           ))}
         </>
       )}
+      {plan.lookalikes.length > 0 && <Lookalikes draft={draft} onChoose={onChoose} />}
       <Group title="New" items={plan.added} />
       <Group title="Changed" items={plan.changed} />
       <Group title="Removed (no longer in the package)" items={plan.removed} />
@@ -76,7 +77,7 @@ export function DraftScreen({ draft, onAccept, onDiscard, onChoose }: Props) {
       )}
       <div className="buttons sticky">
         <button className="primary" disabled={nothing || plan.undecided} onClick={onAccept}>
-          {nothing ? "Nothing to add" : plan.undecided ? "Choose for each clash first" : "Add to library"}
+          {nothing ? "Nothing to add" : plan.undecided ? "Choose for each one first" : "Add to library"}
         </button>
         <button onClick={onDiscard}>Discard</button>
       </div>
@@ -107,4 +108,50 @@ function Group({ title, items }: { title: string; items: Item[] }) {
 // An item as compared: its content, without the keys the app works out.
 function strip(item: Item): unknown {
   return JSON.parse(JSON.stringify(item, (k, v) => (k === "item" || k === "key" ? undefined : v)));
+}
+
+// Uploaded items that are the same as a library item under another name ("gw" for Great Weapon;
+// owner, 20 Dec): merge under the library's name, merge keeping the new name as an alias, or keep
+// it separate. Several at once can take the same choice.
+function Lookalikes({ draft, onChoose }: { draft: Draft; onChoose: Props["onChoose"] }) {
+  const { lookalikes } = draft.plan;
+  const undecided = lookalikes.filter((l) => !l.choice).map((l) => l.key);
+  const home = (i: Item) => i.homePackage?.split(".").pop();
+  return (
+    <>
+      <h2 className="warn">The same as one already here, under another name ({lookalikes.length})</h2>
+      <p className="hint">These hold the same stats and rules (special rules: the same words) as an item in another book. Choose for each; nothing is added until every one is chosen.</p>
+      {undecided.length > 1 && (
+        <p className="buttons">
+          <span className="sub">All {undecided.length} still to choose:</span>
+          <button onClick={() => onChoose(undecided, "keep-name")}>Merge, keep their names</button>
+          <button onClick={() => onChoose(undecided, "separate")}>Keep separate</button>
+        </p>
+      )}
+      {lookalikes.map((l) => (
+        <div key={l.key} className="clash">
+          <b>{l.name}</b> <span className="sub">is the same as {l.existing.name} ({home(l.existing)})</span>
+          <details>
+            <summary className="sub">Compare</summary>
+            <div className="compare">
+              <pre className="text">{YAML.stringify(strip(l.existing))}</pre>
+              <pre className="text">{YAML.stringify(strip(l.incoming))}</pre>
+            </div>
+          </details>
+          {(
+            [
+              ["library-name", `Merge, as ${l.existing.name}: this book's ${l.name} changes to ${l.existing.name}`],
+              ["keep-name", `Merge, keep ${l.name}: it stays ${l.name} here, an alias of ${l.existing.name}`],
+              ["separate", "Keep separate: its own item"],
+            ] as [LookalikeChoice, string][]
+          ).map(([value, label]) => (
+            <label key={value} className="choice">
+              <input type="radio" name={`lookalike-${l.key}`} checked={l.choice === value} onChange={() => onChoose(l.key, value)} />
+              <span>{label}</span>
+            </label>
+          ))}
+        </div>
+      ))}
+    </>
+  );
 }

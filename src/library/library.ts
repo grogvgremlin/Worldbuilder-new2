@@ -6,9 +6,10 @@
 // Stubs are made again from the names every time the library changes, so they never go stale.
 
 import type { Equipment, Item, Package, SpecialRule, Spell, Unit } from "../items/items";
-import { itemKey } from "../items/keys";
+import { itemKey, matchName } from "../items/keys";
 import { NameIndex, resolveNames, type Unmatched } from "../packages/resolve";
 import { unitsToDifferences } from "../rules/race-deltas";
+import { aliasesFor, looksLike, statsOf } from "./same-thing";
 
 export type Refreshed = { items: Item[]; stubbed: Unmatched[] };
 
@@ -104,6 +105,14 @@ function stubItem(kind: string, key: string, name: string, homePackage: string):
 export type ClashChoice = "existing" | "new" | "both";
 export type Clash = { key: string; name: string; existing: Item; incoming: Item; choice?: ClashChoice };
 
+// An uploaded item that's the same as one in the library under another name ("gw" for Great Weapon;
+// owner, 20 Dec). The owner chooses:
+//   library-name — merge, and the new book's names change to the library's (gw reads Great Weapon)
+//   keep-name    — merge, and the new book keeps its name, added as an alias (gw stays gw)
+//   separate     — keep it as its own item
+export type LookalikeChoice = "library-name" | "keep-name" | "separate";
+export type Lookalike = { key: string; name: string; existing: Item; incoming: Item; choice?: LookalikeChoice };
+
 // What an upload would change, item by item, before it's accepted.
 export type UploadPlan = {
   library: Item[]; // the library as it would be
@@ -113,12 +122,13 @@ export type UploadPlan = {
   removed: Item[]; // items an uploaded package no longer has
   shared: Item[]; // same name, same content as another book's: kept once
   clashes: Clash[];
-  undecided: boolean; // a clash still needs a choice
+  lookalikes: Lookalike[];
+  undecided: boolean; // a clash or a lookalike still needs a choice
   stubbed: Unmatched[];
 };
 
 // An uploaded package replaces the one on the device whole: items it no longer lists go.
-export function planUpload(current: Item[], uploadedIn: Item[], choices: Record<string, ClashChoice> = {}): UploadPlan {
+export function planUpload(current: Item[], uploadedIn: Item[], choices: Record<string, ClashChoice | LookalikeChoice> = {}): UploadPlan {
   let uploaded = structuredClone(uploadedIn);
   const uploadedPackages = new Set(uploaded.filter((i) => i.kind === "package").map((p) => p.key));
   const currentByKey = new Map(current.map((i) => [i.key, i]));
@@ -140,11 +150,34 @@ export function planUpload(current: Item[], uploadedIn: Item[], choices: Record<
     }
     // Kept both last time: the new book's own copy is already there under its own key.
     const ownCopy = `${incoming.key}.${incoming.homePackage.split(".").pop()}`;
-    const choice = choices[incoming.key] ?? (currentByKey.get(ownCopy)?.homePackage === incoming.homePackage ? "both" : undefined);
+    const choice = (choices[incoming.key] as ClashChoice | undefined) ?? (currentByKey.get(ownCopy)?.homePackage === incoming.homePackage ? "both" : undefined);
     clashes.push({ key: incoming.key, name: incoming.name, existing, incoming, choice });
     if (choice === "new") drop(existing.homePackage, incoming.key);
     else if (choice === "both") renames.set(incoming.key, ownCopy);
     else drop(incoming.homePackage, incoming.key); // "existing", or not chosen yet
+  }
+
+  // The same as a library item under another name: merged as the owner chooses.
+  const lookalikes = findLookalikes(current, uploaded, uploadedPackages, choices);
+  const renamed = new Map<string, string>(); // a name in the new book -> the library's name for it
+  const newAliases: Item[] = [];
+  for (const l of lookalikes) {
+    if (!l.choice || l.choice === "separate") continue;
+    drop(l.incoming.homePackage, l.incoming.key);
+    if (l.choice === "library-name") renamed.set(matchName(l.incoming.name), l.existing.name);
+    else {
+      const list = aliasesFor(l.existing, [l.incoming.name], l.incoming.homePackage!, [...current, ...uploaded, ...newAliases]);
+      if (!list) continue;
+      const at = newAliases.findIndex((i) => i.key === list.key);
+      if (at >= 0) newAliases[at] = list;
+      else newAliases.push(list);
+    }
+  }
+  if (renamed.size) uploaded = uploaded.map((i) => (i.kind === "package" ? i : renameReferences(i, renamed)));
+  for (const list of newAliases) {
+    uploaded = uploaded.filter((i) => i.key !== list.key);
+    uploaded.push(list);
+    uploaded = uploaded.map((i) => (i.key === list.homePackage && i.kind === "package" && !i.members.includes(list.key) ? { ...i, members: [...i.members, list.key] } : i));
   }
 
   // Apply: drop what's kept elsewhere, rename what's kept twice, fix the package lists.
@@ -178,7 +211,8 @@ export function planUpload(current: Item[], uploadedIn: Item[], choices: Record<
     removed,
     shared,
     clashes,
-    undecided: clashes.some((c) => !c.choice),
+    lookalikes,
+    undecided: clashes.some((c) => !c.choice) || lookalikes.some((l) => !l.choice),
     stubbed: stubbed.filter((u) => uploadedPackages.has(u.inPackage ?? "")),
   };
   for (const item of items) {
@@ -189,6 +223,41 @@ export function planUpload(current: Item[], uploadedIn: Item[], choices: Record<
     else plan.changed.push(item);
   }
   return plan;
+}
+
+// Uploaded items whose name the library doesn't have yet, that are the same as a library item
+// under another name. A core book's copy is offered first.
+function findLookalikes(current: Item[], uploaded: Item[], uploadedPackages: Set<string>, choices: Record<string, string>): Lookalike[] {
+  // A name the library already has (any book's copy) is a same-name case, never a lookalike.
+  const namesHere = new Set(current.filter((i) => i.status !== "stub" && i.kind !== "package").map((i) => `${i.kind}|${matchName(i.name)}`));
+  const byStats = new Map<string, Item[]>();
+  for (const c of current) {
+    const stats = c.homePackage && !uploadedPackages.has(c.homePackage) ? statsOf(c) : undefined;
+    if (stats) byStats.set(stats, [...(byStats.get(stats) ?? []), c]);
+  }
+  const core = new Set(current.flatMap((i) => (i.kind === "game" ? i.core : [])));
+  const out: Lookalike[] = [];
+  for (const incoming of uploaded) {
+    if (incoming.kind === "package" || !incoming.homePackage || namesHere.has(`${incoming.kind}|${matchName(incoming.name)}`)) continue;
+    const stats = statsOf(incoming);
+    const matches = (stats ? byStats.get(stats) ?? [] : []).filter((c) => matchName(c.name) !== matchName(incoming.name) && looksLike(incoming, c));
+    if (matches.length === 0) continue;
+    const existing = matches.find((m) => core.has(m.homePackage!)) ?? matches[0];
+    out.push({ key: incoming.key, name: incoming.name, existing, incoming, choice: choices[incoming.key] as LookalikeChoice | undefined });
+  }
+  return out;
+}
+
+// The names inside an item (its rules, its equipment, its options) changed to the library's.
+function renameReferences(item: Item, renamed: Map<string, string>): Item {
+  const walk = (value: unknown, top: boolean): unknown => {
+    if (Array.isArray(value)) return value.map((v) => walk(v, false));
+    if (!value || typeof value !== "object") return value;
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) out[k] = k === "name" && !top && typeof v === "string" ? renamed.get(matchName(v)) ?? v : walk(v, false);
+    return out;
+  };
+  return walk(item, true) as Item;
 }
 
 // The same content: everything but where it lives and which items its names matched.

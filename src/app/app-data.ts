@@ -6,7 +6,7 @@ import { makeOne, type DuplicateGroup } from "../library/duplicates";
 import { upgradeItem, upgradeItems } from "../items/race-dimensions";
 import { unitsToDifferences } from "../rules/race-deltas";
 import type { Item } from "../items/items";
-import { moveItem, planUpload, removeGame, removePackages, type ClashChoice, type UploadPlan } from "../library/library";
+import { moveItem, planUpload, removeGame, removePackages, type ClashChoice, type LookalikeChoice, type UploadPlan } from "../library/library";
 import { pickupSandbox } from "../context/context";
 import { isWorldItem } from "../world/world";
 import { WorldHistory } from "../world/history";
@@ -17,7 +17,7 @@ import type { Problem } from "../packages/formats";
 import type { Store } from "../store/store";
 
 // An upload read and checked, waiting to be added or discarded.
-export type Draft = { fileNames: string[]; problems: Problem[]; uploaded: Item[]; choices: Record<string, ClashChoice>; plan: UploadPlan };
+export type Draft = { fileNames: string[]; problems: Problem[]; uploaded: Item[]; choices: Record<string, ClashChoice | LookalikeChoice>; plan: UploadPlan };
 
 export class AppData {
   items: Item[] = [];
@@ -73,9 +73,10 @@ export class AppData {
     return { fileNames: files.map((f) => f.name), problems: read.problems, uploaded: read.items, choices: {}, plan: planUpload(this.items, read.items) };
   }
 
-  // The same upload again, with the owner's choices for its clashes.
-  choose(draft: Draft, key: string, choice: ClashChoice): Draft {
-    const choices = { ...draft.choices, [key]: choice };
+  // The same upload again, with the owner's choices for its clashes and lookalikes (one, or several
+  // at once: "the same for the rest").
+  choose(draft: Draft, keys: string | string[], choice: ClashChoice | LookalikeChoice): Draft {
+    const choices = { ...draft.choices, ...Object.fromEntries([keys].flat().map((k) => [k, choice])) };
     return { ...draft, choices, plan: planUpload(this.items, draft.uploaded, choices) };
   }
 
@@ -89,9 +90,10 @@ export class AppData {
     await this.persist(this.items);
   }
 
-  // Same in several books: one copy kept (in core, else the app's additions); names then match it.
-  async makeOne(group: DuplicateGroup, toPackage: string): Promise<void> {
-    await this.setItems(makeOne(this.items, group, toPackage));
+  // Same in several books: one copy kept (in core, else the app's additions), under the name chosen;
+  // the other names become aliases, and every name then matches it.
+  async makeOne(group: DuplicateGroup, toPackage: string, name?: string): Promise<void> {
+    await this.setItems(makeOne(this.items, group, toPackage, name));
   }
 
   async removePackage(key: string): Promise<void> {

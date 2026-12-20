@@ -14,6 +14,7 @@ import { Locked } from "./card-edit";
 import { TextBox } from "./text-box";
 import { ItemPickField } from "./item-pick-popup";
 import { Sub, ValueBoxes } from "./journey-settings";
+import { UntilField } from "./until-field";
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
@@ -103,6 +104,7 @@ export function SpansBox({ items, nav, world, journey: j, link, from, legs, mode
                 <TextBox className="field-box" value={own?.wait ?? ""} placeholder="none" onSave={(v) => setSpan(s.key, { wait: v.trim() || undefined })} />
               </div>
             </Locked>
+            <UntilField items={items} world={world} value={own?.until} editing={editing} onSave={(until) => setSpan(s.key, { until })} />
           </Sub>
         );
       })}

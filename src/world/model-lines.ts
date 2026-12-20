@@ -80,6 +80,22 @@ export function namesToHand(items: Item[], world: string, model: Model): NameToH
   return out;
 }
 
+// The names a condition written beside a wait can read (owner, 20 Dec: "waits until"): t, wait, what
+// something is, the running totals, the world's variables and the variables on fields (a place's own).
+export function conditionNamesToHand(items: Item[], world: string): NameToHand[] {
+  const out: NameToHand[] = [];
+  const add = (n: NameToHand) => n.name && !out.some((o) => o.name === n.name) && out.push(n);
+  add({ name: "t", note: "time since setting off (mod(t, 1) >= 0.25: a quarter into the unit, dawn)", group: "Built in" });
+  add({ name: "wait", note: "how long it's waited there so far", group: "Built in" });
+  add({ name: "traveller", note: "traveller is Dwarf: what moves is that item, or that template (or one below it)", group: "Built in" });
+  add({ name: "transport", note: "transport is Cart: what carries it", group: "Built in" });
+  add({ name: "here", note: "here is Town: the place it's at", group: "Built in" });
+  for (const name of carriedNamesIn(items, world)) add({ name, note: "a running total, as it stands", group: "Running totals" });
+  for (const v of worldSettings(items, world).variables) add({ name: v.name, note: `${v.value} (the world's settings)`, group: "World settings" });
+  for (const v of fieldVariablesIn(items, world)) add({ name: v.name, note: `on ${v.fields.join(", ")}`, group: "Fields feed" });
+  return out;
+}
+
 // The names a field's variable can be (owner, 13 Dec: "autocomplete on that should bring up the model
 // variables"): every model's inputs and what each gives, the running totals, the world's variables and the
 // variables already on fields, each once.

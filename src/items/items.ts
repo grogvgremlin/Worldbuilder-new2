@@ -1336,11 +1336,13 @@ export const Journey = z.strictObject({
   // stretch to differ from it, only shows them. A span's own settings, as a stretch's; a span with any
   // cuts its leg at its ends (no stop there unless `stop` or a `wait` is set). journeys.ts sectionsOf.
   showSpans: z.boolean().optional(),
-  spans: z.array(z.strictObject({ link: z.string(), span: z.string(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), transport: z.string().optional(), stop: z.boolean().optional(), wait: z.string().optional() })).optional(),
-  stops: z.array(z.strictObject({ place: z.string(), interact: z.enum(["yes", "no"]).optional(), wait: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), carried: z.array(JourneyValue).optional() })).optional(),
+  // `until` (owner, 20 Dec): after any wait, it waits on until this condition holds (a formula condition:
+  // "weariness < 2", "mod(t, 1) >= 0.25"), on a stop, an item type and a span's stop alike.
+  spans: z.array(z.strictObject({ link: z.string(), span: z.string(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), transport: z.string().optional(), stop: z.boolean().optional(), wait: z.string().optional(), until: z.string().optional() })).optional(),
+  stops: z.array(z.strictObject({ place: z.string(), interact: z.enum(["yes", "no"]).optional(), wait: z.string().optional(), until: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), carried: z.array(JourneyValue).optional() })).optional(),
   // An item type's own (owner, 10 Dec: "each item type a setting in a section like network settings"):
   // for every node of that template (or its flavours).
-  kinds: z.array(z.strictObject({ kind: z.string(), split: z.enum(["yes", "no"]).optional(), wait: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), unwind: UNWIND.optional() })).optional(),
+  kinds: z.array(z.strictObject({ kind: z.string(), split: z.enum(["yes", "no"]).optional(), wait: z.string().optional(), until: z.string().optional(), model: z.string().optional(), values: z.array(JourneyValue).optional(), featuresOff: z.array(z.string()).optional(), allOff: z.boolean().optional(), unwind: UNWIND.optional() })).optional(),
   // The wait model at places (owner, 12 Dec: one choice in the top box, so a package or template can set
   // it and an event change it); "" for none. It goes first among the models, so it's the one used.
   waitModel: z.string().optional(),

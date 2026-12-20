@@ -23,7 +23,7 @@ const EPS = 1e-9;
 // Whether a span's entry on the journey sets anything.
 export function spanHasSettings(s: SpanSetting | undefined): boolean {
   if (!s) return false;
-  return !!(s.model || s.values?.length || s.featuresOff?.length || s.allOff || s.transport || s.stop || s.wait?.trim());
+  return !!(s.model || s.values?.length || s.featuresOff?.length || s.allOff || s.transport || s.stop || s.wait?.trim() || s.until?.trim());
 }
 
 // The journey's entry for one span on one leg's connector.
@@ -95,7 +95,7 @@ export function cutAtSpans(items: Item[], journey: Journey, sections: Section[])
       const stopAt = (x: number) => {
         const s = startsAt(x);
         const own = s && spanSettingOf(journey, link!.key, s.key);
-        return !!own && (!!own.stop || !!own.wait?.trim());
+        return !!own && (!!own.stop || !!own.wait?.trim() || !!own.until?.trim());
       };
       out.push({
         ...section,

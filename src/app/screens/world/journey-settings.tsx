@@ -30,6 +30,7 @@ import { ItemPickField } from "./item-pick-popup";
 import { linkOf, modelOf, itemOf, thingOf } from "../../../world/lookups";
 import { spansAlong } from "../../../world/span-sections";
 import { ShowSpansTick, SpansBox } from "./spans-box";
+import { UntilField } from "./until-field";
 
 // --- Small pieces ----------------------------------------------------------------------------------
 
@@ -365,13 +366,14 @@ export function NodeFold({ data, nav, journey: j, place, node, set, editing, wai
       )}
       {holder && <p className="sub">Sits along {nameOf(holder)}. <button className="link" onClick={() => nav.open({ name: itemOf(data.items, holder)?.kind === "link" ? "link" : "place", key: holder })}>Open {nameOf(holder)}</button></p>}
       {end ? <p className="sub">The end of the journey: no wait here.</p> : passing ? null : (
-        <Sub title="Wait" says={node ? (node.wait ? `${plain(node.wait)}${node.how === "given here" ? "" : node.how === "worked out" ? `, by ${node.model?.name}` : ", from its item type"}` : "none") : undefined} changed={!!(own?.wait || own?.model || own?.values?.length)}>
+        <Sub title="Wait" says={node ? (node.wait ? `${plain(node.wait)}${node.how === "given here" ? "" : node.how === "worked out" ? `, by ${node.model?.name}` : node.how === "none" ? "" : ", from its item type"}${node.until ? ` (until ${node.until.words})` : ""}` : "none") : undefined} changed={!!(own?.wait || own?.until || own?.model || own?.values?.length)}>
           <Locked editing={editing}>
             <div className="field">
               <span className="label">{own?.wait ? "◆ " : ""}Wait</span>
               <TextBox className="field-box" value={own?.wait ?? ""} placeholder={howWords || "none (overrides any worked out)"} onSave={(v) => setOwn({ wait: v || undefined })} />
             </div>
           </Locked>
+          <UntilField items={data.items} world={thingOf(data.items, j.places[0])?.world ?? ""} value={own?.until} inherited={kind?.until} editing={editing} onSave={(until) => setOwn({ until })} until={node?.until} />
           <PickField nav={nav} label="Wait model" editing={editing} value={own?.model} none="(as its item type or the journey)" options={waitModels} screen="model" set={(m) => setOwn({ model: m })} inherited={kind?.model ?? topModel(data.items, j, WAIT)} />
           {model && (
             <Locked editing={editing}>
@@ -548,13 +550,14 @@ export function KindSettings({ data, nav, world, journey: j, set, editing, waitM
             <summary>{k.name}{(layering?.template ? mineOf(k.key) : !layering?.standalone && own) ? " ◆" : ""} {!layering?.standalone && <span className="sub">· {ofIt.length} on the route</span>}</summary>
             {covered(k.key) && <EntryDiff layering={layering} has={!!mineOf(k.key)} revert={() => revert(k.key)} editing={editing} />}
             {layering?.standalone && editing && <div className="buttons"><button className="link" onClick={() => set({ kinds: (j.kinds ?? []).filter((x) => x.kind !== k.key) })}>✕ Take {k.name} off the template</button></div>}
-            <Sub title="Wait" says={own?.wait ? own.wait : model ? `by ${model.name}` : "none"} changed={!!(own?.wait || own?.model || own?.values?.length)}>
+            <Sub title="Wait" says={`${own?.wait ? own.wait : model ? `by ${model.name}` : "none"}${own?.until ? `, then until ${own.until}` : ""}`} changed={!!(own?.wait || own?.until || own?.model || own?.values?.length)}>
               <Locked editing={editing}>
                 <div className="field">
                   <span className="label">{own?.wait ? "◆ " : ""}Wait</span>
                   <TextBox className="field-box" value={own?.wait ?? ""} placeholder="none (overrides any worked out)" onSave={(v) => put(k.key, { wait: v || undefined })} />
                 </div>
               </Locked>
+              <UntilField items={data.items} world={world} value={own?.until} editing={editing} onSave={(until) => put(k.key, { until })} />
               <PickField nav={nav} label="Wait model" editing={editing} value={own?.model} none="(as the journey)" options={waitModels} screen="model" set={(model) => put(k.key, { model })} inherited={topModel(data.items, j, WAIT)} />
               <Locked editing={editing}>
                 {model && <ValueBoxes model={model} values={own?.values} set={(values) => put(k.key, { values })} />}

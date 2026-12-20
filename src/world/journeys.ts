@@ -17,9 +17,9 @@ import type { Item, Journey, Link, Model, ModelInput } from "../items/items";
 import { kindLine, linkKindAsRead } from "./kinds";
 import { numberIn, numberOf, sittersOnStretch, sitsAsRange, sitsBeside, type Level } from "./positions";
 import { crossingsOf, withCrossings } from "./crossings";
-import { namesIn, plain, readBack, readFormula, workOut } from "./formula";
+import { formulaWords, namesIn, plain, readBack, readFormula, workOut } from "./formula";
 import { withTravellerModels } from "./traveller-models";
-import { carriedFormulas, levelWiring, totalsFor, wiringFor, type CarriedPlan, type CarriedValues, type Wiring } from "./carried";
+import { carriedFormulas, levelWiring, totalsByName, totalsFor, wiringFor, type CarriedPlan, type CarriedValues, type Wiring } from "./carried";
 import { amountName, HOW_FAST, neededWires, outputOf, variablesRead, variableWords, WAIT, type Wire } from "./journey-models";
 import { levelLiveSetup, slotsIn, type SlotContext } from "./model-setup";
 import { effectiveJourney } from "./event-layers";
@@ -228,6 +228,17 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
       const node = spanStop(items, journey, section, n, flags);
       result.nodes.push(node);
       leg.wait = node.wait;
+      const until = section.stopFrom ? spanSettingOf(journey, section.linkKey, section.cutFrom!)?.until : undefined;
+      if (known && until?.trim()) {
+        const waited = waitUntil(items, journey, wiring, section.from, until, now + node.wait, carried, flags, n);
+        if (waited) {
+          node.until = waited.until;
+          node.wait += waited.until.waited;
+          leg.wait = node.wait;
+          carried = waited.carried;
+          if (!waited.until.met) known = false;
+        }
+      }
     }
     else {
       if (known && n > 0) carried = arriving(items, journey, wiring, section.from, now, carried, flags, n);
@@ -236,6 +247,18 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
       result.nodes.push(node);
       leg.wait = node.wait;
       if (known && node.wait > 0) carried = waitWith(carried, changeAtNode(items, journey, wiring, section.from, node.wait, flags, n), now, now + node.wait, waitStep(items, journey));
+      // Then until its condition holds (owner, 20 Dec: "the wait first, then until").
+      const until = node.how === "passed by" ? undefined : untilAt(items, journey, section.from);
+      if (known && until) {
+        const waited = waitUntil(items, journey, wiring, section.from, until, now + node.wait, carried, flags, n, node.wait);
+        if (waited) {
+          node.until = waited.until;
+          node.wait += waited.until.waited;
+          leg.wait = node.wait;
+          carried = waited.carried;
+          if (!waited.until.met) known = false;
+        }
+      }
       // Leaving: the place's whilst-here changes undone (owner, 15 Dec: "drop the boost after exiting").
       if (known) carried = effectsAt(items, { place: section.from, off: offAtNode(items, journey, section.from) }, wiring.plan, journey).exit(carried);
       result.carried.at.push({ place: section.from, index: n, ...(arrived ? { arrived, left: carried } : {}) });
@@ -820,6 +843,91 @@ function nextStep(t: number, step = STEP): number {
   return (Math.floor(t / step + 1e-9) + 1) * step;
 }
 
+// --- Waits until (owner, 20 Dec; build log "20 Dec: waits until, blocks, and conditions on what something
+// is", point 1) ------------------------------------------------------------------------------------------
+// After any wait, on until a condition holds: checked slice by slice, the waiting models running, and found
+// to within a slice's end by halving it (a time of day comes out exact). It reads the running totals by
+// name, t, wait (all waited there so far), what it is (here: the place), the place's own values (its fields,
+// its features, set on the journey) and the world's variables. Never so: given up after the limit, said.
+
+export type Until = { text: string; words: string; waited: number; met: boolean };
+
+// The condition at a place: its own on the journey, else its item type's.
+function untilAt(items: Item[], journey: Journey, place: string): string | undefined {
+  const own = (journey.stops ?? []).find((s) => s.place === place)?.until;
+  const text = own?.trim() ? own : kindSettingsFor(items, journey, place)?.until;
+  return text?.trim() ? text : undefined;
+}
+
+function waitUntil(items: Item[], journey: Journey, wiring: Wiring, place: string, text: string, from: number, carried: CarriedValues, flags: JourneyFlag[], index: number, waitedBefore = 0): { until: Until; carried: CarriedValues } | undefined {
+  const where = routeName(items, place);
+  const read = readFormula(text);
+  if (!read.formula) {
+    flags.push({ level: "warn", leg: index, why: `${where}: waits until "${text}", which can't be read (${read.problem}): not waited for.` });
+    return undefined;
+  }
+  const formula = read.formula;
+  const off = offAtNode(items, journey, place);
+  const world = worldSettings(items, journeyWorld(items, journey));
+  const answers = answersAt(items, journey, { place, transport: journey.transport }, worldQuestions(items, [text]));
+  // The place's own values for the other names, found once (they don't change while waiting).
+  const fixed: Record<string, number> = { ...answers };
+  for (const v of world.variables) {
+    const n = numberOf(v.value);
+    if (n !== undefined) fixed[v.name] = n;
+  }
+  const totals = new Set(wiring.plan.map((p) => p.name));
+  const missing: string[] = [];
+  for (const name of namesIn(formula)) {
+    if (totals.has(name) || name === "t" || name === "wait" || name in fixed) continue;
+    const found = nodeInput(items, journey, place, off, { name });
+    if (found) fixed[name] = found.value;
+    else missing.push(name);
+  }
+  if (missing.length) {
+    flags.push({ level: "warn", leg: index, why: `${where}: waits until ${text}, but ${missing.join(", ")} ${missing.length > 1 ? "aren't" : "isn't"} found there: not waited for.` });
+    return undefined;
+  }
+  const holds = (t: number, c: CarriedValues) => workOut(formula, { ...fixed, ...totalsByName(wiring.plan, c), t, wait: waitedBefore + (t - from) }) !== 0;
+  const words = formulaWords(text);
+  if (holds(from, carried)) return { until: { text, words, waited: 0, met: true }, carried };
+  const change = changeAtNode(items, journey, wiring, place, waitedBefore, flags, index);
+  const step = waitStep(items, journey);
+  const names = namesIn(formula);
+  const readsTotals = names.some((n) => totals.has(n));
+  const readsTime = names.includes("t") || names.includes("wait");
+  let [t, now] = [from, carried];
+  while (t < from + LIMIT) {
+    const next = nextStep(t, step);
+    // Only time read: the totals worked out once it's found.
+    const after = readsTotals ? advance(now, change, t, next - t) : now;
+    // Only the totals read, and none of them changing while waiting: it never will.
+    if (!readsTime && Object.keys(after).every((k) => Math.abs((after[k] ?? 0) - (now[k] ?? 0)) < 1e-12)) break;
+    if (holds(next, after)) {
+      // Within the slice: halved until close, the totals taken as changing evenly over it.
+      let [lo, hi] = [t, next];
+      for (let k = 0; k < 40 && hi - lo > 1e-9; k++) {
+        const mid = (lo + hi) / 2;
+        if (holds(mid, between(now, after, (mid - t) / (next - t)))) hi = mid;
+        else lo = mid;
+      }
+      const left = readsTotals ? between(now, after, (hi - t) / (next - t)) : waitWith(carried, change, from, hi, step);
+      return { until: { text, words, waited: hi - from, met: true }, carried: left };
+    }
+    [t, now] = [next, after];
+  }
+  const why = t < from + LIMIT ? "nothing it reads changes while waiting" : `given up after ${plain(LIMIT)}`;
+  flags.push({ level: "break", leg: index, why: `${where}: waited until ${text}, which never came (${why}).` });
+  return { until: { text, words, waited: t - from, met: false }, carried: now };
+}
+
+// Running totals part way from one set of values to the next.
+function between(a: CarriedValues, b: CarriedValues, share: number): CarriedValues {
+  const out: CarriedValues = { ...a };
+  for (const k in b) out[k] = (a[k] ?? 0) + ((b[k] ?? 0) - (a[k] ?? 0)) * share;
+  return out;
+}
+
 // --- Nodes: each place set off from, with its wait (owner, 10 Dec) -------------------------------------
 // "an overall wait (overrides), [else the] sum of waits from components (may be different fields on
 // different features, effectively may be a model of its own), features in general may be read": a
@@ -842,7 +950,8 @@ function spanStop(items: Item[], journey: Journey, section: Section, index: numb
 export type NodeWait = {
   place: string;
   index: number; // the leg that sets off from it
-  wait: number;
+  wait: number; // all of it: any set or worked-out wait, then any until
+  until?: Until;
   how: "given here" | "given on its item type" | "worked out" | "none" | "passed by";
   model?: Model;
   inputs: InputValue[];

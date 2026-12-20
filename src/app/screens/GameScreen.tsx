@@ -13,7 +13,8 @@ import { BROWSE_KINDS, isEmpty } from "./BrowseScreen";
 import { SwipeRow } from "../swipe";
 import { needsOf } from "../../context/context";
 import { GameConfig } from "./config/GameConfig";
-import { commonPackage, duplicates, type DuplicateGroup } from "../../library/duplicates";
+import { matchName } from "../../items/keys";
+import { commonPackage, duplicates, onlyNames, type DuplicateGroup } from "../../library/duplicates";
 
 type View = "sections" | "nesting" | "empty" | "duplicates" | PackageType;
 
@@ -196,32 +197,66 @@ function Branch(props: { pkg: Package; all: Package[]; nav: Nav; depth: number; 
   );
 }
 
-// The same thing entered in several books, with the same content (owner, 20 Dec). Make one keeps
-// a single copy, in the core book that has it or else the app's additions; nothing merges unless chosen.
+// The same thing entered in several books, found by what it holds (owner, 20 Dec). Each group shows
+// the names it goes by and their books; the owner ticks the names to make one and picks the name to
+// keep. Nothing merges unless chosen.
 function DuplicateList({ data, game, nav, onDone }: { data: AppData; game: string; nav: Nav; onDone: () => void }) {
   const groups = duplicates(data.items, game);
   if (groups.length === 0) return <p className="hint">Nothing is entered the same in more than one book.</p>;
-  const make = async (g: DuplicateGroup) => {
-    const into = commonPackage(data.items, game, g);
+  const oneName = groups.filter((g) => g.names.length === 1);
+  const several = groups.filter((g) => g.names.length > 1);
+  return (
+    <>
+      <p className="hint">The same stats and rules in more than one book (special rules: the same words). Make one keeps a single copy for every book to use; the other names stay as aliases.</p>
+      {oneName.length > 0 && <h2>Same name <span className="sub">{oneName.length}</span></h2>}
+      {oneName.map((g) => <DuplicateCard key={g.copies[0].key} group={g} data={data} game={game} nav={nav} onDone={onDone} />)}
+      {several.length > 0 && <h2>Under different names <span className="sub">{several.length}</span></h2>}
+      {several.map((g) => <DuplicateCard key={g.copies[0].key} group={g} data={data} game={game} nav={nav} onDone={onDone} />)}
+    </>
+  );
+}
+
+function DuplicateCard({ group, data, game, nav, onDone }: { group: DuplicateGroup; data: AppData; game: string; nav: Nav; onDone: () => void }) {
+  const [ticked, setTicked] = useState<string[]>([group.names[0]]);
+  const [keep, setKeep] = useState(group.names[0]);
+  const chosen = onlyNames(group, ticked);
+  const keepName = ticked.includes(keep) ? keep : ticked[0];
+  const tick = (name: string) => setTicked((t) => (t.includes(name) ? t.filter((n) => n !== name) : [...t, name]));
+  const booksOf = (copies: Item[]) => copies.map((c) => nameOf(c.homePackage ?? "", data.items)).join(", ");
+  const make = async () => {
+    const into = commonPackage(data.items, game, chosen);
     if (!into) return alert("There's no app additions book to put it in.");
-    const books = g.copies.map((c) => nameOf(c.homePackage ?? "", data.items)).join(", ");
-    if (!confirm(`Make ${g.name} one, in ${into.name}?\n\nThe copies in ${books} become one; every name in every book then uses it, and the other pages are kept in its notes.`)) return;
-    await data.makeOne(g, into.key);
+    const aliases = chosen.names.filter((n) => n !== keepName);
+    if (!confirm(`Make ${keepName} one, in ${into.name}?\n\nThe copies in ${booksOf(chosen.copies)} become one; every book then uses it${aliases.length ? `, and ${aliases.join(", ")} become${aliases.length === 1 ? "s" : ""} an alias` : ""}. The other pages are kept in its notes.`)) return;
+    await data.makeOne(chosen, into.key, keepName);
     onDone();
   };
   return (
-    <>
-      <p className="hint">Entered in more than one book with the same content{groups.some((g) => g.wordingDiffers) ? " (some in different words or on different pages)" : ""}. Make one keeps a single copy for every book to use.</p>
-      <ul className="plain">
-        {groups.map((g) => (
-          <li key={g.kind + g.name}>
-            <button className="link" onClick={() => nav.open({ name: "item", key: g.copies[0].key })}>{g.name}</button>
-            <span className="sub"> {g.kind.replace("-", " ")} · {g.copies.map((c) => nameOf(c.homePackage ?? "", data.items)).join(", ")}{g.wordingDiffers ? " · wording differs" : " · identical"}</span>{" "}
-            <button onClick={() => make(g)}>Make one</button>
-          </li>
-        ))}
-      </ul>
-    </>
+    <div className="clash">
+      <span className="sub">{group.kind.replace("-", " ")}{group.wordingDiffers ? " · wording differs" : ""}</span>
+      {group.names.map((name) => {
+        const copies = group.copies.filter((c) => matchName(c.name) === matchName(name));
+        return (
+          <label key={name} className="choice">
+            <input type="checkbox" checked={ticked.includes(name)} onChange={() => tick(name)} />
+            <span>
+              <button className="link" onClick={() => nav.open({ name: "item", key: copies[0].key })}>{name}</button>
+              <span className="sub"> {booksOf(copies)}</span>
+            </span>
+          </label>
+        );
+      })}
+      {group.oddOnes.length > 0 && <p className="sub">Also called this, but different: {group.oddOnes.map((o) => `${o.name} (${nameOf(o.homePackage ?? "", data.items)})`).join(", ")}</p>}
+      {ticked.length > 1 && (
+        <p>
+          Keep the name{" "}
+          <select value={keepName} onChange={(e) => setKeep(e.target.value)}>
+            {ticked.map((n) => <option key={n}>{n}</option>)}
+          </select>
+        </p>
+      )}
+      <button disabled={chosen.copies.length < 2} onClick={make}>Make one</button>
+    </div>
   );
 }
 

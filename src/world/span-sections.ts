@@ -115,7 +115,7 @@ export function cutAtSpans(items: Item[], journey: Journey, sections: Section[])
   return renumber(out);
 }
 
-function renumber(sections: Section[]): Section[] {
+export function renumber(sections: Section[]): Section[] {
   const count = new Map<number, number>();
   for (const s of sections) if (!s.crossing) count.set(s.route, (count.get(s.route) ?? 0) + 1);
   const at = new Map<number, number>();

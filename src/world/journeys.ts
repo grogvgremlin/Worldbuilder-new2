@@ -32,8 +32,8 @@ import { amountOf, featuresActingAll, type StretchFeature, spansOn, type Part, c
 import { routeName } from "./routes";
 import { insideAt, insideTravel, planInside } from "./feature-models";
 import { answersAt, worldQuestions, type WhereIs } from "./what-it-is";
-import { anyBlocks, openWhenOf } from "./blocks";
-import { cutAtSpans, spanHasSettings, spanJourney, spanSettingOf, spansShown } from "./span-sections";
+import { anyBlocks, openWhenOf, spanHasBlock } from "./blocks";
+import { cutAtSpans, renumber, spanHasSettings, spanJourney, spanSettingOf, spansShown } from "./span-sections";
 
 // --- Working a journey out ---------------------------------------------------------------------------
 
@@ -330,6 +330,38 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
   return result;
 }
 
+// --- Points with an Open when (owner, 20 Dec: block at the point itself) -----------------------------------
+// What sits at a point on a connector (not a range, not beside it, not a stop of its own here) with a feature
+// that has an Open when: the leg is cut where it sits, so the traveller waits there, part way along. Not a
+// stop: no arrival, no wait of its own; the connector's other features read as before.
+
+function blockPointsOn(items: Item[], journey: Journey, link: Link, route: number, skip: string[]): string[] {
+  if (!anyBlocks(items)) return [];
+  return splitPoints(items, link, journey.places[route]).filter((p) => !skip.includes(p.place) && spanHasBlock(items, p.place)).map((p) => p.place);
+}
+
+function cutAtBlockPoints(items: Item[], journey: Journey, sections: Section[]): Section[] {
+  if (!anyBlocks(items)) return sections;
+  const out: Section[] = [];
+  for (const section of sections) {
+    const link = section.crossing ? undefined : linkOf(items, section.linkKey);
+    const points = link ? splitPoints(items, link, journey.places[section.route]).filter((p) => !section.skip.includes(p.place) && p.at > section.a + 1e-9 && p.at < section.b - 1e-9 && spanHasBlock(items, p.place)) : [];
+    if (!points.length) {
+      out.push(section);
+      continue;
+    }
+    let piece: Section = section;
+    for (const p of points) {
+      const { cutTo: _to, stopTo: _stop, ...head } = piece;
+      out.push({ ...head, b: p.at, to: p.place, cutTo: p.place });
+      const { cutFrom: _from, stopFrom: _s, blockAt: _b, ...rest } = piece;
+      piece = { ...rest, a: p.at, from: p.place, cutFrom: p.place, blockAt: p.place };
+    }
+    out.push(piece);
+  }
+  return renumber(out);
+}
+
 // The world a journey is in: its places'.
 function journeyWorld(items: Item[], journey: Journey): string {
   const first = thingOf(items, journey.places[0]);
@@ -342,7 +374,7 @@ function journeyWorld(items: Item[], journey: Journey): string {
 // connector from `a` to `b` (0 to 1 in the way travelled); `skip`: what sits on it that's a node here.
 // `span`: the span whose own settings it's read with; `cutFrom`/`cutTo`: an end that's where a span starts or
 // ends rather than a node (no stop there unless `stopFrom`/`stopTo`). span-sections.ts.
-export type Section = { route: number; part?: number; crossing?: string; from: string; to: string; linkKey: string; a: number; b: number; skip: string[]; span?: string; cutFrom?: string; cutTo?: string; stopFrom?: true; stopTo?: true };
+export type Section = { route: number; part?: number; crossing?: string; from: string; to: string; linkKey: string; a: number; b: number; skip: string[]; span?: string; cutFrom?: string; cutTo?: string; stopFrom?: true; stopTo?: true; blockAt?: string }; // blockAt: a point with an Open when it starts at (blocks.ts)
 
 export function sectionsOf(items: Item[], journey: Journey, flags: JourneyFlag[] = []): Section[] {
   const out: Section[] = [];
@@ -365,7 +397,7 @@ export function sectionsOf(items: Item[], journey: Journey, flags: JourneyFlag[]
     for (let k = 0; k < marks.length - 1; k++) out.push({ route: i, part: k, from: marks[k].place, to: marks[k + 1].place, linkKey, a: marks[k].at, b: marks[k + 1].at, skip });
   }
   // Cut again where a span with settings of its own starts and ends (owner, 15 Dec).
-  return cutAtSpans(items, journey, out);
+  return cutAtBlockPoints(items, journey, cutAtSpans(items, journey, out));
 }
 
 // Whether a stretch is split at one thing sitting on it (owner, 12 Dec: "Split at what sits on it should be
@@ -1000,7 +1032,10 @@ function blocksSettingOff(items: Item[], journey: Journey, wiring: Wiring, secti
   if (leg.link && leg.direction) {
     const [link, direction] = [leg.link, leg.direction];
     const atOf = (s: Section): ReadAt => ({ link, off: offOnStretch(items, journey, link, s.skip), part: partOf(s, direction) });
-    const acting = featuresActingAll(items, atOf(section));
+    // A point with an Open when is come to where it sits (a section starts there), not with the connector.
+    const points = blockPointsOn(items, journey, link, section.route, section.skip);
+    const ofPoint = (f: StretchFeature, p: string) => f.id === p || f.id.startsWith(`${p}|`);
+    const acting = featuresActingAll(items, atOf(section)).filter((f) => !points.some((p) => ofPoint(f, p)));
     const was = before && !before.crossing && !section.crossing && before.route === section.route && before.linkKey === section.linkKey ? featuresActingAll(items, atOf(before)).map((f) => f.id) : [];
     const transport = transportFor(items, journey, link);
     const there: ReadThere = {
@@ -1009,6 +1044,8 @@ function blocksSettingOff(items: Item[], journey: Journey, wiring: Wiring, secti
       label: `${routeName(items, leg.from)} to ${routeName(items, leg.to)}`,
     };
     parts.push({ features: closing(acting.filter((f) => !was.includes(f.id))), there });
+    const at = section.blockAt;
+    if (at) parts.push({ features: closing(featuresActingAll(items, atOf(section)).filter((f) => ofPoint(f, at))), there: { ...there, label: `${routeName(items, at)}, ${there.label}` } });
   }
   let out: { block: Block; carried: CarriedValues } | undefined;
   let [t, now] = [from, carried];

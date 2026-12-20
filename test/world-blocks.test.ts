@@ -170,4 +170,29 @@ describe("blocks", () => {
     const r = workOutJourney(w.items, w.journey());
     expect(r.flags.find((f) => f.level === "break")?.why).toMatch(/Mountain Pass \(averheim to kleindorf\): closed, open when the traveller isn't Bob .*Closed to this traveller\./);
   });
+
+  it("a point on a connector: waits at the point itself, part way along (owner, 20 Dec: \"B\")", () => {
+    const w = world();
+    const ferry: Feature = { key: `${W}.feature.ferry`, kind: "feature", world: W, form: "feature", name: "Ferry", on: ["items", "connectors"], sitsOn: true, fields: [], openWhen: "mod(t, 1) < 0.25" };
+    w.items = [...w.items, ferry];
+    // The ferry 10 along the last connector (25) from Hof: reached at 1.5 + 1 = 2.5; it goes on the hour.
+    const made = addAlong(w.items, w.links[2], { feature: ferry.key, measuredFrom: key("hof"), fields: [{ field: "length", value: "10" }] });
+    expect(made.problem).toBeUndefined();
+    w.items = made.items;
+    const r = workOutJourney(w.items, w.journey());
+    const last = r.legs.filter((l) => l.route === 2);
+    expect(last.map((l) => l.share!.map((x) => +x.toFixed(2)))).toEqual([[0, 0.4], [0.4, 1]]);
+    expect(last.map((l) => +l.wait.toFixed(3))).toEqual([0, 0.5]);
+    expect(last[1].block?.features).toEqual(["Ferry"]);
+    expect(r.end).toBeCloseTo(4.5, 3);
+    // Not a stop: no arrival there.
+    expect(r.arrivals.length).toBe(4);
+    // Never open: it gets to the ferry and no further.
+    w.items = w.items.map((i) => (i.key === ferry.key ? { ...(i as Feature), openWhen: "transport is not Cart" } : i));
+    const r2 = workOutJourney(w.items, w.journey({ transport: key("bessie") }));
+    const last2 = r2.legs.filter((l) => l.route === 2);
+    expect(last2[0].end).toBeCloseTo(2.5, 3);
+    expect(last2[1].end).toBeUndefined();
+    expect(r2.flags.find((f) => f.level === "break")?.why).toMatch(/^Ferry \(/);
+  });
 });

@@ -23,6 +23,8 @@ const ROLE_HINTS: Record<ModelRole, string> = {
 // The fold: one list per role. `inherited`: what its templates name, shown under it (its own wins).
 export function ModelsFold<T extends Holder>({ data, world, card, holder, editing, change, roles, about, inherited = [] }: { data: AppData; world: string; card: Card; holder: T; editing: boolean; change: (next: T) => void; roles: ModelRole[]; about: string; inherited?: TravellerModel[] }) {
   const count = roles.reduce((n, r) => n + namedModels(holder, r).length, 0);
+  // The variables its own "during" models give: a template's model for one of them is replaced.
+  const ownVariables = new Set(namedModels(holder, "during").map((k) => modelOf(data.items, k)).filter((m): m is Model => !!m).map(variableOf));
   return (
     <CardFold card={card} id="models" title={`Models${count ? ` · ${count}` : ""}`} show={editing || count > 0 || inherited.length > 0}>
       <p className="sub">{about}</p>
@@ -32,7 +34,11 @@ export function ModelsFold<T extends Holder>({ data, world, card, holder, editin
       {inherited.length > 0 && (
         <>
           <div className="sub field-group">From its templates</div>
-          <ul className="plain">{inherited.map((t) => <li key={t.model.key} className="sub">{variableWords(t.variable)}: {t.model.name} <span>(from {t.from})</span></li>)}</ul>
+          <ul className="plain">{inherited.map((t) => {
+            // One its own replace stays listed, marked (owner, 20 Dec: "Keep them, marked as replaced").
+            const replaced = ownVariables.has(t.variable);
+            return <li key={t.model.key} className={replaced ? "sub replaced" : "sub"}>{variableWords(t.variable)}: {replaced ? <s>{t.model.name}</s> : t.model.name} <span>(from {t.from}{replaced ? "; replaced by its own" : ""})</span></li>;
+          })}</ul>
         </>
       )}
     </CardFold>

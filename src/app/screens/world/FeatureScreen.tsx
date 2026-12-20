@@ -434,10 +434,9 @@ function OpenWhenFold({ data, feature, editing, change }: { data: AppData; featu
 }
 
 function featureInherited(items: Item[], feature: Feature) {
-  const own = namedModels(feature, "during");
   const from = feature.form === "preset" ? feature.of : feature.flavourOf;
   if (!from) return [];
   const name = itemName(items, from, "?");
-  const taken = new Set(own.map((k) => modelOf(items, k)).filter((m): m is Model => !!m).map(variableOf));
-  return featureDuringModels(items, from).filter((m) => !taken.has(variableOf(m))).map((m) => ({ variable: variableOf(m)!, model: m, from: name }));
+  // Those its own replace stay listed, marked there (named-models.tsx).
+  return featureDuringModels(items, from).map((m) => ({ variable: variableOf(m)!, model: m, from: name }));
 }

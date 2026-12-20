@@ -236,9 +236,11 @@ export function workOutJourney(items: Item[], journey: Journey): JourneyResult {
       const node = spanStop(items, journey, section, n, flags);
       result.nodes.push(node);
       leg.wait = node.wait;
+      // Its set wait runs the waiting models, as any wait does (owner, 20 Dec).
+      if (known && node.wait > 0) carried = waitWith(carried, changeAtNode(items, journey, wiring, section.from, node.wait, flags, n), now, now + node.wait, waitStep(items, journey));
       const until = section.stopFrom ? spanSettingOf(journey, section.linkKey, section.cutFrom!)?.until : undefined;
       if (known && until?.trim()) {
-        const waited = waitUntil(items, journey, wiring, section.from, until, now + node.wait, carried, flags, n);
+        const waited = waitUntil(items, journey, wiring, section.from, until, now + node.wait, carried, flags, n, node.wait);
         if (waited) {
           node.until = waited.until;
           node.wait += waited.until.waited;

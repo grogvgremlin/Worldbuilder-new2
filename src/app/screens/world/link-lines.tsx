@@ -8,7 +8,7 @@
 // Design: design/world-structure.md §3 (topics are display groupings of link kinds, toggled like map
 // layers); spec/authoring/authoring-v2.md §1. Core: src/world/links.ts.
 import type { ReactNode } from "react";
-import type { Item, Link, LinkKind, Thing } from "../../../items/items";
+import type { Item, Link, Thing } from "../../../items/items";
 import { addLinksTo, containersFitting, containLinksIn, holdsAll, linkKindStyle, linkStyle, linkTitle, removeLink, swapEnds, type LinkStyle } from "../../../world/links";
 import type { Nav } from "../../App";
 import { whenMade } from "./pending";
@@ -17,7 +17,7 @@ import { useState } from "react";
 import type { OverlayRow, OverlaySet } from "./overlays";
 import type { AppData } from "../../app-data";
 import { directionOf, hasKind, linkKindTree } from "../../../world/kinds";
-import { linkOf, rememberedFor } from "../../../world/lookups";
+import { linkOf, rememberedFor, storedLinkKind } from "../../../world/lookups";
 
 type Point = { x: number; y: number };
 type LinkLine = { link: Link; a: Point; b: Point; style: LinkStyle; via?: boolean; bow?: Point; curve: number };
@@ -289,7 +289,7 @@ export function LinkContainerPopup({ data, nav, world, linkKeys, apply, onClose,
   const linkKinds = [...new Set(links.map((l) => l.linkKind))];
   const fitting = containersFitting(data.items, world, linkKeys);
   const holding = kinds.filter((k) => holdsAll(data.items, world, linkKeys, k.key));
-  const matching = linkKinds.map((lk) => (data.items.find((i) => i.key === lk) as LinkKind | undefined)?.itemKind).find((k) => !!k);
+  const matching = linkKinds.map((lk) => storedLinkKind(data.items, lk)?.itemKind).find((k) => !!k);
   const [mode, setMode] = useState<"existing" | "new">(startKind ? "new" : fitting.length ? "existing" : "new");
   const [kind, setKind] = useState(startKind ?? (matching && holding.some((k) => k.key === matching) ? matching : holding[0]?.key ?? kinds[0]?.key ?? ""));
   const [text, setText] = useState("");

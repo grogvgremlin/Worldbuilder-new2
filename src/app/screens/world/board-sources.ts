@@ -8,7 +8,7 @@
 //   - feature packages, field packages, events, models, model packages: groups in Sandbox.boardGroups.
 // Board: board.tsx. Groups: src/world/board-groups.ts.
 
-import type { Feature, Item } from "../../../items/items";
+import type { Item } from "../../../items/items";
 import type { Nav } from "../../App";
 import type { BoardEntry, BoardSource } from "./board";
 import { kindTree } from "../../../world/kinds";
@@ -16,6 +16,7 @@ import { featuresIn, newFeature } from "../../../world/world";
 import { featureTypes, setFeatureTypes } from "../../../world/features";
 import { setTucked } from "../../../world/kind-groups";
 import { addGroup, addToGroup, groupsOn, removeFromGroup, removeGroup, renameGroup, type Board } from "../../../world/board-groups";
+import { storedFeature } from "../../../world/lookups";
 
 // A board whose groups are kept in board-groups.ts.
 export function storedSource(world: string, board: Board, items: Item[], entries: BoardEntry[], allName: string, open: (key: string) => void, more: Partial<BoardSource> = {}): BoardSource {
@@ -69,9 +70,8 @@ export function featureSource(items: Item[], nav: Nav, world: string): BoardSour
   const types = all.filter((f) => f.form === "group").sort((a, b) => a.name.localeCompare(b.name));
   const features = all.filter((f) => f.form === "feature");
   const entries = inTreeOrder(features.map((f) => ({ key: f.key, name: f.name, parent: f.flavourOf })));
-  const featureOf = (its: Item[], key: string) => its.find((i): i is Feature => i.kind === "feature" && i.key === key);
-  const retype = (its: Item[], key: string, change: (types: string[]) => string[]) => {
-    const f = featureOf(its, key);
+    const retype = (its: Item[], key: string, change: (types: string[]) => string[]) => {
+    const f = storedFeature(its, key);
     return f ? setFeatureTypes(its, key, change(featureTypes(f))) : its;
   };
   return {

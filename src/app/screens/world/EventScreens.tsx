@@ -27,7 +27,7 @@ import { Locked, rememberBeforeMade, useCardEdit } from "./card-edit";
 import { CardFold } from "./card-fold";
 import { openDiagramOnNetworks, showRoute } from "./route-pick";
 import { heldDraft, holdDraft, settle, whenMade } from "./pending";
-import { addJourneyModel, journeyModelKeys } from "../../../world/journey-models";
+import { addJourneyModel, journeyModelKeys, isTravelModel } from "../../../world/journey-models";
 import { derivedSetup, JourneyModels } from "./journey-models-fold";
 import { useFollowersAsk } from "./followers-popup";
 import { sameTemplates as sameTemplatesIn, copyToTemplate, ownOverTemplate, differsHere, effectiveJourney, linkedToTemplate, ownPatch, templateJourneyFrom, templatesIn } from "../../../world/event-layers";
@@ -182,7 +182,7 @@ function JourneyPart({ data, nav, event, journey: own, set: setStored, editing, 
   const newTransport = () => nav.open({ name: "new-item", world, title: "A transport, for this journey", token: whenMade(onEvent(event, holder, (_, key) => ({ transport: key }))) });
   const newModelHere = () => nav.open({ name: "new-model", world, token: whenMade(onEvent(event, holder, (journey, key, items) => addJourneyModel(items, journey, key))) });
   const all = modelsIn(data.items, world).sort((a, b) => a.name.localeCompare(b.name));
-  const models = all.filter((m) => m.measure === "length" || m.measure === "places"); // for travelling
+  const models = all.filter(isTravelModel); // for travelling
   const waitModels = all.filter((m) => m.measure === "wait"); // for stops (owner, 10 Dec)
   const nameOf = (key: string | undefined) => (key ? routeName(data.items, key) : "");
   const nodes = [...result.nodes.map((n) => n.place), ...j.places.slice(-1)];

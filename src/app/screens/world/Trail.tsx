@@ -10,7 +10,7 @@ import type { AppData } from "../../app-data";
 import { findItems, worldOf } from "../../../world/world";
 import { iconOf } from "../../../world/kinds";
 import { recall, remember } from "./remembered";
-import { itemName } from "../../../world/lookups";
+import { itemName, itemOf } from "../../../world/lookups";
 
 const WORLD_TABS = [
   { id: "diagram", label: "Diagram" },
@@ -97,7 +97,7 @@ function labelOf(screen: Screen, data: AppData): string {
     case "new-field-package":
       return "New";
     case "link": {
-      const link = data.items.find((i) => i.key === screen.key);
+      const link = itemOf(data.items, screen.key);
       return link && link.kind === "link" ? `${nameOf(link.from)} – ${nameOf(link.to)}` : "Link";
     }
     default:

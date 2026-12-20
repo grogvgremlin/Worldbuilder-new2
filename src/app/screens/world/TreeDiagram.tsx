@@ -17,7 +17,7 @@
 import { keepSpansAt } from "../../../world/spans";
 import { RenamePopup } from "./rename-popup";
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent } from "react";
-import type { Item, Link, LinkKind, Thing } from "../../../items/items";
+import type { Item, Link, Thing } from "../../../items/items";
 import { bringIntoScope, descendantsOf, differencesOf, holdersOf, isInScope, looseItems, pathOf, removeBranchFromScope, removeFromScope, setParent, setParentWithBranch } from "../../../world/places";
 import { elsewhereOf, groupOfBox, kindsOfView, memberOfBox, networkOfThing, outOfScope, treesOfView } from "../../../world/views";
 import { addToGroup, membersOf, broughtByGroupIn, collapseNestedGroup, effectiveMembers, excludeFromGroup, groupKindsFor, groupsOf, removeFromGroup, type Brings, type Membership } from "../../../world/groups";
@@ -61,7 +61,7 @@ import { BringsPopup, needsBringsChoice } from "./brings-popup";
 import { SplitPopup } from "./split-popup";
 import { endRoutePick, keepPicked, routePickFor, startRoutePick, takeRouteToShow } from "./route-pick";
 import { routeFromLinks, routeFromPlaces } from "../../../world/routes";
-import { thingOf, linkOf, itemName, eventOf } from "../../../world/lookups";
+import { thingOf, linkOf, itemName, eventOf, storedLinkKind } from "../../../world/lookups";
 import { explodeFactor, nearest, outlineId, clip, distance, middle, clamp, FINGER, TAB_H, type Point, type View } from "./diagram-helpers";
 import { frameBorder, FrameInfo, GroupLookMenu } from "./group-frame-parts";
 
@@ -112,7 +112,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
   // Boxes where a derived tree differs from its base (owner, 2 Dec): marked ◆, the tooltip says how.
   const differs = new Map<string, string>();
   for (const t of multi ? multiTrees : tree && !network && !groupView ? [tree] : []) {
-    for (const d of differencesOf(data.items, world, t)) if (d.what !== "out") differs.set(multi ? `${t}::${d.thing}` : d.thing, `moved here (${data.items.find((i) => i.key === (data.items.find((k) => k.key === t) as LinkKind | undefined)?.basedOn)?.name ?? "base"}: ${d.base ? itemName(data.items, d.base) : "the top"})`);
+    for (const d of differencesOf(data.items, world, t)) if (d.what !== "out") differs.set(multi ? `${t}::${d.thing}` : d.thing, `moved here (${itemName(data.items, storedLinkKind(data.items, t)?.basedOn, "base")}: ${d.base ? itemName(data.items, d.base) : "the top"})`);
   }
   // The world's box, or with several trees each tree's own box ("tree::(world)": owner, 2 Dec).
   const isRoot = (boxKey: string | null | undefined) => boxKey === ROOT || (multi && !!boxKey && memberOfBox(boxKey) === ROOT);
@@ -990,7 +990,7 @@ export function TreeDiagram({ data, nav, world, save, local: localTo }: Part & {
     }
     setSelected([]);
   };
-  const nameOfKey = (key: string) => data.items.find((i) => i.key === itemOf(key))?.name ?? key;
+  const nameOfKey = (key: string) => itemName(data.items, itemOf(key), key);
   const tabText = (group: string) => {
     const frame = frames.find((f) => f.group.key === group);
     return clip(`${frame ? iconOf(data.items, frame.group) : ""} ${nameOfKey(group)} (${effectiveMembers(data.items, world, group).length})`, 28);

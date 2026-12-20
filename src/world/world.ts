@@ -8,7 +8,7 @@ import { slug } from "../items/keys";
 import type { Feature, Item, Link, LinkKind, Sandbox, Thing, ThingKind, ThingName } from "../items/items";
 import starter from "./starter-world.json";
 import sample from "./sample-world.json";
-import { rememberedFor, thingOf, thingKindOf } from "./lookups";
+import { rememberedFor, sandboxOf, thingOf, thingKindOf } from "./lookups";
 
 export type WorldStart = "starter" | "blank" | "sample";
 
@@ -19,7 +19,8 @@ export function worlds(items: Item[]): Sandbox[] {
 }
 
 export function worldOf(items: Item[], key: string): Sandbox | undefined {
-  return worlds(items).find((w) => w.key === key);
+  const s = sandboxOf(items, key);
+  return s?.world ? s : undefined;
 }
 
 // The world's items, templates, link kinds and links: remembered per list of items (lookups.ts), and

@@ -23,6 +23,7 @@ import type { AppData } from "../../app-data";
 import { CardFold, type Card } from "./card-fold";
 import { useRemembered } from "./remembered";
 import { TextBox, ValueBox } from "./text-box";
+import { itemOf } from "../../../world/lookups";
 
 type Holder = Thing | ThingKind | Link; // a connector too (F4)
 // A holder's name as a heading: a connector has none of its own, so its ends.
@@ -105,7 +106,6 @@ function ViewSwitch({ view, setView, connectors }: { view: View; setView: (v: Vi
   );
 }
 
-const itemOf = (items: Item[], key: string) => items.find((i) => i.key === key);
 const isFeature = (i: Item | undefined): i is Feature => i?.kind === "feature";
 
 // --- By package: each activation its own box; features and presets added on their own together ----

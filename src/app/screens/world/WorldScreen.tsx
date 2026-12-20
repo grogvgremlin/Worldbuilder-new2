@@ -31,7 +31,7 @@ import { linkKindStyle } from "../../../world/links";
 import { worldTab } from "./Trail";
 import { directionOf, inOrder, linkKindTree, moveInOrder, removeLinkKind } from "../../../world/kinds";
 import { KindLead } from "./icon-look";
-import { itemName } from "../../../world/lookups";
+import { itemName, itemOf } from "../../../world/lookups";
 import { DragHandle, useDragOrder } from "./drag-order";
 
 export function WorldScreen({ data, nav, worldKey }: { data: AppData; nav: Nav; worldKey: string }) {
@@ -250,7 +250,7 @@ function ItemKindRow({ data, nav, world, save, kind: k, depth, onRemove, showTuc
         {flavours.length > 0 ? <button className="twisty" aria-label={open ? "Fold" : "Unfold"} onClick={() => setOpen(!open)}>{open ? "▾" : "▸"}</button> : <span className="twisty-space" />}
         <SwipeRow action="Remove" onAction={() => onRemove(k.key, k.name)}>
           <button onClick={() => nav.open({ name: "thing-kind", key: k.key })}>
-            <span className="title"><KindLead icon={k.icon} look={k.look} />{depth > 0 ? "↳ " : ""}{k.name}{k.flavourOf && <FromMark name={data.items.find((i) => i.key === k.flavourOf)?.name} />}{k.tucked ? <span className="sub"> · tucked away</span> : null}</span>
+            <span className="title"><KindLead icon={k.icon} look={k.look} />{depth > 0 ? "↳ " : ""}{k.name}{k.flavourOf && <FromMark name={itemOf(data.items, k.flavourOf)?.name} />}{k.tucked ? <span className="sub"> · tucked away</span> : null}</span>
             <span className="sub">{[flavours.length ? `${flavours.length} flavour${flavours.length === 1 ? "" : "s"}` : "", k.about, k.fields.map((f) => f.name).join(", ")].filter(Boolean).join(" · ") || (depth > 0 ? "its parent's fields" : "no fields yet")}</span>
           </button>
         </SwipeRow>
@@ -294,7 +294,7 @@ function LinkKindList({ data, nav, world, save, kinds, onRemove }: Part & { kind
           <span className="twisty-space" />
           <SwipeRow action="Remove" onAction={() => onRemove(k.key, k.name)}>
             <button onClick={() => nav.open({ name: "link-kind", key: k.key })}>
-              <span className="title"><span className="kind-lead"><span className={`kind-line ${linkKindStyle(data.items, world, k).line}`} style={{ color: k.hierarchy === "none" ? linkKindStyle(data.items, world, k).colour : k.colour ?? "var(--muted)" }} /></span>{(depthOf.get(k.key) ?? 0) > 0 ? "↳ " : ""}{k.name}{k.reverseName ? ` / ${k.reverseName}` : ""}{(k.flavourOf || k.basedOn) && <FromMark name={data.items.find((i) => i.key === (k.flavourOf ?? k.basedOn))?.name} />}</span>
+              <span className="title"><span className="kind-lead"><span className={`kind-line ${linkKindStyle(data.items, world, k).line}`} style={{ color: k.hierarchy === "none" ? linkKindStyle(data.items, world, k).colour : k.colour ?? "var(--muted)" }} /></span>{(depthOf.get(k.key) ?? 0) > 0 ? "↳ " : ""}{k.name}{k.reverseName ? ` / ${k.reverseName}` : ""}{(k.flavourOf || k.basedOn) && <FromMark name={itemOf(data.items, k.flavourOf ?? k.basedOn)?.name} />}</span>
               <span className="sub">{[k.flavourOf ? `flavour of ${itemName(data.items, k.flavourOf, "?")}` : "", k.basedOn ? `derived: follows ${itemName(data.items, k.basedOn, "?")}, ${differencesOf(data.items, world, k.key).length} difference(s)` : "", k.hierarchy === "none" ? directionOf(data.items, k.key) : "", k.strictness === "warn" ? "warn only" : "", k.about].filter(Boolean).join(" · ") || "no description yet"}</span>
             </button>
           </SwipeRow>

@@ -11,7 +11,7 @@ import { refusal } from "./kinds";
 import { worldOf } from "./world";
 import { GROUPS, groupsOfView, isLoose, isNetwork, networkItems, networkLayers, TREES, treesOfView } from "./views";
 import { effectiveMembers } from "./groups";
-import { thingOf } from "./lookups";
+import { thingOf, storedLinkKind } from "./lookups";
 
 export type Direction = "across" | "down";
 export const ROOT = "(world)"; // the world itself, at the root; never stored as an item
@@ -121,7 +121,7 @@ function networkLayout(items: Item[], world: string, kind: string, direction: Di
 // rows of five by name; no world box.
 function looseLayout(items: Item[], world: string, direction: Direction, keys: string[]): Box[] {
   const step = direction === "across" ? ACROSS : DOWN;
-  const things = keys.map((k) => items.find((i): i is Thing => i.kind === "thing" && i.world === world && i.key === k)).filter((t): t is Thing => !!t).sort((a, b) => a.name.localeCompare(b.name));
+  const things = keys.map((k) => thingOf(items, k)).filter((t): t is Thing => t?.world === world).sort((a, b) => a.name.localeCompare(b.name));
   const perRow = 5;
   return things.map((thing, n) => {
     const [col, row] = [n % perRow, Math.floor(n / perRow)];
@@ -262,7 +262,7 @@ const GAP = 12;
 // A group's look: its group kind's (the template), else the defaults.
 export function groupLookOf(items: Item[], world: string, group: Thing): GroupLook {
   const kind = containerOf(items, world, group.key).kinds[0] ?? membersOf(items, world, group.key)[0]?.linkKind.key;
-  return lookFromStored(items.find((i): i is LinkKind => i.kind === "link-kind" && i.key === kind)?.groupLook);
+  return lookFromStored(storedLinkKind(items, kind)?.groupLook);
 }
 
 // The stored settings (only what differs from the defaults) as a full look.
@@ -351,7 +351,7 @@ export function groupLayout(items: Item[], world: string, groups: string[], dire
         local.push({ key: keys[i], thing: n.thing, parent: n.parent === null ? null : keys[n.parent], x, y: by, holds: 0, hidden: 0 });
         treeOf.set(keys[i], block.tree);
       });
-      const treeName = items.find((i) => i.kind === "link-kind" && i.key === block.tree)?.name ?? "?";
+      const treeName = storedLinkKind(items, block.tree)?.name ?? "?";
       notes.push({ box: keys[0], text: `tree "${treeName}"` });
       y = Math.max(...local.slice(-block.nodes.length).map((b) => b.y + NODE_H)) + 14;
     }

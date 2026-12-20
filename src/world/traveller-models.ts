@@ -56,18 +56,26 @@ function speakers(items: Item[], what: string | undefined): (Thing | ThingKind)[
   return out;
 }
 
-// The traveller's models in one role: one per variable, the nearest naming it winning.
-export function travellerModels(items: Item[], what: string | undefined, role: ModelRole = "during"): TravellerModel[] {
+// One model per variable from holders in order, nearest first: the first naming a variable wins (the
+// traveller's own before its templates'; a feature's before its parents'; the nearest feature acting).
+export function firstPerVariable(items: Item[], holders: { name: string; keys: string[] }[]): TravellerModel[] {
   const out: TravellerModel[] = [];
-  for (const s of speakers(items, what)) {
-    for (const key of namedModels(s, role)) {
+  const taken = new Set<string>();
+  for (const h of holders) {
+    for (const key of h.keys) {
       const model = modelOf(items, key);
-      const variable = model ? variableOf(model) : undefined;
-      if (!model || !variable || out.some((o) => o.variable === variable)) continue;
-      out.push({ variable, model, from: s.name });
+      const variable = model && variableOf(model);
+      if (!model || !variable || taken.has(variable)) continue;
+      taken.add(variable);
+      out.push({ variable, model, from: h.name });
     }
   }
   return out;
+}
+
+// The traveller's models in one role: one per variable, the nearest naming it winning.
+export function travellerModels(items: Item[], what: string | undefined, role: ModelRole = "during"): TravellerModel[] {
+  return firstPerVariable(items, speakers(items, what).map((s) => ({ name: s.name, keys: namedModels(s, role) })));
 }
 
 // The variables an event chooses a model for itself (its own, not its template's or package's): a plain

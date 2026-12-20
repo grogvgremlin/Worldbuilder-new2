@@ -10,11 +10,12 @@ import type { Item, Link, LinkKind, Thing, ThingKind } from "../items/items";
 import { membersOf } from "./groups";
 import { childrenOf } from "./places";
 import { linkKindsIn, thingKindsIn } from "./world";
+import { itemOf } from "./lookups";
 
 type Children = { label: string; keys: string[] };
 
 export function madeFromThis(items: Item[], key: string): Children[] {
-  const card = items.find((i) => i.key === key);
+  const card = itemOf(items, key);
   if (!card) return [];
   const out: Children[] =
     card.kind === "thing" ? ofItem(items, card)

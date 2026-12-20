@@ -20,7 +20,7 @@
 
 import type { Item, Journey, Model, ModelInput, ModelSlot, SlotInput } from "../items/items";
 import { namesIn, readFormula, workOut } from "./formula";
-import { openModels, outputOf, variablesRead } from "./journey-models";
+import { openModels, outputOf, variablesRead, isTravelModel } from "./journey-models";
 import { topParent } from "./event-layers";
 import { modelOf } from "./lookups";
 
@@ -57,14 +57,15 @@ function newSlotId(top: ModelSlot | undefined, base = "m"): string {
 
 // The models a set-up uses, each once, the top first.
 export function setupModels(items: Item[], top: ModelSlot | undefined): Model[] {
-  return [...slotsIn(top).values()].map((s) => modelOf(items, s.model)).filter((m, n, all): m is Model => !!m && all.findIndex((x) => x?.key === m.key) === n);
+  const found = [...slotsIn(top).values()].map((s) => modelOf(items, s.model)).filter((m): m is Model => !!m);
+  return [...new Map(found.map((m) => [m.key, m])).values()];
 }
 
 // A package's set-up worked out from its models: its top model (its first that isn't carried or a wait),
 // each name it reads fed by a model of the package that gives that name (one instance of each), and so on.
 export function setupOfPackage(items: Item[], pkg: Model): ModelSlot | undefined {
   const models = openModels(items, [pkg.key]);
-  const top = models.find((m) => m.measure === "length" || m.measure === "places") ?? models.find((m) => m.measure !== "wait");
+  const top = models.find(isTravelModel) ?? models.find((m) => m.measure !== "wait");
   return top ? setupFrom(top, (name) => models.find((m) => m !== top && m.measure !== "wait" && outputOf(m) === name)) : undefined;
 }
 

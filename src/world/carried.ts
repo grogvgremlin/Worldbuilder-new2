@@ -193,3 +193,17 @@ function modelsChosenElsewhere(items: Item[], journey: Journey): Model[] {
   const keys = [...(journey.networks ?? []).map((n) => n.model), ...(journey.stretches ?? []).map((s) => s.model), ...(journey.stops ?? []).map((s) => s.model), ...(journey.kinds ?? []).map((k) => k.model)];
   return items.filter((i): i is Model => i.kind === "model" && keys.includes(i.key));
 }
+
+// The running totals by name (each name's first), for a model read outside the set-up.
+export function totalsByName(plan: CarriedPlan[], carried: CarriedValues): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const p of plan) if (out[p.name] === undefined && carried[p.key] !== undefined) out[p.name] = carried[p.key];
+  return out;
+}
+
+// What a running total's formula reads from the others: through the wiring, or (a feature's model) by name,
+// itself included.
+export function totalsFor(wiring: Wiring, p: CarriedPlan, carried: CarriedValues, ctx?: SlotContext): Record<string, number> {
+  if (!p.inside) return wiring.env(p.key, carried, ctx);
+  return { ...totalsByName(wiring.plan, carried), ...(carried[p.key] !== undefined ? { [p.name]: carried[p.key] } : {}) };
+}

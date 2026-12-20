@@ -26,10 +26,15 @@ const BUILT_IN = ["t", "length", "wait"];
 
 // The variable a model gives.
 export function variableOf(model: Model): string | undefined {
-  if (model.measure === "length" || model.measure === "places") return HOW_FAST;
+  if (isTravelModel(model)) return HOW_FAST;
   if (model.measure === "wait") return WAIT;
   if (model.measure === "carried") return model.carries?.trim() || undefined;
   return undefined;
+}
+
+// A travel model: a rate of an amount (length, or another field), or by nodes.
+export function isTravelModel(model: Model): boolean {
+  return model.measure === "length" || model.measure === "places";
 }
 
 // What a travel model's output is a rate of (owner, 13 Dec): a field (blank: length); by nodes, none.

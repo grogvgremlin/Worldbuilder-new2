@@ -3,15 +3,13 @@
 // his own way on any journey; "Marsh weariness" on a marsh, used whilst a traveller is inside it.
 // During and afterwards are kept apart; afterwards is kept, not used yet (it waits for the timeline).
 // Core: src/world/traveller-models.ts.
-import type { Model } from "../../../items/items";
+import type { Journey, Model } from "../../../items/items";
 import type { AppData } from "../../app-data";
 import { modelsIn } from "../../../world/models";
-import { modelOf } from "../../../world/lookups";
+import { itemName, modelOf } from "../../../world/lookups";
 import { variableOf, variableWords } from "../../../world/journey-models";
 import { namedModels, ROLE_WORDS, travellerUse, withNamedModels, type ModelRole, type TravellerModel } from "../../../world/traveller-models";
 import { worldSettings } from "../../../world/world-settings";
-import { itemName } from "../../../world/lookups";
-import type { Journey } from "../../../items/items";
 import { CardFold, type Card } from "./card-fold";
 
 type Holder = { models?: { during?: string[]; afterwards?: string[] } };

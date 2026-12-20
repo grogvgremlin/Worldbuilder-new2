@@ -7,7 +7,7 @@
 // link whose `from` is the entry's own key, `along:<holder>:<id>`. Nothing derived is stored.
 // Build log "7 Dec 2026: World — sits on, along a connector".
 
-import { featureAsRead } from "./feature-flavours";
+import { featureOf } from "./feature-flavours";
 import type { AlongEnd, AlongEntry, Feature, Item, Link, LinkValue, Thing } from "../items/items";
 import { linkOf, rememberedFor, thingOf } from "./lookups";
 
@@ -64,12 +64,6 @@ export function alongName(items: Item[], key: string): string {
   const feature = entry?.feature ? featureOf(items, entry.feature) : undefined;
   if (feature) return entry?.text ? `${entry.text} (${feature.name})` : feature.name;
   return entry?.text || "(something along it)";
-}
-
-// As read: a flavour with its parent's fields and sits-along (feature-flavours.ts).
-function featureOf(items: Item[], key: string): Feature | undefined {
-  const f = items.find((i): i is Feature => i.kind === "feature" && i.key === key);
-  return f && featureAsRead(items, f);
 }
 
 // Whether an entry is a range (owner, 13 Dec): as its feature (or its preset's feature) sits along; a

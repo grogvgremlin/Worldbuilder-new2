@@ -8,6 +8,7 @@ import { useState } from "react";
 import type { Item } from "../../../items/items";
 import type { AppData } from "../../app-data";
 import { applyChoices, followersOf, hasDifferences, type Follower, type FollowerChoice } from "../../../world/event-layers";
+import { itemOf } from "../../../world/lookups";
 
 type Asking = { name: string; key: string; before: Item[]; followers: Follower[]; done: () => void };
 
@@ -27,8 +28,8 @@ export function useFollowersAsk(data: AppData) {
   // `except`: a follower already dealt with (the event whose differences were copied up to the template).
   const ask = (name: string, key: string, before: Item[], now: Item[] = data.items, except?: string) =>
     new Promise<void>((done) => {
-      const was = before.find((i) => i.key === key);
-      const changed = now.find((i) => i.key === key);
+      const was = itemOf(before, key);
+      const changed = itemOf(now, key);
       const followers = followersOf(before, key).filter((f) => f.key !== except);
       if (!followers.length || JSON.stringify(was) === JSON.stringify(changed)) return done();
       setAsking({ name, key, before, followers, done });

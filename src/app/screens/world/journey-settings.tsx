@@ -27,7 +27,7 @@ import { TextBox } from "./text-box";
 import { Locked } from "./card-edit";
 import { LevelModel, ON_THE_WAY, ON_THE_WAY_WORDS, SplitChoice, stopWords } from "./level-settings";
 import { ItemPickField } from "./item-pick-popup";
-import { linkOf, modelOf } from "../../../world/lookups";
+import { linkOf, modelOf, itemOf, thingOf } from "../../../world/lookups";
 import { spansAlong } from "../../../world/span-sections";
 import { ShowSpansTick, SpansBox } from "./spans-box";
 
@@ -363,7 +363,7 @@ export function NodeFold({ data, nav, journey: j, place, node, set, editing, wai
           <p className="sub">Going straight past: no wait here, its features aren't read and no running total is set on arriving, as if the traveller bypassed it.{sits ? " It sits on a connector: going past, it's no longer a stop at all (tick it again under the connector's places on the way)." : ""}</p>
         </Sub>
       )}
-      {holder && <p className="sub">Sits along {nameOf(holder)}. <button className="link" onClick={() => nav.open({ name: data.items.find((i) => i.key === holder)?.kind === "link" ? "link" : "place", key: holder })}>Open {nameOf(holder)}</button></p>}
+      {holder && <p className="sub">Sits along {nameOf(holder)}. <button className="link" onClick={() => nav.open({ name: itemOf(data.items, holder)?.kind === "link" ? "link" : "place", key: holder })}>Open {nameOf(holder)}</button></p>}
       {end ? <p className="sub">The end of the journey: no wait here.</p> : passing ? null : (
         <Sub title="Wait" says={node ? (node.wait ? `${plain(node.wait)}${node.how === "given here" ? "" : node.how === "worked out" ? `, by ${node.model?.name}` : ", from its item type"}` : "none") : undefined} changed={!!(own?.wait || own?.model || own?.values?.length)}>
           <Locked editing={editing}>
@@ -508,7 +508,7 @@ export function NetworkSettings({ data, nav, world, journey: j, set, models, edi
 // network settings"): a wait (overriding), a wait model and values, and features switched off at all
 // of them. A node's own settings still win. Each type folds.
 export function KindSettings({ data, nav, world, journey: j, set, editing, waitModels, nodes, layering }: { data: AppData; nav: Nav; world: string; journey: Journey; set: (patch: Partial<Journey>) => void; editing: boolean; waitModels: Model[]; nodes: string[]; layering?: Layering }) {
-  const things = nodes.map((k) => data.items.find((i) => i.kind === "thing" && i.key === k)).filter((t) => t?.kind === "thing");
+  const things = nodes.map((k) => thingOf(data.items, k)).filter((t) => t?.kind === "thing");
   // The item types of the places themselves (for the flag), and those with their flavours' parents (shown).
   const direct = new Set(things.flatMap((t) => (t?.kind === "thing" ? t.kinds : [])));
   const onRoute = new Set(things.flatMap((t) => (t?.kind === "thing" ? t.kinds.flatMap((k) => kindLine(data.items, world, k).map((x) => x.key)) : [])));

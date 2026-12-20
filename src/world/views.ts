@@ -202,8 +202,8 @@ export function firstNetwork(items: Item[], world: string): string | undefined {
 export type ViewSpec = { type: "tree" | "network" | "group" | "loose"; trees: string[]; networks: string[]; groups: string[] };
 
 export function viewOrder(items: Item[], world: string, view: ViewSpec): string[] {
-  const out: string[] = [];
-  const add = (key: string) => !out.includes(key) && out.push(key);
+  const out = new Set<string>(); // each once, in the order first reached
+  const add = (key: string) => out.add(key);
   const keysByName = (keys: string[]) => keys.map((k) => thingOf(items, k)).filter((t): t is Thing => t?.world === world).sort(byName).map((t) => t.key);
   if (view.type === "tree") {
     for (const tree of view.trees) {
@@ -221,7 +221,7 @@ export function viewOrder(items: Item[], world: string, view: ViewSpec): string[
   } else if (view.type === "group") {
     for (const g of view.groups) keysByName(effectiveMembers(items, world, g).map((m) => m.thing.key)).forEach(add);
   } else looseItems(items, world).forEach((t) => add(t.key));
-  return out;
+  return [...out];
 }
 
 // The one before and after an item in that order, round the ends; none when it isn't in the view.

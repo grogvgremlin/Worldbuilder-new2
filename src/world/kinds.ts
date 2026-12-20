@@ -6,7 +6,7 @@
 // the build log, 26 Nov, "Questions for design".
 
 import type { Feature, Item, KindField, Link, LinkKind, Thing, ThingField, ThingKind } from "../items/items";
-import { copyOfThing, linkKindsIn, linksIn, newKey, newThingKind, shownAs, thingKindsIn, thingsIn, worldOf } from "./world";
+import { byName, copyOfThing, linkKindsIn, linksIn, newKey, newThingKind, shownAs, thingKindsIn, thingsIn, worldOf } from "./world";
 import { containerOf, containerTypeOf, CONTAINER_WORDS } from "./containers";
 import { positionFlags, type Flag, type Level } from "./positions";
 import { featureMisfits, featuresOf } from "./features";
@@ -15,16 +15,21 @@ import { thingOf, itemName, rememberedFor, storedLinkKind, thingKindOf } from ".
 
 // A kind and the kinds it's a flavour of, from itself up: Free city, City, Place.
 export function kindLine(items: Item[], world: string, kind: string): ThingKind[] {
-  const kinds = new Map(thingKindsIn(items, world).map((k) => [k.key, k]));
   const line: ThingKind[] = [];
   const seen = new Set<string>();
-  let at: string | undefined = kind;
-  while (at && kinds.has(at) && !seen.has(at)) {
-    seen.add(at);
-    line.push(kinds.get(at)!);
-    at = kinds.get(at)!.flavourOf;
+  let at = thingKindOf(items, kind, world);
+  while (at && !seen.has(at.key)) {
+    seen.add(at.key);
+    line.push(at);
+    at = thingKindOf(items, at.flavourOf, world);
   }
   return line;
+}
+
+// Several templates' lines (an item's templates, nearest first), each template once (clean-up, 20 Dec:
+// written out where the traveller's models, template values and Quick add each needed it).
+export function kindLines(items: Item[], world: string, kinds: readonly string[]): ThingKind[] {
+  return [...new Set(kinds.flatMap((k) => kindLine(items, world, k)))];
 }
 
 // The flavours of a kind, at any depth.
@@ -81,13 +86,26 @@ export function setFlavourOf(items: Item[], world: string, kind: string, parent:
 
 // Kinds in tree order (each followed by its flavours), with their depth, for lists and pickers.
 export function kindTree(items: Item[], world: string): { kind: ThingKind; depth: number }[] {
-  const all = thingKindsIn(items, world);
+  return flavourTree(thingKindsIn(items, world), (k) => k.flavourOf, (level) => inOrder(items, world, level));
+}
+
+// Any list in tree order, each followed by those under it (`above`: what it's under), with their depth
+// (clean-up, 20 Dec: item templates and link kinds each walked their own). One under something not in the
+// list is at the top; one in a loop isn't reached. `order`: how each level is ordered (absent: as listed).
+export function flavourTree<T extends { key: string }>(all: readonly T[], above: (x: T) => string | undefined, order: (level: T[]) => T[] = (level) => level): { kind: T; depth: number }[] {
   const keys = new Set(all.map((k) => k.key));
-  const out: { kind: ThingKind; depth: number }[] = [];
+  const under = new Map<string | undefined, T[]>();
+  for (const k of all) {
+    const parent = above(k);
+    const at = parent !== undefined && keys.has(parent) ? parent : undefined;
+    under.set(at, [...(under.get(at) ?? []), k]);
+  }
+  const out: { kind: T; depth: number }[] = [];
+  const placed = new Set<string>();
   const walk = (parent: string | undefined, depth: number) => {
-    const here = inOrder(items, world, all.filter((k) => (parent ? k.flavourOf === parent : !k.flavourOf || !keys.has(k.flavourOf))));
-    for (const k of here) {
-      if (out.some((o) => o.kind.key === k.key)) continue;
+    for (const k of order(under.get(parent) ?? [])) {
+      if (placed.has(k.key)) continue;
+      placed.add(k.key);
       out.push({ kind: k, depth });
       walk(k.key, depth + 1);
     }
@@ -193,20 +211,8 @@ export function withoutOwnTakes(items: Item[], key: string): Item[] {
 // Link kinds of one sort in the world's order, each followed by its flavours, with their depth: for
 // Kinds, the Diagram's Show list and Layers.
 export function linkKindTree(items: Item[], world: string, sort: LinkKind["hierarchy"]): { kind: LinkKind; depth: number }[] {
-  const all = linkKindsOf(items, world, sort);
-  const keys = new Set(all.map((k) => k.key));
-  const out: { kind: LinkKind; depth: number }[] = [];
-  const walk = (parent: string | undefined, depth: number) => {
-    // A derived tree comes under the tree it follows, as a flavour under its type (owner, 6 Dec).
-    const above = (x: LinkKind) => x.flavourOf ?? x.basedOn;
-    for (const k of all.filter((x) => (parent ? above(x) === parent : !above(x) || !keys.has(above(x)!)))) {
-      if (out.some((o) => o.kind.key === k.key)) continue;
-      out.push({ kind: k, depth });
-      walk(k.key, depth + 1);
-    }
-  };
-  walk(undefined, 0);
-  return out;
+  // A derived tree comes under the tree it follows, as a flavour under its type (owner, 6 Dec).
+  return flavourTree(linkKindsOf(items, world, sort), (x) => x.flavourOf ?? x.basedOn);
 }
 
 // Makes a network type a flavour of another (or of nothing). Refused for a loop or another sort of kind.
@@ -451,9 +457,10 @@ export function linkKindsOf(items: Item[], world: string, sort?: LinkKind["hiera
 // Kinds and link kinds in the world's display order (owner, 26 Nov); any not placed come after, by name.
 
 export function inOrder<T extends { key: string; name: string }>(items: Item[], world: string, list: T[]): T[] {
-  const order = worldOf(items, world)?.kindOrder ?? [];
-  const place = (k: string) => (order.includes(k) ? order.indexOf(k) : Number.MAX_SAFE_INTEGER);
-  return [...list].sort((a, b) => place(a.key) - place(b.key) || a.name.localeCompare(b.name));
+  const order = new Map<string, number>();
+  (worldOf(items, world)?.kindOrder ?? []).forEach((k, n) => order.has(k) || order.set(k, n)); // the first place it's listed
+  const place = (k: string) => order.get(k) ?? Number.MAX_SAFE_INTEGER;
+  return [...list].sort((a, b) => place(a.key) - place(b.key) || byName(a, b));
 }
 
 // Moves a kind or link kind up (-1) or down (+1) among its own list, or, dragged (owner's parked list:

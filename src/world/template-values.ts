@@ -16,20 +16,15 @@
 // didn't change"): the values filled in under the old name follow it.
 
 import type { Item, Thing, ThingField, ThingKind } from "../items/items";
-import { kindLine } from "./kinds";
+import { kindLine, kindLines } from "./kinds";
+import { thingKindOf } from "./lookups";
 
 export type TemplateValue = { value: string; word?: string; from: "preset" | "template"; by: string; preset?: string };
 type FieldValue = { value: string; word?: string; own: boolean; inherited?: TemplateValue };
 
-function kindsOf(items: Item[]): Map<string, ThingKind> {
-  return new Map(items.filter((i): i is ThingKind => i.kind === "thing-kind").map((k) => [k.key, k]));
-}
-
 // An item's templates and their lines, nearest first, each once.
 function templatesAbove(items: Item[], thing: Thing): ThingKind[] {
-  const out: ThingKind[] = [];
-  for (const k of thing.kinds) for (const line of kindLine(items, thing.world, k)) if (!out.includes(line)) out.push(line);
-  return out;
+  return kindLines(items, thing.world, thing.kinds);
 }
 
 function valueIn(values: ThingField[] | undefined, of: string, field: string): ThingField | undefined {
@@ -52,7 +47,7 @@ export function presetsOffered(items: Item[], thing: Thing): { kind: ThingKind; 
 // The preset an item picked on one template, if that template still has it.
 export function presetPicked(items: Item[], thing: Thing, kind: string): string | undefined {
   const name = thing.presets?.find((p) => p.kind === kind)?.preset;
-  return name && kindsOf(items).get(kind)?.presets?.some((p) => p.name === name) ? name : undefined;
+  return name && thingKindOf(items, kind)?.presets?.some((p) => p.name === name) ? name : undefined;
 }
 
 // What an item inherits for a template's field: a preset it picked, else the nearest template's value.
@@ -131,7 +126,7 @@ export function setTemplateValue(items: Item[], kind: string, of: string, field:
 
 // A new preset on a template, named; refused if it has one by that name.
 export function addPreset(items: Item[], kind: string, name: string): { items: Item[]; problem?: string } {
-  const k = kindsOf(items).get(kind);
+  const k = thingKindOf(items, kind);
   if (!name.trim()) return { items, problem: "A preset needs a name." };
   if (k?.presets?.some((p) => p.name.toLowerCase() === name.trim().toLowerCase())) return { items, problem: `There's a preset called ${name.trim()} already.` };
   return { items: withKind(items, kind, (x) => ({ ...x, presets: [...(x.presets ?? []), { name: name.trim(), values: [] }] })) };
@@ -171,7 +166,7 @@ function splitRow(id: string): [string, string] {
 export function renamePreset(items: Item[], kind: string, from: string, to: string): { items: Item[]; problem?: string } {
   const name = to.trim();
   if (!name) return { items, problem: "A preset needs a name." };
-  if (name !== from && kindsOf(items).get(kind)?.presets?.some((p) => p.name.toLowerCase() === name.toLowerCase())) return { items, problem: `There's a preset called ${name} already.` };
+  if (name !== from && thingKindOf(items, kind)?.presets?.some((p) => p.name.toLowerCase() === name.toLowerCase())) return { items, problem: `There's a preset called ${name} already.` };
   const next = withKind(items, kind, (k) => ({ ...k, presets: (k.presets ?? []).map((p) => (p.name === from ? { ...p, name } : p)) }));
   return { items: next.map((i) => (i.kind === "thing" && i.presets?.some((p) => p.kind === kind && p.preset === from) ? { ...i, presets: i.presets.map((p) => (p.kind === kind && p.preset === from ? { ...p, preset: name } : p)) } : i)) };
 }
@@ -219,7 +214,7 @@ function tidyUndefined<T extends object>(item: T): T {
 
 // The fields a preset sets (its rows), each { of, field }.
 export function presetFields(items: Item[], kind: string, preset: string): { of: string; field: string }[] {
-  const p = kindsOf(items).get(kind)?.presets?.find((x) => x.name === preset);
+  const p = thingKindOf(items, kind)?.presets?.find((x) => x.name === preset);
   return p ? presetRows(p, kind).map((id) => splitRow(id)).map(([of, field]) => ({ of, field })) : [];
 }
 

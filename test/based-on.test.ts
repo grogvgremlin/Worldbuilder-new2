@@ -77,6 +77,33 @@ describe("an item based on another", () => {
   });
 });
 
+describe("none: a cell left blank on purpose", () => {
+  // Big Axe: the great weapon with no special rules and no text of its own.
+  const noRules = (text = "none") =>
+    load({ [EMPIRE + "weapons.csv"]: COLUMNS + `Big Axe,,weapon,,,,,none,,,,,${text},Great Weapon,tow-the-empire,62,\n` });
+
+  it("is its own and blank, not the basis's", () => {
+    const axe = named(noRules(), "Big Axe");
+    expect(axe.rules).toEqual([]);
+    expect(axe.text).toBeUndefined();
+    expect(axe.ownFields).toEqual(["type", "rules", "text"]);
+    expect(axe.stats).toEqual(named(noRules(), "Great Weapon").stats); // the rest still the basis's
+  });
+
+  it("is written back as none, and reads the same again", () => {
+    const items = noRules();
+    const written = sheetsToCleanFolder(exportSheets(items));
+    const row = written[EMPIRE + "weapons.csv"].split(/\r?\n/).find((l) => l.startsWith("Big Axe"))!;
+    expect(row).toBe("Big Axe,,weapon,,,,,none,,,none,,none,Great Weapon,tow-the-empire,62,"); // special rules and who may take: both its rules
+    expect(load(written)).toEqual(items);
+  });
+
+  it("means nothing special in a row that isn't based on another", () => {
+    const items = load({ [EMPIRE + "weapons.csv"]: COLUMNS + "Big Axe,,weapon,,S+1,,,,,,,,none,,tow-the-empire,62,\n" });
+    expect(named(items, "Big Axe").text).toBe("none");
+  });
+});
+
 describe("split", () => {
   // Big Axe entered the same as the great weapon, made one under Great Weapon: Big Axe is an alias.
   const merged = () => {

@@ -121,14 +121,16 @@ export type Unmatched = { name: string; where: string; inPackage: string | undef
 export function resolveNames(items: Item[], index: NameIndex): Unmatched[] {
   const unmatched: Unmatched[] = [];
   let inPackage: string | undefined;
-  const troopTypes = new Set(items.flatMap((i) => (i.kind === "game" ? i.troopTypes ?? [] : [])).map(matchName));
+  // The game's own words in conditions name no item: troop types, roles, label words (Mounted).
+  const gameWords = (i: Item) => (i.kind === "game" ? [...(i.troopTypes ?? []), ...(i.roles ?? []), ...Object.keys(i.labelWords ?? {})] : []);
+  const ownWords = new Set(items.flatMap(gameWords).map(matchName));
   // A condition's name: Only(Charging), MayBe(Imperial Wizard). It names a rule or a unit, so one that
   // matches nothing is stubbed as a rule (owner, 23 Nov: "Charging" on the lance). Troop types and
   // counts ("1 per Wizard") aren't names.
   const condition = (t: Term, where: string) => {
     if (isRuleName(t) || !t.detail) return;
     for (const part of t.detail.split(/[|,]/).map((x) => x.trim()).filter(Boolean)) {
-      if (/^\d+\s+per\b/i.test(part) || troopTypes.has(matchName(part))) continue;
+      if (/^\d+\s+per\b/i.test(part) || ownWords.has(matchName(part))) continue;
       if (index.find(part, ["special-rule", "unit"], inPackage) === null) unmatched.push({ name: part, where: where + ", condition", inPackage, kinds: ["special-rule"] });
     }
   };

@@ -18,6 +18,7 @@ import { patched, patchesInPlay } from "../rules/patches";
 import { optionKey, unitAsTaken, type UnitAsTaken } from "./unit-as-taken";
 import { headingFor } from "../items/race-dimensions";
 import { passesFilter, readFilter, type Filterable } from "./unit-filter";
+import { bareNames, labelsCarried, meetsOneOf, type Holder, type LabelWords } from "./conditions";
 import { itemPick, itemRuleIssues, itemsForAllowance, notForBearer, readItemPick, type PickedItem } from "./magic-items";
 
 // `units`: the units it's about (marked on the list); `categories`: the army categories it's about
@@ -29,7 +30,7 @@ export type Issue = { severity: "illegal" | "warning"; message: string; units: s
 // `blocked`: greyed out, and why (the limit mode "grey").
 // `counted`: a command slot taken by a number of models rather than once (its most: null = any).
 // `excludes`: the names of options it can't be taken with (Excludes(A|B) on the option: the book's "Or:").
-export type Choice = { pick: string; label: string; costText: string; cost?: Cost; blocked?: string; counted?: { most: number | null }; name?: string; excludes?: string[]; onlyIf?: string[] };
+export type Choice = { pick: string; label: string; costText: string; cost?: Cost; blocked?: string; counted?: { most: number | null }; name?: string; excludes?: string[]; onlyIf?: string[]; onlyFor?: string[]; as?: string };
 // `full`: the group's limit is reached by other units, so its choices aren't offered here (the reason).
 // An allowance: points to spend on items of some types ("Magic Items: up to 50 pts").
 export type Allowance = { name: string; budget: number | null; most: number | null; text: string };
@@ -101,7 +102,7 @@ export function viewRoster(roster: Roster, items: Item[]): RosterView {
   const gameHere = items.find((i): i is Game => i.kind === "game" && i.shortName === context?.game);
   const heading = (column: string) => headingFor(gameHere, column);
   const givenRules = (ru: RosterUnit) => (entryOf(ru)?.rules ?? []).filter((t) => !/^only$/i.test(t.name));
-  const units = roster.units.map((ru) => viewUnit(ru, reach, patches, categoryOf(ru), givenRules(ru), slotKinds, heading));
+  const units = roster.units.map((ru) => viewUnit(ru, reach, patches, categoryOf(ru), givenRules(ru), slotKinds, heading, gameHere?.labelWords ?? {}));
   const total = units.reduce((n, u) => n + u.points, 0);
   const issues: Issue[] = [];
   if (!context) issues.push({ severity: "warning", message: "its pick-up game isn't on the device", units: [] });
@@ -134,7 +135,7 @@ export function viewRoster(roster: Roster, items: Item[]): RosterView {
 }
 
 // `entryRules`: rules the army list entry gives units taken through it (mercenaries gain Mercenaries).
-function viewUnit(ru: RosterUnit, reach: Item[], patches: Patch[], category: string, entryRules: Term[], slotKinds: Map<string, string>, heading: (column: string) => string): UnitView {
+function viewUnit(ru: RosterUnit, reach: Item[], patches: Patch[], category: string, entryRules: Term[], slotKinds: Map<string, string>, heading: (column: string) => string, words: LabelWords): UnitView {
   const unit = reach.find((i): i is Unit => i.kind === "unit" && i.key === ru.unit);
   const view: UnitView = { rosterUnit: ru, taken: null, category, points: 0, breakdown: [], choices: [], issues: [], limits: [] };
   if (!unit) {
@@ -175,7 +176,7 @@ function viewUnit(ru: RosterUnit, reach: Item[], patches: Patch[], category: str
     view.breakdown.push(cost.per === "model" ? `${choice.label}: ${ru.size} × ${cost.points} = ${cost.points * n}` : `${choice.label} +${cost.points}`);
   }
   costItems(view, reach);
-  view.issues.push(...unitIssues(ru, taken, view.choices, view.category));
+  view.issues.push(...unitIssues(ru, taken, view.choices, view.category, words));
   return view;
 }
 
@@ -282,18 +283,27 @@ function groupChoices(group: OptionGroup, where: string, title: string): ChoiceG
     }
     const excludes = option.conditions?.filter((c) => /^excludes$/i.test(c.name)).flatMap((c) => (c.detail ?? "").split(/[|,]/).map((x) => x.trim()).filter(Boolean));
     const onlyIf = unitConditions(option);
-    choices.push({ pick: `${where}|${optionKey(option)}`, label: optionKey(option), costText: costText(option.cost), cost: option.cost, name: option.name, excludes: excludes?.length ? excludes : undefined, onlyIf: onlyIf.length ? onlyIf : undefined });
+    const onlyFor = bareConditions(option);
+    choices.push({ pick: `${where}|${optionKey(option)}`, label: optionKey(option), costText: costText(option.cost), cost: option.cost, name: option.name, excludes: excludes?.length ? excludes : undefined, onlyIf: onlyIf.length ? onlyIf : undefined, onlyFor: onlyFor.length ? onlyFor : undefined, as: option.as });
   }
   return { where, title, required: group.required, oneOf: group.options.length > 1, choices, allowance };
 }
 
 // An option's conditions on its own unit (sweep G23): Only([filter]), a unit filter in square
-// brackets, e.g. "Brayhorn(add;10;Only([General]))" for "General only". Only(Name|Name) without
-// brackets (a unit, rule or troop type: "Only(Duke|Baron)", "Only(Mounted)") isn't checked yet.
+// brackets, e.g. "Brayhorn(add;10;Only([General]))" for "General only". Without brackets, see
+// bareConditions.
 function unitConditions(option: OptionGroup["options"][number]): string[] {
   return (option.conditions ?? [])
     .filter((c) => /^only$/i.test(c.name) && /^\[.*\]$/.test((c.detail ?? "").trim()))
     .map((c) => c.detail!.trim().slice(1, -1));
+}
+
+// An option's bare Only(A|B) (sweep G26): a unit name, rule, troop type, role or label word, any one of
+// which will do: "Only(Duke|Baron)", "Only(Mounted)" (src/lists/conditions.ts). Each Only must be met.
+function bareConditions(option: OptionGroup["options"][number]): string[] {
+  return (option.conditions ?? [])
+    .filter((c) => /^only$/i.test(c.name) && bareNames(c.detail) !== null)
+    .map((c) => c.detail!.trim());
 }
 
 function findChoice(groups: ChoiceGroup[], pick: string): Choice | null {
@@ -312,7 +322,7 @@ function costText(cost: Cost | undefined): string {
 
 // --- Issues on one unit -------------------------------------------------------------------------
 
-function unitIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[], category: string): Issue[] {
+function unitIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[], category: string, words: LabelWords): Issue[] {
   const issues: Issue[] = [];
   const at = (message: string): Issue => ({ severity: "illegal", message: `${taken.name}: ${message}`, units: [ru.id] });
   const { size } = taken;
@@ -327,6 +337,7 @@ function unitIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[], c
   if (ru.general && !taken.character) issues.push(at("only a character can be the General"));
   issues.push(...exclusionIssues(ru, groups).map(at));
   issues.push(...onlyIfIssues(ru, taken, groups, category).map(at));
+  issues.push(...onlyForIssues(ru, taken, groups, words).map(at));
   return issues;
 }
 
@@ -357,6 +368,23 @@ function onlyIfIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[],
     if (!unmet) continue;
     if (ru.picks.includes(c.pick)) out.push(`${c.label} only if ${unmet}`);
     else c.blocked ??= `only if ${unmet}`;
+  }
+  return out;
+}
+
+// Options whose bare Only(A|B) this unit doesn't meet (sweep G26): taken, an issue; not taken, blocked.
+// The unit's labels include the options taken, so Only(Mounted) is met once a ~Mount is picked.
+function onlyForIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[], words: LabelWords): string[] {
+  const all = groups.flatMap((g) => g.choices);
+  const picked = all.filter((c) => ru.picks.includes(c.pick));
+  const holder: Holder = { name: taken.name, rules: taken.rules.map((r) => r.name), troopType: taken.troopType?.type, labels: labelsCarried(taken.equipment, picked) };
+  const out: string[] = [];
+  for (const c of all) {
+    const unmet = (c.onlyFor ?? []).find((only) => !meetsOneOf(bareNames(only)!, holder, words));
+    if (!unmet) continue;
+    const why = `only ${unmet.split(/[|,]/).map((n) => n.trim()).join(" or ")}`;
+    if (picked.includes(c)) out.push(`${c.label} ${why}`);
+    else c.blocked ??= why;
   }
   return out;
 }
@@ -822,11 +850,13 @@ export function itemChoices(roster: Roster, items: Item[], unitId: string, where
   const mine = u.rosterUnit.picks.filter((p) => p.startsWith(`item:${where}|${allowanceName}|`));
   const spent = mine.reduce((n, p) => n + ((reach.find((i) => i.key === readItemPick(p)!.itemKey) as MagicItem | undefined)?.cost?.points ?? 0), 0);
   const row = where.startsWith("slot:") ? u.taken.slotRows.find((r) => r.name === where.slice(5)) : undefined;
-  const bearer = { name: row?.name ?? u.taken.name, rules: u.taken.rules.map((r) => r.name), troopType: u.taken.troopType?.type };
+  const picked = u.choices.flatMap((g) => g.choices).filter((c) => u.rosterUnit.picks.includes(c.pick));
+  const bearer: Holder = { name: row?.name ?? u.taken.name, rules: u.taken.rules.map((r) => r.name), troopType: u.taken.troopType?.type, labels: labelsCarried(u.taken.equipment, picked) };
+  const game = items.find((i): i is Game => i.kind === "game" && i.shortName === context.game);
   const before = new Set(view.issues.filter((i) => i.about === "items").map((i) => i.message));
   // Why this item can't be added (once more): not for the bearer, over the budget, too many, or a rule.
   const whyNot = (item: MagicItem, pick: string): string | undefined => {
-    const notFor = notForBearer(item, bearer);
+    const notFor = notForBearer(item, bearer, game?.labelWords);
     if (notFor) return notFor;
     const cost = item.cost?.points ?? 0;
     const { budget, most } = group.allowance!;

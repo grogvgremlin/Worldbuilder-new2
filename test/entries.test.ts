@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { join } from "node:path";
 import type { ArmyList, Context, Game, Item, Unit } from "../src/items/items";
 import { newContext, switchOn } from "../src/context/context";
-import { addUnit, armyListsIn, entryId, newRoster, updateUnit, viewRoster } from "../src/lists/roster";
+import { addUnit, armyListsIn, entryId, newRoster, toggleRole, updateUnit, viewRoster } from "../src/lists/roster";
 import { cellDifferences, loadFolder, saveFolder } from "./helpers";
 import { readFolder } from "./read-folder";
 import { readCsv } from "../src/sheets/csv";
@@ -80,7 +80,7 @@ describe("army list entries", () => {
     expect(view.issues.map((i) => i.message)).toContain("Empire Knights as Special: only if the General is Unit(State Missile Troops)");
     expect(view.units[0].taken?.rules.map((t) => t.name)).not.toContain("Only");
     r = addUnit(r, missile, all);
-    r = updateUnit(r, r.units.at(-1)!.id, { general: true });
+    r = toggleRole(r, r.units.at(-1)!.id, "General");
     view = viewRoster(r, [...all, r]);
     expect(view.full[entryId(knights.key, "Special")]).toBeUndefined();
   });

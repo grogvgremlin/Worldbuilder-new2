@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { join } from "node:path";
 import type { Context, Game, Item, Roster, Unit } from "../src/items/items";
 import { newContext, switchOn } from "../src/context/context";
-import { addUnit, armyListsIn, itemChoices, newRoster, toggleChoice, updateUnit, viewRoster } from "../src/lists/roster";
+import { addUnit, armyListsIn, itemChoices, newRoster, toggleRole, toggleChoice, updateUnit, viewRoster } from "../src/lists/roster";
 import { loadFolder } from "./helpers";
 import { passesFilter, readFilter } from "../src/lists/unit-filter";
 import { hasTowData, readFolder, TOW_DATA } from "./read-folder";
@@ -121,7 +121,7 @@ describe.skipIf(!hasTowData)("a legal 1,000-point Empire list (private data)", (
   it("builds, costs and passes", () => {
     let r = newRoster("Friday", context, empire, 1000, all);
     r = add(r, all, "tow.unit.captain-of-the-empire");
-    r = updateUnit(r, "u1", { general: true });
+    r = toggleRole(r, "u1", "General");
     r = pick(r, all, "u1", "Great Weapon");
     r = add(r, all, "tow.unit.state-troops", 20);
     r = pick(pick(pick(r, all, "u2", "Halberds"), all, "u2", "Standard Bearer"), all, "u2", "Musician");
@@ -160,9 +160,9 @@ describe.skipIf(!hasTowData)("a legal 1,000-point Empire list (private data)", (
   it("once there's a General, no other unit is offered it", () => {
     let r = newRoster("Friday", context, empire, 1000, all);
     r = add(add(r, all, "tow.unit.captain-of-the-empire"), all, "tow.unit.captain-of-the-empire");
-    expect(viewRoster(r, all).generalFull).toBeUndefined();
-    r = updateUnit(r, "u1", { general: true });
-    expect(viewRoster(r, all).generalFull).toBe("The General: 1 taken, at most 1");
+    expect(viewRoster(r, all).units[1].roleChoices.find((c) => c.name === "General")!.full).toBeUndefined();
+    r = toggleRole(r, "u1", "General");
+    expect(viewRoster(r, all).units[1].roleChoices.find((c) => c.name === "General")!.full).toBe("The General: 1 taken, at most 1");
   });
 
   it("a unit's card lists its limits with how many are taken", () => {

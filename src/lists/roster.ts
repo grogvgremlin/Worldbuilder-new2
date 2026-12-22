@@ -19,6 +19,7 @@ import { optionKey, unitAsTaken, type UnitAsTaken } from "./unit-as-taken";
 import { headingFor } from "../items/race-dimensions";
 import { passesFilter, readFilter, type Filterable } from "./unit-filter";
 import { bareNames, labelsCarried, meetsOneOf, type Holder, type LabelWords } from "./conditions";
+import { holders, offerRoles, roleNamed, rolesHeld, tickedRoles } from "./roles";
 import { itemPick, itemRuleIssues, itemsForAllowance, notForBearer, readItemPick, type PickedItem } from "./magic-items";
 
 // `units`: the units it's about (marked on the list); `categories`: the army categories it's about
@@ -45,7 +46,12 @@ export type UnitView = {
   choices: ChoiceGroup[];
   issues: Issue[];
   limits: string[]; // the limits on it, in words, with how many are taken: "This entry: 0–1 per 1,000 pts · 1 taken, at most 1 at 1,000 pts"
+  roles: string[]; // the roles it holds: ticked (General), or a role's slot taken (Battle Standard Bearer)
+  roleChoices: RoleChoice[]; // the roles it may be ticked for (see src/lists/roles.ts)
 };
+
+// A role a unit may be ticked for, and, when the role is taken as often as allowed, why no other can.
+export type RoleChoice = { name: string; full?: string };
 
 export type CategoryView = { category: string; points: number; limit: string; ok: boolean };
 
@@ -57,7 +63,6 @@ export type RosterView = {
   categories: CategoryView[];
   issues: Issue[]; // the roster's own (each unit's are on the unit too)
   full: Record<string, string>; // entries that can't be added now (their limit is reached): entry id (unit key|category) -> why
-  generalFull?: string; // the General role is taken as often as allowed: why another can't be (owner, 23 Nov)
   limitMode: LimitMode; // what to do with a choice over a limit: hide it, grey it out, or allow it with a warning
 };
 
@@ -102,7 +107,8 @@ export function viewRoster(roster: Roster, items: Item[]): RosterView {
   const gameHere = items.find((i): i is Game => i.kind === "game" && i.shortName === context?.game);
   const heading = (column: string) => headingFor(gameHere, column);
   const givenRules = (ru: RosterUnit) => (entryOf(ru)?.rules ?? []).filter((t) => !/^only$/i.test(t.name));
-  const units = roster.units.map((ru) => viewUnit(ru, reach, patches, categoryOf(ru), givenRules(ru), slotKinds, heading, gameHere?.labelWords ?? {}));
+  const words: GameWords = { labels: gameHere?.labelWords ?? {}, roles: gameHere?.roles ?? [] };
+  const units = roster.units.map((ru) => viewUnit(ru, reach, patches, categoryOf(ru), givenRules(ru), slotKinds, heading, words));
   const total = units.reduce((n, u) => n + u.points, 0);
   const issues: Issue[] = [];
   if (!context) issues.push({ severity: "warning", message: "its pick-up game isn't on the device", units: [] });
@@ -112,15 +118,15 @@ export function viewRoster(roster: Roster, items: Item[]): RosterView {
   const rules = compositionRules(armyList, reach);
   const categories = categoryTotals(units, rules, roster.target, issues);
   const game = items.find((i): i is Game => i.kind === "game" && i.shortName === context?.game);
-  const allowed = allowedBy(game, items, context, roster, issues, units);
+  const allowed = allowedBy(game, items, context, roster, issues, units, words.roles);
   const entries = entryUnits(armyList, reach, patches);
   const limited = limitedEntries(entries, rules);
-  for (const rule of rules) for (const limit of rule.limits.limits) checkArmyLimit(rule.name, limit, units, entries, allowed, roster.target, issues, limited);
+  for (const rule of rules) for (const limit of rule.limits.limits) checkArmyLimit(rule.name, limit, units, entries, allowed, roster.target, issues, words.roles, limited);
   const mode = limitMode(game, items, context, roster);
   checkEntryLimits(units, allowed, roster.target, issues, mode);
   checkEntriesOwnLimits(units, entries, allowed, roster.target, issues);
   issues.push(...attachmentIssues(game, units));
-  const unmet = entryConditions(armyList, units);
+  const unmet = entryConditions(armyList, units, words.roles);
   for (const found of itemRuleIssues(pickedItems(units, reach), rules)) issues.push({ severity: "illegal", ...found, about: "items" });
   const full = fullEntries(rules, units, entries, allowed, roster.target);
   // An entry whose condition on the army isn't met: not offered, and units taken through it flagged.
@@ -130,14 +136,15 @@ export function viewRoster(roster: Roster, items: Item[]): RosterView {
       issues.push({ severity: "illegal", message: `${u.taken?.name} as ${u.category}: ${why}`, units: [u.rosterUnit.id] });
   }
   describeLimits(units, rules, allowed, roster.target);
+  offerRoles(units, rules, allowed, tickedRoles(words.roles, slotKinds));
   for (const u of units) issues.push(...u.issues);
-  return { roster, armyList, units, total, categories, issues: dedupe(issues), full, generalFull: generalFull(rules, units, allowed), limitMode: mode };
+  return { roster, armyList, units, total, categories, issues: dedupe(issues), full, limitMode: mode };
 }
 
 // `entryRules`: rules the army list entry gives units taken through it (mercenaries gain Mercenaries).
-function viewUnit(ru: RosterUnit, reach: Item[], patches: Patch[], category: string, entryRules: Term[], slotKinds: Map<string, string>, heading: (column: string) => string, words: LabelWords): UnitView {
+function viewUnit(ru: RosterUnit, reach: Item[], patches: Patch[], category: string, entryRules: Term[], slotKinds: Map<string, string>, heading: (column: string) => string, words: GameWords): UnitView {
   const unit = reach.find((i): i is Unit => i.kind === "unit" && i.key === ru.unit);
-  const view: UnitView = { rosterUnit: ru, taken: null, category, points: 0, breakdown: [], choices: [], issues: [], limits: [] };
+  const view: UnitView = { rosterUnit: ru, taken: null, category, points: 0, breakdown: [], choices: [], issues: [], limits: [], roles: rolesHeld(ru, words.roles), roleChoices: [] };
   if (!unit) {
     view.issues.push({ severity: "warning", message: "this unit isn't in any package switched on", units: [ru.id] });
     return view;
@@ -221,17 +228,6 @@ function costItems(view: UnitView, reach: Item[]): void {
     if (s.allowance.budget !== null && s.points > s.allowance.budget) view.issues.push({ severity: "illegal", message: `${view.taken?.name}${who}: ${s.points} pts of ${s.allowance.name}, up to ${s.allowance.budget}`, units: [ru.id], about: "items" });
     if (s.allowance.most !== null && s.count > s.allowance.most) view.issues.push({ severity: "illegal", message: `${view.taken?.name}${who}: ${s.count} ${s.allowance.name}, at most ${s.allowance.most}`, units: [ru.id], about: "items" });
   }
-}
-
-// When the limits on the General ("General[Character]~1~army") are reached: why no other unit may be.
-function generalFull(rules: CompositionRule[], units: UnitView[], allowed: Allowed): string | undefined {
-  const n = units.filter((u) => u.rosterUnit.general).length;
-  for (const rule of rules)
-    for (const limit of rule.limits.limits.filter((l) => matchName(l.counts) === "general")) {
-      const max = allowed(limit).max;
-      if (max !== null && n >= max) return `${rule.name}: ${n} taken, at most ${max}`;
-    }
-  return undefined;
 }
 
 // Every magic item picked in the list, with who bears it.
@@ -322,7 +318,7 @@ function costText(cost: Cost | undefined): string {
 
 // --- Issues on one unit -------------------------------------------------------------------------
 
-function unitIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[], category: string, words: LabelWords): Issue[] {
+function unitIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[], category: string, words: GameWords): Issue[] {
   const issues: Issue[] = [];
   const at = (message: string): Issue => ({ severity: "illegal", message: `${taken.name}: ${message}`, units: [ru.id] });
   const { size } = taken;
@@ -334,9 +330,8 @@ function unitIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[], c
     if (g.required && picked.length === 0) issues.push(at(`choose one of ${g.choices.map((c) => c.label).join(", ")}`));
     if (g.oneOf && picked.length > 1) issues.push(at(`only one of ${g.choices.map((c) => c.label).join(", ")}`));
   }
-  if (ru.general && !taken.character) issues.push(at("only a character can be the General"));
   issues.push(...exclusionIssues(ru, groups).map(at));
-  issues.push(...onlyIfIssues(ru, taken, groups, category).map(at));
+  issues.push(...onlyIfIssues(ru, taken, groups, category, words.roles).map(at));
   issues.push(...onlyForIssues(ru, taken, groups, words).map(at));
   return issues;
 }
@@ -360,11 +355,11 @@ function exclusionIssues(ru: RosterUnit, groups: ChoiceGroup[]): string[] {
 }
 
 // Options whose Only([filter]) this unit doesn't meet: taken, an issue; not taken, blocked with why.
-function onlyIfIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[], category: string): string[] {
-  const unit = filterable(taken, category, undefined, ru.general);
+function onlyIfIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[], category: string, roles: string[]): string[] {
+  const unit = filterable(taken, category, undefined, rolesHeld(ru, roles));
   const out: string[] = [];
   for (const c of groups.flatMap((g) => g.choices)) {
-    const unmet = (c.onlyIf ?? []).find((f) => !passesFilter(unit, readFilter(f)));
+    const unmet = (c.onlyIf ?? []).find((f) => !passesFilter(unit, readFilter(f, roles)));
     if (!unmet) continue;
     if (ru.picks.includes(c.pick)) out.push(`${c.label} only if ${unmet}`);
     else c.blocked ??= `only if ${unmet}`;
@@ -374,13 +369,13 @@ function onlyIfIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[],
 
 // Options whose bare Only(A|B) this unit doesn't meet (sweep G26): taken, an issue; not taken, blocked.
 // The unit's labels include the options taken, so Only(Mounted) is met once a ~Mount is picked.
-function onlyForIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[], words: LabelWords): string[] {
+function onlyForIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[], words: GameWords): string[] {
   const all = groups.flatMap((g) => g.choices);
   const picked = all.filter((c) => ru.picks.includes(c.pick));
-  const holder: Holder = { name: taken.name, rules: taken.rules.map((r) => r.name), troopType: taken.troopType?.type, labels: labelsCarried(taken.equipment, picked) };
+  const holder: Holder = { name: taken.name, rules: taken.rules.map((r) => r.name), troopType: taken.troopType?.type, roles: rolesHeld(ru, words.roles), labels: labelsCarried(taken.equipment, picked) };
   const out: string[] = [];
   for (const c of all) {
-    const unmet = (c.onlyFor ?? []).find((only) => !meetsOneOf(bareNames(only)!, holder, words));
+    const unmet = (c.onlyFor ?? []).find((only) => !meetsOneOf(bareNames(only)!, holder, words.labels));
     if (!unmet) continue;
     const why = `only ${unmet.split(/[|,]/).map((n) => n.trim()).join(" or ")}`;
     if (picked.includes(c)) out.push(`${c.label} ${why}`);
@@ -388,6 +383,9 @@ function onlyForIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[]
   }
   return out;
 }
+
+// The game's words a unit's checks read: its label words (Mounted) and its roles (General).
+type GameWords = { labels: LabelWords; roles: string[] };
 
 // --- Composition --------------------------------------------------------------------------------
 
@@ -448,9 +446,9 @@ function bounds(limit: Limit, target: number): { min: number | null; max: number
 type Allowed = (limit: Limit) => { min: number | null; max: number | null; setting?: string };
 
 // `units`: the roster's units, for a limit per other units taken ("~each unit(A,B)").
-function allowedBy(game: Game | undefined, items: Item[], context: Context | undefined, roster: Roster, issues: Issue[], units: UnitView[] = []): Allowed {
+function allowedBy(game: Game | undefined, items: Item[], context: Context | undefined, roster: Roster, issues: Issue[], units: UnitView[] = [], roles: string[] = []): Allowed {
   return (limit) => {
-    const per = perUnitsTaken(limit.basis, units);
+    const per = perUnitsTaken(limit.basis, units, roles);
     if (per) return { min: limit.amount.min === null ? null : limit.amount.min * per.count, max: limit.amount.max === null ? null : limit.amount.max * per.count, setting: per.text };
     const name = settingForLimit(limit.perPoints, limit.basis);
     if (!name) return limit.amount;
@@ -474,15 +472,15 @@ function allowedBy(game: Game | undefined, items: Item[], context: Context | und
 // "0-1 Hammerers per King or Thane", "one Grail Reliquae per character or unit with the Grail Vow".
 // Written as the limit's per: "each unit(A,B)" (by name) or "each unit[filter]" (the units filter:
 // Rule(The Grail Vow), Character …). The limit's range is multiplied by how many such units are taken.
-export function perUnitsTaken(basis: string | undefined, units: UnitView[]): { count: number; text: string } | null {
+export function perUnitsTaken(basis: string | undefined, units: UnitView[], roles: string[] = []): { count: number; text: string } | null {
   const m = /^each\s+units?\s*(?:\(([^)]*)\))?\s*(?:\[(.*)\])?\s*$/i.exec(basis ?? "");
   if (!m) return null;
   const names = m[1]?.split(/[,|]/).map((n) => matchName(n.trim())).filter(Boolean);
-  const filter = readFilter(m[2]);
+  const filter = readFilter(m[2], roles);
   const count = units.filter((u) => {
     if (!u.taken) return false;
     if (names?.length && !names.includes(matchName(u.taken.name))) return false;
-    return passesFilter(filterable(u.taken, u.category, undefined, u.rosterUnit.general), filter);
+    return passesFilter(filterable(u.taken, u.category, undefined, u.roles), filter);
   }).length;
   const what = names?.length ? m[1].split(/[,|]/).map((n) => n.trim()).join(" or ") : m[2] ?? "unit";
   return { count, text: `per ${what} taken (${count})` };
@@ -536,9 +534,9 @@ function fullEntries(rules: CompositionRule[], units: UnitView[], entries: Entry
 }
 
 // `limited`: entry keys that already have a limit (their own, or an army rule naming them).
-function filterable(taken: UnitAsTaken, category: string, limited?: Set<string>, general?: boolean): Filterable {
+function filterable(taken: UnitAsTaken, category: string, limited?: Set<string>, roles?: string[]): Filterable {
   const rules = [...taken.rules.map((r) => r.name), ...taken.rules.filter((r) => r.detail).map((r) => `${r.name}(${r.detail})`)];
-  return { name: taken.name, character: taken.character, troopType: taken.troopType?.type, category, rules, named: taken.troopType?.named, limited: limited?.has(taken.unit.key), general };
+  return { name: taken.name, character: taken.character, troopType: taken.troopType?.type, category, rules, named: taken.troopType?.named, limited: limited?.has(taken.unit.key), roles };
 }
 
 // The entries that already have a limit: their own "unit~…", or an army rule naming them "unit(A,B)~…".
@@ -547,28 +545,29 @@ function limitedEntries(entries: Entry[], rules: CompositionRule[]): Set<string>
   return new Set(entries.filter((e) => e.limits.some((l) => l.counts === "unit") || e.entryLimits.length > 0 || named(e.name)).map((e) => e.key));
 }
 
-function checkArmyLimit(ruleName: string, limit: Limit, units: UnitView[], entries: Entry[], allowed: Allowed, target: number, issues: Issue[], limited?: Set<string>): void {
+function checkArmyLimit(ruleName: string, limit: Limit, units: UnitView[], entries: Entry[], allowed: Allowed, target: number, issues: Issue[], roles: string[], limited?: Set<string>): void {
   if (limit.counts === "points") return; // category percentages: done above
-  if (matchName(limit.counts) === "each unit" || matchName(limit.counts) === "unit points") return checkEachUnit(ruleName, limit, units, allowed, target, issues, limited);
+  if (matchName(limit.counts) === "each unit" || matchName(limit.counts) === "unit points") return checkEachUnit(ruleName, limit, units, allowed, target, issues, roles, limited);
   const slotTakers = unitsWithSlot(units, limit.counts);
   if (slotTakers.length) return report(ruleName, slotTakers, allowed(limit), limit, target, issues);
-  const countsUnits = limit.counts === "unit" || limit.counts === "units" || matchName(limit.counts) === "general";
+  const role = roleNamed(limit.counts, roles); // a role's holders: "General[Character]~1~army"
+  const countsUnits = limit.counts === "unit" || limit.counts === "units" || role !== null;
   if (!countsUnits) return; // magic items and the like: checked elsewhere
-  const filter = readFilter(limit.where);
+  const filter = readFilter(limit.where, roles);
   for (const problem of filter.problems) issues.push({ severity: "warning", message: `${ruleName}: ${problem}`, units: [] });
   const passes = (f: Filterable) => passesFilter(f, filter) && (!limit.of || limit.of.some((n) => matchName(n) === matchName(f.name)));
-  const asFilterable = (u: UnitView) => (u.taken ? filterable(u.taken, u.category, undefined, u.rosterUnit.general) : null);
+  const asFilterable = (u: UnitView) => (u.taken ? filterable(u.taken, u.category, undefined, u.roles) : null);
   let counted: UnitView[];
   if (limit.counts === "unit" && !limit.of) return; // "unit" names its entries: unit(A,B)
   if (limit.counts === "unit" || limit.counts === "units") counted = units.filter((u) => asFilterable(u) && passes(asFilterable(u)!));
-  else if (matchName(limit.counts) === "general") counted = units.filter((u) => u.rosterUnit.general);
+  else if (role) counted = holders(units, role);
   else return;
   // The categories it's about: those holding entries it could count.
   const categories = [...new Set(entries.filter(passes).map((e) => e.category))];
-  if (matchName(limit.counts) === "general")
+  if (role)
     for (const u of counted) {
       const f = asFilterable(u);
-      if (f && !passesFilter(f, filter)) issues.push({ severity: "illegal", message: `${u.taken?.name}: the General must be ${limit.where}`, units: [u.rosterUnit.id] });
+      if (f && !passesFilter(f, filter)) issues.push({ severity: "illegal", message: `${u.taken?.name}: the ${role} must be ${limit.where}`, units: [u.rosterUnit.id] });
     }
   report(ruleName, counted, allowed(limit), limit, target, issues, categories);
 }
@@ -578,10 +577,10 @@ function checkArmyLimit(ruleName: string, limit: Limit, units: UnitView[], entri
 //                                           (Combined Arms: "each unit[Category(Core); not Limited]")
 //   unit points[filter]~-25%~roster target  no single unit passing the filter over 25% of the points
 //                                           (Grand Melee: "unit points[not Named]")
-function checkEachUnit(ruleName: string, limit: Limit, units: UnitView[], allowed: Allowed, target: number, issues: Issue[], limited?: Set<string>): void {
-  const filter = readFilter(limit.where);
+function checkEachUnit(ruleName: string, limit: Limit, units: UnitView[], allowed: Allowed, target: number, issues: Issue[], roles: string[], limited?: Set<string>): void {
+  const filter = readFilter(limit.where, roles);
   for (const problem of filter.problems) issues.push({ severity: "warning", message: `${ruleName}: ${problem}`, units: [] });
-  const counted = units.filter((u) => u.taken && passesFilter(filterable(u.taken, u.category, limited, u.rosterUnit.general), filter));
+  const counted = units.filter((u) => u.taken && passesFilter(filterable(u.taken, u.category, limited, u.roles), filter));
   if (matchName(limit.counts) === "unit points") {
     const { max } = limit.percent ? { max: limit.amount.max === null ? null : Math.floor((limit.amount.max * target) / 100) } : allowed(limit);
     if (max === null) return;
@@ -677,19 +676,21 @@ export function attachmentChoices(game: Game | undefined, view: RosterView, unit
 }
 
 // An entry's condition on the army (sweep G1): Only(...) in the Entry row's Rules, read with the units
-// filter. "General[Unit(King)]": the army's General passes the filter ("if your General is a King");
-// "units[Rule(The Grail Vow)]": the army has at least one such unit. Entries whose condition isn't met:
-// entry id -> why.
-function entryConditions(armyList: ArmyList | undefined, units: UnitView[]): Record<string, string> {
+// filter. "General[Unit(King)]": the unit holding that role (any of the game's roles) passes the filter
+// ("if your General is a King"); "units[Rule(The Grail Vow)]": the army has at least one such unit.
+// Entries whose condition isn't met: entry id -> why.
+function entryConditions(armyList: ArmyList | undefined, units: UnitView[], roles: string[]): Record<string, string> {
   const out: Record<string, string> = {};
   for (const e of armyList?.entries ?? [])
     for (const only of (e.rules ?? []).filter((t) => /^only$/i.test(t.name) && t.detail)) {
-      const m = /^(general|units?)\s*\[(.*)\]\s*$/i.exec(only.detail!.trim());
+      const m = /^([^[]+?)\s*\[(.*)\]\s*$/.exec(only.detail!.trim());
       if (!m) continue;
-      const filter = readFilter(m[2]);
-      const pool = /^general$/i.test(m[1]) ? units.filter((u) => u.rosterUnit.general) : units;
-      const met = pool.some((u) => u.taken && passesFilter(filterable(u.taken, u.category, undefined, u.rosterUnit.general), filter));
-      if (!met) out[entryId(e.unit, e.category)] = `only if ${/^general$/i.test(m[1]) ? "the General is" : "the army has"} ${m[2]}`;
+      const role = roleNamed(m[1], roles);
+      if (!role && !/^units?$/i.test(m[1])) continue;
+      const filter = readFilter(m[2], roles);
+      const pool = role ? holders(units, role) : units;
+      const met = pool.some((u) => u.taken && passesFilter(filterable(u.taken, u.category, undefined, u.roles), filter));
+      if (!met) out[entryId(e.unit, e.category)] = `only if ${role ? `the ${role} is` : "the army has"} ${m[2]}`;
     }
   return out;
 }
@@ -783,13 +784,21 @@ export function addUnit(roster: Roster, unit: Unit, items: Item[], category?: st
   const size = taken.size?.min ?? 1;
   let n = roster.units.length + 1;
   while (roster.units.some((u) => u.id === `u${n}`)) n++;
-  const added: RosterUnit = { id: `u${n}`, unit: unit.key, size, picks: [], slots: [], general: false };
+  const added: RosterUnit = { id: `u${n}`, unit: unit.key, size, picks: [], slots: [] };
   if (category) added.category = category;
   return { ...roster, units: [...roster.units, added] };
 }
 
 export function updateUnit(roster: Roster, id: string, change: Partial<RosterUnit>): Roster {
   return { ...roster, units: roster.units.map((u) => (u.id === id ? { ...u, ...change } : u)) };
+}
+
+// Ticks a role on a unit, or takes it off.
+export function toggleRole(roster: Roster, id: string, role: string): Roster {
+  const ru = roster.units.find((u) => u.id === id);
+  const held = ru?.roles ?? [];
+  const roles = held.includes(role) ? held.filter((r) => r !== role) : [...held, role];
+  return updateUnit(roster, id, { roles: roles.length ? roles : undefined });
 }
 
 export function removeUnit(roster: Roster, id: string): Roster {

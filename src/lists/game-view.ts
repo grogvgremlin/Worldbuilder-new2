@@ -26,7 +26,7 @@ export type GameUnit = {
   size: number;
   points: number;
   category: string;
-  general: boolean;
+  roles: string[]; // the roles it holds (General, Battle Standard Bearer)
   lines: StatLine[];
   equipment: Ref[];
   command: { section: string; models: CommandModel[] }[]; // by the slots' sections (Command, …)
@@ -148,7 +148,7 @@ function gameUnit(u: UnitView, reach: Item[], game: Game | undefined, all: Item[
     size: ru.size,
     points: u.points,
     category: u.category,
-    general: ru.general,
+    roles: u.roles,
     lines,
     equipment: ownKit.names,
     command,

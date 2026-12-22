@@ -49,6 +49,9 @@ export function upgradeItem(item: Record<string, any>): Record<string, any> {
   if (item.kind === "link-kind" && item.endsDiffer === undefined && (item.expectsFrom?.length || item.expectsTo?.length) && !item.scope?.length) {
     return { ...item, endsDiffer: true };
   }
+  // A roster unit from before 22 Dec held the General role as a flag; roles are a list now (sweep G27).
+  if (item.kind === "roster" && item.units?.some((u: any) => "general" in u))
+    return upgradeItem({ ...item, units: item.units.map(({ general, ...u }: any) => (general ? { ...u, roles: [...(u.roles ?? []), "General"] } : u)) });
   if (item.kind === "roster" && "battle" in item) {
     const { battle, ...rest } = item; // battle marks from a short-lived build (24 Nov): battles come with the Battle tool
     return rest;

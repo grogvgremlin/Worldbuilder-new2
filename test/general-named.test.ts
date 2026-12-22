@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { join } from "node:path";
 import type { Context, Game, Item, Roster, Unit } from "../src/items/items";
 import { newContext, switchOn } from "../src/context/context";
-import { addUnit, armyListsIn, itemChoices, newRoster, toggleItem, updateUnit, viewRoster } from "../src/lists/roster";
+import { addUnit, armyListsIn, itemChoices, newRoster, toggleRole, toggleItem, updateUnit, viewRoster } from "../src/lists/roster";
 import { loadFolder } from "./helpers";
 import { readFolder } from "./read-folder";
 
@@ -58,7 +58,7 @@ describe("General and Named bearer filters", () => {
   it("flags a unit that must be the General until it is", () => {
     let r = withOne("Named Thane");
     expect(viewRoster(r, all(r)).issues.map((i) => JSON.stringify(i)).join("\n")).toMatch(/Must lead/);
-    r = updateUnit(r, "u1", { general: true });
+    r = toggleRole(r, "u1", "General");
     expect(viewRoster(r, all(r)).issues.map((i) => JSON.stringify(i)).join("\n")).not.toMatch(/Must lead/);
   });
 });
@@ -87,12 +87,12 @@ describe("an option with Only([filter])", () => {
 
   it("blocks the option until the unit is the General", () => {
     expect(horn(r0).blocked).toBe("only if General");
-    expect(horn(updateUnit(r0, "u1", { general: true })).blocked).toBeUndefined();
+    expect(horn(toggleRole(r0, "u1", "General")).blocked).toBeUndefined();
   });
 
   it("flags it if taken and the unit stops being the General", () => {
     const r = updateUnit(r0, "u1", { picks: [horn(r0).pick] });
     expect(issues(r)).toMatch(/Test Horn only if General/);
-    expect(issues(updateUnit(r, "u1", { general: true }))).not.toMatch(/Test Horn/);
+    expect(issues(toggleRole(r, "u1", "General"))).not.toMatch(/Test Horn/);
   });
 });

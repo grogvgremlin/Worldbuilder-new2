@@ -686,7 +686,7 @@ export const RosterUnit = z.strictObject({
   // How many models take a slot that may be taken more than once (owner, 28 Nov: "any number of
   // models may be upgraded to Giant Slayers"): { "Giant Slayer": 3 }. A slot not listed counts 1.
   slotCounts: z.record(z.string(), z.number().int().min(1)).optional(),
-  general: z.boolean(), // holds the General role
+  roles: z.array(z.string()).optional(), // the game's roles it's ticked for (General): src/lists/roles.ts
   category: z.string().optional(), // the army list entry it was taken through, when its unit is an entry more than once
   attachedTo: z.string().optional(), // the id of the unit it accompanies (a detachment: the game's attachments)
   note: z.string().optional(), // the owner's own note, shown in the game view

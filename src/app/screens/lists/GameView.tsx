@@ -140,7 +140,7 @@ function UnitCard({ u, stats, on, openItem, onNote, onBattleNote, heading }: Car
           <span className={u.title ? "" : "title"}>
             {u.name}
             {u.size > 1 && <span className="sub"> ×{u.size}</span>}
-            {u.general && <span className="sub"> · General</span>}
+            {u.roles.map((r) => <span key={r} className="sub"> · {r}</span>)}
           </span>
           {on.has("points") && <span className="sub">{u.points} pts</span>}
         </div>

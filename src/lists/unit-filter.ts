@@ -11,8 +11,12 @@
 //   Rule(A,B) / Rule A,B                     it has one of these special rules (Rule(Wizard(3)): with that value)
 //   Named / Named Character                  a named character
 //   Limited                                  its entry already has a limit (own, or an army rule naming it)
-//   General                                  it holds the General role (Settra must be the General:
+//   Role(A,B) / Role A,B                     it holds one of these roles
+//   a role's own name                        the same: "General" when the game has a General role
+//                                            (Settra must be the General:
 //                                            units[Unit(Settra the Imperishable); not General]~0~army)
+// The roles are the game's (its role rows in command.csv, or game.yaml roles), passed in: no role is
+// named in the code (sweep G27).
 // and any of them can be negated: "not X", "X not A,B" or "Not(X)".
 // Lists inside may use "," or "|". Design: build-log Part B decision 15 (limits: what~amount~per).
 //
@@ -25,32 +29,36 @@ import { splitTop } from "../notation/split";
 // `rules`: each rule's name and, where it has a value, "Name(value)" too (Rule(Wizard(3)) matches a
 // Level 3 Wizard). `named`: a named character. `limited`: its entry already has a limit (its own, or an
 // army rule naming it), for composition sets that only limit what isn't (Combined Arms).
-export type Filterable = { name: string; character: boolean; troopType?: string; category: string; rules: string[]; named?: boolean; limited?: boolean; general?: boolean };
+export type Filterable = { name: string; character: boolean; troopType?: string; category: string; rules: string[]; named?: boolean; limited?: boolean; roles?: string[] };
 
-type Test = { field: "character" | "troop type" | "category" | "unit" | "rule" | "named" | "limited" | "general"; values: string[]; not: boolean };
+type Test = { field: "character" | "troop type" | "category" | "unit" | "rule" | "named" | "limited" | "role"; values: string[]; not: boolean };
 
 export type Filter = { tests: Test[]; problems: string[] };
 
-const FIELDS: Record<string, Test["field"]> = { character: "character", "troop type": "troop type", category: "category", unit: "unit", rule: "rule", named: "named", "named character": "named", limited: "limited", general: "general" };
+const FIELDS: Record<string, Test["field"]> = { character: "character", "troop type": "troop type", category: "category", unit: "unit", rule: "rule", named: "named", "named character": "named", limited: "limited", role: "role" };
 
-export function readFilter(where: string | undefined): Filter {
+// `roles`: the game's roles, so a part may be a role's own name.
+export function readFilter(where: string | undefined, roles: string[] = []): Filter {
   const filter: Filter = { tests: [], problems: [] };
   for (const part of splitTop(where ?? "", ";").map((p) => p.trim()).filter(Boolean)) {
-    const test = readPart(part);
+    const test = readPart(part, roles);
     if (test) filter.tests.push(test);
     else filter.problems.push(`can't read “${part}” in a limit's filter (e.g. Not(Character); Troop Type(Infantry))`);
   }
   return filter;
 }
 
-function readPart(text: string, not = false): Test | null {
+function readPart(text: string, roles: string[], not = false): Test | null {
   const t = text.trim();
   // Not(X)
   const wrapped = /^not\s*\((.*)\)$/i.exec(t);
-  if (wrapped) return readPart(wrapped[1], !not);
+  if (wrapped) return readPart(wrapped[1], roles, !not);
   // not X
   const prefixed = /^not\s+(.*)$/i.exec(t);
-  if (prefixed) return readPart(prefixed[1], !not);
+  if (prefixed) return readPart(prefixed[1], roles, !not);
+  // A role by its own name
+  const role = roles.find((r) => matchName(r) === matchName(t));
+  if (role) return { field: "role", values: [role], not };
   // Field(A,B)
   const bracketed = /^([a-z ]+?)\s*\((.*)\)$/i.exec(t);
   if (bracketed && FIELDS[bracketed[1].trim().toLowerCase()]) return { field: FIELDS[bracketed[1].trim().toLowerCase()], values: list(bracketed[2]), not };
@@ -80,7 +88,7 @@ function holds(unit: Filterable, test: Test): boolean {
   if (test.field === "character") return unit.character;
   if (test.field === "named") return !!unit.named;
   if (test.field === "limited") return !!unit.limited;
-  if (test.field === "general") return !!unit.general;
+  if (test.field === "role") return (unit.roles ?? []).some((r) => among(r));
   if (test.field === "troop type") return among(unit.troopType);
   if (test.field === "category") return among(unit.category);
   if (test.field === "unit") return among(unit.name);

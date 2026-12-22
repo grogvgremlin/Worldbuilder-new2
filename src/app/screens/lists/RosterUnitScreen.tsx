@@ -1,7 +1,7 @@
-// One unit in a list: its size, the General, its options and command, what it costs and why.
+// One unit in a list: its size, the roles it may hold (General), its options and command, what it costs and why.
 import { useEffect, useState } from "react";
 import type { Context, Game, Roster } from "../../../items/items";
-import { attachmentChoices, removeUnit, setSlotCount, slotCount, toggleChoice, updateUnit, viewRoster, type ChoiceGroup } from "../../../lists/roster";
+import { attachmentChoices, removeUnit, setSlotCount, slotCount, toggleChoice, toggleRole, updateUnit, viewRoster, type ChoiceGroup } from "../../../lists/roster";
 import type { AppData } from "../../app-data";
 import { setLeaveGuard, type Nav } from "../../App";
 import { headingFor } from "../../../items/race-dimensions";
@@ -119,21 +119,18 @@ export function RosterUnitScreen({ data, nav, rosterKey, unitId }: { data: AppDa
           </select>
         </div>
       ))}
-      {u.taken?.character && (
-        <div className="field">
-          <span className="label">General</span>
-          <label>
-            <input
-              type="checkbox"
-              checked={ru.general}
-              disabled={!ru.general && !!view.generalFull && view.limitMode !== "allow"}
-              onChange={() => save(updateUnit(roster, ru.id, { general: !ru.general }))}
-            />{" "}
-            this character is the General
-          </label>
-          {!ru.general && view.generalFull && <span className="full-note"> {view.limitMode === "allow" ? "⚠ " : ""}{view.generalFull}{view.limitMode === "allow" ? "" : ": take it off the other first"}</span>}
-        </div>
-      )}
+      {u.roleChoices.map((role) => {
+        const holds = (ru.roles ?? []).includes(role.name);
+        return (
+          <div className="field" key={role.name}>
+            <span className="label">{role.name}</span>
+            <label>
+              <input type="checkbox" checked={holds} disabled={!holds && !!role.full && view.limitMode !== "allow"} onChange={() => save(toggleRole(roster, ru.id, role.name))} /> this unit is the {role.name}
+            </label>
+            {!holds && role.full && <span className="full-note"> {view.limitMode === "allow" ? "⚠ " : ""}{role.full}{view.limitMode === "allow" ? "" : ": take it off the other first"}</span>}
+          </div>
+        );
+      })}
 
       {blocks.map((block, bi) => {
         const first = block[0];

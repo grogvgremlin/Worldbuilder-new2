@@ -119,7 +119,7 @@ export function RosterScreen({ data, nav, rosterKey }: { data: AppData; nav: Nav
                         {flagged.has(u.rosterUnit.id) && <span className="warn">⚠ </span>}
                         {u.rosterUnit.title ? <>{u.rosterUnit.title} <span className="sub">{u.taken?.name}</span></> : u.taken?.name ?? u.rosterUnit.unit}
                         {u.rosterUnit.size > 1 && <span className="sub"> ×{u.rosterUnit.size}</span>}
-                        {u.rosterUnit.general && <span className="sub"> · General</span>}
+                        {u.roles.map((r) => <span key={r} className="sub"> · {r}</span>)}
                       </span>
                       <span className="sub">{u.points} pts</span>
                     </button>

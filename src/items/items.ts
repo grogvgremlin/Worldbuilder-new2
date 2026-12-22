@@ -219,6 +219,10 @@ export const Game = z.strictObject({
   // Words an option's Only(...) may use for "carries something labelled so" (sweep G26):
   // { Mounted: "Mount" }: Only(Mounted) is met by a unit with a "~Mount" in its kit or options taken.
   labelWords: z.record(z.string(), z.string()).optional(),
+  // Rosters held inside a roster (design/army-lists.md §4, grand armies; sweep G8): each kind by name
+  // (an allies row makes one), the composition set it brings (its own limits: "Allied General"), and
+  // the main army's rules, by name, it doesn't keep ("The General", "Minimum Three Units").
+  contingents: z.array(z.strictObject({ name: z.string(), set: z.string().optional(), leavesOut: z.array(z.string()).optional() })).optional(),
   bagOrder: z.array(z.string()),
   core: z.array(z.string()), // package keys always on
   defaultComposition: z.array(z.string()).optional(), // composition sets a new context starts with
@@ -463,6 +467,19 @@ export const AliasList = z.strictObject({
   item: z.string().nullable().optional(), // the item they're names for
 });
 export type AliasList = z.infer<typeof AliasList>;
+
+// An ally an army may take a contingent from (sweep G8; design/army-lists.md §5: "TOW allies depend
+// on the pair (host, ally)"). Read from an army's allies.csv; the host is the army list of its package.
+export const Ally = z.strictObject({
+  ...common,
+  kind: z.literal("ally"),
+  // `name`: the ally's army list, by name ("Kingdom of Bretonnia").
+  builtOn: z.boolean().optional(), // true: the lists built on it (of books needing its book: its Armies of Infamy), not its own
+  attitude: z.string().optional(), // a rule the contingent carries ("Uneasy Allies"); none: trusted
+  category: z.string(), // the main roster's category its points count towards (Allies)
+  contingent: z.string().optional(), // which of the game's contingent kinds it makes; none: the first
+});
+export type Ally = z.infer<typeof Ally>;
 
 // A kind of command slot: champion, standard bearer … A role (General) is one with no code: no
 // army's Slots name it.
@@ -712,6 +729,9 @@ export const Roster = z.strictObject({
   banner: z.string().optional(),
   description: z.string().optional(),
   settings: z.record(z.string(), z.string()).optional(), // this list's own values: setting name -> value
+  // A contingent (a branch of a grand army: design/army-lists.md §4): the roster it's part of, the ally
+  // row it was taken through, and the game's contingent kind. Its points count towards the host's.
+  contingentOf: z.strictObject({ roster: z.string(), ally: z.string(), kind: z.string() }).optional(),
 });
 export type Roster = z.infer<typeof Roster>;
 
@@ -1418,6 +1438,6 @@ export type EventTemplate = z.infer<typeof EventTemplate>;
 
 export const WORLD_KINDS = ["thing-kind", "link-kind", "feature", "thing", "link", "model", "event", "event-template", "field-package"] as const;
 
-export const Item = z.discriminatedUnion("kind", [Game, Package, RaceProfile, Unit, Equipment, MagicItem, SpecialRule, Spell, Lore, SlotKind, TroopType, ArmyList, CompositionRule, Patch, AliasList, Source, SettingValue, Sandbox, Context, Roster, ThingKind, LinkKind, Feature, Thing, Link, Model, WorldEvent, EventTemplate, FieldPackage]);
+export const Item = z.discriminatedUnion("kind", [Game, Package, RaceProfile, Unit, Equipment, MagicItem, SpecialRule, Spell, Lore, SlotKind, TroopType, ArmyList, CompositionRule, Patch, AliasList, Ally, Source, SettingValue, Sandbox, Context, Roster, ThingKind, LinkKind, Feature, Thing, Link, Model, WorldEvent, EventTemplate, FieldPackage]);
 export type Item = z.infer<typeof Item>;
 export type ItemKind = Item["kind"];

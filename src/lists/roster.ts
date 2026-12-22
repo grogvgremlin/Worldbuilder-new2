@@ -10,7 +10,7 @@
 // (src/lists/magic-items.ts).
 
 import { fillFromBasis } from "../library/based-on";
-import type { ArmyList, CompositionRule, Context, Cost, Game, Item, Limit, MagicItem, OptionGroup, Patch, Roster, RosterUnit, SlotKind, Term, Unit } from "../items/items";
+import type { Ally, ArmyList, CompositionRule, Context, Cost, Game, Item, Limit, MagicItem, OptionGroup, Patch, Roster, RosterUnit, SlotKind, Term, Unit } from "../items/items";
 import { applyScaling, limitMode, settingForLimit, settingValue, type LimitMode } from "../settings/settings";
 import { matchName } from "../items/keys";
 import { readContext } from "../context/context";
@@ -19,6 +19,7 @@ import { optionKey, unitAsTaken, type UnitAsTaken } from "./unit-as-taken";
 import { headingFor } from "../items/race-dimensions";
 import { passesFilter, readFilter, type Filterable } from "./unit-filter";
 import { bareNames, labelsCarried, meetsOneOf, type Holder, type LabelWords } from "./conditions";
+import { allyOptions, contingentsOf, kindNamed, rulesForContingent, type AllyOption } from "./contingents";
 import { holders, offerRoles, roleNamed, rolesHeld, tickedRoles } from "./roles";
 import { itemPick, itemRuleIssues, itemsForAllowance, notForBearer, readItemPick, type PickedItem } from "./magic-items";
 
@@ -64,7 +65,13 @@ export type RosterView = {
   issues: Issue[]; // the roster's own (each unit's are on the unit too)
   full: Record<string, string>; // entries that can't be added now (their limit is reached): entry id (unit key|category) -> why
   limitMode: LimitMode; // what to do with a choice over a limit: hide it, grey it out, or allow it with a warning
+  contingents: ContingentView[]; // the contingents it holds (src/lists/contingents.ts)
+  allies: AllyOption[]; // the allies it may draw a contingent from
 };
+
+// A contingent held by a roster: its own roster and view, the ally row it was taken through, the
+// category its points count towards, and the attitude rule it carries.
+export type ContingentView = { roster: Roster; view: RosterView; ally?: Ally; category: string; attitude?: string };
 
 // --- What's in reach --------------------------------------------------------------------------
 
@@ -109,36 +116,43 @@ export function viewRoster(roster: Roster, items: Item[]): RosterView {
   const givenRules = (ru: RosterUnit) => (entryOf(ru)?.rules ?? []).filter((t) => !/^only$/i.test(t.name));
   const words: GameWords = { labels: gameHere?.labelWords ?? {}, roles: gameHere?.roles ?? [] };
   const units = roster.units.map((ru) => viewUnit(ru, reach, patches, categoryOf(ru), givenRules(ru), slotKinds, heading, words));
-  const total = units.reduce((n, u) => n + u.points, 0);
+  const contingents = roster.contingentOf ? [] : contingentsOf(roster, items).map((c) => viewContingent(c, items));
+  const ownTotal = units.reduce((n, u) => n + u.points, 0);
+  const total = ownTotal + contingents.reduce((n, c) => n + c.view.total, 0);
+  // A contingent is a miniature army of the size it is: its percentages are of its own points.
+  const target = roster.contingentOf ? ownTotal : roster.target;
   const issues: Issue[] = [];
   if (!context) issues.push({ severity: "warning", message: "its pick-up game isn't on the device", units: [] });
   else if (!armyList) issues.push({ severity: "warning", message: "its army list isn't switched on in the game", units: [] });
-  if (total > roster.target) issues.push({ severity: "illegal", message: `over the points limit: ${total} of ${roster.target}`, units: [] });
+  if (!roster.contingentOf && total > roster.target) issues.push({ severity: "illegal", message: `over the points limit: ${total} of ${roster.target}`, units: [] });
 
-  const rules = compositionRules(armyList, reach);
-  const categories = categoryTotals(units, rules, roster.target, issues);
   const game = items.find((i): i is Game => i.kind === "game" && i.shortName === context?.game);
-  const allowed = allowedBy(game, items, context, roster, issues, units, words.roles);
+  const kind = roster.contingentOf ? kindNamed(game, roster.contingentOf.kind) : undefined;
+  const rules = roster.contingentOf ? rulesForContingent(compositionRules(armyList, reach), kind, items) : compositionRules(armyList, reach);
+  const categories = categoryTotals(units, rules, target, issues, contingentPoints(contingents));
+  const allowed = allowedBy(game, items, context, { ...roster, target }, issues, units, words.roles);
   const entries = entryUnits(armyList, reach, patches);
   const limited = limitedEntries(entries, rules);
-  for (const rule of rules) for (const limit of rule.limits.limits) checkArmyLimit(rule.name, limit, units, entries, allowed, roster.target, issues, words.roles, limited);
+  for (const rule of rules) for (const limit of rule.limits.limits) checkArmyLimit(rule.name, limit, units, entries, allowed, target, issues, words.roles, limited);
   const mode = limitMode(game, items, context, roster);
-  checkEntryLimits(units, allowed, roster.target, issues, mode);
-  checkEntriesOwnLimits(units, entries, allowed, roster.target, issues);
+  checkEntryLimits(units, allowed, target, issues, mode);
+  checkEntriesOwnLimits(units, entries, allowed, target, issues);
+  issues.push(...contingentCountIssues(rules, contingents, game, allowed));
+  for (const c of contingents) for (const i of c.view.issues) issues.push({ ...i, message: `${c.roster.name} (${c.roster.contingentOf?.kind}): ${i.message}`, units: [], categories: [c.category] });
   issues.push(...attachmentIssues(game, units));
   const unmet = entryConditions(armyList, units, words.roles);
   for (const found of itemRuleIssues(pickedItems(units, reach), rules)) issues.push({ severity: "illegal", ...found, about: "items" });
-  const full = fullEntries(rules, units, entries, allowed, roster.target);
+  const full = fullEntries(rules, units, entries, allowed, target);
   // An entry whose condition on the army isn't met: not offered, and units taken through it flagged.
   for (const [id, why] of Object.entries(unmet)) {
     full[id] ??= why;
     for (const u of units.filter((x) => entryId(x.rosterUnit.unit, x.category) === id))
       issues.push({ severity: "illegal", message: `${u.taken?.name} as ${u.category}: ${why}`, units: [u.rosterUnit.id] });
   }
-  describeLimits(units, rules, allowed, roster.target);
+  describeLimits(units, rules, allowed, target);
   offerRoles(units, rules, allowed, tickedRoles(words.roles, slotKinds));
   for (const u of units) issues.push(...u.issues);
-  return { roster, armyList, units, total, categories, issues: dedupe(issues), full, limitMode: mode };
+  return { roster, armyList, units, total, categories, issues: dedupe(issues), full, limitMode: mode, contingents, allies: roster.contingentOf ? [] : allyOptions(armyList, reach, items, game) };
 }
 
 // `entryRules`: rules the army list entry gives units taken through it (mercenaries gain Mercenaries).
@@ -387,6 +401,35 @@ function onlyForIssues(ru: RosterUnit, taken: UnitAsTaken, groups: ChoiceGroup[]
 // The game's words a unit's checks read: its label words (Mounted) and its roles (General).
 type GameWords = { labels: LabelWords; roles: string[] };
 
+// --- Contingents ---------------------------------------------------------------------------------
+
+// A contingent as its roster sees it, with the ally row it was taken through.
+function viewContingent(c: Roster, items: Item[]): ContingentView {
+  const ally = items.find((i): i is Ally => i.kind === "ally" && i.key === c.contingentOf?.ally);
+  return { roster: c, view: viewRoster(c, items), ally, category: ally?.category ?? "", attitude: ally?.attitude };
+}
+
+function contingentPoints(contingents: ContingentView[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const c of contingents) out[c.category] = (out[c.category] ?? 0) + c.view.total;
+  return out;
+}
+
+// Limits counting a contingent kind by name: "allied contingent~0-1~army" (a single allied contingent).
+function contingentCountIssues(rules: CompositionRule[], contingents: ContingentView[], game: Game | undefined, allowed: Allowed): Issue[] {
+  const out: Issue[] = [];
+  for (const rule of rules)
+    for (const limit of rule.limits.limits) {
+      const kind = kindNamed(game, limit.counts);
+      if (!kind) continue;
+      const n = contingents.filter((c) => matchName(c.roster.contingentOf?.kind ?? "") === matchName(kind.name)).length;
+      const { min, max } = allowed(limit);
+      if (max !== null && n > max) out.push({ severity: "illegal", message: `${rule.name}: ${n} ${kind.name}s, at most ${max}`, units: [] });
+      if (min !== null && n < min) out.push({ severity: "illegal", message: `${rule.name}: ${n} ${kind.name}s, needs ${min}`, units: [] });
+    }
+  return out;
+}
+
 // --- Composition --------------------------------------------------------------------------------
 
 // The army list's own rules, and every composition rule in a package switched on (the context's
@@ -408,13 +451,14 @@ function hasPointsLimit(rule: CompositionRule): boolean {
   return rule.limits.limits.some((l) => l.counts === "points");
 }
 
-function categoryTotals(units: UnitView[], rules: CompositionRule[], target: number, issues: Issue[]): CategoryView[] {
+// `extra`: points from the contingents held, by the category they count towards.
+function categoryTotals(units: UnitView[], rules: CompositionRule[], target: number, issues: Issue[], extra: Record<string, number> = {}): CategoryView[] {
   const views: CategoryView[] = [];
   for (const rule of rules) {
     if (!rule.category) continue;
     for (const limit of rule.limits.limits.filter((l) => l.counts === "points")) {
       const inCategory = units.filter((u) => u.category === rule.category);
-      const points = inCategory.reduce((n, u) => n + u.points, 0);
+      const points = inCategory.reduce((n, u) => n + u.points, 0) + (extra[rule.category] ?? 0);
       const { min, max } = bounds(limit, target);
       const ok = (min === null || points >= min) && (max === null || points <= max);
       const limitText = limit.percent ? percentText(limit) : `${min ?? 0}–${max ?? "any"}`;

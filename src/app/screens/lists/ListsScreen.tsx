@@ -12,12 +12,13 @@ export function ListsScreen({ data, nav }: { data: AppData; nav: Nav }) {
   const [, setChanged] = useState(0);
   const games = data.items.filter((i): i is Game => i.kind === "game");
   const contexts = data.items.filter((i): i is Context => i.kind === "context" && (i.sandbox ?? PICKUP) === PICKUP);
-  const rostersIn = (c: Context) => data.items.filter((i): i is Roster => i.kind === "roster" && i.context === c.key);
+  const rostersIn = (c: Context) => data.items.filter((i): i is Roster => i.kind === "roster" && i.context === c.key && !i.contingentOf);
+  const everyRosterIn = (c: Context) => data.items.filter((i): i is Roster => i.kind === "roster" && i.context === c.key); // contingents too
 
   const remove = async (c: Context) => {
     const rosters = rostersIn(c);
     if (!confirm(`Remove ${c.name}${rosters.length ? ` and its ${rosters.length} list${rosters.length > 1 ? "s" : ""}` : ""}?`)) return;
-    await data.removeItems([c.key, ...rosters.map((r) => r.key)]);
+    await data.removeItems([c.key, ...everyRosterIn(c).map((r) => r.key)]);
     setChanged((n) => n + 1);
   };
 

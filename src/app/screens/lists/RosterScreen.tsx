@@ -2,7 +2,8 @@
 // fixing, and the units by section with Add. Building never blocks: issues are shown, not refused.
 import { useState } from "react";
 import type { Roster, Unit } from "../../../items/items";
-import { addUnit, entryId, removeUnit, viewRoster } from "../../../lists/roster";
+import { addUnit, entryId, removeUnit, viewRoster, type RosterView } from "../../../lists/roster";
+import { newContingent, withContingents } from "../../../lists/contingents";
 import { inReach } from "../../../lists/roster";
 import type { AppData } from "../../app-data";
 import type { Nav } from "../../App";
@@ -47,10 +48,14 @@ export function RosterScreen({ data, nav, rosterKey }: { data: AppData; nav: Nav
             </div>
             <textarea className="description-box" rows={5} placeholder="Description: the army, its story" defaultValue={roster.description ?? ""} onBlur={(e) => e.target.value.trim() !== (roster.description ?? "") && save({ ...roster, description: e.target.value.trim() || undefined })} />
           </details>
-          <div className={"total" + (view.total > roster.target ? " over" : "")}>
-            <b>{view.total}</b> of{" "}
-            <NumberBox value={roster.target} min={0} onChange={(target) => save({ ...roster, target })} /> pts
-          </div>
+          {roster.contingentOf ? (
+            <ContingentOf data={data} nav={nav} roster={roster} total={view.total} />
+          ) : (
+            <div className={"total" + (view.total > roster.target ? " over" : "")}>
+              <b>{view.total}</b> of{" "}
+              <NumberBox value={roster.target} min={0} onChange={(target) => save({ ...roster, target })} /> pts
+            </div>
+          )}
         </>
       ) : (
         <>
@@ -166,8 +171,87 @@ export function RosterScreen({ data, nav, rosterKey }: { data: AppData; nav: Nav
           </div>
         );
       })}
+      {!roster.contingentOf && (view.contingents.length > 0 || view.allies.length > 0) && <Contingents data={data} nav={nav} roster={roster} view={view} />}
         </>
       )}
     </section>
   );
+}
+
+// A contingent's header: the list it's part of, the ally's attitude, its points (they count there).
+function ContingentOf({ data, nav, roster, total }: { data: AppData; nav: Nav; roster: Roster; total: number }) {
+  const host = data.items.find((i): i is Roster => i.kind === "roster" && i.key === roster.contingentOf?.roster);
+  const ally = data.items.find((i) => i.kind === "ally" && i.key === roster.contingentOf?.ally);
+  const attitude = ally?.kind === "ally" ? ally.attitude : undefined;
+  const rule = attitude ? data.items.find((i) => i.kind === "special-rule" && i.name === attitude) : undefined;
+  return (
+    <p className="sub">
+      {roster.contingentOf?.kind} of{" "}
+      <button className="link" onClick={() => host && nav.open({ name: "roster", key: host.key })}>{host?.name ?? "a list no longer on the device"}</button>
+      {attitude && <> · {rule ? <button className="link" onClick={() => nav.open({ name: "item", key: rule.key })}>{attitude}</button> : attitude}</>}
+      {" "}· <b>{total}</b> pts{ally?.kind === "ally" ? `, counted as ${ally.category}` : ""}
+    </p>
+  );
+}
+
+// The contingents a list holds, and the allies it may draw one from.
+function Contingents({ data, nav, roster, view }: { data: AppData; nav: Nav; roster: Roster; view: RosterView }) {
+  const [adding, setAdding] = useState(false);
+  const kinds = [...new Set(view.allies.map((a) => a.kind?.name).filter((k): k is string => !!k))];
+  return (
+    <div>
+      <h2>{kinds.length === 1 ? capitalised(kinds[0]) + "s" : "Contingents"}</h2>
+      <ul className="list">
+        {view.contingents.map((c) => (
+          <li key={c.roster.key}>
+            <SwipeRow action="Remove" onAction={async () => confirm(`Remove ${c.roster.name} and its units?`) && (await data.removeItems(withContingents(c.roster, data.items).map((x) => x.key)), nav.open({ name: "roster", key: roster.key }))}>
+              <button onClick={() => nav.open({ name: "roster", key: c.roster.key })}>
+                <span className="title">
+                  {c.view.issues.length > 0 && <span className="warn">⚠ </span>}
+                  {c.roster.name}
+                  {c.attitude && <span className="sub"> · {c.attitude}</span>}
+                </span>
+                <span className="sub">{c.view.total} pts · {c.category}</span>
+              </button>
+            </SwipeRow>
+          </li>
+        ))}
+      </ul>
+      {adding ? (
+        <ul className="plain add-list">
+          {view.allies.flatMap((o) => [
+            ...o.lists.map((list) => (
+              <li key={o.ally.key + list.key}>
+                <button
+                  className="link"
+                  disabled={!o.kind}
+                  onClick={async () => {
+                    const c = newContingent(roster, o.ally, list, o.kind!.name, data.items);
+                    await data.putItem(c);
+                    setAdding(false);
+                    nav.open({ name: "roster", key: c.key });
+                  }}
+                >
+                  + {list.name}
+                </button>
+                {o.ally.attitude && <span className="sub"> · {o.ally.attitude}</span>}
+                {!o.kind && <span className="full-note"> the game names no contingent kind (game.yaml contingents)</span>}
+              </li>
+            )),
+            ...o.notOn.map((name) => <li key={o.ally.key + name} className="full-note">{name}: switch its book on in the game first</li>),
+            ...(o.ally.builtOn && o.lists.length === 0 ? [<li key={o.ally.key} className="full-note">Lists built on {o.ally.name}: none switched on in the game</li>] : []),
+          ])}
+          <li>
+            <button className="link sub" onClick={() => setAdding(false)}>Close</button>
+          </li>
+        </ul>
+      ) : (
+        view.allies.length > 0 && <button className="add" onClick={() => setAdding(true)}>+ Add {kinds.length === 1 ? kinds[0] : "contingent"}</button>
+      )}
+    </div>
+  );
+}
+
+function capitalised(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

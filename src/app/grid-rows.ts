@@ -2,7 +2,7 @@
 // The rows are exactly the sheet's (the same writers as a download), so the grid and the workbook
 // always agree. Data structure: rebuild/data-structure.md §9.
 
-import type { AliasList, ArmyList, CompositionRule, Equipment, Item, Lore, MagicItem, Spell, Package, Patch, RaceProfile, SettingValue, SlotKind, Source, SpecialRule, TroopType, Unit } from "../items/items";
+import type { AliasList, Ally, ArmyList, CompositionRule, Equipment, Item, Lore, MagicItem, Spell, Package, Patch, RaceProfile, SettingValue, SlotKind, Source, SpecialRule, TroopType, Unit } from "../items/items";
 import type { Row } from "../sheets/csv";
 import { columnsFor, PATCH_TABS, TABS, type TabId } from "../packages/package-sheets";
 import { writePatchRows } from "../packages/patch-tabs";
@@ -14,6 +14,7 @@ export const KIND_OF_TAB: Record<TabId, Item["kind"]> = {
   settings: "setting",
   races: "race-profile",
   aliases: "alias",
+  allies: "ally",
   "troop types": "troop-type",
   "common links": "slot-kind",
   rules: "special-rule",
@@ -67,6 +68,8 @@ function rowsOf(item: Item, tab: TabId, columns: tabs.PackageColumns, categoryOf
       return [tabs.writeTroopTypeRow(item as TroopType)];
     case "alias":
       return [tabs.writeAliasRow(item as AliasList)];
+    case "ally":
+      return [tabs.writeAllyRow(item as Ally)];
     case "special-rule":
       return [tabs.writeRuleRow(item as SpecialRule)];
     case "equipment":

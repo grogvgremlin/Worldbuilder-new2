@@ -4,7 +4,7 @@
 //
 // Reading only reads cells: names are matched to items afterwards (resolve.ts).
 
-import type { AliasList, ArmyList, CompositionRule, Equipment, Lore, MagicItem, RaceProfile, Spell, WeaponProfile, SettingValue, SlotKind, Source, SpecialRule, Stats, TroopType, Unit, UnitRow } from "../items/items";
+import type { AliasList, Ally, ArmyList, CompositionRule, Equipment, Lore, MagicItem, RaceProfile, Spell, WeaponProfile, SettingValue, SlotKind, Source, SpecialRule, Stats, TroopType, Unit, UnitRow } from "../items/items";
 import { itemKey } from "../items/keys";
 import type { Row } from "../sheets/csv";
 import { readOptions, writeOptions } from "../notation/options";
@@ -52,6 +52,7 @@ export const COLUMNS = {
   lores: ["Lore", "Spell", "Signature", "Group", "Rules 2", "Reference"],
   commonLinks: ["Link Key", "Name", "Equipment", "Alias", "Reference"],
   aliases: ["Name", "Kind", "Also Called", "Reference", "Notes"],
+  allies: ["Ally", "Lists", "Attitude", "Category", "Contingent", "Reference", "Notes"],
   troopTypes: ["Troop Type", "Also Called", "Category", "Models per Rank", "Maximum Rank Bonus", "Unit Strength per Model", "Rules", "Reference", "Notes"],
   armyEntry: [
     "Package", "SubPackage", "Rule Type", "Unit", "Key", "Type", "Link Key", "Name", "Tier", ...STATS,
@@ -419,6 +420,47 @@ export function writeAliasRow(item: AliasList): Row {
     Name: item.name,
     Kind: item.of,
     "Also Called": v.writeNameList(item.names),
+    Reference: v.writeReference(item.reference),
+    Notes: item.notes ?? "",
+  });
+}
+
+// An army's allies (sweep G8): the army list an allied contingent may be drawn from, its own list or
+// the lists built on it ("Lists": "own" or "built on it"), its attitude (a rule: "Uneasy Allies"; blank:
+// trusted) and the category its points count towards.
+export function readAllyRows(rows: Row[], ctx: TabContext): Ally[] {
+  return rows.flatMap((row, n) => {
+    const name = (row["Ally"] ?? "").trim();
+    const lists = (row["Lists"] ?? "").trim().toLowerCase();
+    if (lists !== "" && lists !== "own" && lists !== "built on it") {
+      ctx.problems.push({ where: `${ctx.file} row ${n + 2}, Lists`, message: `"${row["Lists"]}": write "own" (the ally's own list) or "built on it" (the lists built on it)` });
+      return [];
+    }
+    return [
+      compact<Ally>({
+        key: itemKey(ctx.game, "ally", ctx.packageKey.split(".").slice(1).join("-"), name, ...(lists === "built on it" ? ["built-on"] : [])),
+        kind: "ally",
+        name,
+        homePackage: ctx.packageKey,
+        builtOn: lists === "built on it" ? true : undefined,
+        attitude: v.readText(row["Attitude"]),
+        category: (row["Category"] ?? "").trim(),
+        contingent: v.readText(row["Contingent"]),
+        reference: v.readReference(row["Reference"]),
+        notes: v.readText(row["Notes"]),
+        otherColumns: readOtherColumns(row, COLUMNS.allies, ctx),
+      }),
+    ];
+  });
+}
+
+export function writeAllyRow(item: Ally): Row {
+  return writeOtherColumns(item, {
+    Ally: item.name,
+    Lists: item.builtOn ? "built on it" : "own",
+    Attitude: item.attitude ?? "",
+    Category: item.category,
+    Contingent: item.contingent ?? "",
     Reference: v.writeReference(item.reference),
     Notes: item.notes ?? "",
   });

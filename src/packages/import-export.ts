@@ -3,7 +3,7 @@
 // library, by `refreshLibrary` (library.ts), which also makes the stubs.
 
 import { readBasedOn, writeBasedOn } from "../library/based-on";
-import type { AliasList, ArmyList, CompositionRule, Equipment, Game, GamePreset, GameSetting, Item, Lore, MagicItem, Spell, Package, Patch, RaceProfile, SettingValue, SlotKind, Source, SpecialRule, TroopType, Unit } from "../items/items";
+import type { AliasList, Ally, ArmyList, CompositionRule, Equipment, Game, GamePreset, GameSetting, Item, Lore, MagicItem, Spell, Package, Patch, RaceProfile, SettingValue, SlotKind, Source, SpecialRule, TroopType, Unit } from "../items/items";
 import { slug } from "../items/keys";
 import { dimensionsOf } from "../items/race-dimensions";
 import type { Row } from "../sheets/csv";
@@ -108,6 +108,7 @@ function readTab(id: TabId, rows: Row[], ctx: tabs.TabContext, categories: strin
   if (id === "common links") return tabs.readCommonLinkRows(rows, ctx);
   if (id === "troop types") return tabs.readTroopTypeRows(rows, ctx);
   if (id === "aliases") return tabs.readAliasRows(rows, ctx);
+  if (id === "allies") return tabs.readAllyRows(rows, ctx);
   if (id === "rules") return tabs.readRuleRows(rows, ctx);
   if (id === "equipment") return tabs.readEquipmentRows(rows, ctx);
   if (id === "magic items") return tabs.readMagicItemRows(rows, ctx);
@@ -186,6 +187,7 @@ function readGameInfo(y: Record<string, any>): Game {
     sections: y["sections"],
     troopTypes: y["troop types"],
     roles: y["roles"],
+    contingents: Array.isArray(y["contingents"]) ? y["contingents"].map(readContingentKind) : undefined,
     labelWords: y["label words"] && typeof y["label words"] === "object" ? Object.fromEntries(Object.entries(y["label words"]).map(([k, v]) => [k, String(v)])) : undefined,
     bagOrder: y["bag order"] ?? [],
     core: asList(y["core"]),
@@ -198,6 +200,11 @@ function readGameInfo(y: Record<string, any>): Game {
     attachments: Array.isArray(y["attachments"]) ? y["attachments"].map(readAttachment) : undefined,
     raceDimensions: Array.isArray(y["race dimensions"]) ? y["race dimensions"].map((d: any) => (d["blank"] ? { name: String(d["name"]), blank: String(d["blank"]) } : { name: String(d["name"]) })) : undefined,
   });
+}
+
+// A contingent kind (game.yaml contingents): its name, the composition set it brings, what it leaves out.
+function readContingentKind(y: Record<string, any>): NonNullable<Game["contingents"]>[number] {
+  return dropUndefined({ name: String(y["name"]), set: y["set"] === undefined ? undefined : String(y["set"]), leavesOut: y["leaves out"] === undefined ? undefined : asList(y["leaves out"]) });
 }
 
 function readPreset(y: Record<string, any>): GamePreset {
@@ -279,6 +286,7 @@ export function exportPackage(pkg: Package, byKey: Map<string, Item>): PackageSh
   put("races", ofKind("race-profile").map((i) => tabs.writeRaceRow(i as RaceProfile)));
   put("troop types", ofKind("troop-type").map((i) => tabs.writeTroopTypeRow(i as TroopType)));
   put("aliases", ofKind("alias").map((i) => tabs.writeAliasRow(i as AliasList)));
+  put("allies", ofKind("ally").map((i) => tabs.writeAllyRow(i as Ally)));
   put("common links", ofKind("slot-kind").map((i) => tabs.writeCommonLinkRow(i as SlotKind)));
   put("rules", ofKind("special-rule").map((i) => tabs.writeRuleRow(i as SpecialRule)));
   put("equipment", ofKind("equipment").flatMap((i) => [tabs.writeEquipmentRow(i as Equipment), ...tabs.profileRows(i as Equipment)]));
@@ -331,6 +339,7 @@ function writeGameInfo(game: Game, byKey: Map<string, Item>): Record<string, unk
     "troop types": game.troopTypes,
     roles: game.roles,
     "label words": game.labelWords,
+    contingents: game.contingents?.map((k) => dropUndefined({ name: k.name, set: k.set, "leaves out": k.leavesOut })),
     "bag order": game.bagOrder,
     core: game.core.map((k) => byKey.get(k)?.name ?? k),
     "default composition": game.defaultComposition?.map((k) => byKey.get(k)?.name ?? k),

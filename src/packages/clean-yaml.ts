@@ -28,6 +28,7 @@ const KEY_NOTES: Record<string, string> = {
   categories: " an army list's choices",
   sections: " the books' profile groups",
   "label words": " words an Only(...) may use for \"carries something labelled so\": Only(Mounted) = has a ~Mount, in its kit or options taken",
+  contingents: " rosters held in a roster (allies): each kind, the composition set it brings, the main army's rules it leaves out",
   attachments: " units that accompany another (a Detachment with its Regimental Unit)",
   "core books": " loaded with every army, unasked",
   "default composition": " the composition set a new list starts with (a Set in army-building.csv)",

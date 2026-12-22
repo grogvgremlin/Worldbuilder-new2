@@ -156,6 +156,13 @@ export const FILE_KINDS: FileKind[] = [
     reads: [],
     read: (rows, c) => c.add("composition", rows.map((r) => keep(r, [], { "Rule Type": "Composition", Reference: c.ref(r) }))),
   },
+  {
+    file: "allies.csv",
+    about: "the armies an allied contingent may be drawn from (Lists: own, or built on it), its attitude and category",
+    columns: ["Ally", "Lists", "Attitude", "Category", "Contingent"],
+    reads: [],
+    read: (rows, c) => c.add("allies", rows.map((r) => keep(r, [], { Reference: c.ref(r) }))),
+  },
   ...PATCH_KINDS.map((p) => ({
     file: p.file,
     about: `changes to ${p.kind.replace("-", " ")}s already entered (a patch: an FAQ's erratum, a house rule)`,
@@ -347,6 +354,7 @@ const USES: Record<string, string[]> = {
   "common links": ["Link Key", "Name", "Equipment", "Alias"],
   "troop types": ["Troop Type", "Also Called"],
   aliases: ["Name", "Kind", "Also Called"],
+  allies: [],
   composition: ["Package", "SubPackage", "Rule Type", "Key", "Type", "Name", "Tier", "Unit Limit"],
 };
 
@@ -361,6 +369,7 @@ export function writeTabs(tabs: Partial<Record<TabId, Row[]>>, c: WriteContext):
   for (const r of tabs["troop types"] ?? []) put("troop-types.csv", pass(r, USES["troop types"], { "Troop Type": r["Troop Type"], "Also Called": readNameList(r["Also Called"]).join("; ") }));
   for (const r of tabs.aliases ?? []) put("aliases.csv", pass(r, USES.aliases, { Name: r["Name"], Kind: ALIAS_KIND_OUT[r["Kind"]] ?? r["Kind"], "Also Called": readNameList(r["Also Called"]).join("; ") }));
   for (const r of tabs["common links"] ?? []) put("command.csv", commandOut(r));
+  for (const r of tabs.allies ?? []) put("allies.csv", pass(r, USES.allies, {}));
   writeEquipment(tabs.equipment ?? [], c, put);
   for (const r of tabs["magic items"] ?? []) put("magic-items.csv", magicItemOut(r, c));
   for (const r of spellsOut(tabs.spells ?? [], tabs.lores ?? [])) put("spells.csv", r);

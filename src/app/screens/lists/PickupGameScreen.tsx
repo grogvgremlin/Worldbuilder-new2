@@ -3,7 +3,9 @@
 // (the game's settings); then start a list, and the lists already in it. Under each package, its
 // patches, each switched on or off on its own (owner, 23 Nov).
 import { useState } from "react";
-import type { ArmyList, Context, Item, Package, Patch, Roster } from "../../../items/items";
+import type { ArmyList, Context, Game, Item, Package, Patch, Roster } from "../../../items/items";
+import { matchName } from "../../../items/keys";
+import { contingentSets, withContingents } from "../../../lists/contingents";
 import { patchesInPlay } from "../../../rules/patches";
 import { asOfFor, chooseComposition, chooseFaq, copyContext, faqsFor, latestFaq, dependentsOn, switchOffWithDependents, groupFor, moveInContext, offered, readContext, removeFromContext, switchOff, switchOn, type Group, type PackageInContext } from "../../../context/context";
 import { isCompositionSet } from "../../../library/package-types";
@@ -33,10 +35,13 @@ export function PickupGameScreen({ data, nav, contextKey }: { data: AppData; nav
     const pkg = byKey.get(p.key);
     return pkg?.kind === "package" ? groupFor(pkg, byKey) : "books";
   };
-  const rosters = data.items.filter((i): i is Roster => i.kind === "roster" && i.context === context.key);
+  // Contingents are shown inside the list they're part of.
+  const rosters = data.items.filter((i): i is Roster => i.kind === "roster" && i.context === context.key && !i.contingentOf);
   const shown = view.packages.filter((p) => !(byKey.get(p.key) as Package | undefined)?.stubsFor);
   const listedOn = (key: string) => [...context.books, ...context.faqs, ...context.house, ...context.campaign].some((p) => p.package === key);
-  const compositionSets = data.items.filter((i): i is Package => i.kind === "package" && i.game === context.game && isCompositionSet(i, byKey));
+  // A contingent kind's own set (Allied Contingent) isn't a choice for a whole list.
+  const ownSets = contingentSets(data.items.find((i): i is Game => i.kind === "game" && i.shortName === context.game)).map(matchName);
+  const compositionSets = data.items.filter((i): i is Package => i.kind === "package" && i.game === context.game && isCompositionSet(i, byKey) && !ownSets.includes(matchName(i.name)));
   const chosenComposition = context.composition.filter((c) => c.on).map((c) => c.package);
 
   // A package something else needs is shown with its switch and a flag; switching it off asks to
@@ -186,7 +191,7 @@ export function PickupGameScreen({ data, nav, contextKey }: { data: AppData; nav
                 action="Remove"
                 onAction={async () => {
                   if (!confirm(`Remove ${r.name}?`)) return;
-                  await data.removeItems([r.key]);
+                  await data.removeItems(withContingents(r, data.items).map((x) => x.key));
                   setChanged((n) => n + 1);
                 }}
               >

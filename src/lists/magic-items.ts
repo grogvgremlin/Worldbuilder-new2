@@ -12,6 +12,7 @@
 //
 // Pure.
 
+import { bareNames, meetsOneOf, type Holder, type LabelWords } from "./conditions";
 import type { CompositionRule, Item, Limit, MagicItem } from "../items/items";
 import { matchName } from "../items/keys";
 import { splitTop } from "../notation/split";
@@ -36,16 +37,16 @@ export function allowanceTypes(allowance: string, reach: Item[]): string[] {
   return only ? only.split(/[|,]/).map((t) => t.trim()).filter(Boolean) : [allowance];
 }
 
-// What a bearer is, for an item's Only(...): its name, rules and troop type.
-export type Bearer = { name: string; rules: string[]; troopType?: string };
+// What a bearer is, for an item's Only(...): its name, rules, troop type, roles and labels carried.
+export type Bearer = Holder;
 
-// Why a bearer can't take an item, or null. Only(X) names a unit, a rule or a troop type the bearer
-// must have; "Only(1 per Wizard)"-style counts aren't checked yet.
-export function notForBearer(item: MagicItem, bearer: Bearer): string | null {
-  for (const t of item.rules.filter((r) => /^only$/i.test(r.name) && r.detail && !/^\d+\s+per\b/i.test(r.detail))) {
-    const wanted = t.detail!.split(/[|,]/).map((w) => matchName(w.trim()));
-    const has = [bearer.name, ...bearer.rules, bearer.troopType ?? ""].some((x) => wanted.includes(matchName(x)));
-    if (!has) return `only for ${t.detail}`;
+// Why a bearer can't take an item, or null. A bare Only(X|Y) names a unit, rule, troop type, role or
+// label word the bearer must be one of (src/lists/conditions.ts); counted ones ("0-1 per Wizard") are
+// limits on the army.
+export function notForBearer(item: MagicItem, bearer: Bearer, words: LabelWords = {}): string | null {
+  for (const t of item.rules.filter((r) => /^only$/i.test(r.name))) {
+    const names = bareNames(t.detail);
+    if (names && !meetsOneOf(names, bearer, words)) return `only for ${t.detail}`;
   }
   return null;
 }

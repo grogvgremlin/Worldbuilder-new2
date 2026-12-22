@@ -216,6 +216,9 @@ export const Game = z.strictObject({
   sections: z.array(z.string()).optional(),
   troopTypes: z.array(z.string()).optional(),
   roles: z.array(z.string()).optional(),
+  // Words an option's Only(...) may use for "carries something labelled so" (sweep G26):
+  // { Mounted: "Mount" }: Only(Mounted) is met by a unit with a "~Mount" in its kit or options taken.
+  labelWords: z.record(z.string(), z.string()).optional(),
   bagOrder: z.array(z.string()),
   core: z.array(z.string()), // package keys always on
   defaultComposition: z.array(z.string()).optional(), // composition sets a new context starts with
